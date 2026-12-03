@@ -11,7 +11,7 @@ from django.http import Http404
 from ninja.pagination import CursorPagination
 
 from apps.users.models import User
-from core.api.pagination import LimitCursorPagination
+from core.api.cursor import LimitCursorPagination
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.ninja.pagination_views import _create_users
 from core.tests.ninja.pagination_views import _list

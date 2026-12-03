@@ -47,9 +47,8 @@ def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
             }
         ]
     )
-    assert fields["address"]["street"][0] == {
-        "code": "string_too_short",
-        "detail": "too short",
+    assert fields == {
+        "address": {"street": [{"code": "string_too_short", "detail": "too short"}]}
     }
 
 

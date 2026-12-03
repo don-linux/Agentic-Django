@@ -79,6 +79,10 @@ _SOURCES = frozenset({"query", "path", "header", "cookie", "form", "file"})
 # own type and message: https://docs.pydantic.dev/latest/errors/validation_errors/
 # Errors on an object itself, rather than on one of its fields (docs/api.md#error-body).
 NON_FIELD_KEY = "non_field_errors"
+# One error ({code, detail}), and the tree of them under fields: a field's
+# errors, or the tree of a nested object's fields.
+type FieldError = dict[str, str]
+type FieldTree = dict[str, FieldTree | list[FieldError]]
 _EXTRA_FORBIDDEN = "extra_forbidden"
 _UNKNOWN_FIELD = "unknown_field"
 # The code of a Django ValidationError raised without one.
@@ -100,34 +104,38 @@ def _code_and_detail(err: Mapping[str, Any]) -> tuple[str, str]:
     return code, str(err["msg"])
 
 
-def _branch(tree: dict[str, Any], key: str) -> dict[str, Any]:
+def _branch(tree: FieldTree, key: str) -> FieldTree:
     # The errors nested under key. Errors already on key itself (a dict key
     # Pydantic rejected, then its value) move to that branch's non_field_errors.
     current = tree.get(key)
     if isinstance(current, dict):
         return current
-    branch: dict[str, Any] = {}
+    branch: FieldTree = {}
     if isinstance(current, list):
         branch[NON_FIELD_KEY] = current
     tree[key] = branch
     return branch
 
 
-def _add(tree: dict[str, Any], key: str, item: dict[str, str]) -> None:
+def _add(tree: FieldTree, key: str, item: FieldError) -> None:
     current = tree.get(key)
     if isinstance(current, dict):
-        current.setdefault(NON_FIELD_KEY, []).append(item)
+        # key already holds nested errors: this one goes to their non_field_errors.
+        tree, key = current, NON_FIELD_KEY
+        current = tree.get(key)
+    if isinstance(current, list):
+        current.append(item)
     else:
-        tree.setdefault(key, []).append(item)
+        tree[key] = [item]
 
 
-def _ninja_validation_fields(errors: list[dict[str, Any]]) -> dict[str, Any]:
+def _ninja_validation_fields(errors: list[dict[str, Any]]) -> FieldTree:
     """Turn Ninja/Pydantic error dicts into the nested {code, detail} tree."""
-    fields: dict[str, Any] = {}
+    fields: FieldTree = {}
     for err in errors:
         loc = _error_path(err.get("loc", ())) or [NON_FIELD_KEY]
         code, msg = _code_and_detail(err)
-        tree: dict[str, Any] = fields
+        tree = fields
         for key in loc[:-1]:
             tree = _branch(tree, key)
         _add(tree, loc[-1], _field_item(msg, code))
@@ -139,7 +147,7 @@ def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
         fields: dict[str, Any] = {}
         for field, errors in exc.error_dict.items():
             key = NON_FIELD_KEY if field == NON_FIELD_ERRORS else field
-            items = []
+            items: list[FieldError] = []
             for err in errors:
                 message = err.messages[0] if err.messages else str(err)
                 items.append(_field_item(message, err.code or _INVALID))

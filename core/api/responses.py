@@ -37,7 +37,7 @@ LOOKUP_ERRORS: dict[int, Any] = {**READ_ERRORS, 404: ErrorSchema}
 # (docs/api.md#pagination). A public list spreads {**PUBLIC_ERRORS, **PAGE_ERRORS}.
 PAGE_ERRORS: dict[int, Any] = {400: ValidationErrorSchema}
 LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **PAGE_ERRORS}
-# A cursor list (core.api.pagination.LimitCursorPagination) also answers 404
+# A cursor list (core.api.cursor.LimitCursorPagination) also answers 404
 # for a cursor the server did not issue.
 CURSOR_PAGE_ERRORS: dict[int, Any] = {**PAGE_ERRORS, 404: ErrorSchema}
 CURSOR_LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **CURSOR_PAGE_ERRORS}

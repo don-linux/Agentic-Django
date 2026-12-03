@@ -1,14 +1,13 @@
 """
-List pagination: Ninja's PageNumberPagination and CursorPagination, with caps.
+Page-number pagination: Ninja's PageNumberPagination, with a cap on page.
 
 A page-number list answers Ninja's {items, count}: 20 items per page by
 default (NINJA_PAGINATION_PER_PAGE), at most 100 (NINJA_MAX_PER_PAGE_SIZE),
 and page at most MAX_PAGE, since every page runs COUNT(*) and OFFSET. A page
 past the last one is a 200 with no items, as in Ninja. page and page_size are
 validated by the Input schema: a value that is not a whole number in range is
-a 400 under fields. CachedCountPageNumberPagination caches the count;
-LimitCursorPagination orders by -public_id and answers 404 for a cursor the
-server did not issue. See docs/api.md#pagination,
+a 400 under fields. CachedCountPageNumberPagination caches the count. Cursor
+pagination is in core.api.cursor. See docs/api.md#pagination,
 https://django-ninja.dev/guide/pagination/ and django-ninja 1.8.0
 ninja/pagination.py.
 """
@@ -21,11 +20,8 @@ from typing import override
 from asgiref.sync import sync_to_async
 from django.core.exceptions import EmptyResultSet
 from django.db.models import QuerySet
-from django.http import Http404
 from django.http import HttpRequest
 from ninja import Field
-from ninja.errors import ValidationError
-from ninja.pagination import CursorPagination as NinjaCursorPagination
 from ninja.pagination import PageNumberPagination as NinjaPageNumberPagination
 
 from core.cache import read_through
@@ -110,72 +106,3 @@ class CachedCountPageNumberPagination(PageNumberPagination):
         # The cache and COUNT(*) are synchronous (core.cache.read_through).
         count = await sync_to_async(_cached_count)(queryset)
         return {self.items_attribute: items, "count": count}
-
-
-# Ninja's cursor and page_size, with page_size at least 1 (a comment, as on
-# PageNumberIn).
-class CursorIn(NinjaCursorPagination.Input):
-    # Ninja clamps a page_size below 1 to 1; ge=1 makes it a 400 under
-    # fields.page_size, as on a page-number list.
-    cursor: str | None = Field(
-        default=None,
-        description="The page to read, from a next or previous link.",
-    )
-    page_size: int | None = Field(default=None, ge=1)
-
-
-class LimitCursorPagination(NinjaCursorPagination):
-    """
-    Cursor pagination for large or append-heavy lists, by -public_id.
-
-    Opt-in. A model without public_id needs its own unique, indexed ordering.
-    """
-
-    Input = CursorIn
-
-    def __init__(
-        self,
-        page_size: int = 20,
-        max_page_size: int = 100,
-        ordering: tuple[str, ...] = ("-public_id",),
-        **kwargs: Any,
-    ) -> None:
-        # Ninja's default is ("-pk",): the cursor would carry the integer pk.
-        super().__init__(
-            page_size=page_size,
-            max_page_size=max_page_size,
-            ordering=ordering,
-            **kwargs,
-        )
-
-    # Ninja raises ValidationError([{"cursor": "Invalid Cursor"}]) for a cursor
-    # that does not decode, and for one whose position the ordering field cannot
-    # take (django-ninja 1.8.0 ninja/pagination.py). The schema accepts any
-    # string as a cursor, so that is a 404 (docs/api.md#pagination).
-    @override
-    def paginate_queryset(
-        self,
-        queryset: QuerySet[Any],
-        pagination: NinjaCursorPagination.Input,
-        request: HttpRequest,
-        **params: Any,
-    ) -> Any:
-        try:
-            return super().paginate_queryset(queryset, pagination, request, **params)
-        except ValidationError:
-            raise Http404 from None
-
-    @override
-    async def apaginate_queryset(
-        self,
-        queryset: QuerySet[Any],
-        pagination: NinjaCursorPagination.Input,
-        request: HttpRequest,
-        **params: Any,
-    ) -> Any:
-        try:
-            return await super().apaginate_queryset(
-                queryset, pagination, request, **params
-            )
-        except ValidationError:
-            raise Http404 from None

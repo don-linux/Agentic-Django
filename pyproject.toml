@@ -371,7 +371,24 @@ reportImplicitOverride = "error"
 # A call to an API its library marks @deprecated (PEP 702) fails the check, before
 # a test meets the DeprecationWarning. See docs/typing.md#deprecated-apis.
 reportDeprecated = "error"
-# Each app's endpoints and schemas, the base schemas they extend, and the Sentry
-# hooks get strict mode: no Unknown types, no missing type arguments. See
+# Each app's endpoints and schemas, core/api and the Sentry hooks get strict
+# mode: no Unknown types, no missing type arguments. Two core/api modules stay
+# in standard mode, each with its row in docs/typing.md#permanent: auth.py
+# (allauth ships no types) and cursor.py (Ninja's bare QuerySet).
+# core/tests/test_strict_modules.py keeps this list complete. See
 # docs/typing.md#strict-api.
-strict = ["apps/*/api", "core/api/schemas.py", "core/sentry.py"]
+strict = [
+    "apps/*/api",
+    "core/api/__init__.py",
+    "core/api/api.py",
+    "core/api/converters.py",
+    "core/api/deprecation.py",
+    "core/api/exceptions.py",
+    "core/api/negotiation.py",
+    "core/api/pagination.py",
+    "core/api/parsers.py",
+    "core/api/responses.py",
+    "core/api/schemas.py",
+    "core/api/throttling.py",
+    "core/sentry.py",
+]

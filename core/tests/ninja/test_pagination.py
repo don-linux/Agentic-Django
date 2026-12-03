@@ -8,8 +8,8 @@ import pytest
 
 from apps.users.models import User
 from config.api import api as project_api
+from core.api.cursor import LimitCursorPagination
 from core.api.pagination import MAX_PAGE
-from core.api.pagination import LimitCursorPagination
 from core.cache import invalidate
 from core.tests.ninja.pagination_views import _alist
 from core.tests.ninja.pagination_views import _create_users

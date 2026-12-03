@@ -14,8 +14,8 @@ from ninja.testing import TestClient
 
 from apps.users.models import User
 from core.api.api import build_api
+from core.api.cursor import LimitCursorPagination
 from core.api.pagination import CachedCountPageNumberPagination
-from core.api.pagination import LimitCursorPagination
 from core.api.pagination import PageNumberPagination
 
 if TYPE_CHECKING:

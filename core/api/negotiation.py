@@ -66,6 +66,12 @@ def _allow_header(methods: Iterable[str]) -> str:
     return ", ".join(ordered)
 
 
+def _openapi_schema(path_prefix: str) -> dict[str, Any]:
+    # Ninja's OpenAPISchema is a dict with no type arguments: the return type
+    # gives its keys and values a type for the code that reads it.
+    return api.get_openapi_schema(path_prefix=path_prefix)
+
+
 @functools.cache
 def _operations_by_route() -> dict[str, dict[str, Any]]:
     """OpenAPI path ("/api/v1/users/{id}/") -> {method: operation}.
@@ -77,7 +83,7 @@ def _operations_by_route() -> dict[str, dict[str, Any]]:
     prefix, so the prefix is taken off the API root first.
     """
     root = api.get_root_path({}).removeprefix(get_script_prefix().rstrip("/"))
-    paths = api.get_openapi_schema(path_prefix=root).get("paths", {})
+    paths: dict[str, dict[str, Any]] = _openapi_schema(root).get("paths", {})
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
         for path, item in paths.items()

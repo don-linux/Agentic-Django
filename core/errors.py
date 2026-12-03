@@ -18,6 +18,8 @@ from typing import TypedDict
 from django.http import JsonResponse
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from django.http import HttpRequest
 
     from core.exceptions import ApplicationError
@@ -68,7 +70,7 @@ class ErrorBody(TypedDict):
 class ValidationErrorBody(TypedDict):
     code: str
     detail: str
-    fields: dict[str, object]
+    fields: Mapping[str, object]
 
 
 def error_body(
@@ -88,7 +90,7 @@ def protected_error_body() -> ErrorBody:
     return error_body(PROTECTED_CODE, PROTECTED_DETAIL)
 
 
-def validation_error_body(fields: dict[str, object]) -> ValidationErrorBody:
+def validation_error_body(fields: Mapping[str, object]) -> ValidationErrorBody:
     return {
         "code": VALIDATION_ERROR_CODE,
         "detail": VALIDATION_ERROR_DETAIL,
