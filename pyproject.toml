@@ -257,6 +257,7 @@ module = [
   "apps.*.managers",
   "core.exceptions",
   "core.errors",
+  "core.db",
   "core.models",
   "core.cache",
   "core.tasks",
@@ -315,6 +316,7 @@ source_modules = [
   "core.models",
   "core.exceptions",
   "core.errors",
+  "core.db",
   "core.cache",
   "core.tasks",
 ]

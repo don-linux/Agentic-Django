@@ -13,14 +13,15 @@ A 400 says that the request does not match the contract. A request that matches 
 
 - **A business rule is a 409 conflict by default.** `ApplicationError` defaults to 409, as `ConflictError` does, and refuses `status_code=400` with a `ValueError`, so the mistake shows where the service raises it.
 - **403 for a caller who may not, 404 to hide an object.** A service raises `ApplicationError(..., code="permission_denied", status_code=403)` for an object the caller can see but may not change; scoping keeps an invisible one a 404.
-- **A unique value that is already used is a 409** with the registered code `already_exists` and the field in `extra`. The service checks it inside its transaction, before `full_clean()`. `full_clean()` stays as the backstop, and so does the database constraint: when two requests pass the check at the same moment, the constraint refuses the second with an `IntegrityError` (a 500).
+- **A unique value that is already used is a 409** with the registered code `already_exists` and the field in `extra`. The service checks it inside its transaction, before `full_clean()`, and writes inside `core.db.conflict_on_duplicate`: when two requests pass the check at the same moment, the named unique constraint refuses the second, and the helper turns that `IntegrityError` into the same 409. `full_clean()` stays as the backstop.
 - An operation that can answer 409 declares `core.api.responses.CONFLICT_ERRORS`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`, already a 409).
 
 See [api.md#domain-errors](../api.md#domain-errors).
 
 ## Consequences
 
-- A 400 always means that the request does not match the contract, and its `fields` say where.
+- A 400 means that the request does not match the contract, and its `fields` say where. The one exception is a duplicate committed in the instant between the service's check and the unique query of `full_clean()`, which gets that query's 400 ([api.md#duplicates](../api.md#duplicates)).
+- A duplicate is a 409 whether the check or the constraint finds it. Any other `IntegrityError` (a foreign key, a check, a not-null column, or a unique constraint the service did not name) is still a 500: a bug, not a request the client can fix.
 - No endpoint the template ships raises a business rule: users change only `name`, and accounts are created through allauth.
 - Clients tell a broken rule from an invalid value by the status and the code (`already_exists`, with `extra.field`), not by a field error.
 
@@ -29,4 +30,5 @@ See [api.md#domain-errors](../api.md#domain-errors).
 - **The 400 of `full_clean()`, and `ApplicationError` at 400.** Rejected: the first endpoint with a unique field or a business rule would fail the conformance test, which has no exceptions ([0018](0018-the-api-accepts-exactly-what-its-contract-declares.md)).
 - **422 Unprocessable Content.** Rejected: schemathesis does not accept it for a valid request, and RFC 9110 gives 409 to a conflict with the current state of the resource, which is what a business rule checks.
 - **Map every `unique` error of `full_clean()` to 409 in the handler.** Rejected: an expression constraint, such as the case-insensitive email, carries no `unique` code. An explicit check in the service also names the field for the client.
+- **Map every `IntegrityError` to 409 in the handler.** Rejected: a broken foreign key, check or not-null rule is a server bug, and a 409 would hide it from Sentry and blame the client for it. Only the service knows which constraint is a duplicate, so it names it.
 - **Expect 400 in the conformance test.** Rejected: that is an exception for a status the contract can avoid.

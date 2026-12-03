@@ -214,22 +214,29 @@ raise ConflictError(
 
 The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`, `PRECONDITION_ERRORS`), and the conformance test accepts 409, 410 and 412 for a valid request: the generator cannot know the stored data ([Contract conformance](#contract-conformance)).
 
-The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError` ([duplicates](#duplicates)).
+The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError`, and `core.db.conflict_on_duplicate` turns the constraint's own refusal into the same error ([duplicates](#duplicates)).
 
 ### Duplicates
 
-A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0023](decisions/0023-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`:
+A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0023](decisions/0023-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`. Then it writes inside `core.db.conflict_on_duplicate`, which names the unique constraint:
 
 ```python
+from core.db import conflict_on_duplicate
+from core.exceptions import ConflictError
+
+DUPLICATE = "A thing with this code already exists."
+
 if Thing.objects.filter(code=code).exists():
-    raise ConflictError(
-        "A thing with this code already exists.",
-        code="already_exists",
-        extra={"field": "code"},
-    )
+    raise ConflictError(DUPLICATE, code="already_exists", extra={"field": "code"})
+thing = Thing(code=code)
+thing.full_clean()
+with conflict_on_duplicate(
+    constraint="things_thing_code_uniq", field="code", message=DUPLICATE
+):
+    thing.save()
 ```
 
-`full_clean()` still runs, and the database constraint stays the last backstop: when two requests pass the check at the same moment, the constraint refuses the second with an `IntegrityError` (a 500). An operation that can create a duplicate declares `CONFLICT_ERRORS` from `core.api.responses`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
+When two requests pass the check at the same moment, the constraint refuses the second write, and `conflict_on_duplicate` turns that `IntegrityError` into the same 409. It runs the block in a savepoint, so the transaction stays usable, and it converts a unique violation of the constraint it names only (`psycopg.errors.UniqueViolation`, matched by `diag.constraint_name`); any other `IntegrityError` is a bug and stays a 500. Declare the rule as `UniqueConstraint(fields=["code"], name="things_thing_code_uniq")` in `Meta.constraints` rather than `unique=True`, whose constraint PostgreSQL names (`<table>_<column>_key`); a case-insensitive rule is an expression constraint anyway, like the users' email. `full_clean()` still runs between the check and the write: a duplicate committed in the instant between the check and its unique query gets that query's 400. An operation that can create a duplicate declares `CONFLICT_ERRORS` from `core.api.responses`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
 
 ## Error codes
 
@@ -251,7 +258,7 @@ Every new code is added to this table in the same PR. Codes are never renamed on
 | `throttled` | 429 | Too many requests; retry after `Retry-After` seconds | Ninja throttling |
 | `idempotency_key_reused` | 409 | The `Idempotency-Key` was already used with a different payload | Create endpoints that follow [Idempotent retries](#idempotent-retries) |
 | `protected` | 409 | The resource has dependent records and cannot be deleted | `ProtectedError`, `RestrictedError` |
-| `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | Create and update endpoints that follow [Duplicates](#duplicates) |
+| `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | A service's check, or `core.db.conflict_on_duplicate` when the unique constraint refuses the write ([Duplicates](#duplicates)) |
 | `gone` | 410 | The operation was deprecated and its sunset date has passed | `core.api.deprecation.deprecate` |
 | `precondition_failed` | 412 | `If-Match` does not name the current version of the resource | `core.concurrency.check_if_match` |
 | `request_too_large` | 413 | The body is larger than the proxy accepts (`client_max_body_size`) | nginx (`docs/NEXT-STEPS.md`) |
