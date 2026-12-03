@@ -314,9 +314,9 @@ AUTH_USER_MODEL = "users.User"
 PASSWORD_HASHERS = [
     # Django's Argon2 with the cost below (core/hashers.py).
     "core.hashers.Argon2PasswordHasher",
+    # Verifies PBKDF2 hashes, Django's default, such as those of a database
+    # moved from a project on Django's settings.
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
-    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
-    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
 ]
 # Argon2 cost. Defaults are Django 6.1's (time 2, 102400 KiB, parallelism 8). Each
 # concurrent hash allocates ARGON2_MEMORY_COST_KIB; on a 1-2 GB server consider the

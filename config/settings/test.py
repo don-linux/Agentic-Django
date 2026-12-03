@@ -59,6 +59,11 @@ CELERY_BROKER_URL = "memory://"
 SILENCED_SYSTEM_CHECKS = ["axes.W001"]
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+# The smallest Argon2 cost, for core/tests/test_hashers.py: core.hashers reads it
+# once, when the hasher's module is imported.
+ARGON2_TIME_COST = 1
+ARGON2_MEMORY_COST_KIB = 8
+ARGON2_PARALLELISM = 1
 
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 
