@@ -12,8 +12,8 @@ from datetime import timedelta
 from http import HTTPStatus
 
 import pytest
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
-from django.http import HttpResponse  # noqa: TC002  # runtime: response argument
+from django.http import HttpRequest  # runtime: Ninja signature
+from django.http import HttpResponse  # runtime: response argument
 from django.utils import timezone
 from ninja import Router
 from ninja.testing import TestClient
@@ -27,7 +27,7 @@ from core.api.responses import PRECONDITION_ERRORS
 from core.api.responses import PUBLIC_ERRORS
 from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
-from core.api.schemas import IfMatch  # noqa: TC001  # runtime: Ninja signature
+from core.api.schemas import IfMatch  # runtime: Ninja signature
 from core.concurrency import check_if_match
 from core.concurrency import etag
 from core.tests.ninja.support import make_api

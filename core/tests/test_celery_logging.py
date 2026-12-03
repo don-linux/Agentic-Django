@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 
 TASK_NAME = "core.tests.log_context"
+# Any extra of the line other than `data`.
+ROWS = 3
 _SEEN: list[str] = []
 
 
@@ -169,7 +171,7 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     record = _record(
         "celery.app.trace",
         data={"id": "task-1", "name": "reports.generate", "kwargs": "{'code': 'X1'}"},
-        rows=3,
+        rows=ROWS,
     )
 
     formatted = JsonFormatter().format(record)
@@ -178,7 +180,7 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     assert "data" not in line
     assert "X1" not in formatted
     # Only `data` goes: the other extras of the line stay.
-    assert line["rows"] == 3  # noqa: PLR2004
+    assert line["rows"] == ROWS
 
 
 def test_other_loggers_keep_an_extra_named_data() -> None:

@@ -11,7 +11,7 @@ from typing import override
 import pytest
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
+from django.http import HttpRequest  # runtime: Ninja signature
 from django.test import override_settings
 from ninja import Router
 from ninja.testing import TestClient

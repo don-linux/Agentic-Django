@@ -16,8 +16,8 @@ from typing import Annotated
 from typing import Literal
 
 import pytest
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
-from django.http import HttpResponse  # noqa: TC002  # runtime: response argument
+from django.http import HttpRequest  # runtime: Ninja signature
+from django.http import HttpResponse  # runtime: response argument
 from ninja import Query
 from ninja import Router
 from ninja import Schema

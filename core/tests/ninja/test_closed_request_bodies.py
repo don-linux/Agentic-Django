@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
+from django.http import HttpRequest  # runtime: Ninja signature
 from ninja import Router
 
 from core.api.api import api

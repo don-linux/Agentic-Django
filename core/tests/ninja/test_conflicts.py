@@ -10,7 +10,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
+from django.http import HttpRequest  # runtime: Ninja signature
 from ninja import Router
 from ninja import Status
 from ninja.testing import TestClient

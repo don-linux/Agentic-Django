@@ -157,9 +157,12 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 "conftest.py" = [ "S101", "ANN" ]
 "**/tests/**" = [ "S101", "ANN" ]
 # Django Ninja evaluates view signatures and schemas at import time, so an import
-# used only in an annotation is still a runtime import in the API layer.
+# used only in an annotation is still a runtime import in the API layer and in
+# the tests of Django Ninja itself, which build views.
 "apps/*/api/**" = [ "TC001", "TC002", "TC003" ]
 "core/api/**" = [ "TC001", "TC002", "TC003" ]
+"apps/*/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
+"core/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.

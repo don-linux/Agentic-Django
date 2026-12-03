@@ -54,6 +54,9 @@ PROBE_TIMEOUT_SECONDS = 3
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 ME_URL = "/api/v1/users/me/"
 ONE_MINUTE = 60
+HALF_A_MINUTE = 30
+# The value the first add stores; incr adds one to it.
+COUNTER_START = 1
 # Seconds a slow run may take between a write and the TTL read.
 TTL_SLACK = 5
 # Any value: it comes back from the server through pickle.
@@ -77,11 +80,11 @@ def _login(email: str, password: str) -> Any:
 
 
 def test_round_trip_and_ttl(valkey: ValkeyCache, valkey_client: Redis) -> None:
-    valkey.set("answer", {"value": 42}, 30)
+    valkey.set("answer", {"value": 42}, HALF_A_MINUTE)
     valkey.set("no-timeout", "kept", None)
 
     assert valkey.get("answer") == {"value": 42}
-    assert 0 < _ttl(valkey_client, valkey, "answer") <= 30  # noqa: PLR2004
+    assert 0 < _ttl(valkey_client, valkey, "answer") <= HALF_A_MINUTE
     # A key written without a timeout still expires: Valkey evicts only keys
     # that have a TTL, and the broker shares the server.
     assert 0 < _ttl(valkey_client, valkey, "no-timeout") <= valkey.max_ttl
@@ -90,10 +93,10 @@ def test_round_trip_and_ttl(valkey: ValkeyCache, valkey_client: Redis) -> None:
 def test_add_is_atomic_and_incr_keeps_the_ttl(
     valkey: ValkeyCache, valkey_client: Redis
 ) -> None:
-    assert valkey.add("counter", 1, 60) is True
-    assert valkey.add("counter", 5, 60) is False
-    assert valkey.incr("counter") == 2  # noqa: PLR2004
-    assert 0 < _ttl(valkey_client, valkey, "counter") <= 60  # noqa: PLR2004
+    assert valkey.add("counter", COUNTER_START, ONE_MINUTE) is True
+    assert valkey.add("counter", 5, ONE_MINUTE) is False
+    assert valkey.incr("counter") == COUNTER_START + 1
+    assert 0 < _ttl(valkey_client, valkey, "counter") <= ONE_MINUTE
 
 
 # What ValkeyCache passes on to the server: a TTL on every write, and the key,

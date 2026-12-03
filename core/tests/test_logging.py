@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 
     from django.test import Client
 
+# Any user id: the formatter copies the record's extra as it is.
+USER_ID = 7
+KEEPALIVE_SECONDS = 5
 GUNICORN_CONF = Path(__file__).resolve().parents[2] / "docker/prod/gunicorn.conf.py"
 
 
@@ -42,7 +45,7 @@ def _record(*, with_exception: bool = False) -> logging.LogRecord:
         args=("world",),
         exc_info=exc_info,
     )
-    record.user_id = 7
+    record.user_id = USER_ID
     return record
 
 
@@ -81,7 +84,7 @@ def test_json_formatter_writes_one_object_with_request_id_and_extra() -> None:
     assert entry["level"] == "INFO"
     assert entry["logger"] == "tests.logging"
     assert entry["request_id"] == "abc123"
-    assert entry["user_id"] == 7  # noqa: PLR2004
+    assert entry["user_id"] == USER_ID
     assert entry["timestamp"].endswith("Z")
     assert "exc_info" not in entry
 
@@ -159,7 +162,7 @@ def test_gunicorn_conf_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (conf.workers, conf.threads) == (3, 3)
     assert (conf.timeout, conf.graceful_timeout) == (30, 25)
     assert (conf.max_requests, conf.max_requests_jitter) == (1000, 100)
-    assert conf.keepalive == 5  # noqa: PLR2004
+    assert conf.keepalive == KEEPALIVE_SECONDS
     assert conf.bind.endswith(":8000")
     assert conf.worker_tmp_dir == "/dev/shm"  # noqa: S108
     assert (conf.accesslog, conf.errorlog) == ("-", "-")

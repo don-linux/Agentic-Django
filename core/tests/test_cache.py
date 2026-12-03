@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import Any
 from unittest import mock
@@ -43,17 +44,20 @@ class _RollbackError(Exception):
 
 
 class _Loader:
+    # Records the key parts of every read that reached it, in order.
     def __init__(self, value: Any) -> None:
         self.value = value
-        self.calls = 0
+        self.loads: list[tuple[object, ...]] = []
 
-    def __call__(self) -> Any:
-        self.calls += 1
+    def __call__(self, *parts: object) -> Any:
+        self.loads.append(parts)
         return self.value
 
 
 def _read(loader: _Loader, *parts: object) -> Any:
-    return read_through(NAMESPACE, *parts, ttl=ONE_MINUTE, loader=loader)
+    return read_through(
+        NAMESPACE, *parts, ttl=ONE_MINUTE, loader=partial(loader, *parts)
+    )
 
 
 def test_build_key_has_the_namespace_its_version_and_the_parts() -> None:
@@ -118,10 +122,10 @@ def test_a_one_second_ttl_is_cached(
 ) -> None:
     loader = _Loader("value")
     with django_capture_on_commit_callbacks(execute=True):
-        read_through(NAMESPACE, 1, ttl=1, loader=loader)
+        read_through(NAMESPACE, 1, ttl=1, loader=partial(loader, 1))
 
-    assert read_through(NAMESPACE, 1, ttl=1, loader=loader) == "value"
-    assert loader.calls == 1
+    assert read_through(NAMESPACE, 1, ttl=1, loader=partial(loader, 1)) == "value"
+    assert loader.loads == [(1,)]
 
 
 def test_a_cached_read_is_stored_with_its_ttl(
@@ -150,7 +154,7 @@ def test_a_read_is_stored_only_after_the_commit() -> None:
     assert _read(loader, 1) == "value"
     assert _read(loader, 1) == "value"
 
-    assert loader.calls == 2  # noqa: PLR2004
+    assert loader.loads == [(1,), (1,)]
 
 
 def test_the_second_read_is_a_hit_once_the_first_was_committed(
@@ -162,9 +166,9 @@ def test_the_second_read_is_a_hit_once_the_first_was_committed(
         _read(loader, 1)
 
     assert _read(loader, 1) == {"id": 1}
-    assert loader.calls == 1
+    assert loader.loads == [(1,)]
     assert _read(loader, 2) == {"id": 1}
-    assert loader.calls == 2  # noqa: PLR2004
+    assert loader.loads == [(1,), (2,)]
 
 
 def test_none_is_cached_too(
@@ -176,7 +180,7 @@ def test_none_is_cached_too(
         _read(loader, 1)
 
     assert _read(loader, 1) is None
-    assert loader.calls == 1
+    assert loader.loads == [(1,)]
 
 
 def test_a_read_inside_a_rolled_back_transaction_stores_nothing(
@@ -194,7 +198,7 @@ def test_a_read_inside_a_rolled_back_transaction_stores_nothing(
 
     assert callbacks == []
     _read(loader, 1)
-    assert loader.calls == 2  # noqa: PLR2004
+    assert loader.loads == [(1,), (1,)]
 
 
 def test_a_failing_cache_read_falls_back_to_the_loader(
@@ -248,7 +252,7 @@ def test_reads_still_answer_during_a_valkey_outage(settings: Settings) -> None:
 
     assert _read(loader, 1) == "from the database"
     assert _read(loader, 1) == "from the database"
-    assert loader.calls == 2  # noqa: PLR2004
+    assert loader.loads == [(1,), (1,)]
 
 
 def test_invalidate_drops_every_key_of_the_namespace_after_the_commit(
@@ -266,7 +270,7 @@ def test_invalidate_drops_every_key_of_the_namespace_after_the_commit(
     assert caches["default"].get(VERSION_KEY) != before
     _read(loader, 1)
     _read(loader, 2)
-    assert loader.calls == 4  # noqa: PLR2004
+    assert loader.loads == [(1,), (2,), (1,), (2,)]
 
 
 def test_a_rolled_back_write_invalidates_nothing(
@@ -341,7 +345,7 @@ def test_a_lost_version_never_revives_old_entries(
     fresh = _Loader("fresh")
 
     assert _read(fresh, 1) == "fresh"
-    assert fresh.calls == 1
+    assert fresh.loads == [(1,)]
 
 
 def test_a_version_lost_right_after_it_was_added_still_gives_a_key(
