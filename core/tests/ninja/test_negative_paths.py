@@ -17,7 +17,7 @@ from core.tests.ninja.pagination_views import _create_users
 from core.tests.ninja.pagination_views import _list
 from core.tests.ninja.pagination_views import cached_count_api
 from core.tests.ninja.pagination_views import cursor_api
-from core.tests.ninja.pagination_views import ordered_api
+from core.tests.ninja.pagination_views import page_number_api
 
 if TYPE_CHECKING:
     from django.test import RequestFactory
@@ -34,6 +34,7 @@ pytestmark = pytest.mark.django_db
         ("page=last", "page", "int_parsing"),
         ("page=0", "page", "greater_than_equal"),
         ("page=-1", "page", "greater_than_equal"),
+        ("page=1001", "page", "less_than_equal"),
         ("page_size=abc", "page_size", "int_parsing"),
         ("page_size=0", "page_size", "greater_than_equal"),
     ],
@@ -42,7 +43,7 @@ def test_a_malformed_page_or_page_size_is_a_400_field_error(
     query: str, field: str, code: str
 ) -> None:
     _create_users(1)
-    response = _list(ordered_api(), f"?{query}")
+    response = _list(page_number_api(), f"?{query}")
     assert response.status_code == HTTPStatus.BAD_REQUEST
     body = response.json()
     assert body["code"] == "validation_error"
@@ -58,8 +59,8 @@ def test_a_malformed_page_or_page_size_is_a_400_field_error(
     ],
 )
 def test_a_cursor_the_server_did_not_issue_is_404(cursor: str) -> None:
-    # The schema takes any string as a cursor: like a page past the last one, a
-    # cursor that names no page is not found.
+    # The schema takes any string as a cursor: a cursor that names no page is
+    # not found.
     _create_users(1)
     response = _list(cursor_api(), f"?{urlencode({'cursor': cursor})}")
 

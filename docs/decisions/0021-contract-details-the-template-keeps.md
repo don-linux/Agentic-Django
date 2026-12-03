@@ -7,7 +7,7 @@
 
 Several behaviors of the API are not the framework's default, and without a reason they look arbitrary:
 
-- the pagination envelope;
+- the cap on the page number;
 - the optional `PATCH` body;
 - the datetime format;
 - the JSON bytes;
@@ -24,9 +24,7 @@ This record gives each one its reason, so nobody removes it as a leftover.
 
 Each is kept for the reason given:
 
-- **Pagination envelope.** `count`, `next`, `previous` and `results`, with absolute links, 20 per page and at most 100.
-  - Ninja's native `{items, count}` is a breaking change: oasdiff reports 3 ERR (`response-required-property-removed`).
-  - A page past the last one, or deeper than `DJANGO_API_MAX_PAGE_NUMBER`, is a 404, because every page costs a `COUNT(*)` and an `OFFSET`.
+- **Page number cap.** A page-number list is Ninja's `PageNumberPagination`: `{items, count}`, 20 per page and at most 100, and a page past the last one is a 200 with no items. The template adds one rule: `page` is at most 1000 (`core.api.pagination.MAX_PAGE`), because every page costs a `COUNT(*)` and an `OFFSET` that grow with depth. The contract publishes it as the parameter's `maximum`, and a deeper page is a 400 `validation_error`.
 - **Optional `PATCH` body.** An empty `PATCH` changes nothing, as `{}` does. A required body is an oasdiff ERR (`request-body-became-required`), so Ninja's one-item `allOf` and oasdiff's `--flatten-allof` are needed.
 - **`UTCDateTime`.** Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0022](0022-request-fields-validate-strictly.md)).
 - **JSON bytes.**

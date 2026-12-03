@@ -565,7 +565,11 @@ NINJA_DESCRIPTION = (
 )
 NINJA_VERSION = "1.0.0"
 NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
-NINJA_PAGINATION_CLASS = "core.api.pagination.LimitPageNumberPagination"
+# Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
+# most 100. core.api.pagination.MAX_PAGE caps the page number.
+NINJA_PAGINATION_CLASS = "core.api.pagination.PageNumberPagination"
+NINJA_PAGINATION_PER_PAGE = 20
+NINJA_MAX_PER_PAGE_SIZE = 100
 NINJA_NUM_PROXIES = TRUSTED_PROXY_COUNT
 NINJA_DEFAULT_THROTTLE_RATES = {
     "anon": _env.DJANGO_THROTTLE_ANON_RATE,
@@ -574,9 +578,6 @@ NINJA_DEFAULT_THROTTLE_RATES = {
 }
 # A bad rate is a 500 on every request: refuse it at startup.
 assert_throttle_rates(NINJA_DEFAULT_THROTTLE_RATES)
-
-# Deepest page LimitPageNumberPagination serves; deeper pages are a 404.
-API_MAX_PAGE_NUMBER = _env.DJANGO_API_MAX_PAGE_NUMBER
 
 CORS_URLS_REGEX = r"^/(api|_allauth)/.*$"
 CORS_ALLOWED_ORIGINS = _env.CORS_ALLOWED_ORIGINS

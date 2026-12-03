@@ -78,16 +78,14 @@ class TestUsersAPI:
 
         assert response.status_code == HTTPStatus.OK
         assert response.json() == {
-            "count": 1,
-            "next": None,
-            "previous": None,
-            "results": [
+            "items": [
                 {
                     "id": str(user.public_id),
                     "url": f"http://testserver/api/v1/users/{user.public_id}/",
                     "name": user.name,
                 },
             ],
+            "count": 1,
         }
         assert f"/api/v1/users/{other.public_id}/" not in str(response.json())
 

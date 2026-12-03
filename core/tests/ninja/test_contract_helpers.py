@@ -1,4 +1,4 @@
-"""Direct coverage of parsers, throttles and pagination helpers."""
+"""Direct coverage of parsers, throttles and the cached-count paginator."""
 
 from __future__ import annotations
 
@@ -12,28 +12,10 @@ from django.test import RequestFactory
 
 from apps.users.models import User
 from core.api.exceptions import _ninja_validation_fields
-from core.api.pagination import LimitPageNumberPagination
-from core.api.pagination import _set_query_param
 from core.api.parsers import JSONParser
 from core.api.throttling import ScopedThrottle
 from core.tests.ninja.pagination_views import _list
 from core.tests.ninja.pagination_views import cached_count_api
-
-
-def test_set_query_param_sorts_keeps_lists_and_removes() -> None:
-    url = "http://testserver/api/v1/users/?foo=b&foo=a&page_size=1&page=2"
-    assert _set_query_param(url, "page", "3") == (
-        "http://testserver/api/v1/users/?foo=b&foo=a&page=3&page_size=1"
-    )
-    assert _set_query_param(url, "page", None) == (
-        "http://testserver/api/v1/users/?foo=b&foo=a&page_size=1"
-    )
-
-
-def test_pagination_counts_a_plain_list() -> None:
-    paginator = LimitPageNumberPagination()
-    items = ["a", "b"]
-    assert paginator.count_items(items) == len(items)
 
 
 def test_scoped_throttle_takes_the_rate_of_its_scope() -> None:
@@ -72,12 +54,10 @@ def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
 
 
 @pytest.mark.django_db
-def test_empty_queryset_past_first_page_is_404() -> None:
-
+def test_an_empty_queryset_is_an_empty_page_on_any_page() -> None:
     api = cached_count_api(User.objects.none)
-    response = _list(api, "?page=2")
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {"code": "not_found", "detail": "Not Found"}
-    first = _list(api, "?page=1")
-    assert first.status_code == HTTPStatus.OK
-    assert first.json()["results"] == []
+
+    for page in ("1", "2"):
+        response = _list(api, f"?page={page}")
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"items": [], "count": 0}

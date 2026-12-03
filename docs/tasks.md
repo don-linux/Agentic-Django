@@ -254,7 +254,7 @@ from apps.reports.selectors import report_run_visible
 from apps.reports.services import report_request
 from apps.users.models import User
 from core.api.auth import request_user
-from core.api.pagination import LimitPageNumberPagination
+from core.api.pagination import PageNumberPagination
 from core.api.responses import LIST_ERRORS
 from core.api.responses import LOOKUP_ERRORS
 from core.api.responses import WRITE_ERRORS
@@ -307,7 +307,7 @@ def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
     operation_id="reports_list",
     url_name="report-list",
 )
-@paginate(LimitPageNumberPagination)
+@paginate(PageNumberPagination)
 def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
     return report_run_list(user=request_user(request, User))
 

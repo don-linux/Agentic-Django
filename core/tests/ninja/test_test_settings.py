@@ -21,14 +21,6 @@ RATES_WITH_A_SCOPE_IN_BASE = (
 )
 
 
-# config/settings/test.py: API_MAX_PAGE_NUMBER = 1000.
-TEST_PAGE_CAP = 1000
-
-
-def test_test_settings_pin_the_api_page_cap() -> None:
-    assert django_settings.API_MAX_PAGE_NUMBER == TEST_PAGE_CAP
-
-
 def test_a_scoped_rate_of_base_exists_in_the_test_settings() -> None:
     # Without it, the endpoint that uses the scope raises ImproperlyConfigured in
     # every test, although it works in development and production.

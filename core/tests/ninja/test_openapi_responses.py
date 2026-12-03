@@ -1,8 +1,9 @@
 """docs/openapi.json declares every status the runtime answers (docs/api.md).
 
 Every operation lists 406/429, and 401/403 unless it is public; writes add
-400/415, lookups add 404, paginated lists (a page or cursor parameter) add 404
-and 400, and the WWW-Authenticate and Retry-After headers are documented.
+400/415, lookups add 404, paginated lists (a page or cursor parameter) add 400,
+cursor lists also 404, and the WWW-Authenticate and Retry-After headers are
+documented.
 oasdiff does not flag a removed error response, so this test is the only guard.
 """
 
@@ -39,14 +40,18 @@ def _expected_codes(path: str, method: str, op: dict[str, Any]) -> set[str]:
         expected -= {"401", "403"}
     if method in {"POST", "PUT", "PATCH"}:
         expected |= WRITE
-    query = {p["name"] for p in op.get("parameters", []) if p["in"] == "query"}
-    paginated = bool(query & PAGE_PARAMETERS)
-    if "{" in path or paginated:
+    query = _query(op)
+    if "{" in path or "cursor" in query:
+        # A cursor the server did not issue is a 404 (docs/api.md#pagination).
         expected.add("404")
-    if paginated:
+    if query & PAGE_PARAMETERS:
         # A malformed page, page_size or cursor (docs/api.md#pagination).
         expected.add("400")
     return expected
+
+
+def _query(op: dict[str, Any]) -> set[str]:
+    return {p["name"] for p in op.get("parameters", []) if p["in"] == "query"}
 
 
 def test_every_operation_declares_the_shared_error_responses() -> None:
@@ -58,6 +63,19 @@ def test_every_operation_declares_the_shared_error_responses() -> None:
         assert expected <= codes, (path, method, sorted(expected - codes))
 
 
+def test_a_page_number_list_declares_no_404() -> None:
+    # A page past the last one is a 200 with no items.
+    lists = [
+        (path, op)
+        for (path, _method), op in _operations().items()
+        if "page" in _query(op) and "{" not in path
+    ]
+
+    assert lists
+    for path, op in lists:
+        assert "404" not in {str(code) for code in op["responses"]}, path
+
+
 def test_only_a_public_operation_may_leave_out_401_and_403() -> None:
     public: dict[str, Any] = {"operationId": "things_retrieve", "responses": {}}
     private = {**public, "security": [{"XSessionTokenAuth": []}]}
@@ -65,14 +83,22 @@ def test_only_a_public_operation_may_leave_out_401_and_403() -> None:
     assert {"401", "403"} <= _expected_codes("/api/v1/things/", "GET", private)
 
 
-@pytest.mark.parametrize("parameter", ["page", "cursor"])
-def test_a_paginated_list_is_recognized_by_its_parameters(parameter: str) -> None:
+@pytest.mark.parametrize(
+    ("parameter", "expected", "absent"),
+    [("page", {"400"}, {"404"}), ("cursor", {"400", "404"}, set())],
+)
+def test_a_paginated_list_is_recognized_by_its_parameters(
+    parameter: str, expected: set[str], absent: set[str]
+) -> None:
     op: dict[str, Any] = {
         "operationId": "things_feed",
         "parameters": [{"name": parameter, "in": "query"}],
         "security": [{"XSessionTokenAuth": []}],
     }
-    assert {"400", "404"} <= _expected_codes("/api/v1/things/", "GET", op)
+    codes = _expected_codes("/api/v1/things/", "GET", op)
+
+    assert expected <= codes
+    assert not absent & codes
 
 
 def test_error_responses_document_their_headers() -> None:
@@ -116,6 +142,7 @@ def test_statuses_seen_at_runtime_are_declared(user: User) -> None:
     probes = [
         ("GET", "/api/v1/users/", {}, None),
         ("GET", "/api/v1/users/?page=99", {}, None),
+        ("GET", "/api/v1/users/?page=1001", {}, None),
         ("GET", "/api/v1/users/?page=abc", {}, None),
         ("GET", "/api/v1/users/?page_size=0", {}, None),
         ("GET", "/api/v1/users/me/", {"HTTP_ACCEPT": "text/html"}, None),

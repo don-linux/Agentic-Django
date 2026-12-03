@@ -102,6 +102,7 @@ def test_expired_session_token_is_401() -> None:
         ("page=last", "page", "int_parsing"),
         ("page=0", "page", "greater_than_equal"),
         ("page=-1", "page", "greater_than_equal"),
+        ("page=1001", "page", "less_than_equal"),
         ("page_size=abc", "page_size", "int_parsing"),
         ("page_size=0", "page_size", "greater_than_equal"),
         ("page_size=-1", "page_size", "greater_than_equal"),
@@ -119,16 +120,19 @@ def test_users_list_rejects_a_malformed_page_or_page_size(
 
 
 @pytest.mark.django_db
-def test_users_list_cuts_a_page_size_above_100_and_404s_past_the_last_page(
+def test_users_list_cuts_a_page_size_above_100_and_empties_past_the_last_page(
     user: User, user_client: Client
 ) -> None:
     listed = user_client.get("/api/v1/users/?page_size=101")
     past_the_end = user_client.get("/api/v1/users/?page=2")
+    deepest = user_client.get("/api/v1/users/?page=1000")
 
     assert listed.status_code == HTTPStatus.OK
     assert listed.json()["count"] == 1
-    assert past_the_end.status_code == HTTPStatus.NOT_FOUND
-    assert past_the_end.json() == {"code": "not_found", "detail": "Not Found"}
+    assert past_the_end.status_code == HTTPStatus.OK
+    assert past_the_end.json() == {"items": [], "count": 1}
+    assert deepest.status_code == HTTPStatus.OK
+    assert deepest.json() == {"items": [], "count": 1}
 
 
 @pytest.mark.django_db
@@ -161,7 +165,7 @@ def test_staff_and_superuser_still_see_only_themselves() -> None:
     listed = client.get("/api/v1/users/")
     assert listed.status_code == HTTPStatus.OK
     assert listed.json()["count"] == 1
-    assert listed.json()["results"][0]["id"] == str(staff.public_id)
+    assert listed.json()["items"][0]["id"] == str(staff.public_id)
 
     for method in ("get", "patch"):
         request = getattr(client, method)

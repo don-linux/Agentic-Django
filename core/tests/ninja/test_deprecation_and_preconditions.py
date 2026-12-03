@@ -19,6 +19,7 @@ from ninja import Router
 from ninja.testing import TestClient
 
 from core.api.deprecation import deprecate
+from core.api.responses import CURSOR_LIST_ERRORS
 from core.api.responses import GONE_ERRORS
 from core.api.responses import LIST_ERRORS
 from core.api.responses import LOOKUP_ERRORS
@@ -152,10 +153,17 @@ def test_the_schema_publishes_the_deprecation_and_the_precondition() -> None:
     ("errors", "expected"),
     [
         (LOOKUP_ERRORS, "Not found, or not visible to the caller."),
-        (LIST_ERRORS, "a page past the last one"),
+        (CURSOR_LIST_ERRORS, "a cursor the server did not issue"),
     ],
 )
-def test_a_list_404_mentions_pages_and_a_lookup_404_does_not(
+def test_a_cursor_list_404_mentions_the_cursor_and_a_lookup_404_does_not(
     errors: dict[int, object], expected: str
 ) -> None:
     assert expected in response_docs(errors)["responses"][404]["description"]
+
+
+def test_a_page_number_list_documents_400_and_no_404() -> None:
+    responses = response_docs(LIST_ERRORS)["responses"]
+
+    assert HTTPStatus.NOT_FOUND not in responses
+    assert responses[HTTPStatus.BAD_REQUEST]["description"].startswith("Validation")

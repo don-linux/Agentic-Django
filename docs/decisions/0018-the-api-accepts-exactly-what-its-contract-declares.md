@@ -19,7 +19,7 @@
 
 The server accepts exactly what `docs/openapi.json` declares, and the schema declares everything the server requires:
 
-- **List parameters.** `page` and `page_size` are whole numbers of at least 1, as in Ninja's `PageNumberPagination`. Anything else is a 400 `validation_error`, which list operations declare. A `page_size` above 100 is cut to 100, as Ninja does, and a page past the last one is a 404.
+- **List parameters.** `page` and `page_size` are whole numbers of at least 1, as in Ninja's `PageNumberPagination`, and `page` is at most 1000 ([0021](0021-contract-details-the-template-keeps.md)). Anything else is a 400 `validation_error`, which list operations declare. A `page_size` above 100 is cut to 100, and a page past the last one is a 200 with no items, as Ninja does.
 - **Request bodies.** A value of another JSON type is a 400 ([0022](0022-request-fields-validate-strictly.md)). A read-only key such as `id` is `unknown_field` like any other key. Strings are stored as sent, so `maxLength` counts every character.
 - **Validation order.** Ninja validates the path, the query and the body before the view looks anything up, so an invalid request is a 400 whether or not the object exists.
 - **The conformance test.** `core/tests/test_openapi_conformance.py` runs every schemathesis check with no `filter_failure`. Its generation settings are:
@@ -32,7 +32,7 @@ See [api.md#contract-conformance](../api.md#contract-conformance).
 ## Consequences
 
 - A conformance failure is a server bug or a schema bug. There is no exception list to grow.
-- `minimum: 1` on `page` and `page_size` sits inside `anyOf[integer, null]`, which oasdiff 1.39.0 does not report. The parameters stay nullable, because removing `null` is an oasdiff ERR.
+- The schema publishes the ranges as Ninja's inputs declare them: `page` is an integer with `minimum: 1` and `maximum: 1000`, and `page_size` is `anyOf[integer, null]` with `minimum: 1` on the integer.
 - NUL and lone surrogates are tested directly (`core/tests/ninja/test_storable_text.py`), because schemathesis generates neither.
 
 ## Alternatives

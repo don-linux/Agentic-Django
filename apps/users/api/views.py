@@ -24,7 +24,7 @@ from apps.users.selectors import user_list
 from apps.users.selectors import user_visible
 from apps.users.services import user_update
 from core.api.auth import request_user
-from core.api.pagination import LimitPageNumberPagination
+from core.api.pagination import PageNumberPagination
 from core.api.responses import LIST_ERRORS
 from core.api.responses import LOOKUP_ERRORS
 from core.api.responses import READ_ERRORS
@@ -108,7 +108,7 @@ def _apply_update(user: User, data: dict[str, Any]) -> User:
     url_name="user-list",
     summary="List users",
 )
-@paginate(LimitPageNumberPagination)
+@paginate(PageNumberPagination)
 def users_list(request: HttpRequest) -> QuerySet[User]:
     return user_list(user=request_user(request, User))
 

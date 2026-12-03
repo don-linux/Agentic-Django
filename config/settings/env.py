@@ -106,7 +106,6 @@ class BaseEnv(EnvironmentVariables):
     FRONTEND_URL: str = "http://localhost:3000"
     DJANGO_THROTTLE_ANON_RATE: str = "60/min"
     DJANGO_THROTTLE_USER_RATE: str = "600/min"
-    DJANGO_API_MAX_PAGE_NUMBER: int = 1000
     CORS_ALLOWED_ORIGINS: CommaList = []
 
 

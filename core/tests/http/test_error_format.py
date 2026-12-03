@@ -23,11 +23,14 @@ class TestErrorCodesThroughTheApi:
             "detail": "Unauthorized",
         }
 
-    def test_invalid_page_is_404_not_found(self, user_client: Client) -> None:
-        response = user_client.get("/api/v1/users/?page=99")
+    def test_a_page_above_the_cap_is_400_validation_error(
+        self, user_client: Client
+    ) -> None:
+        response = user_client.get("/api/v1/users/?page=1001")
 
-        assert response.status_code == HTTPStatus.NOT_FOUND
-        assert response.json()["code"] == "not_found"
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+        assert response.json()["code"] == "validation_error"
+        assert list(response.json()["fields"]) == ["page"]
 
     def test_unsupported_method_is_405(self, user: User, user_client: Client) -> None:
         response = user_client.delete(f"/api/v1/users/{user.public_id}/")
