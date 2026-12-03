@@ -400,6 +400,46 @@ def test_a_q_0_without_parameters_still_refuses(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
+    "accept",
+    [
+        # RFC 9110 section 5.6.6: parameters = *( OWS ";" OWS [ parameter ] ),
+        # so a parameter may be empty. An empty one is no parameter: the q=0
+        # range still covers the media type and refuses it over */*.
+        "*/*, application/json;;q=0",
+        "*/*, application/json; ;q=0",
+        "*/*, application/json;q=0;",
+    ],
+)
+def test_an_empty_parameter_is_no_parameter(
+    client: Client, admin_client: Client, accept: str
+) -> None:
+    for caller in (client, admin_client):
+        response = caller.get("/api/v1/users/me/", headers={"Accept": accept})
+        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE, accept
+        assert response.json() == NOT_ACCEPTABLE, accept
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "accept",
+    [
+        # The negative case: a real parameter beside an empty one still makes
+        # the q=0 range refuse only its variant, and an empty parameter alone
+        # accepts.
+        "*/*, application/json;;charset=utf-8;q=0",
+        "application/json;",
+    ],
+)
+def test_a_real_parameter_beside_an_empty_one_still_counts(
+    admin_client: Client, accept: str
+) -> None:
+    response = admin_client.get("/api/v1/users/me/", headers={"Accept": accept})
+    assert response.status_code == HTTPStatus.OK, accept
+    assert response["Content-Type"] == JSON, accept
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
     ("path", "accept", "content_type", "start"),
     [
         # The negative case: above 0 a range with parameters still covers the
