@@ -178,7 +178,7 @@ If the selector is cached, also test: a second read makes zero queries (`cache_w
 
 `core/tests/test_openapi_conformance.py` already sends the new operations requests generated from the schema (schemathesis), and fails on any response the schema does not describe. Fix the server or the schema: the test has no exceptions ([api.md#contract-conformance](../../../docs/api.md#contract-conformance)). For a detail route, add a factory to its `OWNED_IDS` that returns the `public_id` of an object the caller owns; without it every generated request to the route is a 404.
 
-If the operation has a scoped throttle, test that the N+1th call returns `429` `throttled`. Set the rate with the `throttle_rates` fixture (`core/tests/ninja/adapters.py`); a test under `tests/http/` never patches Ninja itself.
+If the operation has a scoped throttle, test that the N+1th call returns `429` `throttled`, at the rate the scope has in `NINJA_DEFAULT_THROTTLE_RATES`: the test settings keep it. A throttle reads its rate once, when it is built, so a test never patches rates; a test under `tests/http/` never patches Ninja itself.
 
 Fix N+1 queries in the selector (`select_related` / `prefetch_related`); do not widen `ZEAL_ALLOWLIST` except for third-party models (`config/settings/test.py`). Paginated querysets must be ordered (`UnorderedObjectListWarning` is an error). Do not add `pytest` markers without registering them in `pyproject.toml`. Do not change coverage `fail_under`: it stays at 98.
 

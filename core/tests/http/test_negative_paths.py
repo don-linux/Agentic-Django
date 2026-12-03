@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
     from pytest_django.fixtures import Settings
 
-    from conftest import ThrottleRates
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
@@ -623,10 +622,8 @@ def test_unhandled_database_error_on_the_users_list_is_a_json_500(
 
 
 @pytest.mark.django_db
-def test_users_me_returns_429_with_retry_after(
-    user: User, throttle_rates: ThrottleRates
-) -> None:
-    throttle_rates({"user": "2/min", "anon": "100/min"})
+@pytest.mark.usefixtures("throttled_api")
+def test_users_me_returns_429_with_retry_after(user: User) -> None:
     client = Client()
     client.force_login(user)
 

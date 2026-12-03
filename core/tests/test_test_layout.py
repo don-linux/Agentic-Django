@@ -249,7 +249,7 @@ def test_the_test_import_check_flags_every_way_of_importing_one(source: str) -> 
         "from core.tests.cache_helpers import _login\n",
         "from apps.users.tests.factories import UserFactory\n",
         "from django.test import Client\n",
-        "from conftest import ThrottleRates\n",
+        "from conftest import TrustedProxies\n",
         'ROOT_URLCONF = "core.tests.ninja.test_schema"\n',
     ],
 )

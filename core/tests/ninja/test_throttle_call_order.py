@@ -1,6 +1,6 @@
 """Pin the Ninja call order core.api.throttling relies on (docs/typing.md).
 
-RefreshingRateMixin keeps each check's state on a per-thread copy and reads it
+PerRequestStateMixin keeps each check's state on a per-thread copy and reads it
 back in wait(). That is only correct while Ninja calls a throttle's wait()
 right after its own allow_request() returned False, in the same thread and
 with no other allow_request() of that throttle in between (django-ninja 1.8.0

@@ -3,11 +3,11 @@ Ninja's throttles, with the client IP from core.net.
 
 AnonThrottle, UserThrottle and ScopedThrottle extend Ninja's AnonRateThrottle,
 UserRateThrottle and SimpleRateThrottle. get_ident is core.net.get_client_ip
-(TRUSTED_PROXY_COUNT, blank hops skipped). A rate passed to the constructor
-("10/min", as in Ninja's docs) is fixed. A rate from
-NINJA_DEFAULT_THROTTLE_RATES is read again from SimpleRateThrottle.THROTTLE_RATES
-on each request, which is what the throttle_rates test fixture patches
-(core/tests/ninja/adapters.py). Ninja does not catch cache errors: ValkeyCache
+(TRUSTED_PROXY_COUNT, blank hops skipped). The rate is read once, when the
+throttle is built, as Ninja does: the one passed to the constructor ("10/min",
+as in Ninja's docs) or the scope's in NINJA_DEFAULT_THROTTLE_RATES. A test that
+needs a low global rate serves the API from core/tests/throttled_urls.py
+(the throttled_api fixture). Ninja does not catch cache errors: ValkeyCache
 fails open, so while Valkey is down the throttles stop counting instead of
 failing requests (docs/security.md#valkey-outages). See
 https://django-ninja.dev/guide/throttling/ and django-ninja 1.8.0
@@ -45,38 +45,30 @@ class IdentMixin(SimpleRateThrottle):
         return get_client_ip(request)
 
 
-class RefreshingRateMixin(SimpleRateThrottle):
-    """Checks each request on a per-thread copy, with the scope's rate read again."""
-
-    def __init__(self, rate: str | None = None) -> None:
-        # An explicit rate ("10/min" as in Ninja's docs) is fixed; only a rate
-        # read from NINJA_DEFAULT_THROTTLE_RATES is refreshed per request.
-        self._fixed_rate = rate
-        super().__init__(rate)
+class PerRequestStateMixin(SimpleRateThrottle):
+    """Checks each request on a per-thread copy of the shared throttle."""
 
     @override
     def allow_request(self, request: HttpRequest) -> bool:
-        worker: RefreshingRateMixin = copy.copy(self)
-        worker.rate = self._fixed_rate or worker.get_rate()
-        worker.num_requests, worker.duration = worker.parse_rate(worker.rate)
+        worker: PerRequestStateMixin = copy.copy(self)
         setattr(_STATE, f"throttle_{id(self)}", worker)
-        return super(RefreshingRateMixin, worker).allow_request(request)
+        return super(PerRequestStateMixin, worker).allow_request(request)
 
     @override
     def wait(self) -> float | None:
-        worker: RefreshingRateMixin = getattr(_STATE, f"throttle_{id(self)}", self)
-        return super(RefreshingRateMixin, worker).wait()
+        worker: PerRequestStateMixin = getattr(_STATE, f"throttle_{id(self)}", self)
+        return super(PerRequestStateMixin, worker).wait()
 
 
-class AnonThrottle(IdentMixin, RefreshingRateMixin, AnonRateThrottle):
+class AnonThrottle(IdentMixin, PerRequestStateMixin, AnonRateThrottle):
     pass
 
 
-class UserThrottle(IdentMixin, RefreshingRateMixin, UserRateThrottle):
+class UserThrottle(IdentMixin, PerRequestStateMixin, UserRateThrottle):
     pass
 
 
-class ScopedThrottle(IdentMixin, RefreshingRateMixin, SimpleRateThrottle):
+class ScopedThrottle(IdentMixin, PerRequestStateMixin, SimpleRateThrottle):
     """SimpleRateThrottle for a named per-endpoint scope, per user or client IP."""
 
     def __init__(self, rate: str | None = None, scope: str | None = None) -> None:

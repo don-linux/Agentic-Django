@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 
     from apps.users.models import User
     from conftest import CacheWrites
-    from conftest import ThrottleRates
 
 pytestmark = [pytest.mark.valkey, pytest.mark.django_db]
 
@@ -167,13 +166,11 @@ def test_two_workers_share_one_cache(
     assert second_worker().get("written-by-one") == "read-by-the-other"
 
 
+@pytest.mark.usefixtures("throttled_api")
 def test_the_api_answers_429_from_the_shared_counter(
     valkey: ValkeyCache,
-    throttle_rates: ThrottleRates,
     user_client: Client,
 ) -> None:
-    throttle_rates({"anon": "100/min", "user": "2/min"})
-
     responses = [user_client.get(ME_URL) for _ in range(3)]
 
     assert [response.status_code for response in responses] == [

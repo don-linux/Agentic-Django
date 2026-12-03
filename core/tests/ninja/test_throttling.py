@@ -90,6 +90,25 @@ def test_anonymous_limit_returns_429_with_retry_after(
     assert int(response.headers["Retry-After"]) > 0
 
 
+def test_a_rate_is_read_once_when_the_throttle_is_built(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As Ninja's own throttles: SimpleRateThrottle.__init__ reads the rate
+    # (django-ninja 1.8.0 ninja/throttling.py). Rates changed afterwards do not
+    # reach a throttle that is already built.
+    _rates(monkeypatch, anon="2/min", user="100/min")
+    api = _open_api()
+    _rates(monkeypatch, anon="1/min", user="100/min")
+
+    statuses = [client_get(api).status_code for _ in range(3)]
+
+    assert statuses == [
+        HTTPStatus.OK,
+        HTTPStatus.OK,
+        HTTPStatus.TOO_MANY_REQUESTS,
+    ]
+
+
 @pytest.mark.django_db
 def test_scoped_limit_applies_only_to_its_view(
     monkeypatch: pytest.MonkeyPatch,

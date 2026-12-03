@@ -29,11 +29,10 @@ if TYPE_CHECKING:
 
     ConstantQueriesCheck = Callable[[Callable[[], object], Callable[[], object]], None]
     CacheWrites = Callable[[], AbstractContextManager[list[Callable[[], object]]]]
-    ThrottleRates = Callable[[dict[str, str]], None]
     TrustedProxies = Callable[[int], override_settings]
 
-# Fixture modules: the adapters between framework-neutral tests and Ninja
-# (throttle_rates, trusted_proxies) and the real-Valkey fixtures.
+# Fixture modules: the adapter between framework-neutral tests and Ninja
+# (trusted_proxies) and the real-Valkey fixtures.
 pytest_plugins = ["core.tests.ninja.adapters", "core.tests.valkey_fixtures"]
 
 # Celery reads this variable before the Django setting, so a shell that exports it
@@ -65,6 +64,16 @@ def on_commit_errors() -> Iterator[list[logging.LogRecord]]:
     """
     with unchecked_on_commit_errors() as records:
         yield records
+
+
+@pytest.fixture
+def throttled_api(settings: Settings) -> None:
+    """
+    Serve /api/v1/ with the global throttles at anon 100/min and user 2/min.
+
+    See core/tests/throttled_urls.py.
+    """
+    settings.ROOT_URLCONF = "core.tests.throttled_urls"
 
 
 @pytest.fixture(autouse=True)
