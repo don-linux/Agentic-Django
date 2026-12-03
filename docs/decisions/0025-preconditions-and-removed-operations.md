@@ -17,7 +17,7 @@ Every project would write both, and both answer a valid request with a status th
 - **`If-Match` is a required header in the contract.** A write that checks a precondition takes `core.api.schemas.IfMatch`, so a request without the header does not match the schema and is a 400 like any missing parameter. 428 is not used.
 - **Deprecation ships in core.** `core.api.deprecation.deprecate` sets the three headers and raises a 410 `gone` after the sunset date. The operation also sets `deprecated=True`.
 - **The maps and CORS follow.** `GONE_ERRORS` and `PRECONDITION_ERRORS` declare the statuses, `response_docs(..., etag=True)` the `ETag` header. Browsers may send `If-Match` and read `ETag`, `Deprecation`, `Sunset` and `Link`.
-- **The conformance test accepts 410 and 412 for a valid request,** as schemathesis already accepts 409: the generator cannot know a sunset date or the current version.
+- **The conformance test accepts 410 and 412 for a valid request where the contract can answer them,** as schemathesis already accepts 409: the generator cannot know a sunset date or the current version. 410 is accepted on a deprecated operation that declares it, and 412 on one that takes `If-Match`; the test reads both from the served schema, so any other operation that answers them fails.
 
 See [api.md#optimistic-concurrency](../api.md#optimistic-concurrency) and [api.md#deprecating-endpoints-and-fields](../api.md#deprecating-endpoints-and-fields).
 
