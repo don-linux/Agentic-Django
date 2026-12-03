@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.test import override_settings
-from django.urls import get_resolver
 
 from core.tests.routes import _routes
+from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -105,7 +105,7 @@ def route_naming_problems(routes: list[str]) -> list[str]:
 
 
 def test_api_routes_are_kebab_case_with_trailing_slash() -> None:
-    routes = _routes(get_resolver().url_patterns)
+    routes = _routes(root_urlpatterns())
 
     assert any(route.startswith("api/v1/users/") for route in routes)
     assert route_naming_problems(routes) == []

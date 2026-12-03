@@ -3,9 +3,19 @@
 from __future__ import annotations
 
 import re
+from importlib import import_module
 
+from django.conf import settings
 from django.urls import URLPattern
 from django.urls import URLResolver
+
+
+def root_urlpatterns() -> list[URLPattern | URLResolver]:
+    """The urlpatterns of ROOT_URLCONF, the list Django resolves every path with."""
+    urlpatterns: list[URLPattern | URLResolver] = import_module(
+        settings.ROOT_URLCONF
+    ).urlpatterns
+    return urlpatterns
 
 
 def _routes(patterns: list[URLPattern | URLResolver], prefix: str = "") -> list[str]:

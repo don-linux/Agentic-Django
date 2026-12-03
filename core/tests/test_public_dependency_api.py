@@ -6,7 +6,12 @@ a deprecation (allauth keeps such helpers under ``*.internal``; Ninja, Django
 and Pydantic mark them with a leading underscore). ``importlib.import_module``
 and ``__import__`` with a literal module count as imports. The project's code
 is config/, apps/, core/, scripts/, manage.py and conftest.py, with their
-tests. This check sees imports only; attribute access is not typed here.
+tests.
+
+Django also has public-looking modules and names that its reference does not
+document, so no deprecation covers them either: UNDOCUMENTED lists the ones the
+template has used. Their names are caught when imported or read as an
+attribute; other attribute access is not typed here.
 """
 
 from __future__ import annotations
@@ -21,6 +26,14 @@ SOURCES = ("config", "apps", "core", "scripts")
 ROOT_MODULES = ("manage.py", "conftest.py")
 FIRST_PARTY = {*SOURCES, "conftest", "manage", "__future__"}
 IMPORT_CALLS = {"import_module", "__import__"}
+# Not in Django's reference (docs/ref/): the reference of django.urls documents
+# reverse, reverse_lazy, resolve and get_script_prefix, not these. The admin's
+# delete confirmation builds on django.db.models.deletion.Collector, which is
+# not documented either.
+UNDOCUMENTED_MODULES = frozenset(
+    {"django.core.handlers.exception", "django.db.models.deletion"}
+)
+UNDOCUMENTED_NAMES = frozenset({"get_resolver", "get_urlconf", "resolve_error_handler"})
 
 
 def _is_private(part: str) -> bool:
@@ -40,7 +53,7 @@ def _imported_by_call(node: ast.Call) -> str | None:
 
 
 def _private_imports(source: str) -> list[str]:
-    """`module` or `module:name` for every private third-party import in source."""
+    """`module`, `module:name` or `.name` for every private or undocumented use."""
     found = []
     for node in ast.walk(ast.parse(source)):
         pairs: list[tuple[str, str | None]]
@@ -50,17 +63,31 @@ def _private_imports(source: str) -> list[str]:
             pairs = [(node.module, alias.name) for alias in node.names]
         elif isinstance(node, ast.Call) and (module := _imported_by_call(node)):
             pairs = [(module, None)]
+        elif isinstance(node, ast.Attribute) and node.attr in UNDOCUMENTED_NAMES:
+            found.append(f".{node.attr}")
+            continue
         else:
             continue
         for module, name in pairs:
             parts = module.split(".")
             if parts[0] in FIRST_PARTY:
                 continue
-            if any(_is_private(part) for part in parts):
+            if any(_is_private(part) for part in parts) or _is_undocumented(module):
                 found.append(module)
-            elif name is not None and _is_private(name):
+            elif name is not None and (
+                _is_private(name)
+                or _is_undocumented(f"{module}.{name}")
+                or (parts[0] == "django" and name in UNDOCUMENTED_NAMES)
+            ):
                 found.append(f"{module}:{name}")
     return found
+
+
+def _is_undocumented(module: str) -> bool:
+    return any(
+        module == undocumented or module.startswith(f"{undocumented}.")
+        for undocumented in UNDOCUMENTED_MODULES
+    )
 
 
 def _project_modules() -> list[Path]:
@@ -111,6 +138,29 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
         ),
         ("__import__('ninja._compatibility')", ["ninja._compatibility"]),
         ("import importlib\nimportlib.import_module('ninja.throttling')", []),
+        (
+            "from django.core.handlers.exception import get_exception_response",
+            ["django.core.handlers.exception"],
+        ),
+        (
+            "from django.core.handlers import exception",
+            ["django.core.handlers:exception"],
+        ),
+        (
+            "from django.db.models.deletion import Collector",
+            ["django.db.models.deletion"],
+        ),
+        ("import django.db.models.deletion", ["django.db.models.deletion"]),
+        ("from django.urls import get_resolver", ["django.urls:get_resolver"]),
+        ("from django.urls import get_urlconf", ["django.urls:get_urlconf"]),
+        (
+            "resolver.resolve_error_handler(404)(request)",
+            [".resolve_error_handler"],
+        ),
+        ("import django.urls\ndjango.urls.get_resolver()", [".get_resolver"]),
+        ("from django.urls import reverse", []),
+        ("from django.db.models import ProtectedError", []),
+        ("from core.urls import get_resolver", []),
     ],
     ids=[
         "internal-module",
@@ -121,9 +171,20 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
         "import-module-call",
         "dunder-import-call",
         "import-module-call-public",
+        "undocumented-module",
+        "undocumented-module-as-name",
+        "undocumented-deletion",
+        "undocumented-deletion-import",
+        "undocumented-name",
+        "undocumented-urlconf",
+        "undocumented-attribute",
+        "undocumented-attribute-call",
+        "documented-reverse",
+        "documented-protected-error",
+        "first-party-namesake",
     ],
 )
-def test_the_check_tells_private_from_public_imports(
+def test_the_check_tells_private_and_undocumented_from_public_imports(
     source: str, expected: list[str]
 ) -> None:
     assert _private_imports(source) == expected

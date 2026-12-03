@@ -14,10 +14,10 @@ from typing import TYPE_CHECKING
 import pytest
 from django.urls import URLPattern
 from django.urls import URLResolver
-from django.urls import get_resolver
 
 from core.api.api import api
 from core.api.negotiation import _allow_header
+from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -141,7 +141,7 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
     # Ninja's api-root always raises 404 (ninja/openapi/views.py default_home).
     routes = [
         (route, name)
-        for route, name in _api_routes(get_resolver().url_patterns)
+        for route, name in _api_routes(root_urlpatterns())
         if name != "api-root"
     ]
     assert {name for _, name in routes} >= {

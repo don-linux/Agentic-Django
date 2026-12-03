@@ -14,11 +14,11 @@ from typing import Any
 import pytest
 from django.test import Client
 from django.test import override_settings
-from django.urls import get_resolver
 
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 from core.tests.routes import _routes
+from core.tests.routes import root_urlpatterns
 
 pytestmark = pytest.mark.django_db
 
@@ -38,7 +38,7 @@ def allauth_slashed_leaf_routes(routes: list[str]) -> list[str]:
 
 
 def test_allauth_headless_leaf_routes_have_no_trailing_slash() -> None:
-    slashed = allauth_slashed_leaf_routes(_routes(get_resolver().url_patterns))
+    slashed = allauth_slashed_leaf_routes(_routes(root_urlpatterns()))
     assert slashed == []
 
 
@@ -163,7 +163,7 @@ def test_no_allauth_route_answers_500_to_an_anonymous_request() -> None:
     client = Client(raise_request_exception=False)
     routes = [
         route
-        for route in _routes(get_resolver().url_patterns)
+        for route in _routes(root_urlpatterns())
         if route.startswith("_allauth/") and "<" not in route
     ]
     methods = ("get", "post", "put", "patch", "delete", "options", "head", "trace")
