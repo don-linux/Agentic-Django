@@ -17,7 +17,7 @@ ninja/throttling.py.
 from __future__ import annotations
 
 import copy
-import threading
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 from typing import override
 
@@ -32,11 +32,14 @@ if TYPE_CHECKING:
 
 
 # One throttle instance serves every request of a process (core/api/api.py), and
-# Ninja's SimpleRateThrottle keeps key/history/now on it, which threads would
-# share. Each check runs on a per-thread copy instead; Ninja calls
-# wait() right after allow_request() in the same thread (ninja/operation.py);
-# core/tests/ninja/test_throttle_call_order.py pins that order.
-_STATE = threading.local()
+# Ninja's SimpleRateThrottle keeps key/history/now on it, which concurrent
+# requests would share (https://github.com/vitalik/django-ninja/pull/1857, open).
+# Each check runs on a copy kept in this ContextVar, which every thread and every
+# asyncio task sees on its own. Ninja calls wait() right after allow_request() in
+# the same thread or task (ninja/operation.py);
+# core/tests/ninja/test_throttle_call_order.py pins that order, and
+# core/tests/ninja/test_throttle_state.py the isolation.
+_WORKERS: ContextVar[dict[int, PerRequestStateMixin]] = ContextVar("throttle_workers")
 
 
 class IdentMixin(SimpleRateThrottle):
@@ -46,17 +49,19 @@ class IdentMixin(SimpleRateThrottle):
 
 
 class PerRequestStateMixin(SimpleRateThrottle):
-    """Checks each request on a per-thread copy of the shared throttle."""
+    """Checks each request on a copy of the shared throttle, one per context."""
 
     @override
     def allow_request(self, request: HttpRequest) -> bool:
-        worker: PerRequestStateMixin = copy.copy(self)
-        setattr(_STATE, f"throttle_{id(self)}", worker)
+        worker = copy.copy(self)
+        # A new mapping, not one changed in place: a task starts with a copy of
+        # its parent's context, and must not change what the parent sees.
+        _WORKERS.set({**_WORKERS.get({}), id(self): worker})
         return super(PerRequestStateMixin, worker).allow_request(request)
 
     @override
     def wait(self) -> float | None:
-        worker: PerRequestStateMixin = getattr(_STATE, f"throttle_{id(self)}", self)
+        worker = _WORKERS.get({}).get(id(self), self)
         return super(PerRequestStateMixin, worker).wait()
 
 
