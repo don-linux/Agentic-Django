@@ -1,4 +1,4 @@
-# 0006. One error body, {"code", "detail"}, not RFC 9457
+# 0005. One error body, {"code", "detail"}, not RFC 9457
 
 - Status: Accepted
 - Date: 2026-11-18

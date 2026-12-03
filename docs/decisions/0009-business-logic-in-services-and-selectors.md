@@ -1,8 +1,7 @@
-# 0013. Business logic lives in services and selectors; the API framework stays in api/
+# 0009. Business logic lives in services and selectors; the API framework stays in api/
 
 - Status: Accepted
 - Date: 2026-11-18
-- Supersedes: [0005](0005-business-logic-in-services-and-selectors.md)
 
 ## Context
 

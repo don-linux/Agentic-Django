@@ -1,4 +1,4 @@
-# 0014. User extends AbstractBaseUser and PermissionsMixin, not AbstractUser
+# 0010. User extends AbstractBaseUser and PermissionsMixin, not AbstractUser
 
 - Status: Accepted
 - Date: 2026-11-22

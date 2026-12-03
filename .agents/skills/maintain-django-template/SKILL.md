@@ -177,7 +177,7 @@ Show one table and wait for the user's approval. Write nothing until then.
 - **Tier 2, minor:** minor releases whose changelog lists no backwards-incompatible change for what this template uses.
 - **Tier 3, major or breaking:** majors; Django, Python and PostgreSQL feature releases; Valkey majors; anything whose changelog lists a breaking change or removes a deprecation the code still triggers. Each needs its own note: what breaks, the steps, and how to roll back.
 
-Add the open Dependabot pull requests, and anything you could not check and why. When a tier touches a decision record, add a column note with its number (for example `0008` for the audit).
+Add the open Dependabot pull requests, and anything you could not check and why. When a tier touches a decision record, add a column note with its number (for example `0006` for the audit).
 
 ## 4. Apply (after approval)
 

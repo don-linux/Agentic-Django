@@ -62,7 +62,7 @@ WRITE_ERRORS: dict[int, Any] = {
 # A request that breaks a business rule (ApplicationError, ConflictError), a
 # unique value already used (already_exists), or a delete that PROTECT foreign
 # keys refuse (protected). Add it to the operations that can
-# (docs/api.md#domain-errors, ADR 0023).
+# (docs/api.md#domain-errors, ADR 0018).
 CONFLICT_ERRORS: dict[int, Any] = {409: ErrorSchema}
 # A deprecated operation past its sunset date (core.api.deprecation).
 GONE_ERRORS: dict[int, Any] = {410: ErrorSchema}

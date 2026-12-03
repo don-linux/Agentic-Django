@@ -36,7 +36,7 @@ register_converter(PublicIdConverter, "public_id")
 
 class CompactJSONRenderer(JSONRenderer):
     """Compact JSON in UTF-8: no spaces after separators, no \\u escapes (RFC 8259,
-    section 8.1, makes UTF-8 the encoding). Smaller bodies; see ADR 0021.
+    section 8.1, makes UTF-8 the encoding). Smaller bodies; see ADR 0016.
 
     No NaN or Infinity either (RFC 8259, section 6): json.dumps would write
     them as bare tokens, which no JSON parser accepts, so a non-finite float
@@ -47,7 +47,7 @@ class CompactJSONRenderer(JSONRenderer):
 
 class ContractAPI(NinjaAPI):
     """Content-Type application/json without a charset parameter, which RFC 8259
-    (section 11) does not define for JSON. See ADR 0021."""
+    (section 11) does not define for JSON. See ADR 0016."""
 
     @override
     def get_content_type(self) -> str:
@@ -88,7 +88,7 @@ api = build_api(
     description=settings.NINJA_DESCRIPTION,
     version=settings.NINJA_VERSION,
     # Ninja's own schema (JSON) and Swagger views, staff-only through the
-    # documented docs_decorator (ADR 0019).
+    # documented docs_decorator (ADR 0014).
     openapi_url="/schema/",
     docs_url="/docs/",
     docs_decorator=staff_docs_required,

@@ -1,4 +1,4 @@
-# 0023. A business rule answers 409, 403 or 404, never 400
+# 0018. A business rule answers 409, 403 or 404, never 400
 
 - Status: Accepted
 - Date: 2026-11-23
@@ -27,7 +27,7 @@ See [api.md#domain-errors](../api.md#domain-errors).
 
 ## Alternatives
 
-- **The 400 of `full_clean()`, and `ApplicationError` at 400.** Rejected: the first endpoint with a unique field or a business rule would fail the conformance test, which has no exceptions ([0018](0018-the-api-accepts-exactly-what-its-contract-declares.md)).
+- **The 400 of `full_clean()`, and `ApplicationError` at 400.** Rejected: the first endpoint with a unique field or a business rule would fail the conformance test, which has no exceptions ([0013](0013-the-api-accepts-exactly-what-its-contract-declares.md)).
 - **422 Unprocessable Content.** Rejected: schemathesis does not accept it for a valid request, and RFC 9110 gives 409 to a conflict with the current state of the resource, which is what a business rule checks.
 - **Map every `unique` error of `full_clean()` to 409 in the handler.** Rejected: an expression constraint, such as the case-insensitive email, carries no `unique` code. An explicit check in the service also names the field for the client.
 - **Map every `IntegrityError` to 409 in the handler.** Rejected: a broken foreign key, check or not-null rule is a server bug, and a 409 would hide it from Sentry and blame the client for it. Only the service knows which constraint is a duplicate, so it names it.

@@ -1,12 +1,11 @@
-# 0024. One API, on /api/v1/, with its contract as native OpenAPI 3.1.0 JSON
+# 0019. One API, on /api/v1/, with its contract as native OpenAPI 3.1.0 JSON
 
 - Status: Accepted
 - Date: 2026-11-23
-- Supersedes: [0011](0011-openapi-contract-as-native-json.md)
 
 ## Context
 
-This repository is a template: a project starts from it, keeps its code and conventions, and builds its own endpoints on them. [0011](0011-openapi-contract-as-native-json.md) made `docs/openapi.json` the committed contract. It also said that an incompatible change goes to `/api/v2/`, but nothing in the template supports a second version: `ApiContractMiddleware` serves `/api/v1/` only, the conformance test reads one schema, and the endpoint skill forbids a second `NinjaAPI`.
+This repository is a template: a project starts from it, keeps its code and conventions, and builds its own endpoints on them. Clients generate code from the API's contract, so a project needs it committed and checked, and needs a rule for what happens when an endpoint must change. A second version, `/api/v2/`, is the usual answer, but it would need a second `NinjaAPI`, a second contract and a conformance test per version, and every client would have to move.
 
 ## Decision
 

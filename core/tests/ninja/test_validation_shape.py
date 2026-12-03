@@ -1,4 +1,4 @@
-"""The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0006).
+"""The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0005).
 
 Ninja's error loc is (source, parameter name, field...) for a body and
 (source, name) for query/path. Only the first one or two parts are framework
@@ -130,7 +130,7 @@ def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
 
 
 def test_an_unknown_field_is_unknown_field_whatever_its_value() -> None:
-    # Pydantic's extra_forbidden is the registered code unknown_field (ADR 0006),
+    # Pydantic's extra_forbidden is the registered code unknown_field (ADR 0005),
     # with Pydantic's message, at any depth and for any value, None included.
     valid = {"title": "t", "body": "b", "path": "p", "page": 1, "tags": []}
     response = _post(

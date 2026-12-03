@@ -1,4 +1,4 @@
-# 0015. The environment is read through typed pydantic-settings classes
+# 0011. The environment is read through typed pydantic-settings classes
 
 - Status: Accepted
 - Date: 2026-11-22

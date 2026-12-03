@@ -26,7 +26,7 @@ from ninja.pagination import PageNumberPagination as NinjaPageNumberPagination
 
 from core.cache import read_through
 
-# The deepest page a page-number list serves (ADR 0021).
+# The deepest page a page-number list serves (ADR 0016).
 MAX_PAGE = 1000
 COUNT_TTL = 60
 

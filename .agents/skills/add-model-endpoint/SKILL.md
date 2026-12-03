@@ -9,7 +9,7 @@ Follow this checklist in order. Mandatory rules stay in [AGENTS.md](../../../AGE
 
 Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `signals.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
 
-`User` is a special case: it builds on `AbstractBaseUser` and `PermissionsMixin` (not `AbstractUser`; see `docs/decisions/0014-user-extends-abstractbaseuser-and-permissionsmixin.md`) and declares its own `public_id`. **New domain models inherit `core.models.BaseModel`.** They do not copy User's inheritance.
+`User` is a special case: it builds on `AbstractBaseUser` and `PermissionsMixin` (not `AbstractUser`; see `docs/decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md`) and declares its own `public_id`. **New domain models inherit `core.models.BaseModel`.** They do not copy User's inheritance.
 
 ## When to run
 

@@ -2,7 +2,7 @@
 
 Each operation produces the media types its 2xx responses declare (JSON, or
 HTML for the docs page), and the Accept header is read whole by RFC 9110's
-rules (ADR 0020). A path that matches
+rules (ADR 0015). A path that matches
 no route is Django's 404 whatever the Accept says.
 """
 

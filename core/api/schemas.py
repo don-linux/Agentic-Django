@@ -69,7 +69,7 @@ _TOO_SHORT: Final = "too_short"
 def _rfc3339_date_time(value: object) -> object:
     # Pydantic would also take a number or a numeric string (a Unix time), a
     # date alone, or a value without a time zone: none is a date-time, which
-    # the schema publishes (ADR 0022). A datetime comes from server code (a
+    # the schema publishes (ADR 0017). A datetime comes from server code (a
     # model, a response), never from JSON.
     if isinstance(value, dt.datetime):
         return value
@@ -107,7 +107,7 @@ def _as_utc(value: dt.datetime) -> dt.datetime:
 def _iso_z(value: dt.datetime) -> str:
     # ISO 8601 in UTC with "Z", microseconds kept, so a client can send the
     # value back (a filter, a comparison) without losing precision; Ninja's
-    # renderer, DjangoJSONEncoder, would cut it to milliseconds (ADR 0021).
+    # renderer, DjangoJSONEncoder, would cut it to milliseconds (ADR 0016).
     return _as_utc(value).isoformat().replace("+00:00", "Z")
 
 
@@ -323,7 +323,7 @@ class BaseFilterSchema(FilterSchema):
     """A list's filters, read from the query string with Query[...].
 
     Every field goes through storable_text, as in InputSchema. Unknown query
-    parameters stay ignored (ADR 0021). See
+    parameters stay ignored (ADR 0016). See
     docs/api.md#filtering-search-and-ordering.
     """
 
@@ -336,7 +336,7 @@ class BaseFilterSchema(FilterSchema):
 class InputSchema(Schema):
     # A body key that is not a field is a 400 unknown_field, not a typo ignored.
     # Strings are kept as sent, so maxLength applies to the value the client
-    # sent. See docs/api.md#representation and ADR 0018.
+    # sent. See docs/api.md#representation and ADR 0013.
     model_config = ConfigDict(extra="forbid")
 
     @field_validator("*")

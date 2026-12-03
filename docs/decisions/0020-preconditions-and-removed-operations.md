@@ -1,4 +1,4 @@
-# 0025. A precondition is a required If-Match; a stale one is a 412, a removed operation a 410
+# 0020. A precondition is a required If-Match; a stale one is a 412, a removed operation a 410
 
 - Status: Accepted
 - Date: 2026-11-23
@@ -7,7 +7,7 @@
 
 Two clients that edit the same resource overwrite each other: the second `PATCH` wins even though it was based on data it never saw, the lost update of RFC 9110, section 13.1. A conditional request prevents it: the response carries an `ETag`, and the write sends it back in `If-Match`. RFC 6585 adds 428 for a server that requires the request to be conditional.
 
-An operation that a replacement supersedes is announced with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and a `Link` to the explanation, and answers 410 Gone once the sunset date has passed ([0024](0024-one-api-on-api-v1.md)).
+An operation that a replacement supersedes is announced with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and a `Link` to the explanation, and answers 410 Gone once the sunset date has passed ([0019](0019-one-api-on-api-v1.md)).
 
 Every project would write both, and both answer a valid request with a status that depends on state the schema does not describe. schemathesis accepts 409 for that, but not 410 or 412.
 
@@ -32,4 +32,4 @@ See [api.md#optimistic-concurrency](../api.md#optimistic-concurrency) and [api.m
 - **An optional `If-Match` and a 428 when it is missing.** Rejected: the contract would allow a request the server refuses, and adding the header to an existing write would not show as a breaking change.
 - **Weak ETags.** Rejected: `If-Match` compares strongly (RFC 9110, section 13.1.1), so a weak tag never matches.
 - **An ETag hashed from the body, as Django's `ConditionalGetMiddleware` does.** Rejected: the view has already done all the work, and responses are `no-store`.
-- **A 404 after the sunset date.** Rejected: a 410 tells the client that the operation existed and was removed, and the contract keeps the operation ([0024](0024-one-api-on-api-v1.md)).
+- **A 404 after the sunset date.** Rejected: a 410 tells the client that the operation existed and was removed, and the contract keeps the operation ([0019](0019-one-api-on-api-v1.md)).

@@ -1,10 +1,10 @@
 """
-The API's exception handlers: every error is the body of core.errors (ADR 0006).
+The API's exception handlers: every error is the body of core.errors (ADR 0005).
 
 {code, detail}, plus fields for a validation error and extra for some domain
 errors. Ninja's own handlers answer a validation error with 422 and only
 {"detail"}; these answer 400 (docs/api.md#error-codes). Each detail comes from
-the code that raised the error: Pydantic, Ninja or Django (ADR 0017). See
+the code that raised the error: Pydantic, Ninja or Django (ADR 0012). See
 https://django-ninja.dev/guide/errors/ and django-ninja 1.8.0 ninja/errors.py.
 """
 
@@ -75,7 +75,7 @@ def _field_item(message: str, code: str) -> dict[str, str]:
 _SOURCES = frozenset({"query", "path", "header", "cookie", "form", "file"})
 
 # A key that is not a field (extra="forbid") is the registered code unknown_field
-# (ADR 0006, docs/api.md#error-codes). Every other field error keeps Pydantic's
+# (ADR 0005, docs/api.md#error-codes). Every other field error keeps Pydantic's
 # own type and message: https://docs.pydantic.dev/latest/errors/validation_errors/
 # Errors on an object itself, rather than on one of its fields (docs/api.md#error-body).
 NON_FIELD_KEY = "non_field_errors"
@@ -237,7 +237,7 @@ class _ErrorHandlers:
     def on_does_not_exist(
         self, request: HttpRequest, exc: ObjectDoesNotExist
     ) -> HttpResponse:
-        # Model.DoesNotExist from a selector or service: 404, never 500 (ADR 0006).
+        # Model.DoesNotExist from a selector or service: 404, never 500 (ADR 0005).
         return self.on_404(request, Http404())
 
     def on_auth(self, request: HttpRequest, exc: AuthenticationError) -> HttpResponse:

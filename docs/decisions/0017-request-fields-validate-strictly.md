@@ -1,4 +1,4 @@
-# 0022. Request fields validate strictly
+# 0017. Request fields validate strictly
 
 - Status: Accepted
 - Date: 2026-11-23

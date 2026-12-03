@@ -3,7 +3,7 @@ The statuses the contract lets a schema-valid request get, operation by operatio
 
 schemathesis's positive_data_acceptance check accepts 2xx, 3xx, 401, 403, 404,
 409, 429 and 5xx for a valid request: statuses that depend on who asks and on
-the stored data. Two more depend on the operation (ADR 0025): 410 for a
+the stored data. Two more depend on the operation (ADR 0020): 410 for a
 deprecated operation that declares it, past its sunset, and 412 for one that
 takes If-Match. Each such operation gets them in its own [[operations]] block,
 read from the schema the API serves, so an operation that answers 410 or 412
@@ -29,7 +29,7 @@ GENERATION: dict[str, bool] = {
     # PostgreSQL text cannot store NUL, so the API refuses \x00 in a string
     # (null_characters_not_allowed). schemathesis documents this switch for
     # servers and drivers that reject NUL bytes; a pattern in the schema instead
-    # would be an oasdiff ERR (request-property-pattern-added). See ADR 0018.
+    # would be an oasdiff ERR (request-property-pattern-added). See ADR 0013.
     "allow-x00": False,
 }
 

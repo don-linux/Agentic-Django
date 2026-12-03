@@ -42,7 +42,7 @@ class UserManager(BaseUserManager["User"]):
     The email-login manager that Django's guide writes for a model without username.
 
     Django's own UserManager expects a `username` field, so its creators, async
-    ones included, cannot build this User (docs/decisions/0014).
+    ones included, cannot build this User (docs/decisions/0010).
     """
 
     use_in_migrations = True

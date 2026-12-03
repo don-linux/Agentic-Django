@@ -1,4 +1,4 @@
-# 0021. Contract details the template keeps, and why
+# 0016. Contract details the template keeps, and why
 
 - Status: Accepted
 - Date: 2026-11-23
@@ -26,12 +26,12 @@ Each is kept for the reason given:
 
 - **Page number cap.** A page-number list is Ninja's `PageNumberPagination`: `{items, count}`, 20 per page and at most 100, and a page past the last one is a 200 with no items. The template adds one rule: `page` is at most 1000 (`core.api.pagination.MAX_PAGE`), because every page costs a `COUNT(*)` and an `OFFSET` that grow with depth. The contract publishes it as the parameter's `maximum`, and a deeper page is a 400 `validation_error`.
 - **`PATCH` body.** Required, with at least one field (`core.api.schemas.PatchSchema`, published as `minProperties: 1`). A `PATCH` that changes nothing is a client error: a missing body is a 400 `missing` and `{}` a 400 `too_short`, Pydantic's own errors. Each field stays optional, and the view applies only the fields sent (`model_dump(exclude_unset=True)`).
-- **`UTCDateTime`.** Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0022](0022-request-fields-validate-strictly.md)).
+- **`UTCDateTime`.** Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0017](0017-request-fields-validate-strictly.md)).
 - **JSON bytes.**
-  - The body is compact UTF-8 with no `\u` escapes; RFC 8259, section 8.1, makes UTF-8 the encoding. Error bodies built outside Ninja use the same bytes (`core.errors.json_error`). The schema document is Ninja's own view ([0019](0019-the-schema-and-docs-are-ninja-s-own-views.md)), with Django's default separators.
+  - The body is compact UTF-8 with no `\u` escapes; RFC 8259, section 8.1, makes UTF-8 the encoding. Error bodies built outside Ninja use the same bytes (`core.errors.json_error`). The schema document is Ninja's own view ([0014](0014-the-schema-and-docs-are-ninja-s-own-views.md)), with Django's default separators.
   - The Content-Type is `application/json` without `charset`, which RFC 8259, section 11, does not define.
 - **Error body and the 405.**
-  - The body is `{code, detail}` plus `fields` with `non_field_errors`, or `extra` ([0006](0006-one-error-body.md)).
+  - The body is `{code, detail}` plus `fields` with `non_field_errors`, or `extra` ([0005](0005-one-error-body.md)).
   - The 405 is a JSON error with `Allow`, in the order of Django's `View.http_method_names`.
 - **Request handling.**
   - HEAD runs the GET operation, as Django's `View` does.
@@ -48,7 +48,7 @@ Each is kept for the reason given:
 ## Consequences
 
 - The comments and docs that describe these behaviors give these reasons.
-- Changing one is a contract decision with its own record. A change that breaks the contract goes through deprecation, because the API stays on `/api/v1/` ([0024](0024-one-api-on-api-v1.md)).
+- Changing one is a contract decision with its own record. A change that breaks the contract goes through deprecation, because the API stays on `/api/v1/` ([0019](0019-one-api-on-api-v1.md)).
 
 ## Alternatives
 

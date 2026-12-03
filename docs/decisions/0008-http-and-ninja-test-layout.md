@@ -1,8 +1,7 @@
-# 0012. Tests split into http/ and ninja/
+# 0008. Tests split into http/ and ninja/
 
 - Status: Accepted
 - Date: 2026-11-18
-- Supersedes: [0007](0007-http-and-drf-test-layout.md)
 
 ## Context
 

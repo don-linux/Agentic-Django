@@ -3,7 +3,7 @@
 Two requests can both pass the check a service runs before full_clean(); the
 database constraint then refuses the second write. conflict_on_duplicate turns
 that IntegrityError into the same already_exists conflict, and only for the
-constraint the service names (docs/api.md#duplicates, ADR 0023).
+constraint the service names (docs/api.md#duplicates, ADR 0018).
 """
 
 from __future__ import annotations

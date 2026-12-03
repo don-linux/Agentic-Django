@@ -66,7 +66,7 @@ def test_api_docs_json_accept_is_json_406(client) -> None:
 
 
 def test_schema_is_json_whatever_the_query_string(admin_client) -> None:
-    # The schema is JSON only (ADR 0019); a ?format= parameter changes nothing.
+    # The schema is JSON only (ADR 0014); a ?format= parameter changes nothing.
     response = admin_client.get("/api/v1/schema/?format=yaml")
 
     assert response.status_code == HTTPStatus.OK

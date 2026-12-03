@@ -44,14 +44,14 @@ SERVER_ERROR_CODE = "server_error"
 VALIDATION_ERROR_DETAIL = "Invalid input."
 PROTECTED_DETAIL = "This resource has dependent records and cannot be deleted."
 # The titles of Django's default error pages (django/views/defaults.py); Ninja's
-# default 404 handler also says "Not Found" (ninja/errors.py). See ADR 0017.
+# default 404 handler also says "Not Found" (ninja/errors.py). See ADR 0012.
 BAD_REQUEST_DETAIL = "Bad Request"
 FORBIDDEN_DETAIL = "Forbidden"
 NOT_FOUND_DETAIL = "Not Found"
 SERVER_ERROR_DETAIL = "Server Error"
 
 
-# The API's JSON encoding (ADR 0021): no spaces, UTF-8 without \\u escapes, and
+# The API's JSON encoding (ADR 0016): no spaces, UTF-8 without \\u escapes, and
 # never NaN or Infinity. The API's renderer (core.api.api.CompactJSONRenderer)
 # and the error responses built outside Ninja both use it.
 COMPACT_JSON: dict[str, object] = {

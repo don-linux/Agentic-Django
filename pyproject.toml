@@ -67,7 +67,7 @@ dev = [
   "schemathesis==4.34.2",
   "pyright[nodejs]==1.1.414",
   # Read by the tests of the compose files and the agent skills only; the API
-  # serves the schema as JSON (ADR 0019).
+  # serves the schema as JSON (ADR 0014).
   "pyyaml==6.0.4",
 ]
 

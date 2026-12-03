@@ -15,7 +15,7 @@ Every check runs and no failure is filtered out: the API accepts exactly what
 the schema declares. A new endpoint is covered as soon as it is in the schema;
 a new detail route also adds its factory to OWNED_IDS.
 A failure prints the curl command that reproduces it. See
-docs/api.md#contract-conformance and ADR 0018.
+docs/api.md#contract-conformance and ADR 0013.
 """
 
 from __future__ import annotations

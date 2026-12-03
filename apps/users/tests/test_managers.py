@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize("name", ["username", "first_name", "last_name"])
 def test_user_has_no_username_or_split_name(name: str) -> None:
-    # Login is by email and the name is one `name` field (docs/decisions/0014).
+    # Login is by email and the name is one `name` field (docs/decisions/0010).
     assert not hasattr(User, name)
 
 
