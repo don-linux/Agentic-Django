@@ -9,6 +9,7 @@ from typing import Any
 from typing import override
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
 from django.test import override_settings
@@ -295,3 +296,56 @@ def test_a_fractional_wait_is_rounded_up(wait: float, seconds: str) -> None:
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     assert response["Retry-After"] == seconds
     assert response.json() == {"code": "throttled", "detail": "Too many requests."}
+
+
+def _explicit_rate_client(scope: str):
+    api = make_api(throttle=[])
+    router = Router()
+
+    @router.get("/scoped/", auth=None, throttle=[ScopedThrottle("2/min", scope=scope)])
+    def scoped(request: HttpRequest) -> dict[str, bool]:
+        return {"ok": True}
+
+    api.add_router("/", router)
+    return TestClient(api)
+
+
+@pytest.mark.django_db
+def test_scoped_throttle_is_429_after_the_rate(user: User) -> None:
+    client = _explicit_rate_client("g-scope-ip")
+    ip = {"REMOTE_ADDR": "198.51.100.21"}
+    for _ in range(2):
+        assert client.get("/scoped/", META=ip).status_code == HTTPStatus.OK
+    blocked = client.get("/scoped/", META=ip)
+    assert blocked.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    assert int(blocked["Retry-After"]) >= 1
+    # Another client IP has its own bucket.
+    other = client.get("/scoped/", META={"REMOTE_ADDR": "198.51.100.22"})
+    assert other.status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+def test_scoped_throttle_keys_a_user_by_pk_not_by_ip(user: User) -> None:
+    client = _explicit_rate_client("g-scope-user")
+    for n in range(2):
+        meta = {"REMOTE_ADDR": f"198.51.100.{30 + n}"}
+        assert client.get("/scoped/", user=user, META=meta).status_code == HTTPStatus.OK
+    moved = client.get("/scoped/", user=user, META={"REMOTE_ADDR": "198.51.100.40"})
+    assert moved.status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_an_explicit_rate_is_not_replaced_by_the_settings_rate(rf) -> None:
+    # Ninja's documented idiom: AnonRateThrottle("10/s"). The settings "anon"
+    # rate must not override it on each request.
+    throttle = AnonThrottle("1/hour")
+    request = rf.get("/", REMOTE_ADDR="203.0.113.77")
+    request.auth = None
+    assert throttle.allow_request(request) is True
+    assert throttle.allow_request(request) is False
+
+
+def test_scoped_throttle_takes_the_rate_of_its_scope() -> None:
+    # Without a rate, Ninja's SimpleRateThrottle.get_rate() looks the scope up
+    # in NINJA_DEFAULT_THROTTLE_RATES.
+    throttle = ScopedThrottle(scope="user")
+    assert throttle.rate == settings.NINJA_DEFAULT_THROTTLE_RATES["user"]

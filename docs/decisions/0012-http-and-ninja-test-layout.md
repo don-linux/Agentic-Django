@@ -15,4 +15,4 @@
 ## Consequences
 
 - An assertion under `tests/http/` is never changed to make a test pass after a framework or dependency change; only the client or the setup may change. A failure there is a change in the contract.
-- A later framework change rewrites `tests/ninja/` and `core/tests/ninja/adapters.py`.
+- A later framework change rewrites `tests/ninja/` and `core/tests/ninja/fixtures.py`.

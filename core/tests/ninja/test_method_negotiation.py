@@ -21,6 +21,7 @@ from core.tests.routes import root_urlpatterns
 if TYPE_CHECKING:
     from django.test import Client
 
+
 ME = "/api/v1/users/me/"
 
 
@@ -148,3 +149,26 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
             "detail": "Method not allowed",
         }, name
         assert response["Allow"].endswith("OPTIONS"), name
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("url", "allow"),
+    [
+        (ME, "GET, PATCH, HEAD, OPTIONS"),
+        ("/api/v1/users/", "GET, HEAD, OPTIONS"),
+        ("/api/v1/docs/", "GET, HEAD, OPTIONS"),
+        ("/api/v1/schema/", "GET, HEAD, OPTIONS"),
+    ],
+)
+@pytest.mark.parametrize("who", ["client", "user_client", "admin_client"])
+def test_options_lists_the_methods_with_no_body_for_anyone(
+    request: pytest.FixtureRequest, url: str, allow: str, who: str
+) -> None:
+    # As Django's View.options(): 200, Allow, Content-Length 0, and no
+    # authentication, on the staff-only docs and schema too.
+    response = request.getfixturevalue(who).options(url)
+    assert response.status_code == HTTPStatus.OK
+    assert response["Allow"] == allow
+    assert response["Content-Length"] == "0"
+    assert response.content == b""

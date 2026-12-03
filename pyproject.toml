@@ -297,7 +297,7 @@ allowed_importers = [
   "apps.*.api",
   "core.api",
   # The tests of Django Ninja itself, and the fixtures that patch it for the
-  # other tests (core/tests/ninja/adapters.py).
+  # other tests (core/tests/ninja/fixtures.py).
   "core.tests.ninja",
   "apps.*.tests.ninja",
 ]

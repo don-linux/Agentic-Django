@@ -269,3 +269,12 @@ def test_cached_count_pages_a_plain_list(call) -> None:
         "items": [{"email": "user2@example.com"}],
         "count": users,
     }
+
+
+def test_an_empty_queryset_is_an_empty_page_on_any_page() -> None:
+    api = cached_count_api(User.objects.none)
+
+    for page in ("1", "2"):
+        response = _list(api, f"?page={page}")
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"items": [], "count": 0}

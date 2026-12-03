@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from typing import Any
 
 import pytest
 from ninja import Router
 from ninja.testing import TestClient
 
 from core.api.api import build_api
+from core.api.exceptions import _code_and_detail
 from core.api.exceptions import _ninja_validation_fields
 from core.api.schemas import InputSchema
 from core.api.schemas import PublicId
@@ -213,3 +215,55 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     assert response.status_code == HTTPStatus.BAD_REQUEST, response.content
     tree = response.json()["fields"]["quantities"]["not-a-uuid"]
     assert set(tree) == {"[key]", "non_field_errors"}
+
+
+@pytest.mark.parametrize(
+    ("err", "expected"),
+    [
+        (
+            {"type": "extra_forbidden", "msg": "Extra inputs are not permitted"},
+            ("unknown_field", "Extra inputs are not permitted"),
+        ),
+        (
+            {"type": "string_too_short", "msg": "String should have at least 3"},
+            ("string_too_short", "String should have at least 3"),
+        ),
+        ({"type": "custom_rule", "msg": "Custom."}, ("custom_rule", "Custom.")),
+    ],
+)
+def test_a_field_error_keeps_pydantic_s_type_except_unknown_field(
+    err: dict[str, Any], expected: tuple[str, str]
+) -> None:
+    assert _code_and_detail(err) == expected
+
+
+def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:
+    # The key's own error goes under its non_field_errors; none is dropped.
+    fields = _ninja_validation_fields(
+        [
+            {"loc": ("body", "body", "address"), "type": "missing", "msg": "m"},
+            {"loc": ("body", "body", "address", "city"), "type": "missing", "msg": "m"},
+        ]
+    )
+    assert fields == {
+        "address": {
+            "non_field_errors": [{"code": "missing", "detail": "m"}],
+            "city": [{"code": "missing", "detail": "m"}],
+        }
+    }
+
+
+def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
+
+    fields = _ninja_validation_fields(
+        [
+            {
+                "loc": ("body", "body", "address", "street"),
+                "type": "string_too_short",
+                "msg": "too short",
+            }
+        ]
+    )
+    assert fields == {
+        "address": {"street": [{"code": "string_too_short", "detail": "too short"}]}
+    }

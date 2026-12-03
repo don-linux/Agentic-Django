@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 # Fixture modules: the adapter between framework-neutral tests and Ninja
 # (trusted_proxies) and the real-Valkey fixtures.
-pytest_plugins = ["core.tests.ninja.adapters", "core.tests.valkey_fixtures"]
+pytest_plugins = ["core.tests.ninja.fixtures", "core.tests.valkey_fixtures"]
 
 # Celery reads this variable before the Django setting, so a shell that exports it
 # would point the tests at a real broker in spite of config/settings/test.py.
