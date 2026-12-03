@@ -26,6 +26,16 @@ class UserQuerySet(QuerySet["User"]):
     def delete(self) -> tuple[int, dict[str, int]]:
         raise ProtectedError(USER_DELETE_BLOCKED, set(self))
 
+    def hard_delete(self) -> tuple[int, dict[str, int]]:
+        """
+        Delete these users and every row that cascades from them.
+
+        Django's QuerySet.delete(), which delete() refuses: the total and the rows
+        deleted per model label. Only `manage.py hard_delete_user` calls it
+        (docs/user-deletion/hard-delete.md).
+        """
+        return super().delete()
+
 
 class UserManager(BaseUserManager["User"]):
     """

@@ -8,7 +8,9 @@ It is a management command for an operator with shell access, the only code path
 python manage.py hard_delete_user <public_id>
 ```
 
-The command lists what the delete would remove (Django's `Collector`), then asks you to type the user's email. `Collector` is not in Django's documentation; Django's admin builds its delete confirmation on it, because it lists the cascade without deleting anything or sending signals. Running `Model.delete()` in a rolled-back transaction would list the same through documented API, but it executes the deletes and sends `post_delete`, so the template keeps `Collector`. The command reads its `data` and `fast_deletes`, and `apps/users/tests/test_hard_delete_user.py` pins both, so a Django upgrade that changes them fails there. In a script, pass `--noinput --confirm <email>`. In one transaction it signs the user out everywhere, scrubs the email from the admin history and deletes the rows, so a failure leaves the user as they were.
+The command first rehearses the delete: it runs `UserQuerySet.hard_delete()`, which is Django's `QuerySet.delete()`, in a transaction that it rolls back, and lists the rows deleted per model. Then it asks you to type the user's email; in a script, pass `--noinput --confirm <email>`. In one transaction it signs the user out everywhere, scrubs the email from the admin history and deletes the rows. If that delete removes other rows than the ones listed, because a row was added or removed while you read the list, the command stops and nothing is deleted. Any failure leaves the user as they were.
+
+The rehearsal really deletes before it rolls back, so `pre_delete` and `post_delete` receivers run for every row in the list. A receiver that acts outside the database (a cache, a file, a task, an email) must defer that work with `transaction.on_commit`, as `core.cache.invalidate` does: a rollback discards it. A `DB_CASCADE` foreign key sends no signals and its rows are not counted in the list (Django's `QuerySet.delete()`).
 
 What a hard delete loses, beyond the user:
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from http import HTTPStatus
 from io import StringIO
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
@@ -14,11 +15,19 @@ from django.core.management import CommandError
 from django.core.management import call_command
 from django.db.models import ProtectedError
 from django.db.models import RestrictedError
+from django.db.models.signals import pre_delete
 from django.test import Client
 
 from apps.users.models import User
+from apps.users.selectors import USER_NAMESPACE
 from apps.users.tests.factories import UserFactory
+from core.cache import build_key
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from conftest import CacheWrites
 
 pytestmark = pytest.mark.django_db
 
@@ -44,11 +53,21 @@ def _run(*args: str) -> str:
     return out.getvalue()
 
 
-def test_noinput_with_the_email_deletes_the_user_and_its_cascade() -> None:
+def _user_cache_version() -> str:
+    # The key of a fixed part changes exactly when the namespace version does.
+    return build_key(USER_NAMESPACE, "probe")
+
+
+def test_noinput_with_the_email_deletes_the_user_and_its_cascade(
+    cache_writes: CacheWrites,
+) -> None:
     user = _user_with_history()
+    before = _user_cache_version()
 
-    output = _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
+    with cache_writes():
+        output = _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
+    assert _user_cache_version() != before
     assert not User.objects.filter(pk=user.pk).exists()
     assert not EmailAddress.objects.filter(email=EMAIL).exists()
     assert not LogEntry.objects.exists()
@@ -81,13 +100,45 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
 
 
 @pytest.mark.parametrize("confirm", ["", "someone@example.com"])
-def test_noinput_without_a_matching_email_deletes_nothing(confirm: str) -> None:
+def test_noinput_without_a_matching_email_deletes_nothing(
+    confirm: str, cache_writes: CacheWrites
+) -> None:
     user = _user_with_history()
+    before = _user_cache_version()
 
-    with pytest.raises(CommandError, match="nothing deleted"):
+    # The preview deletes in a transaction that rolls back: the rows stay, and
+    # what receivers deferred to on_commit never runs.
+    with cache_writes(), pytest.raises(CommandError, match="nothing deleted"):
         _run(str(user.public_id), "--noinput", "--confirm", confirm)
 
     assert User.objects.filter(pk=user.pk).exists()
+    assert EmailAddress.objects.filter(user=user).count() == 1
+    assert LogEntry.objects.filter(user=user).count() == 1
+    assert _user_cache_version() == before
+
+
+def test_rows_added_after_the_preview_stop_the_delete() -> None:
+    user = _user_with_history()
+
+    def confirm_after_a_new_row(prompt: str) -> str:
+        # A row that cascades from the user appears while the operator reads.
+        EmailAddress.objects.create(user=user, email="late@example.com")
+        return EMAIL
+
+    with (
+        mock.patch("builtins.input", side_effect=confirm_after_a_new_row),
+        pytest.raises(CommandError, match="changed after the preview"),
+    ):
+        _run(str(user.public_id))
+
+    user.refresh_from_db()
+    assert user.is_active
+    assert set(
+        EmailAddress.objects.filter(user=user).values_list("email", flat=True)
+    ) == {
+        EMAIL,
+        "late@example.com",
+    }
 
 
 @pytest.mark.parametrize(("typed", "deleted"), [(EMAIL, True), ("no", False)])
@@ -124,19 +175,36 @@ def test_the_user_is_signed_out_before_the_row_goes() -> None:
     assert me.status_code == HTTPStatus.UNAUTHORIZED
 
 
-@pytest.mark.parametrize("error", [ProtectedError, RestrictedError])
-def test_protected_rows_stop_the_delete(error: type[Exception]) -> None:
+@pytest.fixture
+def protected_email_addresses(
+    request: pytest.FixtureRequest,
+) -> Iterator[type[Exception]]:
+    # The template points nothing at users with PROTECT or RESTRICT. A receiver
+    # stands in for such a foreign key: Django raises the same error while it
+    # deletes, and the command must stop before anything is gone.
+    error: type[Exception] = request.param
+    protecting_field = "Invoice.customer"
+
+    def refuse(sender: object, **kwargs: object) -> None:
+        raise error(protecting_field, set())
+
+    pre_delete.connect(refuse, sender=EmailAddress, dispatch_uid=__name__)
+    yield error
+    pre_delete.disconnect(sender=EmailAddress, dispatch_uid=__name__)
+
+
+@pytest.mark.parametrize(
+    "protected_email_addresses", [ProtectedError, RestrictedError], indirect=True
+)
+def test_protected_rows_stop_the_delete(
+    protected_email_addresses: type[Exception],
+) -> None:
     # PROTECT raises ProtectedError, RESTRICT raises RestrictedError (which
     # is not a subclass of it); both keep the user.
     user = _user_with_history()
 
-    with (
-        mock.patch(
-            "apps.users.management.commands.hard_delete_user.Collector.collect",
-            side_effect=error("Invoice.customer", set()),
-        ),
-        pytest.raises(CommandError, match="must go first"),
-    ):
+    with pytest.raises(CommandError, match="must go first"):
         _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
     assert User.objects.filter(pk=user.pk).exists()
+    assert EmailAddress.objects.filter(user=user).exists()
