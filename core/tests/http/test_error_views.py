@@ -18,8 +18,10 @@ from django.test import Client
 from django.test import RequestFactory
 from django.test import override_settings
 from django.urls import path
+from django.utils.module_loading import import_string
 
 from config import urls as project_urls
+from core import errors
 from core.middleware import ApiDebugErrorMiddleware
 
 if TYPE_CHECKING:
@@ -94,6 +96,32 @@ def test_disallowed_host_is_json_400(client: Client) -> None:
 )
 def test_debug_unknown_api_routes_are_json_404(client: Client, url: str) -> None:
     _assert_json_error(client.get(url), HTTPStatus.NOT_FOUND, "not_found")
+
+
+@pytest.mark.django_db
+@override_settings(DEBUG=True, ROOT_URLCONF="core.tests.http.urls_without_handlers")
+def test_debug_json_errors_do_not_depend_on_the_urlconf_handlers(
+    client: Client,
+) -> None:
+    # Without handler404 in the URLconf, Django's own handler answers HTML.
+    _assert_json_error(
+        client.get("/api/v1/does-not-exist/"), HTTPStatus.NOT_FOUND, "not_found"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "view"),
+    [
+        ("handler400", errors.bad_request),
+        ("handler403", errors.permission_denied),
+        ("handler404", errors.page_not_found),
+        ("handler500", errors.server_error),
+    ],
+)
+def test_the_urlconf_handlers_are_the_views_the_debug_middleware_calls(
+    name: str, view: object
+) -> None:
+    assert import_string(getattr(project_urls, name)) is view
 
 
 @pytest.mark.django_db
