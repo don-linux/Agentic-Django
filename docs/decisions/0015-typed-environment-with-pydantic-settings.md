@@ -5,13 +5,7 @@
 
 ## Context
 
-The settings modules read the process environment with django-environ: `env("NAME", default=...)`, `env.bool(...)`, `env.list(...)` and `env.db(...)`. django-environ ships no type information, so the template kept its own stubs in `typings/environ/`. `stubtest` checked them against every release. [docs/typing.md](../typing.md) listed this as a permanent workaround. The variable names were plain strings in calls, so neither type checker knew which variables the settings read. `core/tests/test_env_reference.py` found them by matching call names.
-
-django-environ also reads values in ways that hide mistakes:
-
-- `env.bool` returns False for any word it does not know, an empty value included, and True for "ok".
-- A value that starts with `$` is replaced by the variable it names. A generated secret that starts with `$` was lost. When the named variable was missing, the error message printed part of the secret.
-- `env.list` keeps the spaces around items.
+The settings modules read the process environment. Read by string lookups, a variable's name is a plain string in a call: neither type checker knows which variables the settings read, nor the type of what comes back. A lax parser also hides mistakes: a boolean that is neither true nor false, a secret that starts with `$`, a list item with spaces around it. Production must refuse each of them at startup, and the error must name the variable without printing its value.
 
 ## Decision
 
@@ -27,16 +21,16 @@ The rules are in [docs/settings.md#environment-variables](../settings.md#environ
 
 ## Consequences
 
-**What gets better:**
+**What it gives:**
 
-- pyright and mypy see the type of every value the settings read. `typings/`, `stubtest` and the workaround's row in docs/typing.md are gone.
+- pyright and mypy see the type of every value the settings read, with no local stubs.
 - Every variable is a field. `core/tests/test_env_reference.py` reads the classes, and fails if a settings module reads `os.environ` directly.
-- Startup is stricter. A boolean must be one of `true/false/1/0/yes/no/on/off/t/f/y/n`, list items are stripped, and every problem is reported at once.
+- Startup is strict. A boolean must be one of `true/false/1/0/yes/no/on/off/t/f/y/n`, a value is never expanded from another variable, list items are stripped, and every problem is reported at once.
 
-**What changes:**
+**What it costs:**
 
-- Three runtime dependencies (pydantic-settings, python-dotenv and dj-database-url) replace django-environ. pydantic was already a dependency.
-- A `DATABASE_URL` entry gains `CONN_MAX_AGE`, `CONN_HEALTH_CHECKS` and `DISABLE_SERVER_SIDE_CURSORS`, all at Django's defaults.
+- Three runtime dependencies besides pydantic: pydantic-settings, python-dotenv and dj-database-url.
+- A `DATABASE_URL` entry carries `CONN_MAX_AGE`, `CONN_HEALTH_CHECKS` and `DISABLE_SERVER_SIDE_CURSORS`, all at Django's defaults, as dj-database-url builds it.
 
 **What must not be undone without a new record:**
 
@@ -45,7 +39,7 @@ The rules are in [docs/settings.md#environment-variables](../settings.md#environ
 
 ## Alternatives
 
-- **Keep django-environ and its stubs.** The stubs stay a permanent workaround, and so does the lax parsing.
+- **django-environ, with local stubs.** It ships no type information, so the stubs would be a permanent workaround checked with `stubtest` on every release. Its parsing hides mistakes: `env.bool` returns False for any word it does not know, an empty value included, and True for "ok"; a value that starts with `$` is replaced by the variable it names, so a generated secret that starts with `$` is lost, and the error for a missing variable prints part of the secret; `env.list` keeps the spaces around items.
 - **One class per area** (database, Valkey, email). It is closer to the docs, but production would need a subclass per area to make its variables required. That means more classes, with no gain for someone reading one module.
 - **Production guards as Pydantic validators.** Every guard's error type would change, and so would the tests that pin them. The guards already receive typed values.
 - **Subclasses of `BaseEnv`.** pyright rejects a subclass field that drops the base field's default, and `VALKEY_URL` is required only in production. So each class stands alone, on a shared configuration base.

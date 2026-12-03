@@ -6,7 +6,7 @@
 
 ## Context
 
-[0007](0007-http-and-drf-test-layout.md) split the HTTP contract (`tests/http/`) from tests of DRF itself (`tests/drf/`). The API framework is Django Ninja, so its tests go under `tests/ninja/`. Assertions under `tests/http/` hold whatever the framework.
+A test either checks what a client sees over HTTP, or checks a piece of Django Ninja (a schema, a router, an exception handler, a paginator). A Ninja upgrade may change the second kind of test; a change to the first kind is a change to the contract. Mixed in one module, the two cannot be told apart.
 
 ## Decision
 
@@ -15,4 +15,4 @@
 ## Consequences
 
 - An assertion under `tests/http/` is never changed to make a test pass after a framework or dependency change; only the client or the setup may change. A failure there is a change in the contract.
-- A later framework change rewrites `tests/ninja/` and `core/tests/ninja/fixtures.py`.
+- A Ninja upgrade that changes behaviour changes tests under `tests/ninja/` and `core/tests/ninja/fixtures.py`, never an assertion under `tests/http/`.

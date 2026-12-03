@@ -5,11 +5,11 @@
 
 ## Context
 
-`User` logs in with its email and has a single `name` field. It used to extend `AbstractUser` and remove `username`, `first_name` and `last_name` by setting them to `None`, and its manager extended Django's `UserManager` with email-first `create_user` and `create_superuser`. Three problems came from that:
+`User` logs in with its email and has a single `name` field. `AbstractUser` brings `username`, `first_name` and `last_name`, and Django's `UserManager` is built around `username`. A model that extends `AbstractUser` and sets those fields to `None` keeps three problems:
 
-- The async creators inherited from Django's `UserManager`, `acreate_user` and `acreate_superuser`, still required `username` and failed with `TypeError` on every call. No test or type checker caught it.
-- The removed fields and the narrower creator signatures needed six lines with type-checker suppressions.
-- The manager overrode `UserManager._create_user`, an undocumented private helper of Django.
+- The async creators inherited from Django's `UserManager`, `acreate_user` and `acreate_superuser`, still require `username` and fail with `TypeError` on every call. No type checker catches it.
+- The removed fields and the narrower creator signatures need type-checker suppressions.
+- An email-first manager ends up overriding `UserManager._create_user`, an undocumented private helper of Django.
 
 Django's guide covers this case. Its `UserManager` is meant for models whose fields match Django's default user, `username` included. Any other model "needs a custom manager that extends `BaseUserManager`" ([Writing a manager for a custom user model](https://docs.djangoproject.com/en/6.1/topics/auth/customizing/#writing-a-manager-for-a-custom-user-model)).
 
@@ -19,29 +19,22 @@ Django's guide covers this case. Its `UserManager` is meant for models whose fie
 
 ## Consequences
 
-**What stays the same:**
+**What it gives:**
 
-- The database schema and migrations. The fields, their order in `_meta.fields`, the options, the constraint and the serialized manager are unchanged, so `makemigrations --check` reports nothing.
-- Existing sessions. The session hash depends only on the password hash and a fixed salt.
-- `USER_CACHE_VERSION`. A cached user is a pickle of its field values, and the field set is the same, so pickles written before this change still load.
-- `create_user` and `create_superuser` keep their signatures and error messages.
+- `create_user`, `create_superuser`, `acreate_user` and `acreate_superuser` all work, with the email first.
+- No type-checker suppression on the model or the manager.
+- The manager uses only `BaseUserManager`'s documented API.
 
-**What gets better:**
+**What the model does not have:**
 
-- `acreate_user` and `acreate_superuser` work.
-- The six suppressed lines are gone.
-- The manager no longer overrides a private Django method.
-
-**What is gone:**
-
-- `user.username`, `user.first_name` and `user.last_name` raise `AttributeError` instead of returning `None`. allauth checks with `hasattr`, so it is unaffected (`ACCOUNT_USER_MODEL_USERNAME_FIELD = None`).
-- `User.email_user`, `User.username_validator` and `UserManager.with_perm`. Nothing in the template used them.
+- `user.username`, `user.first_name` and `user.last_name` raise `AttributeError`. allauth checks with `hasattr`, so it is unaffected (`ACCOUNT_USER_MODEL_USERNAME_FIELD = None`).
+- `User.email_user`, `User.username_validator` and `UserManager.with_perm`.
 
 **What to keep in mind:**
 
 - The async creators hash the password on the event loop, as Django's own `UserManager` does. `_build_user` must stay free of queries.
 - `is_active` is annotated with the union that django-stubs gives `AbstractBaseUser.is_active` ([typing.md](../typing.md#model-field-annotations)).
-- Do not switch `User` back to `AbstractUser` without a new record: the async creators would break again.
+- Do not switch `User` to `AbstractUser` without a new record: the async creators would break.
 
 ## Alternatives
 
