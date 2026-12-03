@@ -6,7 +6,7 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 
 - [../README.md](../README.md): what the template is and the stack it ships.
 - [NEXT-STEPS.md](NEXT-STEPS.md): the checklist after you copy the template, from personalizing it to the production host.
-- [development.md](development.md): local work shared by every setup (checks, tests, Bruno, packaging).
+- [development.md](development.md): local work shared by every setup (checks, tests, Bruno).
 - [development/](development/README.md): bringing the stack up with Docker or without it.
 - [deploy.md](deploy.md): running the production Compose stack.
 - [ci.md](ci.md): GitHub Actions, pins, Dependabot, image scans, docs lint.

@@ -158,16 +158,6 @@ with django_assert_num_queries(0):
 
 Tests that need `config.settings.production` import it in a subprocess (`core/tests/production_settings.py`): `production.py` mutates dicts it shares with `base.py` (for example `DATABASES` and `CACHES`), so importing it in the test process would change the settings the run is using. The subprocess starts without any `DJANGO_*`, `POSTGRES_*`, `ALLAUTH_*`, `SENTRY_*`, `VALKEY_*`, `CELERY_*` or `CORS_*` variable, `FRONTEND_URL` or `DATABASE_URL`, so nothing inherited leaks in.
 
-## Packaging
-
-Share the template as a zip built from the last commit:
-
-```bash
-scripts/package-template.sh   # writes dist/<repo>-<commit>.zip
-```
-
-The script uses `git archive`, so only files tracked at `HEAD` are included: never `.env`, `__pycache__`, caches or uploads from the working tree. It refuses to run with uncommitted changes and checks the zip before keeping it: the contents must match `git ls-files`, and a force-added secret (`.env`, `.envrc`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `secrets.y*ml`, `credentials.json`, `*.pem`, `*.key`), cache or upload refuses the package. Never zip the working directory.
-
 ## Graphify
 
 [Graphify](https://github.com/Graphify-Labs/graphify) builds a local code graph that answers "what calls what". It is optional, local and code-only: it never runs in CI, never uses Graphify Cloud, and its output (`graphify-out/`) is ignored by Git. It complements [ARCHITECTURE.md](ARCHITECTURE.md), which keeps the decisions.
