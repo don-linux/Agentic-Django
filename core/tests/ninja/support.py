@@ -7,8 +7,7 @@ from typing import Any
 
 from ninja.testing import TestClient
 
-from core.api.api import ContractAPI
-from core.api.exceptions import register_exception_handlers
+from core.api.api import build_api
 from core.api.throttling import AnonThrottle
 from core.api.throttling import UserThrottle
 
@@ -17,14 +16,13 @@ if TYPE_CHECKING:
 
 
 def make_api(*, throttle=None, auth=None) -> NinjaAPI:
-    # The project's API class, so tests see its error mapping (core.api.api).
-    api = ContractAPI(
+    # Built as the project API is, so tests see its parser, renderer and error
+    # mapping (core.api.api.build_api).
+    return build_api(
         urls_namespace=f"ninja-test-{id(object())}",
         auth=auth,
         throttle=throttle or [AnonThrottle(), UserThrottle()],
     )
-    register_exception_handlers(api)
-    return api
 
 
 def client_get(

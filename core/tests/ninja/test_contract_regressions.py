@@ -180,7 +180,8 @@ def _lookup_api() -> TestClient:
 
 
 def _patch(client: TestClient, path: str, body: object) -> Any:
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return client.patch(path, json=body, content_type="application/json")
 
 

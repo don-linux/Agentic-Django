@@ -11,7 +11,7 @@ from ninja.pagination import paginate
 from ninja.testing import TestClient
 
 from apps.users.models import User
-from core.api.exceptions import register_exception_handlers
+from core.api.api import build_api
 from core.api.pagination import CachedCountPageNumberPagination
 from core.api.pagination import LimitCursorPagination
 from core.api.pagination import LimitPageNumberPagination
@@ -30,8 +30,7 @@ def _api(
     *,
     namespace: str,
 ) -> NinjaAPI:
-    api = NinjaAPI(urls_namespace=namespace, auth=None)
-    register_exception_handlers(api)
+    api = build_api(urls_namespace=namespace, auth=None, throttle=[])
     router = Router()
 
     @router.get("/", response=list[EmailOut], auth=None)

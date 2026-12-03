@@ -1,7 +1,9 @@
-"""The project NinjaAPI instance, mounted at /api/v1/."""
+"""The project NinjaAPI instance, mounted at /api/v1/, and the factory it comes from."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+from typing import Any
 from typing import override
 
 from django.conf import settings
@@ -17,6 +19,12 @@ from core.api.parsers import JSONParser
 from core.api.throttling import AnonThrottle
 from core.api.throttling import UserThrottle
 from core.errors import COMPACT_JSON
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
+    from ninja.throttling import BaseThrottle
 
 # Registered once per process, here, before a router path uses {public_id:...}.
 # register_converter() refuses a name that is already registered, and tests
@@ -46,21 +54,43 @@ class ContractAPI(NinjaAPI):
         return self.renderer.media_type or "application/json"
 
 
-api = ContractAPI(
+def build_api(
+    *,
+    urls_namespace: str,
+    auth: Sequence[Callable[..., Any]] | Callable[..., Any] | None,
+    throttle: list[BaseThrottle],
+    **options: Any,
+) -> ContractAPI:
+    """
+    A ContractAPI with the project's parser, renderer and exception handlers.
+
+    The project API comes from here, and so does every API a test builds, so a
+    test sees the same parsing, rendering and error bodies as a client.
+    `options` are NinjaAPI's other keyword arguments.
+    """
+    built = ContractAPI(
+        urls_namespace=urls_namespace,
+        auth=auth,
+        throttle=throttle,
+        parser=JSONParser(),
+        renderer=CompactJSONRenderer(),
+        **options,
+    )
+    register_exception_handlers(built)
+    return built
+
+
+api = build_api(
+    urls_namespace="api",
+    auth=API_AUTH,
+    throttle=[AnonThrottle(), UserThrottle()],
     title=settings.NINJA_TITLE,
     description=settings.NINJA_DESCRIPTION,
     version=settings.NINJA_VERSION,
-    urls_namespace="api",
     # Ninja's own schema (JSON) and Swagger views, staff-only through the
     # documented docs_decorator (ADR 0019).
     openapi_url="/schema/",
     docs_url="/docs/",
     docs_decorator=staff_docs_required,
-    auth=API_AUTH,
-    throttle=[AnonThrottle(), UserThrottle()],
-    parser=JSONParser(),
-    renderer=CompactJSONRenderer(),
     servers=settings.NINJA_SERVERS,
 )
-
-register_exception_handlers(api)

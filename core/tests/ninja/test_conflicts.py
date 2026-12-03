@@ -62,7 +62,8 @@ def _api_and_client() -> tuple[NinjaAPI, TestClient]:
 
 
 def _post(client: TestClient, code: str):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return client.post("/things/", json={"code": code}, content_type="application/json")
 
 

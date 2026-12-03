@@ -15,10 +15,8 @@ import pytest
 from ninja import Router
 from ninja.testing import TestClient
 
-from core.api.api import ContractAPI
+from core.api.api import build_api
 from core.api.exceptions import _ninja_validation_fields
-from core.api.exceptions import register_exception_handlers
-from core.api.parsers import JSONParser
 from core.api.schemas import InputSchema
 from core.api.schemas import PublicId
 from core.tests.ninja.support import make_api
@@ -41,12 +39,9 @@ class Payload(InputSchema):
 
 
 def _client() -> TestClient:
-    api = ContractAPI(
-        urls_namespace=f"validation-shape-{id(object())}",
-        auth=None,
-        parser=JSONParser(),
+    api = build_api(
+        urls_namespace=f"validation-shape-{id(object())}", auth=None, throttle=[]
     )
-    register_exception_handlers(api)
     router = Router()
 
     @router.post("/named-payload/", auth=None)
@@ -66,7 +61,8 @@ def _client() -> TestClient:
 
 
 def _post(path: str, data: object):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post(path, json=data, content_type="application/json")
 
 
