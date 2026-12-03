@@ -19,7 +19,7 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 
 ## Start here
 
-- After copying the repo, follow the ordered checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). It starts with renaming the placeholders (`project`, `Project`, `project-name`, `example.com`, …) with the `personalize-django-template` skill.
+- After *Use this template* on GitHub, or a folder copy, follow the ordered checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). It starts with renaming the placeholders (`project`, `Project`, `project-name`, `example.com`, …) with the `personalize-django-template` skill.
 - Development: [docs/development.md](docs/development.md)
 - Production: [docs/deploy.md](docs/deploy.md)
 - Documentation index: [docs/README.md](docs/README.md)

@@ -54,7 +54,7 @@ REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 # What request_id_var holds outside a request (a shell, a command, a worker).
 NO_REQUEST_ID = "-"
-# The current request id, and its only home: the request object carries no copy.
+# The current request id; the request object has no attribute for it.
 # core.logging.RequestIdFilter and core.tasks.enqueue_on_commit read it; other code
 # calls request_id_var.get() (docs/ARCHITECTURE.md#deployment).
 request_id_var: ContextVar[str] = ContextVar("request_id", default=NO_REQUEST_ID)

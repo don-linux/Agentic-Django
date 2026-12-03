@@ -8,7 +8,7 @@ Mandatory rules and links only. The "why" is in `docs/`, and the reasons for eac
 
 ## Init
 
-- Fresh folder copy: `git init -b main` first (CI runs on `main`).
+- A repository made with *Use this template* already has `main`. A fresh folder copy: `git init -b main` first (CI runs on `main`).
 - If `pyproject.toml` still says `name = "project"`, run [.agents/skills/personalize-django-template](.agents/skills/personalize-django-template/SKILL.md) before anything else, unless the task is to change the template itself.
 - At kickoff, fill **Domain invariants** below with the product's rules, before adding domain apps. Do not create a glossary file.
 

@@ -31,6 +31,7 @@ from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
 from core.tests.accounts import session_token
+from core.tests.conformance import GENERATION
 from core.tests.conformance import acceptance_config
 
 if TYPE_CHECKING:
@@ -73,17 +74,7 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
     served = Client(headers={"X-Session-Token": staff_token}).get(SCHEMA_URL).json()
     config = schemathesis.Config.from_dict(
         {
-            "generation": {
-                # The test sends a real session token; generated credentials would
-                # only be noise. ignored_auth still probes without it.
-                "with-security-parameters": False,
-                # PostgreSQL text cannot store NUL, so the API refuses \x00 in a
-                # string (null_characters_not_allowed). schemathesis documents
-                # this switch for servers and drivers that reject NUL bytes; a
-                # pattern in the schema instead would be an oasdiff ERR
-                # (request-property-pattern-added). See ADR 0018.
-                "allow-x00": False,
-            },
+            "generation": GENERATION,
             # A valid request may meet state the generator cannot know: a
             # conflict with stored data (409) on any operation, a sunset (410)
             # on a deprecated one that declares it, a stale If-Match (412) on

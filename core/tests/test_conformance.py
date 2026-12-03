@@ -1,12 +1,19 @@
-"""The conformance test accepts 410 and 412 only where the contract can answer them."""
+"""
+The conformance test accepts 410 and 412 only where the contract can answer
+them, and docs/api.md names each generation setting it changes.
+"""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from core.tests.conformance import ACCEPTED_STATUSES
+from core.tests.conformance import GENERATION
 from core.tests.conformance import acceptance_config
 from core.tests.conformance import accepted_statuses
 from core.tests.conformance import operation_checks
 
+API_DOC = Path(__file__).resolve().parents[2] / "docs" / "api.md"
 IF_MATCH = {"in": "header", "name": "If-Match", "required": True}
 GONE: dict[str, dict[str, str]] = {"200": {}, "410": {}}
 
@@ -87,3 +94,24 @@ def test_every_other_operation_gets_the_default_statuses_only() -> None:
         },
         "operations": [],
     }
+
+
+def _conformance_section(text: str) -> str:
+    return text.split("## Contract conformance", 1)[1].split("\n## ", 1)[0]
+
+
+def _unnamed_settings(section: str) -> list[str]:
+    return [key for key in GENERATION if f"`generation.{key}`" not in section]
+
+
+def test_docs_name_every_generation_setting() -> None:
+    section = _conformance_section(API_DOC.read_text())
+
+    assert _unnamed_settings(section) == []
+
+
+def test_a_generation_setting_missing_from_the_docs_is_found() -> None:
+    # The negative case: the same check on a section that names only allow-x00.
+    section = "One generation setting stays: `generation.allow-x00` is off."
+
+    assert _unnamed_settings(section) == ["with-security-parameters"]

@@ -31,7 +31,7 @@ What each tool reports for a typical mistake:
 | A value of unknown type in an endpoint or schema, such as a `dict` built from `Any` | no | no | yes, in `apps/*/api/` and `core/api/` ([strict](#strict-api)) | no |
 | A hook that a dependency upgrade renamed or removed, so the method overrides nothing | no | yes ([`@override`](#overrides)) | yes | only if a test calls it |
 | A call to an API its library marks `@deprecated`, such as `datetime.utcnow()` | some (`DTZ`, `UP`) | yes ([`deprecated`](#deprecated-apis)) | yes | when a test runs it (warnings are errors) |
-| A setting that does not exist (`settings.API_MAX_PAGE_NUMBR`) | no | yes (plugin) | no | yes |
+| A setting that does not exist (`settings.TRUSTED_PROXY_CONT`) | no | yes (plugin) | no | yes |
 | An ORM lookup on a field that does not exist (`filter(nmae=...)`) | no | yes (plugin) | no | yes |
 | `user.pk` used as something other than an `int` | no | yes | no (`Any`) | yes |
 | An operation that returns a status code missing from its `response=` map | no | no | no | yes |

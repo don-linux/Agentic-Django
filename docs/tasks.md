@@ -319,7 +319,7 @@ def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
 )
 def reports_create(
     request: HttpRequest, response: HttpResponse, body: ReportRunIn
-) -> Any:
+) -> Status[ReportRun]:
     report = report_request(user=request_user(request, User), month=body.month)
     # 202: accepted, not done. The client polls Location until the status is
     # "done" or "failed".
