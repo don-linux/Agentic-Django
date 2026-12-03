@@ -11,7 +11,7 @@ from core.api.parsers import JSONParser
 
 @pytest.mark.django_db
 def test_a_multipart_body_is_415(user_client) -> None:
-    response = user_client.patch(reverse("api:user-me"), data={"name": "Ada"})
+    response = user_client.patch(reverse("api:users_me_update"), data={"name": "Ada"})
     assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
     assert response.json()["code"] == "unsupported_media_type"
 
@@ -35,7 +35,9 @@ def test_the_parser_keeps_finite_numbers(rf) -> None:
 @pytest.mark.django_db
 def test_an_infinite_number_in_a_body_is_a_parse_error(user_client) -> None:
     response = user_client.patch(
-        reverse("api:user-me"), data='{"name": 1e400}', content_type="application/json"
+        reverse("api:users_me_update"),
+        data='{"name": 1e400}',
+        content_type="application/json",
     )
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert response.json()["code"] == "parse_error"

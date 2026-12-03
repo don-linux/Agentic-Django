@@ -18,6 +18,20 @@ def root_urlpatterns() -> list[URLPattern | URLResolver]:
     return urlpatterns
 
 
+def api_routes(
+    patterns: list[URLPattern | URLResolver], prefix: str = ""
+) -> list[tuple[str, str | None]]:
+    """(route, url name) of every URL pattern under /api/v1/."""
+    found: list[tuple[str, str | None]] = []
+    for pattern in patterns:
+        route = prefix + str(pattern.pattern)
+        if isinstance(pattern, URLResolver):
+            found += api_routes(pattern.url_patterns, route)
+        elif route.startswith("api/v1/"):
+            found.append((route, pattern.name))
+    return found
+
+
 def _routes(patterns: list[URLPattern | URLResolver], prefix: str = "") -> list[str]:
     routes = []
     for pattern in patterns:

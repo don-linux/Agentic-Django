@@ -300,7 +300,7 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 
 `response_docs` gives a list's 400, and a cursor list's 404, their own descriptions, and `response_docs(..., etag=True)` documents the `ETag` header of the 200. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
-Every operation sets `operation_id` explicitly, so a renamed function never changes the contract ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_retrieve`, `users_partial_update`), and `<app>_<resource>_<action>` for another one (`users_me_retrieve`, `projects_members_list`), under the app's tag. The action is `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`, or a verb for an extra action.
+Every operation sets `operation_id` explicitly to its function's name ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_get`, `users_update`), and `<app>_<resource>_<action>` for another one (`users_me_get`, `projects_members_list`), under the app's tag. The action is `list`, `get`, `create`, `update` (a `PATCH`), `delete`, or a verb for an extra action. No operation sets `url_name`, so Ninja names the URL after the function too: `reverse("api:users_get", kwargs={"id": ...})`. A path with several operations has one URL name per operation, and `resolve()` gives the first one registered, so register the `GET` first. `core/tests/ninja/test_api_conventions.py` checks the names.
 
 The schema is Ninja 1.8.0's own output; nothing rewrites it afterwards. Contract details come from documented options: `response=` maps (`core.api.responses`), `openapi_extra` for descriptions and headers, Pydantic `WithJsonSchema` for the path `id` pattern and `json_schema_extra` for `readOnly`, the 400 `oneOf` and the `minProperties: 1` of a `PATCH` body (`core.api.schemas.PatchSchema`).
 
@@ -395,10 +395,10 @@ _LEGACY_ERRORS = {**READ_ERRORS, **GONE_ERRORS}
     "/legacy-export/",
     response={200: ExportOut, **_LEGACY_ERRORS},
     openapi_extra=response_docs(_LEGACY_ERRORS),
-    operation_id="exports_legacy_retrieve",
+    operation_id="exports_legacy_get",
     deprecated=True,
 )
-def exports_legacy_retrieve(request: HttpRequest, response: HttpResponse) -> Export:
+def exports_legacy_get(request: HttpRequest, response: HttpResponse) -> Export:
     deprecate(
         response,
         since=datetime(2027, 1, 1, tzinfo=UTC),
@@ -447,9 +447,9 @@ _PATCH_ERRORS = {**LOOKUP_ERRORS, **WRITE_ERRORS, **PRECONDITION_ERRORS}
     "/{public_id:id}/",
     response={200: ItemOut, **LOOKUP_ERRORS},
     openapi_extra=response_docs(LOOKUP_ERRORS, etag=True),
-    operation_id="items_retrieve",
+    operation_id="items_get",
 )
-def items_retrieve(
+def items_get(
     request: HttpRequest, response: HttpResponse, item_id: PublicIdPath
 ) -> Item:
     item = item_visible(user=request_user(request, User), public_id=item_id)
@@ -461,9 +461,9 @@ def items_retrieve(
     "/{public_id:id}/",
     response={200: ItemOut, **_PATCH_ERRORS},
     openapi_extra=response_docs(_PATCH_ERRORS, etag=True),
-    operation_id="items_partial_update",
+    operation_id="items_update",
 )
-def items_partial_update(
+def items_update(
     request: HttpRequest,
     response: HttpResponse,
     item_id: PublicIdPath,

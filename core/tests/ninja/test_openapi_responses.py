@@ -77,7 +77,7 @@ def test_a_page_number_list_declares_no_404() -> None:
 
 
 def test_only_a_public_operation_may_leave_out_401_and_403() -> None:
-    public: dict[str, Any] = {"operationId": "things_retrieve", "responses": {}}
+    public: dict[str, Any] = {"operationId": "things_get", "responses": {}}
     private = {**public, "security": [{"XSessionTokenAuth": []}]}
     assert _expected_codes("/api/v1/things/", "GET", public) == {"406", "429"}
     assert {"401", "403"} <= _expected_codes("/api/v1/things/", "GET", private)

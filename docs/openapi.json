@@ -134,8 +134,8 @@
     },
     "/api/v1/users/me/": {
       "get": {
-        "operationId": "users_me_retrieve",
-        "summary": "Retrieve the current user",
+        "operationId": "users_me_get",
+        "summary": "Get the current user",
         "parameters": [],
         "responses": {
           "200": {
@@ -218,8 +218,8 @@
         ]
       },
       "patch": {
-        "operationId": "users_me_partial_update",
-        "summary": "Partially update the current user",
+        "operationId": "users_me_update",
+        "summary": "Update the current user",
         "parameters": [],
         "responses": {
           "200": {
@@ -342,8 +342,8 @@
     },
     "/api/v1/users/{id}/": {
       "get": {
-        "operationId": "users_retrieve",
-        "summary": "Retrieve a user",
+        "operationId": "users_get",
+        "summary": "Get a user",
         "parameters": [
           {
             "in": "path",
@@ -447,8 +447,8 @@
         ]
       },
       "patch": {
-        "operationId": "users_partial_update",
-        "summary": "Partially update a user",
+        "operationId": "users_update",
+        "summary": "Update a user",
         "parameters": [
           {
             "in": "path",

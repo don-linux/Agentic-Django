@@ -1,4 +1,4 @@
-"""User API: list, detail, and me (GET + partial PATCH)."""
+"""User API: list, detail, and me (GET, and PATCH of the fields sent)."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ class UserOut(BaseSchema):
         request = (context or {}).get("request")
         # reverse() keeps the script prefix (SCRIPT_NAME, FORCE_SCRIPT_NAME);
         # build_absolute_uri() only adds the host.
-        path = reverse("api:user-detail", kwargs={"id": obj.public_id})
+        path = reverse("api:users_get", kwargs={"id": obj.public_id})
         if request is not None:
             return request.build_absolute_uri(path)
         return path
@@ -90,7 +90,6 @@ class UserUpdateIn(PatchSchema):
     response={200: list[UserOut], **LIST_ERRORS},
     openapi_extra=response_docs(LIST_ERRORS),
     operation_id="users_list",
-    url_name="user-list",
     summary="List users",
 )
 @paginate(PageNumberPagination)
@@ -102,11 +101,10 @@ def users_list(request: HttpRequest) -> QuerySet[User]:
     "/me/",
     response={200: UserOut, **READ_ERRORS},
     openapi_extra=response_docs(READ_ERRORS),
-    operation_id="users_me_retrieve",
-    url_name="user-me",
-    summary="Retrieve the current user",
+    operation_id="users_me_get",
+    summary="Get the current user",
 )
-def users_me_retrieve(request: HttpRequest) -> User:
+def users_me_get(request: HttpRequest) -> User:
     return request_user(request, User)
 
 
@@ -114,11 +112,10 @@ def users_me_retrieve(request: HttpRequest) -> User:
     "/me/",
     response={200: UserOut, **WRITE_ERRORS},
     openapi_extra=response_docs(WRITE_ERRORS),
-    operation_id="users_me_partial_update",
-    url_name="user-me",
-    summary="Partially update the current user",
+    operation_id="users_me_update",
+    summary="Update the current user",
 )
-def users_me_partial_update(request: HttpRequest, body: UserUpdateIn) -> User:
+def users_me_update(request: HttpRequest, body: UserUpdateIn) -> User:
     return user_update(
         user=request_user(request, User), **body.model_dump(exclude_unset=True)
     )
@@ -128,11 +125,10 @@ def users_me_partial_update(request: HttpRequest, body: UserUpdateIn) -> User:
     "/{public_id:id}/",
     response={200: UserOut, **LOOKUP_ERRORS},
     openapi_extra=response_docs(LOOKUP_ERRORS),
-    operation_id="users_retrieve",
-    url_name="user-detail",
-    summary="Retrieve a user",
+    operation_id="users_get",
+    summary="Get a user",
 )
-def users_retrieve(request: HttpRequest, user_id: PublicIdPath) -> User:
+def users_get(request: HttpRequest, user_id: PublicIdPath) -> User:
     return user_visible(user=request_user(request, User), public_id=user_id)
 
 
@@ -140,11 +136,10 @@ def users_retrieve(request: HttpRequest, user_id: PublicIdPath) -> User:
     "/{public_id:id}/",
     response={200: UserOut, **LOOKUP_ERRORS, **WRITE_ERRORS},
     openapi_extra=response_docs({**LOOKUP_ERRORS, **WRITE_ERRORS}),
-    operation_id="users_partial_update",
-    url_name="user-detail",
-    summary="Partially update a user",
+    operation_id="users_update",
+    summary="Update a user",
 )
-def users_partial_update(
+def users_update(
     request: HttpRequest,
     user_id: PublicIdPath,
     body: UserUpdateIn,

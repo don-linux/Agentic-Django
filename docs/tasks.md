@@ -296,7 +296,7 @@ class ReportRunOut(BaseSchema):
 
 def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
     # reverse() keeps the script prefix; build_absolute_uri() adds the host.
-    path = reverse("api:report-detail", kwargs={"id": report.public_id})
+    path = reverse("api:reports_get", kwargs={"id": report.public_id})
     return request.build_absolute_uri(path) if request is not None else path
 
 
@@ -305,7 +305,6 @@ def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
     response={200: list[ReportRunOut], **LIST_ERRORS},
     openapi_extra=response_docs(LIST_ERRORS),
     operation_id="reports_list",
-    url_name="report-list",
 )
 @paginate(PageNumberPagination)
 def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
@@ -317,7 +316,6 @@ def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
     response={202: ReportRunOut, **WRITE_ERRORS},
     openapi_extra=response_docs(WRITE_ERRORS),
     operation_id="reports_create",
-    url_name="report-list",
 )
 def reports_create(
     request: HttpRequest, response: HttpResponse, body: ReportRunIn
@@ -333,10 +331,9 @@ def reports_create(
     "/{public_id:id}/",
     response={200: ReportRunOut, **LOOKUP_ERRORS},
     openapi_extra=response_docs(LOOKUP_ERRORS),
-    operation_id="reports_retrieve",
-    url_name="report-detail",
+    operation_id="reports_get",
 )
-def reports_retrieve(request: HttpRequest, report_id: PublicIdPath) -> ReportRun:
+def reports_get(request: HttpRequest, report_id: PublicIdPath) -> ReportRun:
     return report_run_visible(user=request_user(request, User), public_id=report_id)
 ```
 

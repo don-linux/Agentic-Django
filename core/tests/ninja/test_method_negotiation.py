@@ -12,11 +12,10 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.urls import URLPattern
-from django.urls import URLResolver
 
 from core.api.api import api
 from core.api.negotiation import _allow_header
+from core.tests.routes import api_routes
 from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
@@ -120,20 +119,6 @@ def test_allow_orders_the_methods_like_django() -> None:
     )
 
 
-def _api_routes(
-    patterns: list[URLPattern | URLResolver], prefix: str = ""
-) -> list[tuple[str, str | None]]:
-    """(route, url name) of every URL pattern under /api/v1/."""
-    found: list[tuple[str, str | None]] = []
-    for pattern in patterns:
-        route = prefix + str(pattern.pattern)
-        if isinstance(pattern, URLResolver):
-            found += _api_routes(pattern.url_patterns, route)
-        elif route.startswith("api/v1/"):
-            found.append((route, pattern.name))
-    return found
-
-
 @pytest.mark.django_db
 def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> None:
     # The 405 is decided before Ninja runs, from the schema. A route the schema
@@ -141,13 +126,15 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
     # Ninja's api-root always raises 404 (ninja/openapi/views.py default_home).
     routes = [
         (route, name)
-        for route, name in _api_routes(root_urlpatterns())
+        for route, name in api_routes(root_urlpatterns())
         if name != "api-root"
     ]
     assert {name for _, name in routes} >= {
-        "user-list",
-        "user-me",
-        "user-detail",
+        "users_list",
+        "users_me_get",
+        "users_me_update",
+        "users_get",
+        "users_update",
         "openapi-json",
         "openapi-view",
     }
