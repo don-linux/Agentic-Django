@@ -7,14 +7,15 @@ from typing import Any
 import pytest
 import sentry_sdk
 from sentry_sdk.integrations.celery import CeleryIntegration
+from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
-from sentry_sdk.scrubber import EventScrubber
 
 from core import sentry
 from core.logging import REQUEST_ID_HEADER
 from core.sentry import FILTERED
 from core.sentry import scrub_event
+from core.sentry import scrub_span
 from core.tests.guard_values import FAKE_DSN
 from core.tests.production_settings import run_python
 
@@ -52,7 +53,9 @@ FAILED_TASK_EVENTS = (
     "    def __init__(self):\n"
     "        super().__init__()\n"
     "        self.events = []\n"
+    "        self.item_types = []\n"
     "    def capture_envelope(self, envelope):\n"
+    "        self.item_types += [item.type for item in envelope.items]\n"
     "        event = envelope.get_event()\n"
     "        if event is not None:\n"
     "            self.events.append(event)\n"
@@ -63,6 +66,7 @@ FAILED_TASK_EVENTS = (
     "import config.settings.production\n"
     "import django\n"
     "django.setup()\n"
+    "import logging\n"
     "from celery import shared_task\n"
     "\n"
     "@shared_task(name='core.tests.failing_report')\n"
@@ -71,6 +75,7 @@ FAILED_TASK_EVENTS = (
     f"    api_token = '{TOKEN_SECRET}'\n"
     f"    db_password = '{DB_SECRET}'\n"
     f"    broker_url = '{BROKER_URL}'\n"
+    "    logging.getLogger('core.tests').info('calling %s', callback_url)\n"
     "    raise RuntimeError('cannot reach ' + broker_url)\n"
     "\n"
     "failing_report.apply(\n"
@@ -78,7 +83,7 @@ FAILED_TASK_EVENTS = (
     f"    headers={{{REQUEST_ID_HEADER!r}: {REQUEST_ID!r}}},\n"
     ")\n"
     "sentry_sdk.flush()\n"
-    "print(json.dumps(capture.events, default=str))\n"
+    "print(json.dumps(dict(events=capture.events, types=capture.item_types)))\n"
 )
 
 
@@ -344,16 +349,19 @@ def test_init_sentry_passes_its_arguments_and_scrubs_every_event(
     assert captured["environment"] == "tests"
     assert captured["release"] == "abc123"
     assert captured["traces_sample_rate"] == 0.0
-    assert captured["send_default_pii"] is False
     assert captured["before_send"] is scrub_event
-    assert captured["before_send_transaction"] is scrub_event
-    # Log records become breadcrumbs from INFO, and events from ERROR.
-    assert logging_kwargs == {"level": logging.INFO, "event_level": logging.ERROR}
-    scrubber = captured["event_scrubber"]
-    assert isinstance(scrubber, EventScrubber)
-    event: Any = {"request": {"headers": {"X-Session-Token": "session-secret"}}}
-    scrubber.scrub_event(event)
-    assert event["request"]["headers"]["X-Session-Token"] != "session-secret"
+    assert captured["before_send_span"] is scrub_span
+    # Log records become breadcrumbs from INFO, and events from ERROR. They are
+    # not sent as Sentry logs, a channel that scrub_event does not see.
+    assert logging_kwargs == {
+        "level": None,
+        "breadcrumb_level": logging.INFO,
+        "event_level": logging.ERROR,
+    }
+    # Options the SDK no longer has: init would refuse them.
+    assert not {"send_default_pii", "event_scrubber", "before_send_transaction"} & (
+        captured.keys()
+    )
 
 
 def _init_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
@@ -386,32 +394,135 @@ def test_init_sentry_declares_the_celery_integration_without_beat_monitors(
     assert celery[0].monitor_beat_tasks is False
 
 
-def test_event_scrubber_filters_secrets_in_task_arguments(
+def test_init_sentry_keeps_pii_and_task_arguments_out_of_what_the_sdk_collects(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    scrubber = _init_kwargs(monkeypatch)["event_scrubber"]
-    raw_value = "one-time-value"
-    event: Any = {
-        "extra": {
-            "celery-job": {
-                "task_name": "reports.generate",
-                "kwargs": {"token": raw_value, "report_id": 7},
-            },
+    collected = _init_kwargs(monkeypatch)["data_collection"]
+
+    assert collected["user_info"] is False
+    assert collected["cookies"] == {"mode": "off"}
+    # The body of a request is scrubbed by scrub_event. Never the body of what
+    # the app sends or receives, or the arguments of a task.
+    assert collected["http_bodies"] == ["incoming_request"]
+    assert collected["queues"] is False
+    assert collected["database_query_data"] is False
+    assert collected["stack_frame_variables"] == {"mode": "denylist"}
+    assert collected["http_headers"]["request"]["mode"] == "denylist"
+    assert collected["url_query_params"]["mode"] == "denylist"
+
+
+def test_init_sentry_keeps_log_records_out_of_sentry_logs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    integrations = _init_kwargs(monkeypatch)["integrations"]
+
+    [logging_integration] = [
+        item for item in integrations if isinstance(item, LoggingIntegration)
+    ]
+    assert logging_integration._logs_handler is None  # noqa: SLF001
+    assert logging_integration._event_handler is not None  # noqa: SLF001
+    assert logging_integration._breadcrumb_handler is not None  # noqa: SLF001
+
+
+def test_init_sentry_turns_the_django_cache_spans_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    integrations = _init_kwargs(monkeypatch)["integrations"]
+
+    [django] = [item for item in integrations if isinstance(item, DjangoIntegration)]
+    # A cache span carries the cache key, and a session's key has its token.
+    assert django.cache_spans is False
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "api_key",
+        "X-Api-Key",
+        "credentials",
+        "private_key",
+        "sessionid",
+        "Proxy-Authorization",
+        "X_Forwarded_For",
+        "remote_addr",
+        "ip_address",
+        # The names of our own headers and body fields, anywhere in an event.
+        "x-session-token",
+        "code",
+    ],
+)
+def test_scrub_event_filters_credential_and_client_address_names_in_any_part(
+    name: str,
+) -> None:
+    frame = {"vars": {name: "leaked", "retries": "3"}}
+    event: dict[str, Any] = {
+        "extra": {name: "leaked"},
+        "exception": {"values": [{"stacktrace": {"frames": [frame]}}]},
+        "breadcrumbs": {"values": [{"data": {name: "leaked"}}]},
+        "user": {name: "leaked"},
+    }
+
+    scrubbed = scrub_event(event, {})
+
+    assert scrubbed["extra"] == {name: FILTERED}
+    assert scrubbed["user"] == {name: FILTERED}
+    assert scrubbed["breadcrumbs"]["values"][0]["data"] == {name: FILTERED}
+    frame_vars = scrubbed["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"]
+    assert frame_vars == {name: FILTERED, "retries": "3"}
+
+
+def _span() -> dict[str, Any]:
+    """A span as before_send_span receives it."""
+    return {
+        "name": f"GET {CALLBACK_URL}",
+        "status": "ok",
+        "attributes": {
+            "http.request.header.x-session-token": "session-secret",
+            "http.request.header.x-email-verification-key": "verify-secret",
+            "http.request.header.accept": "application/json",
+            "url.full": CALLBACK_URL,
+            "db.password": DB_SECRET,
+            "http.response.status_code": 200,
+            "sentry.op": "http.server",
         },
     }
 
-    scrubber.scrub_event(event)
 
-    kwargs = event["extra"]["celery-job"]["kwargs"]
-    assert kwargs["token"] != raw_value
-    assert kwargs["report_id"] == 7  # noqa: PLR2004
+def test_scrub_span_filters_credentials_in_the_name_and_attributes() -> None:
+    span = scrub_span(_span(), {})
+
+    assert span["name"] == f"GET {MASKED_CALLBACK_URL}"
+    assert span["attributes"] == {
+        "http.request.header.x-session-token": FILTERED,
+        "http.request.header.x-email-verification-key": FILTERED,
+        "http.request.header.accept": "application/json",
+        "url.full": MASKED_CALLBACK_URL,
+        "db.password": FILTERED,
+        "http.response.status_code": 200,
+        "sentry.op": "http.server",
+    }
+    assert [secret for secret in SECRETS if secret in json.dumps(span)] == []
+
+
+def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
+    assert scrub_span({"status": "ok"}, {}) == {"status": "ok"}
+    assert scrub_span({"name": "GET /health/", "attributes": None}, {}) == {
+        "name": "GET /health/",
+        "attributes": None,
+    }
 
 
 @pytest.fixture(scope="module")
-def failed_task_event() -> dict[str, Any]:
-    """The one event Sentry sends for the failed task of FAILED_TASK_EVENTS."""
+def failed_task_run() -> dict[str, Any]:
+    """What reaches the transport for the failed task of FAILED_TASK_EVENTS."""
     result = run_python(FAILED_TASK_EVENTS, env={"SENTRY_DSN": FAKE_DSN})
-    [event] = json.loads(result.stdout.splitlines()[-1])
+    return json.loads(result.stdout.splitlines()[-1])
+
+
+@pytest.fixture
+def failed_task_event(failed_task_run: dict[str, Any]) -> dict[str, Any]:
+    """The one event Sentry sends for that task."""
+    [event] = failed_task_run["events"]
     return event
 
 
@@ -426,11 +537,9 @@ def test_a_failed_task_sends_no_secret_to_sentry(
     assert frame["function"] == "failing_report"
     assert variables["retries"] == "3"
     assert variables["report_id"] == "7"
-    assert event["extra"]["celery-job"] == {
-        "task_name": "core.tests.failing_report",
-        "args": FILTERED,
-        "kwargs": FILTERED,
-    }
+    # The event names the task. Its arguments, which hold the callback URL with
+    # its password, are not collected at all.
+    assert event["extra"]["celery-job"] == {"task_name": "core.tests.failing_report"}
     # Secrets by name, and credentials inside URLs whatever their name.
     assert variables["api_token"] == FILTERED
     assert variables["db_password"] == FILTERED
@@ -447,6 +556,22 @@ def test_a_failed_task_reports_the_request_id_of_its_caller(
     # The tag a request's own events carry: the event matches the log lines of
     # the request and of the task (docs/security.md#error-tracking).
     assert failed_task_event["tags"]["request_id"] == REQUEST_ID
+
+
+def test_log_records_reach_sentry_only_as_scrubbed_breadcrumbs(
+    failed_task_run: dict[str, Any],
+    failed_task_event: dict[str, Any],
+) -> None:
+    # LoggingIntegration(level=...) sends records as Sentry logs, which scrub_event
+    # never sees: the task logged a line with the callback URL before it failed,
+    # and only the event holds it, as a breadcrumb.
+    assert failed_task_run["types"] == ["event"]
+    [breadcrumb] = [
+        crumb
+        for crumb in failed_task_event["breadcrumbs"]["values"]
+        if crumb.get("category") == "core.tests"
+    ]
+    assert breadcrumb["message"] == f"calling {MASKED_CALLBACK_URL}"
 
 
 def test_production_keeps_the_redis_integration_off() -> None:

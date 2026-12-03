@@ -46,11 +46,12 @@ Passwords are hashed with Argon2 (`core/hashers.py`), and every new password goe
 
 Sentry is off unless `SENTRY_DSN` is set (`config/settings/production.py` calls `core.sentry.init_sentry`). When it is on:
 
-- `send_default_pii=False`: no user emails, IPs, or cookies are attached by the SDK.
-- Credential headers are replaced with `[Filtered]`: allauth headless's `X-Session-Token`, `X-Email-Verification-Key`, and `X-Password-Reset-Key`, plus `Authorization`, `Cookie`, and `X-CSRFToken`. sentry-sdk's built-in list does not know the allauth headers.
+- PII off: `data_collection` sets `user_info` off, cookies off, and a denylist of the headers and query parameters that tell who or where a client is (`Forwarded`, `X-Real-IP`, `Via`). The SDK's defaults collect user identity, cookies, request bodies and task arguments, so every category is spelled out in `core/sentry.py`: the bodies of the requests and responses the app makes, database query data, GraphQL, AI and MCP data are off too.
+- Credential headers are replaced with `[Filtered]`: allauth headless's `X-Session-Token`, `X-Email-Verification-Key`, and `X-Password-Reset-Key`, plus `Authorization`, `Cookie`, and `X-CSRFToken`. The SDK filters most of them by name (`token`, `key`, `auth`, `session`, `csrf`); `scrub_event` filters the list in `SENSITIVE_HEADERS` whatever the SDK knows.
 - Body fields such as `password`, `code`, `key`, and `token` are filtered at any depth, and cookies are dropped.
-- In every part of an event (local variables, exception and log messages, breadcrumbs, task data), a value whose name contains `password`, `token` or `secret` is filtered (`api_token`, `DB_PASSWORD`), and the credentials of every URL are masked: `redis://:<password>@host` is sent as `redis://[Filtered]@host`. The Celery broker URL carries the Valkey password, so this covers it under any variable name.
-- Task arguments are never sent: with PII off the SDK replaces them whole.
+- In every part of an event (local variables, exception and log messages, breadcrumbs, task data), a value whose name contains `password`, `token` or `secret` is filtered (`api_token`, `DB_PASSWORD`), and so is a value with one of the names in `SENSITIVE_NAMES`, matched whole (`api_key`, `credentials`, `sessionid`, `remote_addr`, the credential headers and body fields). The credentials of every URL are masked: `redis://:<password>@host` is sent as `redis://[Filtered]@host`. The Celery broker URL carries the Valkey password, so this covers it under any variable name.
+- Task arguments are never sent: `data_collection` has `queues` off, so a task's event carries its name and nothing else.
+- Log records reach Sentry only as breadcrumbs (from INFO) and as events (from ERROR). The SDK can also send them as Sentry logs, a channel that `before_send` does not see, so `LoggingIntegration(level=None)` turns it off.
 - What the filter cannot see: a secret under a name without those words and outside a URL, inside the text form of an object, or in a query string. Do not hold secrets in such variables in code that can raise.
 - Events carry the request id (`X-Request-ID`), a task's events included, so a Sentry event matches its log lines.
 
@@ -60,7 +61,8 @@ How the filter works in detail:
 
 - URL credentials (`redis://:<password>@host`, `https://user:password@host`) are stripped up to the last `@` before the path, so an email inside a path stays.
 - `_meta` and `modules` are not scrubbed (`pytokens` is a package name, not a token).
-- `CeleryIntegration` is listed explicitly and its beat monitors stay off. Never pass `data_collection={"queues": True}`: it would send task arguments.
+- `CeleryIntegration` is listed explicitly and its beat monitors stay off. Never set `data_collection["queues"]` to `True`: it would send task arguments.
+- Tracing is off until `SENTRY_TRACES_SAMPLE_RATE` is above `0.0`. Spans go through `scrub_span` (`before_send_span`), which filters their name and attributes the same way; a span cannot be dropped there. `DjangoIntegration(cache_spans=False)`: cache spans are on by default, and a cache span carries the cache key.
 
 Set `SENTRY_DSN` (and optionally `SENTRY_ENVIRONMENT` and `SENTRY_TRACES_SAMPLE_RATE`) in `docker/prod/.env`; with an empty DSN nothing is sent.
 
@@ -71,12 +73,12 @@ Valkey holds the sessions, which are credentials, and values that Django reads b
 - **No published port.** In `docker/prod/compose.yaml` only the services of the compose project reach it, and `core/tests/test_compose.py` fails if a port is added. Development publishes it on `127.0.0.1` only.
 - **A password, always.** Production refuses to start without `VALKEY_PASSWORD` (32 characters or more). It never goes inside `VALKEY_URL`: settings add it in memory, and error reports and Celery print it masked. Compose writes it to a config file on a tmpfs, so it does not show in `ps`.
 - **TLS outside the compose network.** For a managed Valkey, or one on another host, use `rediss://<host>:<port>?ssl_cert_reqs=required`. `rediss://` turns TLS on. `ssl_cert_reqs=required` makes the Celery broker verify the server's certificate: without it the broker would connect without verifying and only log a warning, so production refuses to start. The check covers `VALKEY_URL` and a `CELERY_BROKER_URL` set by hand, and accepts only the lowercase value `required`, the one both clients understand. A URL that turns the host name check off (`ssl_check_hostname=false`, or `0`, `f`, `n`, `no`, which the cache reads the same way) is refused too: a certificate would pass whatever server it was issued for. The cache always verifies.
-- **Not in Sentry.** The SDK's Redis integration stays disabled: it would send cache keys, and the cache key of a session contains the session token.
+- **Not in Sentry.** The SDK's Redis integration and the Django cache spans stay disabled: they would send cache keys, and the cache key of a session contains the session token.
 - **Task arguments are stored there** until a worker takes them, and they are written to the append-only file. Pass ids, never secrets ([tasks.md](tasks.md#writing-a-task)).
 
 Why those rules hold:
 
-- sentry-sdk enables `RedisIntegration` by itself once redis-py is installed, and it reports cache keys even with PII off, so `core/sentry.py` disables it explicitly.
+- sentry-sdk enables `RedisIntegration` by itself once redis-py is installed, and it reports cache keys even with PII off, so `core/sentry.py` disables it explicitly. `DjangoIntegration` has the same leak through its cache spans, which are on by default, so `core/sentry.py` sets `cache_spans=False`.
 - redis-py and Celery speak only `redis://` and `rediss://`; production refuses `valkey://`.
 - A parameter repeated in the URL is judged by all its values: the cache reads the first one and the broker the last.
 - The Valkey image drops root only when its command is `valkey-server`. The production command is a shell that writes the config first, so the service runs as uid 999 itself.
