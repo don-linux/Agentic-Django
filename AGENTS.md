@@ -113,7 +113,7 @@ Email uses `MAILERS`, not `EMAIL_*`. Dev → Mailpit; tests → locmem. Send ema
 
 A model with a file follows `.agents/skills/add-model-endpoint` plus [docs/files.md](docs/files.md) (private storage, download operation, multipart `File` parameters only on the upload).
 
-New auth or secret headers go in `core.sentry.SENSITIVE_HEADERS`. Sentry's `RedisIntegration` stays disabled. django-axes protects only the admin login (`core.admin_lockout.is_outside_admin`). [docs/security.md](docs/security.md#error-tracking) · [admin lockout](docs/security.md#admin-lockout)
+New auth or secret headers go in `core.sentry.SENSITIVE_HEADERS`. Sentry's `RedisIntegration` and the Django cache spans stay disabled, and `data_collection` keeps `queues` off. django-axes protects only the admin login (`core.admin_lockout.is_outside_admin`). [docs/security.md](docs/security.md#error-tracking) · [admin lockout](docs/security.md#admin-lockout)
 
 ## Dependencies and commits
 
