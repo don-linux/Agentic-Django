@@ -324,15 +324,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UserUpdateIn"
-                  }
-                ]
+                "$ref": "#/components/schemas/UserUpdateIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "security": [
           {
@@ -578,15 +574,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UserUpdateIn"
-                  }
-                ]
+                "$ref": "#/components/schemas/UserUpdateIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "security": [
           {
@@ -726,6 +718,7 @@
       },
       "UserUpdateIn": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "name": {
             "maxLength": 255,

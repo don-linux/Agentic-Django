@@ -26,6 +26,7 @@ from pydantic import Field
 from pydantic import PlainSerializer
 from pydantic import WithJsonSchema
 from pydantic import field_validator
+from pydantic import model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_core import PydanticKnownError
 from pydantic_core import core_schema
@@ -62,6 +63,7 @@ _UUID_PARSING: Final = "uuid_parsing"
 _INT_TYPE: Final = "int_type"
 _STRING_TYPE: Final = "string_type"
 _STRING_PATTERN_MISMATCH: Final = "string_pattern_mismatch"
+_TOO_SHORT: Final = "too_short"
 
 
 def _rfc3339_date_time(value: object) -> object:
@@ -342,6 +344,26 @@ class InputSchema(Schema):
     def reject_unstorable_text(cls, value: object) -> object:
         # Every field of every input schema; a nested one runs this itself.
         return storable_text(value)
+
+
+class PatchSchema(InputSchema):
+    # A PATCH body: every field has a default and at least one is sent. A PATCH
+    # that changes nothing is a client error, so {} is a 400 too_short,
+    # Pydantic's error for a dict below its min_length, and a missing body is
+    # Pydantic's missing. The schema publishes minProperties: 1. Views read the
+    # sent fields with model_dump(exclude_unset=True). A comment, not a
+    # docstring: Pydantic would publish a docstring as the description.
+    model_config = ConfigDict(json_schema_extra={"minProperties": 1})
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_a_field(cls, data: object) -> object:
+        if data == {}:
+            raise PydanticKnownError(
+                _TOO_SHORT,
+                {"field_type": "Dictionary", "min_length": 1, "actual_length": 0},
+            )
+        return data
 
 
 class ErrorSchema(Schema):

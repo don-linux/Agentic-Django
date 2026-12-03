@@ -8,7 +8,7 @@
 Several behaviors of the API are not the framework's default, and without a reason they look arbitrary:
 
 - the cap on the page number;
-- the optional `PATCH` body;
+- the `PATCH` body with at least one field;
 - the datetime format;
 - the JSON bytes;
 - the error body and the 405;
@@ -25,7 +25,7 @@ This record gives each one its reason, so nobody removes it as a leftover.
 Each is kept for the reason given:
 
 - **Page number cap.** A page-number list is Ninja's `PageNumberPagination`: `{items, count}`, 20 per page and at most 100, and a page past the last one is a 200 with no items. The template adds one rule: `page` is at most 1000 (`core.api.pagination.MAX_PAGE`), because every page costs a `COUNT(*)` and an `OFFSET` that grow with depth. The contract publishes it as the parameter's `maximum`, and a deeper page is a 400 `validation_error`.
-- **Optional `PATCH` body.** An empty `PATCH` changes nothing, as `{}` does. A required body is an oasdiff ERR (`request-body-became-required`), so Ninja's one-item `allOf` and oasdiff's `--flatten-allof` are needed.
+- **`PATCH` body.** Required, with at least one field (`core.api.schemas.PatchSchema`, published as `minProperties: 1`). A `PATCH` that changes nothing is a client error: a missing body is a 400 `missing` and `{}` a 400 `too_short`, Pydantic's own errors. Each field stays optional, and the view applies only the fields sent (`model_dump(exclude_unset=True)`).
 - **`UTCDateTime`.** Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0022](0022-request-fields-validate-strictly.md)).
 - **JSON bytes.**
   - The body is compact UTF-8 with no `\u` escapes; RFC 8259, section 8.1, makes UTF-8 the encoding. Error bodies built outside Ninja use the same bytes (`core.errors.json_error`). The schema document is Ninja's own view ([0019](0019-the-schema-and-docs-are-ninja-s-own-views.md)), with Django's default separators.

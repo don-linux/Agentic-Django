@@ -99,7 +99,7 @@ In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `User
 - An input schema states every rule of the model that a schema can express: `max_length=` from the model field, and `min_length=1` for a `CharField` without `blank=True`. Otherwise `full_clean()` answers 400 to a request the schema allows, and the conformance test fails with ST202. `InputSchema` already refuses NUL and lone surrogates in every string ([api.md#field-types](../../../docs/api.md#field-types)).
 - Integer, number and boolean fields of an input schema are `JsonInt` (`core.api.schemas`, with the model field's range as `ge` and `le`), and Pydantic's `StrictFloat` and `StrictBool`; a query parameter keeps `int`, `FiniteFloat` and `bool`, which parse text. A plain `int` in a body takes `"1"` and `true`, which the schema forbids and the conformance test sends, and `StrictInt` refuses `1.0`, which the schema allows. A decimal is `Annotated[Decimal, DecimalString(...)]` with the model's precision, and an integer choice carries `JsonInteger`. Do not set `ConfigDict(strict=True)`: Ninja validates in Python mode, where strict refuses the strings a datetime or a UUID arrives as ([api.md#field-types](../../../docs/api.md#field-types)).
 - Every field the output always renders is required in the schema (no default), so oasdiff sees its removal ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
-- A `PATCH` input schema has every field optional; read only the keys the client sent with `body.model_dump(exclude_unset=True)`.
+- A `PATCH` input schema extends `core.api.schemas.PatchSchema` and gives every field a default: the body is required, with at least one field (`{}` is a 400 `too_short`). Read only the keys the client sent with `body.model_dump(exclude_unset=True)`.
 - Why: [api.md#representation](../../../docs/api.md#representation).
 
 ## 6. Operations and router
@@ -157,7 +157,7 @@ If you are already inside the container, or on a host with the toolchain (`uv ru
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
-`scripts/check.sh lint` and `core/tests/ninja/test_openapi_contract.py` fail when the file drifts. A diff that removes or renames a path, field, or enum value is a breaking change, and the `api-contract` job refuses it: add the new one next to the old one and deprecate the old one. Check it with oasdiff as CI does, including `--flatten-allof` ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
+`scripts/check.sh lint` and `core/tests/ninja/test_openapi_contract.py` fail when the file drifts. A diff that removes or renames a path, field, or enum value is a breaking change, and the `api-contract` job refuses it: add the new one next to the old one and deprecate the old one. Check it with oasdiff as CI does ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
 
 ## 9. Tests (including negative paths)
 

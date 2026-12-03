@@ -127,11 +127,9 @@ jobs:
 
       - name: Fail on breaking API changes
         run: |
-          # Ninja 1.8.0 wraps an optional body $ref in a one-item allOf
-          # (NinjaGenerateJsonSchema.default_schema); compare the merged schema.
           "$RUNNER_TEMP/oasdiff" breaking base/docs/openapi.json docs/openapi.json \
             --fail-on ERR --severity-levels .github/oasdiff-levels.txt \
-            --flatten-allof --format githubactions
+            --format githubactions
 
   test:
     runs-on: ubuntu-latest

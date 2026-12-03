@@ -10,8 +10,6 @@ from uuid import UUID
 
 from django.http import HttpRequest
 from django.urls import reverse
-from ninja import BodyEx
-from ninja import P
 from ninja import Router
 from ninja.pagination import paginate
 from pydantic import Field
@@ -31,7 +29,7 @@ from core.api.responses import READ_ERRORS
 from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
-from core.api.schemas import InputSchema
+from core.api.schemas import PatchSchema
 from core.api.schemas import PublicIdPath
 
 if TYPE_CHECKING:
@@ -66,7 +64,7 @@ class UserOut(BaseSchema):
         return path
 
 
-class UserUpdateIn(InputSchema):
+class UserUpdateIn(PatchSchema):
     # Optional but not nullable: an omitted name stays unset, and null gets the
     # string_type error Pydantic gives a str field (reject_null), so
     # the published request schema must not offer it. WithJsonSchema only
@@ -85,19 +83,6 @@ class UserUpdateIn(InputSchema):
         if value is None:
             raise PydanticKnownError(_STRING_TYPE)
         return value
-
-
-# The body is optional, so an empty PATCH changes nothing, as an empty {} does
-# (ADR 0021: requiring it is an oasdiff ERR). BodyEx, exported in ninja.__all__,
-# is the type-checker spelling of Body[T, P(...)] (ninja/params/__init__.py,
-# guide/body/).
-UserPatchBody = BodyEx[UserUpdateIn, P(default_factory=UserUpdateIn)]
-
-
-def _apply_update(user: User, data: dict[str, Any]) -> User:
-    if "name" not in data:
-        return user
-    return user_update(user=user, name=data["name"])
 
 
 @router.get(
@@ -133,9 +118,9 @@ def users_me_retrieve(request: HttpRequest) -> User:
     url_name="user-me",
     summary="Partially update the current user",
 )
-def users_me_partial_update(request: HttpRequest, body: UserPatchBody) -> User:
-    return _apply_update(
-        request_user(request, User), body.model_dump(exclude_unset=True)
+def users_me_partial_update(request: HttpRequest, body: UserUpdateIn) -> User:
+    return user_update(
+        user=request_user(request, User), **body.model_dump(exclude_unset=True)
     )
 
 
@@ -162,7 +147,7 @@ def users_retrieve(request: HttpRequest, user_id: PublicIdPath) -> User:
 def users_partial_update(
     request: HttpRequest,
     user_id: PublicIdPath,
-    body: UserPatchBody,
+    body: UserUpdateIn,
 ) -> User:
     user = user_visible(user=request_user(request, User), public_id=user_id)
-    return _apply_update(user, body.model_dump(exclude_unset=True))
+    return user_update(user=user, **body.model_dump(exclude_unset=True))

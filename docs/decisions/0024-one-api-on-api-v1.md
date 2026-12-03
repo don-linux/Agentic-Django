@@ -20,7 +20,7 @@ See [api.md#breaking-changes](../api.md#breaking-changes).
 
 - Regenerate the contract with `python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json`. The schema goes to stdout, and the redirect ends the file with the one newline pre-commit expects. `--output` writes no final newline, so it is not used.
 - `--api config.api.api` names the instance that has every router mounted once its module is imported. `core/tests/ninja/test_openapi_export.py` checks that instance in a process that never imports the URLconf.
-- The `api-contract` job runs oasdiff with `--flatten-allof`, because Ninja wraps an optional body in a one-item `allOf`. Error responses are declared per operation, so they are part of the contract.
+- The `api-contract` job runs oasdiff on the committed schema as Ninja generates it. Error responses are declared per operation, so they are part of the contract.
 - A client never has to move to another version. A deprecated endpoint stays in the contract, answering 410 after its sunset, until the project decides to drop it.
 
 ## Alternatives

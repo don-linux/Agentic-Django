@@ -305,19 +305,48 @@ class TestUsersAPI:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("target", ["me", "detail"])
-@pytest.mark.parametrize("body", ["", "{}"])
-def test_an_empty_patch_body_changes_nothing(
-    user: User, user_client: Client, target: str, body: str
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ("", {"code": "missing", "detail": "Field required"}),
+        (
+            "{}",
+            {
+                "code": "too_short",
+                "detail": "Dictionary should have at least 1 item after "
+                "validation, not 0",
+            },
+        ),
+    ],
+)
+def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
+    user: User, user_client: Client, target: str, body: str, error: dict[str, str]
 ) -> None:
-    # The PATCH body is optional in the contract (requestBody required: false),
-    # and so is each of its fields.
+    # The PATCH body is required in the contract, with minProperties: 1.
     path = "/api/v1/users/me/" if target == "me" else f"/api/v1/users/{user.public_id}/"
     before = user.name
     response = user_client.patch(path, body, content_type="application/json")
-    assert response.status_code == HTTPStatus.OK
-    assert response.json()["name"] == before
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "Invalid input.",
+        "fields": {"non_field_errors": [error]},
+    }
     user.refresh_from_db()
     assert user.name == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("target", ["me", "detail"])
+def test_a_patch_with_one_field_updates_it(
+    user: User, user_client: Client, target: str
+) -> None:
+    path = "/api/v1/users/me/" if target == "me" else f"/api/v1/users/{user.public_id}/"
+    response = user_client.patch(path, {"name": "Ada"}, content_type="application/json")
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["name"] == "Ada"
+    user.refresh_from_db()
+    assert user.name == "Ada"
 
 
 @pytest.mark.django_db
