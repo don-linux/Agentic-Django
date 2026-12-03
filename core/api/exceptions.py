@@ -33,11 +33,15 @@ from ninja.errors import Throttled
 from ninja.errors import ValidationError as NinjaValidationError
 
 from core.errors import FORBIDDEN_DETAIL
+from core.errors import GONE_CODE
+from core.errors import METHOD_NOT_ALLOWED_CODE
+from core.errors import NOT_ACCEPTABLE_CODE
 from core.errors import NOT_AUTHENTICATED_CODE
 from core.errors import NOT_FOUND_CODE
 from core.errors import NOT_FOUND_DETAIL
 from core.errors import PARSE_ERROR_CODE
 from core.errors import PERMISSION_DENIED_CODE
+from core.errors import PRECONDITION_FAILED_CODE
 from core.errors import THROTTLED_CODE
 from core.errors import UNSUPPORTED_MEDIA_TYPE_CODE
 from core.errors import application_error_body
@@ -152,16 +156,24 @@ def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
     }
 
 
-# The code of an HttpError that is not a 401, from its status alone
-# (docs/api.md#error-codes). Ninja 1.8.0 raises HttpError for a body it cannot
-# parse (400) and a failed CSRF check (403), and core.api.parsers raises the
-# 415; core/tests/ninja/test_ninja_http_errors.py pins Ninja's raise sites.
+# The code of an HttpError that is not a 401, from its status alone: the
+# registered code of that status (docs/api.md#error-codes). Ninja 1.8.0 raises
+# HttpError for a body it cannot parse (400, so parse_error among the 400 codes)
+# and a failed CSRF check (403), and core.api.parsers raises the 415;
+# core/tests/ninja/test_ninja_http_errors.py pins Ninja's raise sites.
 _HTTP_ERROR_CODES: dict[int, str] = {
     HTTPStatus.BAD_REQUEST: PARSE_ERROR_CODE,
     HTTPStatus.FORBIDDEN: PERMISSION_DENIED_CODE,
+    HTTPStatus.NOT_FOUND: NOT_FOUND_CODE,
+    HTTPStatus.METHOD_NOT_ALLOWED: METHOD_NOT_ALLOWED_CODE,
+    HTTPStatus.NOT_ACCEPTABLE: NOT_ACCEPTABLE_CODE,
+    HTTPStatus.GONE: GONE_CODE,
+    HTTPStatus.PRECONDITION_FAILED: PRECONDITION_FAILED_CODE,
     HTTPStatus.UNSUPPORTED_MEDIA_TYPE: UNSUPPORTED_MEDIA_TYPE_CODE,
+    HTTPStatus.TOO_MANY_REQUESTS: THROTTLED_CODE,
 }
-# Any other status keeps "error"; nothing in Ninja 1.8.0 or the template sends one.
+# 409 has several codes (protected, already_exists, idempotency_key_reused), and
+# other statuses have none: those keep "error".
 _HTTP_ERROR_FALLBACK = "error"
 
 

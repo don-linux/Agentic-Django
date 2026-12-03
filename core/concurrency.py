@@ -16,9 +16,9 @@ from http import HTTPStatus
 
 from django.utils.http import parse_etags
 
+from core.errors import PRECONDITION_FAILED_CODE
 from core.exceptions import ApplicationError
 
-PRECONDITION_FAILED_CODE = "precondition_failed"
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 

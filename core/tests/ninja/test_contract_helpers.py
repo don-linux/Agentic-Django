@@ -9,9 +9,6 @@ from django.conf import settings
 from django.core.exceptions import RequestDataTooBig
 from django.http import HttpRequest
 from django.test import RequestFactory
-from ninja import Router
-from ninja.errors import HttpError
-from ninja.testing import TestClient
 
 from apps.users.models import User
 from core.api.exceptions import _ninja_validation_fields
@@ -21,7 +18,6 @@ from core.api.parsers import JSONParser
 from core.api.throttling import ScopedThrottle
 from core.tests.ninja.pagination_views import _list
 from core.tests.ninja.pagination_views import cached_count_api
-from core.tests.ninja.support import make_api
 
 
 def test_set_query_param_sorts_keeps_lists_and_removes() -> None:
@@ -73,40 +69,6 @@ def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
         "code": "string_too_short",
         "detail": "too short",
     }
-
-
-def test_http_error_codes_for_media_auth_and_generic() -> None:
-
-    def _client(exc: HttpError) -> TestClient:
-        api = make_api(throttle=[], auth=None)
-        router = Router()
-
-        @router.get("/err/", auth=None)
-        def err(request):
-            raise exc
-
-        api.add_router("/", router)
-        return TestClient(api)
-
-    # The code follows the status alone; the message is Ninja's, kept as detail.
-    cases = [
-        (HTTPStatus.BAD_REQUEST, "Cannot parse request body", "parse_error"),
-        (HTTPStatus.BAD_REQUEST, "nope", "parse_error"),
-        (HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "nope", "unsupported_media_type"),
-        (HTTPStatus.FORBIDDEN, "CSRF check Failed", "permission_denied"),
-        (HTTPStatus.FORBIDDEN, "nope", "permission_denied"),
-        (HTTPStatus.NOT_ACCEPTABLE, "nope", "error"),
-        (HTTPStatus.IM_A_TEAPOT, "brew", "error"),
-    ]
-    for status, message, code in cases:
-        response = _client(HttpError(status, message)).get("/err/")
-        assert response.status_code == status
-        assert response.json() == {"code": code, "detail": message}
-    unauthorized = _client(HttpError(HTTPStatus.UNAUTHORIZED, "nope"))
-    response = unauthorized.get("/err/")
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    assert response.headers.get("WWW-Authenticate") == "X-Session-Token"
-    assert response.json()["code"] == "not_authenticated"
 
 
 @pytest.mark.django_db

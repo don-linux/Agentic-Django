@@ -16,12 +16,11 @@ from typing import TYPE_CHECKING
 
 from django.utils import timezone
 
+from core.errors import GONE_CODE
 from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
     from django.http import HttpResponse
-
-GONE_CODE = "gone"
 
 
 def deprecate(
