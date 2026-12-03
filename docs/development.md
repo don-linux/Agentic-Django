@@ -138,6 +138,7 @@ The shared fixtures live in the root `conftest.py`:
 - `CELERY_BROKER_URL` is removed from the environment first: Celery reads it before the Django setting, so an exported value would point the tests at a real broker.
 - `clear_caches` empties every cache before each test, and refuses any backend that is not in memory: on Valkey, `clear()` is `FLUSHDB`.
 - Uploads go to an in-memory storage, so tests never touch the disk.
+- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks`, `core.cache` and `core.files` register theirs with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
 - `assert_constant_queries(call, grow)` runs `call()`, adds rows with `grow()`, runs `call()` again and fails when the query count changed: the N+1 guard for list endpoints.
 
 A test that signs up, logs in or sets a password uses `PASSWORD` from `core/tests/credentials.py`. It is defined once, so ruff's hardcoded-password checks (S105, S106) need no `noqa` anywhere else. A test that needs a second password, such as a wrong or a new one, defines it next to the test.

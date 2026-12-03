@@ -558,6 +558,7 @@ def test_patch_me_succeeds_during_a_valkey_outage(
     caplog: pytest.LogCaptureFixture,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
     request: pytest.FixtureRequest,
+    on_commit_errors: list[logging.LogRecord],
 ) -> None:
     user = verified_user("patch-outage@example.com")
     client = Client()
@@ -582,6 +583,11 @@ def test_patch_me_succeeds_during_a_valkey_outage(
         record.getMessage() + " " + (record.exc_text or "") for record in caplog.records
     )
     assert "on_commit" in joined or "_replace_version" in joined
+    # What failed is the invalidation of the users after the commit: the
+    # service and the post_save receiver each register one.
+    assert on_commit_errors
+    assert all("_replace_version" in record.getMessage() for record in on_commit_errors)
+    on_commit_errors.clear()
 
 
 @pytest.mark.django_db

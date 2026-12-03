@@ -13,9 +13,12 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
+    import logging
     from collections.abc import Callable
+    from collections.abc import Iterator
     from contextlib import AbstractContextManager
 
     from django.test import override_settings
@@ -51,6 +54,17 @@ def pytest_collection_modifyitems(
             if parent == "tests" and child in LAYERS:
                 item.add_marker(child)
                 break
+
+
+@pytest.fixture(autouse=True)
+def on_commit_errors() -> Iterator[list[logging.LogRecord]]:
+    """
+    The errors of robust on_commit callbacks; the test fails if any is unchecked.
+
+    See core/tests/on_commit.py.
+    """
+    with unchecked_on_commit_errors() as records:
+        yield records
 
 
 @pytest.fixture(autouse=True)

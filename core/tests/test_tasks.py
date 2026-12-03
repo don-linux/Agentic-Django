@@ -17,6 +17,7 @@ from core.logging import REQUEST_ID_HEADER
 from core.middleware import request_id_var
 from core.tasks import enqueue_on_commit
 from core.tasks import ping
+from core.tests.on_commit import unchecked_on_commit_errors
 from core.tests.production_settings import run_python
 from core.tests.sockets import hanging_tcp_server
 
@@ -191,16 +192,53 @@ def _fail() -> None:
     raise ValueError(msg)
 
 
-def test_in_eager_mode_a_tasks_own_error_reaches_the_caller(
+def test_a_failed_publish_is_logged_and_the_other_callbacks_still_run(
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    on_commit_errors: list[logging.LogRecord],
 ) -> None:
-    # Only a broker outage is logged and swallowed. In tests the task runs
-    # inside apply_async, and a bug in it must fail the test (docs/settings.md).
+    # As in production: the callback is robust. In tests the task runs inside
+    # apply_async, so its own bug is the failure here.
+    ran: list[str] = []
+
+    with django_capture_on_commit_callbacks(execute=True):
+        enqueue_on_commit(_fail)
+        transaction.on_commit(lambda: ran.append("next"))
+
+    assert ran == ["next"]
+    assert len(on_commit_errors) == 1
+    assert on_commit_errors[0].exc_info is not None
+    assert str(on_commit_errors[0].exc_info[1]) == "the task's own bug"
+    on_commit_errors.clear()
+
+
+def test_an_unchecked_callback_error_fails_the_test(
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    on_commit_errors: list[logging.LogRecord],
+) -> None:
     with (
-        pytest.raises(ValueError, match="the task's own bug"),
+        pytest.raises(pytest.fail.Exception, match="the task's own bug"),
+        unchecked_on_commit_errors(),
         django_capture_on_commit_callbacks(execute=True),
     ):
         enqueue_on_commit(_fail)
+
+    # The same error reached the fixture of this test, which checks it here.
+    assert len(on_commit_errors) == 1
+    on_commit_errors.clear()
+
+
+def test_a_checked_callback_error_and_other_errors_pass(
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    on_commit_errors: list[logging.LogRecord],
+) -> None:
+    with unchecked_on_commit_errors() as records:
+        logging.getLogger("django.test").error("Not about a callback.")
+        with django_capture_on_commit_callbacks(execute=True):
+            enqueue_on_commit(_fail)
+        assert len(records) == 1
+        records.clear()
+
+    on_commit_errors.clear()
 
 
 @pytest.fixture

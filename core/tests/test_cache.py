@@ -223,6 +223,7 @@ def test_a_failing_cache_read_falls_back_to_the_loader(
 def test_a_failing_store_after_the_commit_does_not_fail_the_request(
     monkeypatch: pytest.MonkeyPatch,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    on_commit_errors: list[logging.LogRecord],
 ) -> None:
     def broken_set(*_args: object, **_kwargs: object) -> None:
         message = "cannot pickle this value"
@@ -234,6 +235,11 @@ def test_a_failing_store_after_the_commit_does_not_fail_the_request(
         value = _read(_Loader("from the database"), 1)
 
     assert value == "from the database"
+    # Django logged the store that failed after the commit.
+    assert [
+        "cannot pickle this value" in record.getMessage() for record in on_commit_errors
+    ] == [True]
+    on_commit_errors.clear()
 
 
 def test_reads_still_answer_during_a_valkey_outage(settings: Settings) -> None:
@@ -354,6 +360,7 @@ def test_invalidate_never_fails_open(
     settings: Settings,
     caplog: pytest.LogCaptureFixture,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    on_commit_errors: list[logging.LogRecord],
 ) -> None:
     settings.CACHES = DEAD_VALKEY
 
@@ -370,3 +377,5 @@ def test_invalidate_never_fails_open(
     assert len(errors) == 1
     assert "_replace_version" in errors[0].getMessage()
     assert NAMESPACE in errors[0].getMessage()
+    assert on_commit_errors == errors
+    on_commit_errors.clear()

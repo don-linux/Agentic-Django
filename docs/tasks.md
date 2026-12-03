@@ -27,7 +27,7 @@ Add a task only when the work does not fit in a request: a report, an export, bu
 
 In development the `celery_worker` service runs the tasks. It does not reload code, so restart it after changing a task: `docker compose -f docker/dev/compose.yaml restart celery_worker`.
 
-Tests run tasks inline (`config/settings/test.py`). Test the service directly, call the task with `task.apply(kwargs=...)`, and test the enqueue by wrapping the call in `django_capture_on_commit_callbacks(execute=True)`: the task runs when the block ends. With `apply_async` patched, the same block shows one call after a commit and none after a rollback.
+Tests run tasks inline (`config/settings/test.py`). Test the service directly, call the task with `task.apply(kwargs=...)`, and test the enqueue by wrapping the call in `django_capture_on_commit_callbacks(execute=True)`: the task runs when the block ends. With `apply_async` patched, the same block shows one call after a commit and none after a rollback. The publish is a robust callback in tests too, so a task that raises is logged rather than raised; the `on_commit_errors` fixture fails the test unless it asserts on the error and clears the list ([development.md#test-fixtures](development.md#test-fixtures)).
 
 Celery's `delay_on_commit` would raise if the broker is down after the commit; `core.tasks.enqueue_on_commit` logs instead, because a 500 would tell the client that data already saved was not.
 
