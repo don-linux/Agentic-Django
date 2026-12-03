@@ -246,9 +246,10 @@ module = [ "factory" ]
 implicit_reexport = true
 
 [[tool.mypy.overrides]]
-# The framework-neutral layers are typed strictly: no Any, no bare generics, no
-# untyped calls. The flags --strict adds on top of [tool.mypy]; explicit Any is
-# refused too. See docs/ARCHITECTURE.md#strict-typing.
+# The framework-neutral layers, and the Sentry hooks that filter every event, are
+# typed strictly: no Any, no bare generics, no untyped calls. The flags --strict
+# adds on top of [tool.mypy]; explicit Any is refused too. See
+# docs/ARCHITECTURE.md#strict-typing.
 module = [
   "apps.*.services",
   "apps.*.selectors",
@@ -259,6 +260,7 @@ module = [
   "core.models",
   "core.cache",
   "core.tasks",
+  "core.sentry",
 ]
 disallow_any_generics = true
 disallow_any_explicit = true
@@ -367,6 +369,7 @@ reportImplicitOverride = "error"
 # A call to an API its library marks @deprecated (PEP 702) fails the check, before
 # a test meets the DeprecationWarning. See docs/typing.md#deprecated-apis.
 reportDeprecated = "error"
-# Each app's endpoints and schemas, and the base schemas they extend, get strict
-# mode: no Unknown types, no missing type arguments. See docs/typing.md#strict-api.
-strict = ["apps/*/api", "core/api/schemas.py"]
+# Each app's endpoints and schemas, the base schemas they extend, and the Sentry
+# hooks get strict mode: no Unknown types, no missing type arguments. See
+# docs/typing.md#strict-api.
+strict = ["apps/*/api", "core/api/schemas.py", "core/sentry.py"]

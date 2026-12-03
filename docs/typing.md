@@ -13,7 +13,7 @@ uv run --env-file .env mypy .                              # mypy with the djang
 ```
 
 - `pyright` is installed as `pyright[nodejs]`. The `nodejs` extra pulls `nodejs-wheel-binaries`, pinned in `uv.lock`, and pyright-python uses it before anything else, so Node.js is never downloaded at run time. `[tool.pyright]` in `pyproject.toml` sets `standard` mode and no `include` or `exclude`. pyright's defaults already skip hidden directories (`.venv`, `.agents`), `__pycache__` and `node_modules`. The API layer runs in `strict` mode ([below](#strict-api)).
-- `mypy` reads `[tool.mypy]`. Every module needs annotations (`disallow_untyped_defs`), and `enable_error_code` adds `possibly-undefined`, `truthy-bool`, `ignore-without-code`, `exhaustive-match`, `unimported-reveal`, `explicit-override` ([Overrides](#overrides)) and `deprecated` ([Deprecated APIs](#deprecated-apis)). The domain layer also gets the rest of `--strict`: services, selectors, models and managers, and `core.models`, `core.exceptions`, `core.errors`, `core.cache` and `core.tasks` ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)).
+- `mypy` reads `[tool.mypy]`. Every module needs annotations (`disallow_untyped_defs`), and `enable_error_code` adds `possibly-undefined`, `truthy-bool`, `ignore-without-code`, `exhaustive-match`, `unimported-reveal`, `explicit-override` ([Overrides](#overrides)) and `deprecated` ([Deprecated APIs](#deprecated-apis)). The domain layer also gets the rest of `--strict`: services, selectors, models and managers, and `core.models`, `core.exceptions`, `core.errors`, `core.cache` and `core.tasks` ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)), and so do the Sentry hooks in `core.sentry`.
 - ruff's `ANN` rules fail on a public function without annotations, also in pre-commit, before any checker runs.
 
 ## What each one catches
@@ -40,11 +40,11 @@ Only mypy with the plugin sees the settings and the ORM. Only the tests see what
 
 ## Strict API
 
-pyright checks `apps/*/api/` and `core/api/schemas.py` in `strict` mode (`strict` in `[tool.pyright]`). Every endpoint and schema an app adds lives under `apps/<app>/api/`, so new API code gets it without any change. In strict mode an `Unknown` type is an error: a value whose type pyright cannot work out, such as a `dict` taken from an `Any`, or a generic class used without its type arguments.
+pyright checks `apps/*/api/`, `core/api/schemas.py` and `core/sentry.py` in `strict` mode (`strict` in `[tool.pyright]`). Every endpoint and schema an app adds lives under `apps/<app>/api/`, so new API code gets it without any change. In strict mode an `Unknown` type is an error: a value whose type pyright cannot work out, such as a `dict` taken from an `Any`, or a generic class used without its type arguments.
 
 The raw input of a Pydantic validator is `Any`, so it needs a real type before you use it:
 
-- After `isinstance(data, dict)`, `cast("dict[str, object]", data)`: a JSON object's keys are always strings.
+- After `isinstance(data, dict)`, `cast("dict[str, object]", data)`: a JSON object's keys are always strings. `core/sentry.py` walks the JSON sentry-sdk passes its hooks the same way, and types the hooks with `Event`, `Hint` and `SpanJSON` from `sentry_sdk.types`.
 - Annotate what you read from a context: `context: dict[str, Any] = info.context or {}`, then `request: HttpRequest | None = context.get("request")`.
 
 The rest of `core/api/` stays in `standard` mode. Strict would demand stubs for django-allauth, which ships no types (`reportMissingTypeStubs`), and it would reject Django Ninja's own partially unknown types. Neither has a fix in this repository that is not a local stub or a suppression.
@@ -133,7 +133,6 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 | --- | --- | --- | --- |
 | `# pyright: ignore[reportIncompatibleVariableOverride]` on a factory's nested `class Meta` | `apps/users/tests/factories.py` | A nested `Meta` is a new class that replaces the base class's `Meta`, and pyright reports that by design in `standard` mode. A model avoids it by subclassing its parent's `Meta`, as Django documents: `User.Meta` extends `AbstractBaseUser.Meta` and `PermissionsMixin.Meta`, and a domain model writes `class Meta(BaseModel.Meta):`. A factory cannot: factory-boy's metaclass consumes `Meta`, so `DjangoModelFactory.Meta` does not exist at run time. | [microsoft/pyright#6814](https://github.com/microsoft/pyright/issues/6814) (as designed: "This behavior is correct, not a bug"); [typeddjango/django-stubs#748](https://github.com/typeddjango/django-stubs/issues/748); [Meta inheritance](https://docs.djangoproject.com/en/6.1/topics/db/models/#meta-inheritance) |
 | `# noqa: N801` on `class cookieAuth` | `core/api/auth.py` | Ninja names an OpenAPI security scheme after its class, and the contract publishes `cookieAuth`; a CapWords name would rename the scheme, which oasdiff reports. | django-ninja 1.8.0 `ninja/openapi/schema.py` (`operation_security` uses the class `__name__`) |
-| Both comments on `before_send` and `before_send_span` | `core/sentry.py` | sentry-sdk types an event and a span as `TypedDict`s. `scrub_event` and `scrub_span` walk arbitrary nested data as `dict[str, Any]`. | sentry-sdk 3.0.2 `sentry_sdk/_types.py` (`Event`, `EventProcessor`, `SpanJSON`) |
 | `# type: ignore[misc]` on a factory's `__new__` under `TYPE_CHECKING` | `apps/*/tests/factories.py` | Calling a factory class returns a model instance. factory-boy 3.3.3 types `create()` and `build()` as returning the model, but not the metaclass `__call__` behind `UserFactory(...)`, so this `__new__` tells the checkers; mypy rejects a `__new__` that returns another type. | factory-boy 3.3.3 `factory/base.py` (`FactoryMetaClass.__call__`, `BaseFactory.create`) |
 
 ### Django Ninja mechanisms

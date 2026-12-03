@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import TYPE_CHECKING
 from typing import Any
+from typing import cast
 
 import pytest
 import sentry_sdk
@@ -18,6 +20,10 @@ from core.sentry import scrub_event
 from core.sentry import scrub_span
 from core.tests.guard_values import FAKE_DSN
 from core.tests.production_settings import run_python
+
+if TYPE_CHECKING:
+    from sentry_sdk.types import Event
+    from sentry_sdk.types import SpanJSON
 
 # Throwaway values that must never reach Sentry.
 URL_SECRET = "tests-only-url-secret"  # noqa: S105
@@ -87,6 +93,16 @@ FAILED_TASK_EVENTS = (
 )
 
 
+def _scrubbed(event: object) -> Any:
+    """scrub_event on a plain value, as the hook receives sentry-sdk's JSON."""
+    return scrub_event(cast("Event", event), {})
+
+
+def _scrubbed_span(span: object) -> Any:
+    """scrub_span on a plain value, as the hook receives sentry-sdk's JSON."""
+    return scrub_span(cast("SpanJSON", span), {})
+
+
 def _event() -> dict[str, Any]:
     return {
         "request": {
@@ -106,7 +122,7 @@ def _event() -> dict[str, Any]:
 
 
 def test_scrub_event_filters_credential_headers_in_any_casing() -> None:
-    headers = scrub_event(_event(), {})["request"]["headers"]
+    headers = _scrubbed(_event())["request"]["headers"]
 
     assert headers["x-session-token"] == FILTERED
     assert headers["X-Email-Verification-Key"] == FILTERED
@@ -114,7 +130,7 @@ def test_scrub_event_filters_credential_headers_in_any_casing() -> None:
 
 
 def test_scrub_event_filters_sensitive_body_fields_recursively() -> None:
-    data = scrub_event(_event(), {})["request"]["data"]
+    data = _scrubbed(_event())["request"]["data"]
 
     assert data["password"] == FILTERED
     assert data["steps"][0]["code"] == FILTERED
@@ -123,10 +139,10 @@ def test_scrub_event_filters_sensitive_body_fields_recursively() -> None:
 
 
 def test_scrub_event_drops_cookies_and_tolerates_events_without_them() -> None:
-    assert "cookies" not in scrub_event(_event(), {})["request"]
-    assert scrub_event({"message": "boom"}, {}) == {"message": "boom"}
+    assert "cookies" not in _scrubbed(_event())["request"]
+    assert _scrubbed({"message": "boom"}) == {"message": "boom"}
     without_cookies = {"request": {"headers": {"Accept": "application/json"}}}
-    assert scrub_event(without_cookies, {}) == {
+    assert _scrubbed(without_cookies) == {
         "request": {"headers": {"Accept": "application/json"}},
     }
 
@@ -186,7 +202,7 @@ def _task_frame(event: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_scrub_event_masks_url_credentials_in_every_part_of_a_task_event() -> None:
-    event = scrub_event(_task_event(), {})
+    event = _scrubbed(_task_event())
 
     frame = _task_frame(event)
     assert frame["vars"]["broker_url"] == repr(MASKED_BROKER_URL)
@@ -202,7 +218,7 @@ def test_scrub_event_masks_url_credentials_in_every_part_of_a_task_event() -> No
 
 
 def test_scrub_event_filters_secret_named_variables_and_keeps_the_others() -> None:
-    event = scrub_event(_task_event(), {})
+    event = _scrubbed(_task_event())
 
     variables = _task_frame(event)["vars"]
     assert variables["api_token"] == FILTERED
@@ -219,7 +235,7 @@ def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     raw = json.dumps(_task_event())
     assert all(secret in raw for secret in (URL_SECRET, TOKEN_SECRET, DB_SECRET))
 
-    sent = json.dumps(scrub_event(_task_event(), {}))
+    sent = json.dumps(_scrubbed(_task_event()))
 
     assert [secret for secret in SECRETS if secret in sent] == []
 
@@ -255,7 +271,7 @@ def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     ],
 )
 def test_scrub_event_masks_the_credentials_of_a_url(text: str, expected: str) -> None:
-    assert scrub_event({"message": text}, {}) == {"message": expected}
+    assert _scrubbed({"message": text}) == {"message": expected}
 
 
 @pytest.mark.parametrize(
@@ -272,7 +288,7 @@ def test_scrub_event_masks_the_credentials_of_a_url(text: str, expected: str) ->
     ],
 )
 def test_scrub_event_keeps_text_without_url_credentials(text: str) -> None:
-    assert scrub_event({"message": text}, {}) == {"message": text}
+    assert _scrubbed({"message": text}) == {"message": text}
 
 
 @pytest.mark.parametrize(
@@ -289,7 +305,7 @@ def test_scrub_event_keeps_text_without_url_credentials(text: str) -> None:
 def test_scrub_event_filters_any_name_that_contains_a_secret_word(name: str) -> None:
     event = {"extra": {name: "leaked", "steps": [{"options": {name: "leaked"}}]}}
 
-    extra = scrub_event(event, {})["extra"]
+    extra = _scrubbed(event)["extra"]
 
     assert extra == {name: FILTERED, "steps": [{"options": {name: FILTERED}}]}
 
@@ -308,7 +324,7 @@ def test_scrub_event_keeps_harmless_names_and_values_that_are_not_text() -> None
         "pair": ("a", 1),
     }
 
-    scrubbed = scrub_event({"extra": dict(extra)}, {})["extra"]
+    scrubbed = _scrubbed({"extra": dict(extra)})["extra"]
 
     assert scrubbed == {**extra, "pair": ["a", 1]}
 
@@ -319,10 +335,26 @@ def test_scrub_event_leaves_the_notes_and_package_list_of_sentry_alone() -> None
     meta = {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
     modules = {"pytokens": "0.3.0", "django": "6.1.3"}
 
-    event = scrub_event({"_meta": meta, "modules": modules, "extra": {}}, {})
+    event = _scrubbed({"_meta": meta, "modules": modules, "extra": {}})
 
     assert event["_meta"] == {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
     assert event["modules"] == {"pytokens": "0.3.0", "django": "6.1.3"}
+
+
+def test_scrub_event_filters_a_section_sentry_sdk_does_not_type_yet() -> None:
+    event = _scrubbed({"future_section": {"password": "x", "url": BROKER_URL}})
+
+    assert event == {"future_section": {"password": FILTERED, "url": MASKED_BROKER_URL}}
+
+
+@pytest.mark.parametrize("value", [None, "boom", ["a", "list"]])
+def test_the_hooks_return_a_value_that_is_not_a_mapping_as_it_came(
+    value: object,
+) -> None:
+    # sentry-sdk always passes a dict; anything else goes back untouched, and
+    # the hook never raises inside the SDK.
+    assert _scrubbed(value) is value
+    assert _scrubbed_span(value) is value
 
 
 def test_init_sentry_passes_its_arguments_and_scrubs_every_event(
@@ -462,7 +494,7 @@ def test_scrub_event_filters_credential_and_client_address_names_in_any_part(
         "user": {name: "leaked"},
     }
 
-    scrubbed = scrub_event(event, {})
+    scrubbed = _scrubbed(event)
 
     assert scrubbed["extra"] == {name: FILTERED}
     assert scrubbed["user"] == {name: FILTERED}
@@ -489,7 +521,7 @@ def _span() -> dict[str, Any]:
 
 
 def test_scrub_span_filters_credentials_in_the_name_and_attributes() -> None:
-    span = scrub_span(_span(), {})
+    span = _scrubbed_span(_span())
 
     assert span["name"] == f"GET {MASKED_CALLBACK_URL}"
     assert span["attributes"] == {
@@ -505,8 +537,8 @@ def test_scrub_span_filters_credentials_in_the_name_and_attributes() -> None:
 
 
 def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
-    assert scrub_span({"status": "ok"}, {}) == {"status": "ok"}
-    assert scrub_span({"name": "GET /health/", "attributes": None}, {}) == {
+    assert _scrubbed_span({"status": "ok"}) == {"status": "ok"}
+    assert _scrubbed_span({"name": "GET /health/", "attributes": None}) == {
         "name": "GET /health/",
         "attributes": None,
     }
