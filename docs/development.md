@@ -73,7 +73,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 
 ## Type checking
 
-`scripts/check.sh lint` runs pyright (`standard`, the primary checker) and mypy with the django-stubs plugin on the whole repository. Run them on the host with `uv run --env-file .env scripts/check.sh lint`, or one at a time with `uv run pyright` and `uv run --env-file .env mypy .`: the django-stubs plugin imports the settings, which need the `.env` values. Model fields carry their django-stubs generic type, and each checker has its own rule-scoped suppression comment. What each checker catches, how to suppress, and the upstream workarounds still in the code: [typing.md](typing.md).
+`scripts/check.sh lint` runs pyright (`standard`, the primary checker, and `strict` on `apps/*/api/`, `core/api/` and `core/sentry.py`: [typing.md#strict-api](typing.md#strict-api)) and mypy with the django-stubs plugin on the whole repository. Run them on the host with `uv run --env-file .env scripts/check.sh lint`, or one at a time with `uv run pyright` and `uv run --env-file .env mypy .`: the django-stubs plugin imports the settings, which need the `.env` values. Model fields carry their django-stubs generic type, and each checker has its own rule-scoped suppression comment. What each checker catches, how to suppress, and the upstream workarounds still in the code: [typing.md](typing.md).
 
 ## Pre-commit
 

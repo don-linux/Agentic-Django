@@ -14,6 +14,7 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 TYPING_DOC = BASE_DIR / "docs" / "typing.md"
+AGENTS_DOC = BASE_DIR / "AGENTS.md"
 # Standard mode: allauth ships no types, and Ninja types CursorPagination's
 # queryset as a bare QuerySet.
 STANDARD = {"core/api/auth.py", "core/api/cursor.py"}
@@ -58,3 +59,16 @@ def test_a_module_missing_from_the_list_is_found() -> None:
     strict = _strict() - {"core/api/parsers.py"}
 
     assert _core_api_modules() - strict == {*STANDARD, "core/api/parsers.py"}
+
+
+def test_agents_md_names_the_strict_scope() -> None:
+    # The Typing rule in AGENTS.md is what an agent reads first.
+    (rule,) = [
+        line
+        for line in AGENTS_DOC.read_text().splitlines()
+        if line.startswith("Typing:")
+    ]
+    names = ["`apps/*/api/`", "`core/api/`", "`core/sentry.py`"]
+    names += [f"`{Path(module).name}`" for module in sorted(STANDARD)]
+
+    assert [name for name in names if name not in rule] == []
