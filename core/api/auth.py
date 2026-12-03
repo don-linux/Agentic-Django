@@ -14,7 +14,7 @@ from django.contrib.auth.base_user import AbstractBaseUser
 from django.http import Http404
 from ninja.errors import AuthenticationError
 from ninja.errors import AuthorizationError
-from ninja.security import SessionAuth
+from ninja.security.session import SessionAuthIsStaff
 
 from core.errors import NOT_AUTHENTICATED_CODE
 from core.errors import PERMISSION_DENIED_CODE
@@ -45,9 +45,12 @@ class XSessionTokenAuth(AllauthXSessionTokenAuth):
     openapi_description = "X-Session-Token authentication"
 
 
-class cookieAuth(SessionAuth):  # noqa: N801
+class cookieAuth(SessionAuthIsStaff):  # noqa: N801
     """Staff session for the admin and Swagger.
 
+    Ninja's SessionAuthIsStaff: a staff member or a superuser. Every other
+    client sends X-Session-Token. Imported from ninja.security.session, whose
+    __all__ lists it; ninja.security leaves it out of its own (1.8.0).
     Lower camel case: the class name is the security scheme's name in the
     contract (docs/openapi.json).
     """
@@ -64,11 +67,12 @@ class cookieAuth(SessionAuth):  # noqa: N801
 
     @override
     def __call__(self, request: HttpRequest) -> Any:
-        # Ninja checks CSRF before authenticate() runs, so a request without an
-        # authenticated session gets no user here first: a write without valid
+        # Ninja checks CSRF before authenticate() runs, so a request without a
+        # staff session gets no user here first: a write without valid
         # credentials is a 401, not a CSRF 403 (vitalik/django-ninja#1464). With
-        # one, SessionAuth runs as Ninja ships it: cookie, CSRF and csrf_exempt.
-        if not request.user.is_authenticated:
+        # one, SessionAuthIsStaff runs as Ninja ships it: cookie, CSRF and
+        # csrf_exempt. authenticate() reads request.user, not the key.
+        if self.authenticate(request, None) is None:
             return None
         return super().__call__(request)
 
@@ -88,14 +92,14 @@ def staff_docs_required(
     staff_member_required would redirect to the admin login. The
     X-Session-Token comes first, then the session, in API_AUTH's order: a
     staff token is staff even next to another user's session cookie. The token
-    goes through the API's own x_session_token_auth, which sets request.user.
+    goes through the API's own x_session_token_auth, which sets request.user,
+    and the caller must pass the cookie's rule (django_auth.authenticate):
+    staff or superuser.
     """
 
     def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        user = x_session_token_auth(request)
-        if user is None and getattr(request, "user", None) is not None:
-            user = request.user if request.user.is_authenticated else None
-        if user is None:
+        x_session_token_auth(request)
+        if not request.user.is_authenticated:
             # The texts of Ninja's own AuthenticationError and AuthorizationError.
             response = json_error(
                 NOT_AUTHENTICATED_CODE,
@@ -104,7 +108,7 @@ def staff_docs_required(
             )
             response["WWW-Authenticate"] = "X-Session-Token"
             return response
-        if not getattr(user, "is_staff", False):
+        if django_auth.authenticate(request, None) is None:
             return json_error(
                 PERMISSION_DENIED_CODE,
                 AuthorizationError().message,

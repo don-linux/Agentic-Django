@@ -8,6 +8,7 @@ import pytest
 from django.conf import settings
 from django.test import Client
 
+from core.tests.accounts import token_for
 from core.tests.production_settings import load_settings
 
 if TYPE_CHECKING:
@@ -39,8 +40,9 @@ def test_media_url_comes_from_env(env_value: str | None, expected: str) -> None:
 
 @pytest.mark.django_db
 def test_json_body_over_the_memory_limit_is_a_json_400(user: User) -> None:
-    client = Client(raise_request_exception=False)
-    client.force_login(user)
+    client = Client(
+        raise_request_exception=False, headers={"X-Session-Token": token_for(user)}
+    )
     body = json.dumps({"name": "x" * (settings.DATA_UPLOAD_MAX_MEMORY_SIZE + 1)})
 
     response = client.patch(

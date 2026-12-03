@@ -33,7 +33,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DJANGO_ADMIN_URL` | Yes | | Path of the admin, hard to guess, with a trailing slash, not under `api/`, `_allauth/`, `static/`, `media/` or `health/`. |
 | `DJANGO_ALLOWED_HOSTS` | Yes | | The API host. |
 | `DJANGO_TIME_ZONE` | No | `UTC` | Display and date-boundary zone; data is stored in UTC. |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | No | Empty | The origin (`https://host`) of a frontend that writes with the session cookie, not the API host. API clients send `X-Session-Token`, which CSRF does not apply to, and the admin is same-origin, so it usually stays empty. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | No | Empty | The origin (`https://host`) of a staff tool that writes with the session cookie, not the API host. The API takes the cookie from staff and superusers only, every other client sends `X-Session-Token`, which CSRF does not apply to, and the admin is same-origin, so it usually stays empty. |
 | `DJANGO_MEDIA_URL` | No | `/media/` | URL prefix of public uploads. |
 
 ### Security

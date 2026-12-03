@@ -20,7 +20,11 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 
 def verified_user(email: str, *, password: str = PASSWORD, **fields: Any) -> User:
     """Create a user whose primary email is verified, as after signup."""
-    user = UserFactory(email=email, password=password, **fields)
+    return verify_email(UserFactory(email=email, password=password, **fields))
+
+
+def verify_email(user: User) -> User:
+    """Give `user` a verified primary email, as after signup."""
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )
@@ -36,6 +40,13 @@ def log_in(user: User, password: str = PASSWORD) -> str:
     )
     assert response.status_code == HTTPStatus.OK, response.content
     return response.json()["meta"]["session_token"]
+
+
+def token_for(user: User) -> str:
+    """Give `user` the test password and a verified email; return its login token."""
+    user.set_password(PASSWORD)
+    user.save(update_fields=["password"])
+    return log_in(verify_email(user))
 
 
 def session_token(email: str, **fields: Any) -> str:

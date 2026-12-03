@@ -16,6 +16,7 @@ import pytest
 from django.test import Client
 
 from core.api.api import api
+from core.tests.accounts import token_for
 
 if TYPE_CHECKING:
     from apps.users.models import User
@@ -111,8 +112,7 @@ def test_read_only_and_non_nullable_fields_match_the_runtime() -> None:
 def test_statuses_seen_at_runtime_are_declared(user: User) -> None:
     ops = _operations()
     other = "00000000-0000-4000-8000-000000000000"
-    client = Client()
-    client.force_login(user)
+    client = Client(headers={"X-Session-Token": token_for(user)})
     probes = [
         ("GET", "/api/v1/users/", {}, None),
         ("GET", "/api/v1/users/?page=99", {}, None),

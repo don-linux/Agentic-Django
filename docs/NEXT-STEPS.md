@@ -192,7 +192,7 @@ Modes and the public/private layout: [files.md#permissions](files.md#permissions
 - `DJANGO_DEFAULT_FROM_EMAIL`, an address on a domain verified with your provider.
 - `FRONTEND_URL`, the real frontend, used in email links.
 - `DJANGO_ALLOWED_HOSTS`, the API host.
-- `CORS_ALLOWED_ORIGINS`, the frontend's origin (the same origin as `FRONTEND_URL`), not the API host. `DJANGO_CSRF_TRUSTED_ORIGINS` only for a frontend that writes with the session cookie; API clients send `X-Session-Token`, which CSRF does not apply to.
+- `CORS_ALLOWED_ORIGINS`, the frontend's origin (the same origin as `FRONTEND_URL`), not the API host. `DJANGO_CSRF_TRUSTED_ORIGINS` only for a staff tool that writes with the session cookie; the API takes the cookie from staff and superusers only, and every other client sends `X-Session-Token`, which CSRF does not apply to.
 - `DJANGO_TRUSTED_PROXY_COUNT`, the number of proxies that append to `X-Forwarded-For` (default `1`, for a single nginx).
 
 To rotate `DJANGO_SECRET_KEY` later without signing everyone out, see [security.md#rotating-secret_key](security.md#rotating-secret_key).

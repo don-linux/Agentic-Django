@@ -13,6 +13,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import token_for
 from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
@@ -137,15 +138,15 @@ def user(db: None) -> User:
 @pytest.fixture
 def user_client(user: User) -> Client:
     """
-    A Django test client logged in as `user`, independent of `client`.
+    A Django test client signed in as `user` the way app clients are.
 
-    force_login() opens a real session, so requests go through the same
-    authentication as a browser session. Unauthenticated tests use pytest-django's
-    `client`.
+    The API takes the session cookie from staff only (core.api.auth.cookieAuth),
+    so `user` logs in through allauth headless and every request sends its
+    X-Session-Token: the authentication, and the queries, of a real client.
+    Independent of `client`, which unauthenticated tests use; a staff browser
+    session is `admin_client`.
     """
-    client = Client()
-    client.force_login(user)
-    return client
+    return Client(headers={"X-Session-Token": token_for(user)})
 
 
 @pytest.fixture

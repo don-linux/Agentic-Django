@@ -26,7 +26,7 @@ With `DEBUG=True`, Django raises `RuntimeError` (a 500) for a POST, PUT, PATCH o
 
 Errors use the [error body](#error-body): 400, 401 (with `WWW-Authenticate`), 403, 404 (also for another user's object), 405 (with `Allow`), 406, 409, 415, and 429 (with `Retry-After`).
 
-A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-Token`, never 403: the `AuthenticationError` handler in `core.api.exceptions` sets the header. `core.api.auth.API_AUTH` tries the `X-Session-Token` first and the staff session cookie second ([Ninja: multiple authenticators](https://django-ninja.dev/guide/authentication/#multiple-authenticators)); a cookie write without a CSRF token is 403 `permission_denied`.
+A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-Token`, never 403: the `AuthenticationError` handler in `core.api.exceptions` sets the header. `core.api.auth.API_AUTH` tries the `X-Session-Token` first and the session cookie second ([Ninja: multiple authenticators](https://django-ninja.dev/guide/authentication/#multiple-authenticators)). The cookie counts for a staff member or a superuser only, as Ninja's `SessionAuthIsStaff` decides; any other session is no credential, a 401. A staff cookie write without a CSRF token is 403 `permission_denied`.
 
 #### HEAD, OPTIONS and 405
 

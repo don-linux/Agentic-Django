@@ -31,6 +31,7 @@ from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
+from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.cache_helpers import SESSION_URL
@@ -315,9 +316,8 @@ def test_disallowed_methods_are_rejected(
     if method in {"post", "put"}:
         kwargs = {"data": {"name": "Nope"}, "content_type": "application/json"}
     # An undeclared method is a 405 before authentication.
-    caller = Client()
-    if not anonymous:
-        caller.force_login(user)
+    headers = {} if anonymous else {"X-Session-Token": token_for(user)}
+    caller = Client(headers=headers)
     response = getattr(caller, method)(paths[path_key], **kwargs)
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
@@ -560,9 +560,8 @@ def test_patch_me_succeeds_during_a_valkey_outage(
     on_commit_errors: list[logging.LogRecord],
 ) -> None:
     user = verified_user("patch-outage@example.com")
-    client = Client()
-    # force_login() saves a session: log in before the outage starts.
-    client.force_login(user)
+    # The login saves the session behind the token: log in before the outage.
+    client = Client(headers={"X-Session-Token": log_in(user)})
     request.getfixturevalue("valkey_outage")
     # on_commit hooks do not run inside the pytest-django transaction unless
     # they are executed, and the log assertion below needs them.
@@ -605,8 +604,9 @@ def test_unhandled_database_error_on_the_users_list_is_a_json_500(
     def fail(self: object, sql: object, params: object = None) -> None:
         raise exc
 
-    client = Client(raise_request_exception=False)
-    client.force_login(user)
+    client = Client(
+        raise_request_exception=False, headers={"X-Session-Token": token_for(user)}
+    )
     with monkeypatch.context() as patch:
         patch.setattr("django.db.backends.utils.CursorWrapper.execute", fail)
         response = client.get("/api/v1/users/")
@@ -623,13 +623,10 @@ def test_unhandled_database_error_on_the_users_list_is_a_json_500(
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("throttled_api")
-def test_users_me_returns_429_with_retry_after(user: User) -> None:
-    client = Client()
-    client.force_login(user)
-
-    assert client.get(ME_URL).status_code == HTTPStatus.OK
-    assert client.get(ME_URL).status_code == HTTPStatus.OK
-    response = client.get(ME_URL)
+def test_users_me_returns_429_with_retry_after(user_client: Client) -> None:
+    assert user_client.get(ME_URL).status_code == HTTPStatus.OK
+    assert user_client.get(ME_URL).status_code == HTTPStatus.OK
+    response = user_client.get(ME_URL)
 
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     assert response.json()["code"] == "throttled"
