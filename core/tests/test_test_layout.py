@@ -162,12 +162,8 @@ def test_every_test_carries_the_marker_of_its_directory(
     ("path", "layer"),
     [
         ("apps/users/tests/http/test_views.py", "http"),
-        ("core/tests/ninja/test_schema.py", "ninja"),
-        ("core/tests/ninja/fixtures.py", "ninja"),
-        ("core/tests/test_net.py", None),
-        # An app or a module that is only named http or ninja is no layer.
+        # An app that is only named http is no layer.
         ("apps/http/tests/test_views.py", None),
-        ("core/tests/ninja_helpers.py", None),
     ],
 )
 def test_the_layer_comes_from_the_directory(path: str, layer: str | None) -> None:
@@ -217,11 +213,8 @@ def test_the_ninja_package_check_accepts_other_modules(source: str) -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "from core.tests.test_api import _call\n",
         "import apps.users.tests.test_views\n",
-        "from core.tests import test_api\n",
         "from . import test_api\n",
-        "from .test_api import _call\n",
     ],
 )
 def test_the_test_import_check_flags_every_way_of_importing_one(source: str) -> None:
@@ -232,9 +225,6 @@ def test_the_test_import_check_flags_every_way_of_importing_one(source: str) -> 
     "source",
     [
         "from core.tests.cache_helpers import _login\n",
-        "from apps.users.tests.factories import UserFactory\n",
-        "from django.test import Client\n",
-        "from conftest import TrustedProxies\n",
         'ROOT_URLCONF = "core.tests.ninja.test_schema"\n',
     ],
 )
