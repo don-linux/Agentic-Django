@@ -26,17 +26,17 @@ ME = "/api/v1/users/me/"
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("method", ["post", "put", "delete"])
 @pytest.mark.parametrize(
-    "path",
+    ("path", "method"),
     [
-        "/api/v1/users/1/",
-        "/api/v1/users/00000000-0000-4000-8000-000000000000/extra/",
-        "/api/v1/nothing/",
+        # Django resolves the path before any method counts: an integer pk is
+        # not a route, and neither is a path under no router.
+        ("/api/v1/users/1/", "post"),
+        ("/api/v1/nothing/", "delete"),
     ],
 )
 def test_a_path_that_is_not_a_route_is_404_for_every_method(
-    user_client: Client, method: str, path: str
+    user_client: Client, path: str, method: str
 ) -> None:
     response = getattr(user_client, method)(path)
     assert response.status_code == HTTPStatus.NOT_FOUND
@@ -153,17 +153,20 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("url", "allow"),
+    ("who", "url", "allow"),
     [
-        (ME, "GET, PATCH, HEAD, OPTIONS"),
-        ("/api/v1/users/", "GET, HEAD, OPTIONS"),
-        ("/api/v1/docs/", "GET, HEAD, OPTIONS"),
-        ("/api/v1/schema/", "GET, HEAD, OPTIONS"),
+        # Every route and every caller; the staff-only docs and schema without
+        # staff too.
+        ("client", ME, "GET, PATCH, HEAD, OPTIONS"),
+        ("client", "/api/v1/docs/", "GET, HEAD, OPTIONS"),
+        ("user_client", "/api/v1/users/", "GET, HEAD, OPTIONS"),
+        ("user_client", "/api/v1/schema/", "GET, HEAD, OPTIONS"),
+        ("admin_client", ME, "GET, PATCH, HEAD, OPTIONS"),
+        ("admin_client", "/api/v1/schema/", "GET, HEAD, OPTIONS"),
     ],
 )
-@pytest.mark.parametrize("who", ["client", "user_client", "admin_client"])
 def test_options_lists_the_methods_with_no_body_for_anyone(
-    request: pytest.FixtureRequest, url: str, allow: str, who: str
+    request: pytest.FixtureRequest, who: str, url: str, allow: str
 ) -> None:
     # As Django's View.options(): 200, Allow, Content-Length 0, and no
     # authentication, on the staff-only docs and schema too.

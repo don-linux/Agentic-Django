@@ -105,28 +105,17 @@ NOT_ACCEPTABLE = {
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "accept",
-    [
-        "text/plain",
-        "text/html",
-        "text/*",
-        "text/yaml",
-        "application/xml",
-        "application/yaml",
-        "application/vnd.oai.openapi",
-    ],
-)
 def test_the_schema_refuses_an_accept_it_cannot_produce(
-    client: Client, user_client: Client, admin_client: Client, accept: str
+    client: Client, user_client: Client, admin_client: Client
 ) -> None:
     # Ninja serves the schema as JSON only, and the 406 comes before the staff
-    # check, for everyone.
+    # check, for everyone. The other media types are rows of the table in
+    # test_negotiation_properties.py.
     url = reverse(SCHEMA)
     for caller in (client, user_client, admin_client):
-        response = caller.get(url, headers={"Accept": accept})
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE, accept
-        assert response.json() == NOT_ACCEPTABLE, accept
+        response = caller.get(url, headers={"Accept": "text/html"})
+        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
+        assert response.json() == NOT_ACCEPTABLE
 
 
 @pytest.mark.django_db
