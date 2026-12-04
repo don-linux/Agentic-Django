@@ -122,40 +122,21 @@ def test_valkey_password_case_variant_is_rejected() -> None:
         )
 
 
+# production.py passes each setting to its guard; the guards' logic is tested
+# as functions above. One row per value only the module's wiring can refuse:
+# an empty host list, two values the error must not echo, and the CORS and HSTS
+# kwargs.
 @pytest.mark.parametrize(
     ("env", "variable"),
     [
-        ({"DJANGO_DEFAULT_FROM_EMAIL": ""}, "DJANGO_DEFAULT_FROM_EMAIL"),
-        ({"DJANGO_ALLOWED_HOSTS": "example.com"}, "DJANGO_ALLOWED_HOSTS"),
         ({"DJANGO_ALLOWED_HOSTS": ""}, "DJANGO_ALLOWED_HOSTS"),
-        ({"DJANGO_ALLOWED_HOSTS": "*.tests.invalid"}, "DJANGO_ALLOWED_HOSTS"),
         ({"DJANGO_SECRET_KEY": ("CHANGE-ME-" * 6)[:55]}, "DJANGO_SECRET_KEY"),
         ({"DJANGO_ADMIN_URL": "Change-Me/"}, "DJANGO_ADMIN_URL"),
-        ({"DJANGO_ADMIN_URL": "api/v1/"}, "DJANGO_ADMIN_URL"),
-        ({"POSTGRES_PASSWORD": "", "DATABASE_URL": None}, "POSTGRES_PASSWORD"),
-        ({"FRONTEND_URL": "http://app.tests.invalid"}, "FRONTEND_URL"),
-        (
-            {"DJANGO_CSRF_TRUSTED_ORIGINS": "https://app.tests.invalid/"},
-            "DJANGO_CSRF_TRUSTED_ORIGINS",
-        ),
-        (
-            {"DJANGO_CSRF_TRUSTED_ORIGINS": "http://app.tests.invalid"},
-            "DJANGO_CSRF_TRUSTED_ORIGINS",
-        ),
-        (
-            {"DJANGO_CSRF_TRUSTED_ORIGINS": "https://example.com"},
-            "DJANGO_CSRF_TRUSTED_ORIGINS",
-        ),
         (
             {"CORS_ALLOWED_ORIGINS": "https://app.example.com"},
             "CORS_ALLOWED_ORIGINS",
         ),
-        (
-            {"CORS_ALLOWED_ORIGINS": "http://localhost:3000"},
-            "CORS_ALLOWED_ORIGINS",
-        ),
         ({"DJANGO_SECURE_HSTS_SECONDS": "0"}, "DJANGO_SECURE_HSTS_SECONDS"),
-        ({"DJANGO_SECURE_HSTS_PRELOAD": "true"}, "DJANGO_SECURE_HSTS_PRELOAD"),
         (
             {"DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS": "true"},
             "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS",
