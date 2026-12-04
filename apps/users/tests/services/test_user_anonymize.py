@@ -12,6 +12,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.backends.cached_db import SessionStore
 from django.contrib.sessions.models import Session
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
 from apps.users.models import User
 from apps.users.selectors import user_get
@@ -34,6 +35,10 @@ def _verified_user() -> User:
 def test_anonymize_erases_personal_data_and_keeps_the_row() -> None:
     user = _verified_user()
     public_id = user.public_id
+    # A user who has signed in, so that clearing last_login is observable.
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
+    bystander = UserFactory(last_login=user.last_login)
 
     user_anonymize(user=user)
 
@@ -44,6 +49,8 @@ def test_anonymize_erases_personal_data_and_keeps_the_row() -> None:
     assert user.last_login is None
     assert user.has_usable_password() is False
     assert user.is_active is False
+    bystander.refresh_from_db()
+    assert bystander.last_login is not None
 
 
 def test_anonymize_removes_addresses_and_authenticators() -> None:
