@@ -65,6 +65,19 @@ class TestErrorCodesThroughTheApi:
         assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
         assert response.json()["code"] == "unsupported_media_type"
 
+    def test_the_json_media_type_matches_in_any_case(
+        self, user: User, user_client: Client
+    ) -> None:
+        # RFC 9110 section 8.3.1: the type and subtype are case-insensitive.
+        response = user_client.patch(
+            f"/api/v1/users/{user.public_id}/",
+            data='{"name": "Ada"}',
+            content_type="Application/JSON; charset=utf-8",
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json()["name"] == "Ada"
+
     def test_not_acceptable_is_406(self, user_client: Client) -> None:
         response = user_client.get("/api/v1/users/me/", HTTP_ACCEPT="application/xml")
 
