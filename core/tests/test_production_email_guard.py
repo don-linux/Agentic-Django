@@ -38,16 +38,18 @@ def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
     )
 
 
+# One row per check and input class. The other example domains take the same
+# is_placeholder_host (test_production_operator_guards.py and
+# test_production_rejects_example_org_from_and_frontend below), the backends
+# that send nothing fail the same backend check, and an empty from address is
+# test_production_rejects_empty_from_email.
 @pytest.mark.parametrize(
     ("overrides", "variable"),
     [
         ({"mailers": _smtp(host="")}, "DJANGO_MAILER_HOST"),
         ({"mailers": _smtp(host="   ")}, "DJANGO_MAILER_HOST"),
         ({"mailers": _smtp(host="smtp.example.com")}, "DJANGO_MAILER_HOST"),
-        ({"mailers": _smtp(host="smtp.example.org")}, "DJANGO_MAILER_HOST"),
-        ({"mailers": _smtp(host="smtp.example.net")}, "DJANGO_MAILER_HOST"),
         ({"mailers": _smtp(use_ssl=True)}, "DJANGO_MAILER_USE_TLS"),
-        ({"mailers": {}}, "MAILERS"),
         (
             {
                 "mailers": {
@@ -59,32 +61,12 @@ def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
             "MAILERS",
         ),
         (
-            {
-                "mailers": {
-                    "default": {
-                        "BACKEND": "django.core.mail.backends.locmem.EmailBackend"
-                    }
-                }
-            },
-            "MAILERS",
-        ),
-        (
             {"default_from_email": "Project <noreply@example.com>"},
             "DJANGO_DEFAULT_FROM_EMAIL",
         ),
-        (
-            {"default_from_email": "Project <noreply@example.org>"},
-            "DJANGO_DEFAULT_FROM_EMAIL",
-        ),
-        (
-            {"default_from_email": "Project <noreply@example.net>"},
-            "DJANGO_DEFAULT_FROM_EMAIL",
-        ),
-        ({"default_from_email": ""}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"default_from_email": "   "}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"default_from_email": "webmaster@localhost"}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"frontend_url": "https://app.example.com"}, "FRONTEND_URL"),
-        ({"frontend_url": "https://app.example.org"}, "FRONTEND_URL"),
         ({"frontend_url": "http://localhost:3000"}, "FRONTEND_URL"),
         ({"frontend_url": ""}, "FRONTEND_URL"),
     ],

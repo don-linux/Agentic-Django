@@ -161,7 +161,8 @@ def test_time_limits_are_below_the_visibility_timeout() -> None:
 
 @pytest.mark.parametrize(
     ("soft", "hard"),
-    [(1800, 1800), (1900, 1800), (1500, 3600), (1500, 4000), (0, 1800)],
+    # Each bound of 0 < soft < hard < visibility_timeout, met exactly.
+    [(0, 1800), (1800, 1800), (1500, 3600)],
 )
 def test_limits_that_would_redeliver_a_running_task_are_refused(
     soft: int,

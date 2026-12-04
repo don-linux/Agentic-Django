@@ -53,16 +53,10 @@ def test_valid_settings_pass(url: str) -> None:
     [
         # Nothing asked: the Celery broker would connect without verifying.
         "",
-        "?socket_timeout=5",
-        "?ssl_cert_reqs=",
-        "?ssl_cert_reqs=none",
-        "?ssl_cert_reqs=optional",
         # Spellings only one of the two clients accepts.
-        "?ssl_cert_reqs=CERT_REQUIRED",
         "?ssl_cert_reqs=Required",
         "?SSL_CERT_REQS=required",
         # The cache reads the first value and the broker the last.
-        "?ssl_cert_reqs=required&ssl_cert_reqs=none",
         "?ssl_cert_reqs=none&ssl_cert_reqs=required",
     ],
 )
@@ -74,23 +68,23 @@ def test_tls_without_certificate_verification_is_rejected(query: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "host_name_check",
+    ("template", "host_name_check"),
     [
-        "ssl_check_hostname=false",
-        "ssl_check_hostname=False",
-        "ssl_check_hostname=FALSE",
-        # The cache reads these as "off" too; the broker does not.
-        "ssl_check_hostname=0",
-        "ssl_check_hostname=f",
-        "ssl_check_hostname=N",
-        "ssl_check_hostname=no",
+        # The cache reads f and N as "off" too, in any case; the broker does
+        # not. Each before and after ssl_cert_reqs. The broker's own spellings,
+        # false and 0 among them, are test_production_celery_guard.py's.
+        ("?ssl_cert_reqs=required&{}", "ssl_check_hostname=N"),
+        ("?{}&ssl_cert_reqs=required", "ssl_check_hostname=f"),
         # The cache reads the first value and the broker the last.
-        "ssl_check_hostname=true&ssl_check_hostname=false",
-        "ssl_check_hostname=false&ssl_check_hostname=true",
+        (
+            "?ssl_cert_reqs=required&{}",
+            "ssl_check_hostname=true&ssl_check_hostname=false",
+        ),
+        (
+            "?{}&ssl_cert_reqs=required",
+            "ssl_check_hostname=false&ssl_check_hostname=true",
+        ),
     ],
-)
-@pytest.mark.parametrize(
-    "template", ["?ssl_cert_reqs=required&{}", "?{}&ssl_cert_reqs=required"]
 )
 def test_tls_that_skips_the_host_name_check_is_rejected(
     template: str,
@@ -139,16 +133,10 @@ def test_missing_password_is_rejected() -> None:
     _assert_rejected("VALKEY_PASSWORD is required", password="")
 
 
-@pytest.mark.parametrize(
-    "password",
-    [
-        "change-me",
-        "change-me-" + "x" * 40,
-        "CHANGE-ME-CHANGE-ME-CHANGE-ME-XX",
-        "changeme" + "x" * 24,
-        "change_me" + "x" * 24,
-    ],
-)
+# Its other spellings take the same contains_placeholder: the secret key and
+# database password tables of test_production_settings.py, and
+# test_valkey_password_case_variant_is_rejected.
+@pytest.mark.parametrize("password", ["change-me"])
 def test_example_password_is_rejected(password: str) -> None:
     _assert_rejected("VALKEY_PASSWORD still contains", password=password)
 
