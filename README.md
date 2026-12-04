@@ -8,7 +8,7 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 - **Django Ninja**, with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`)
 - Type checked with **pyright** (standard, strict on the API layer and the Sentry hooks) and **mypy** with the django-stubs plugin ([docs/typing.md](docs/typing.md))
 - **django-allauth** in headless mode: signup, login, email verification by code, and password reset over JSON
-- **PostgreSQL 18**
+- **PostgreSQL 19**
 - **Valkey**, on by default: cache, session cache (`cached_db`), and the Celery broker
 - **Celery**, wired, with a worker that runs by default. The only shipped task is `core.ping`; there are no business tasks
 - **Gunicorn** and **WhiteNoise** in production

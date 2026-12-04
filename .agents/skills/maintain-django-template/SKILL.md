@@ -73,8 +73,8 @@ rg -n --no-heading -e '^FROM ' -e 'COPY --from=\S+:' -e 'image: \S+@sha256' dock
 For each image, find the newest tag on the same line and the next major. Docker Hub (`library/` for official images):
 
 ```bash
-curl -fsSL "https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags?page_size=100&name=18." \
-  | jq -r '.results[].name' | rg '^18\.\d+-alpine3\.\d+$' | sort -V | tail -3
+curl -fsSL "https://hub.docker.com/v2/namespaces/library/repositories/postgres/tags?page_size=100&name=19." \
+  | jq -r '.results[].name' | rg '^19\.\d+-alpine3\.\d+$' | sort -V | tail -3
 ```
 
 A tag keeps its name when the image is rebuilt with OS fixes, so also compare the pinned digest with the tag's current one (`docker buildx imagetools inspect <image>:<tag>`, or without Docker):
@@ -182,7 +182,7 @@ Add the open Dependabot pull requests, and anything you could not check and why.
 ## 4. Apply (after approval)
 
 1. Branch from an up-to-date `main`: `chore/maintenance-<yyyy-mm>`.
-2. One commit per upgrade or pin group, in tier order. Conventional Commits in English: `chore(deps): bump django from 6.1.3 to 6.1.4`, `ci: bump lychee to v0.25.0`, `chore(docker): bump postgres to 18.7`.
+2. One commit per upgrade or pin group, in tier order. Conventional Commits in English: `chore(deps): bump django from 6.1.3 to 6.1.4`, `ci: bump lychee to v0.25.0`, `chore(docker): bump postgres to 19.0`.
 3. Python packages: edit the `==` pin in `pyproject.toml`, then `uv lock` (not under `UV_FROZEN=1`) and `uv sync --locked` in the dev container. For a transitive package alone, `uv lock --upgrade-package <name>`.
 4. Images: change tag and digest together, in every file the group lists.
 5. Before each commit, `rg -n -F '<old version>' .` must find no copy left behind.
@@ -211,4 +211,4 @@ Dependabot ignores it. In one commit, move together: `.python-version`, `require
 
 ### PostgreSQL or Valkey major
 
-Not a tag change alone. The plan covers the dump and restore (or `pg_upgrade`) for existing deployments, a note in `docs/deploy.md`, and a test run against the new image. Never bump it as part of a patch tier.
+Not a tag change alone. The plan covers the dump and restore (or `pg_upgrade`) for existing deployments, a note in `docs/deploy.md` ([PostgreSQL major upgrade](../../../docs/deploy.md#postgresql-major-upgrade) is the PostgreSQL one), and a test run against the new image. Never bump it as part of a patch tier.

@@ -83,6 +83,30 @@ docker compose -f docker/prod/compose.yaml run --rm django sh /app/docker/prod/m
 docker compose -f docker/prod/compose.yaml up -d
 ```
 
+## PostgreSQL major upgrade
+
+A new PostgreSQL major cannot read the previous one's data files. The image keeps each cluster under its major on the volume (`/var/lib/postgresql/18/docker` for 18), and a new major refuses to start while an older cluster is there: `postgres_db` logs "there appears to be PostgreSQL data in" and restarts. Move the data with a dump, and keep the old cluster until the new one has proven itself. With the release that still pins the old major checked out:
+
+```bash
+docker compose -f docker/prod/compose.yaml stop django celery_worker celery_beat
+docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc project_db > /var/backups/project_db-before-upgrade.dump
+docker compose -f docker/prod/compose.yaml stop postgres_db
+```
+
+Then check out the release with the new major, set the old cluster aside on the same volume, and restore into the new one:
+
+```bash
+docker compose -f docker/prod/compose.yaml run --rm --no-deps --entrypoint mv postgres_db /var/lib/postgresql/18/docker /var/lib/postgresql/18/pre-upgrade
+docker compose -f docker/prod/compose.yaml up -d --wait postgres_db
+docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U django -d project_db --exit-on-error < /var/backups/project_db-before-upgrade.dump
+APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml build
+docker compose -f docker/prod/compose.yaml up -d
+```
+
+`18` is the old major, and `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`. The new `postgres_db` creates the role and the empty database from those variables, and `--exit-on-error` stops the restore at the first error, so one that finishes is complete. To roll back, stop the stack, check out the previous release, and move the cluster back with `mv /var/lib/postgresql/18/pre-upgrade /var/lib/postgresql/18/docker` in the same `run` form before `up -d`; whatever was written on the new major stays behind in its own directory (remove `/var/lib/postgresql/19` before trying again). Once the new major has run for a while, `docker compose -f docker/prod/compose.yaml run --rm --no-deps --entrypoint rm postgres_db -rf /var/lib/postgresql/18` frees the space. `pg_upgrade` needs both majors in one container, which the image does not ship; for a database too large to dump and restore within the downtime, see [Upgrading a PostgreSQL Cluster](https://www.postgresql.org/docs/current/upgrading.html).
+
+The development stack has the same volume layout. Its data is disposable: `docker compose -f docker/dev/compose.yaml down -v` removes the database volume, the next `up` migrates an empty database, and `python manage.py seed_dev` adds the users back.
+
 ## Gunicorn
 
 Every option is in `docker/prod/gunicorn.conf.py`:

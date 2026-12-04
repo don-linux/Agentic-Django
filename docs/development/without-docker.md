@@ -6,7 +6,7 @@ Django runs directly on your machine with `config.settings.local`. You run Postg
 
 - Python 3.14 and [uv](https://docs.astral.sh/uv/).
 - A C compiler and the PostgreSQL client headers, because `psycopg[c]` builds against libpq (`pg_config` must be on the `PATH`). On Debian or Ubuntu: `sudo apt install build-essential libpq-dev`.
-- PostgreSQL 18, with a role and a database for the project.
+- PostgreSQL 19, with a role and a database for the project.
 - Valkey (or another server that speaks the Redis protocol) on `localhost:6379`, without a password.
 - An SMTP catcher such as [Mailpit](https://mailpit.axllent.org/) on `localhost:1025`, with its inbox on <http://localhost:8025>.
 
