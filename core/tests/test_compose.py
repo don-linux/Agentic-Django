@@ -336,6 +336,29 @@ def test_development_runs_as_the_host_user(development: dict[str, Any]) -> None:
     assert {"HOST_UID=1000", "HOST_GID=1000"} <= set(example)
 
 
+def _dockerfile_env(path: str) -> dict[str, str]:
+    text = (BASE_DIR / path).read_text().replace("\\\n", " ")
+    env: dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("ENV "):
+            for token in shlex.split(line.removeprefix("ENV ")):
+                name, _, value = token.partition("=")
+                env[name] = value
+    return env
+
+
+def test_development_image_names_the_environment_the_checkers_read() -> None:
+    # The checkout is bind-mounted at /app with the host's own .venv inside it.
+    # ty reads VIRTUAL_ENV, then .venv under the project: without the variable it
+    # takes the host's environment, or stops on a stale one ("Invalid local
+    # virtual environment"), instead of the image's.
+    env = _dockerfile_env("docker/dev/Dockerfile")
+
+    assert env.get("VIRTUAL_ENV"), "docker/dev/Dockerfile must set VIRTUAL_ENV"
+    assert env["VIRTUAL_ENV"] == env["UV_PROJECT_ENVIRONMENT"]
+    assert env["PATH"].startswith(f"{env['VIRTUAL_ENV']}/bin:")
+
+
 def test_development_waits_for_its_dependencies_and_forwards_signals(
     development: dict[str, Any],
 ) -> None:
