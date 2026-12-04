@@ -206,7 +206,7 @@ def test_a_failed_publish_is_logged_and_the_other_callbacks_still_run(
 
     assert ran == ["next"]
     assert len(on_commit_errors) == 1
-    assert on_commit_errors[0].exc_info is not None
+    assert on_commit_errors[0].exc_info
     assert str(on_commit_errors[0].exc_info[1]) == "the task's own bug"
     on_commit_errors.clear()
 
