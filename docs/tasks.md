@@ -48,9 +48,6 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 
-from core.files import MaxFileSizeValidator
-from core.files import UploadTo
-from core.files import private_storage
 from core.models import BaseModel
 
 if TYPE_CHECKING:
@@ -83,10 +80,11 @@ class ReportRun(BaseModel):
     error_code: models.CharField[str | int | Combinable, str] = models.CharField(
         max_length=50, blank=True
     )
+    # The owner's data: "default" is public, so give it a storage nothing serves
+    # publicly before it ships (files.md#names).
     file: models.FileField = models.FileField(
-        storage=private_storage,
-        upload_to=UploadTo("reports/file"),
-        validators=[FileExtensionValidator(["csv"]), MaxFileSizeValidator(50_000_000)],
+        upload_to="reports/",
+        validators=[FileExtensionValidator(["csv"])],
         blank=True,
     )
 
@@ -155,7 +153,10 @@ def report_build(*, report_id: int) -> None:
         report = ReportRun.objects.select_for_update().get(pk=report_id)
         if report.status == ReportRun.Status.DONE:
             return
-        report.file.save("report.csv", ContentFile(_render(report)), save=False)
+        # A generated name, never one a client chose (files.md#names).
+        report.file.save(
+            f"{report.public_id}.csv", ContentFile(_render(report)), save=False
+        )
         report.status = ReportRun.Status.DONE
         report.full_clean()
         report.save(update_fields=["file", "status"])
@@ -353,7 +354,7 @@ GET /api/v1/reports/<id>/
 The rest is the same as for any resource:
 
 - Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
-- The file is private. Serve it from an operation that returns `protected_file_response(report.file, filename="report.csv")` once the status is `done` ([files.md](files.md)).
+- The file is the owner's. Serve it once the status is `done`, from a download operation scoped to the owner and a storage nothing serves publicly ([files.md](files.md#names)).
 - Each request starts minutes of work, so give the endpoint a scoped throttle ([api.md](api.md#throttling)).
 - Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug and the last retry each leave the report `failed`; a failed report can be built again.
 

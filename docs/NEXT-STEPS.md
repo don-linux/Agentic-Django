@@ -72,7 +72,7 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
         add_header X-Frame-Options "DENY" always;
-        # Safe only because stored names are random UUIDs (core/files.py): a new
+        # Safe only because stored names are generated (docs/files.md#names): a new
         # upload never reuses a URL.
         add_header Cache-Control "public, max-age=2592000, immutable" always;
 
@@ -85,17 +85,6 @@ server {
             add_header X-Frame-Options "DENY" always;
             add_header Cache-Control "public, max-age=2592000, immutable" always;
         }
-    }
-
-    # Private files: reachable only through a Django response with X-Accel-Redirect,
-    # after the view checked permissions. A direct request is a 404.
-    location /protected-media/ {
-        internal;
-        alias /srv/project-name/uploads/private/;
-        default_type application/octet-stream;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
-        add_header Cache-Control "private, no-store" always;
     }
 
     # Health probes are for local checks only; the internet gets a 403.
@@ -146,7 +135,7 @@ API lists compress about 9:1, the cheapest latency win on mobile networks. `/_al
 
 Timeouts cascade from the inside out. PostgreSQL cancels a query after 30 s (`POSTGRES_STATEMENT_TIMEOUT_MS`), nginx answers 504 after 35 s (`proxy_read_timeout`), and on shutdown gunicorn lets in-flight requests finish for 25 s (`graceful_timeout`) within Docker's 30 s `stop_grace_period`. Gunicorn's `timeout` (30 s) only restarts a worker that stops responding: with threads it does not limit a request, so after a 504 Django may still finish that request.
 
-`/srv/project-name/uploads/public/` is the folder Docker mounts at `/app/uploads/public` (`DJANGO_MEDIA_ROOT`). A request to `https://example.com/media/photo.jpg` is the file `photo.jpg` in that folder. The checkout can live anywhere (even under `/home/<user>`, which `www-data` cannot traverse): only the uploads folder must be readable by nginx. `uploads/private/` is served only through the `internal` `/protected-media/` location; never put it under the `/media/` alias.
+`/srv/project-name/uploads/public/` is the folder Docker mounts at `/app/uploads/public` (`DJANGO_MEDIA_ROOT`). A request to `https://example.com/media/photo.jpg` is the file `photo.jpg` in that folder. The checkout can live anywhere (even under `/home/<user>`, which `www-data` cannot traverse): only the uploads folder must be readable by nginx.
 
 The admin login locks a username for 15 minutes after 5 failed passwords from one IP (django-axes). To also hide the admin from everyone outside your network, add a location for `DJANGO_ADMIN_URL` above `location /`:
 
@@ -172,13 +161,13 @@ Use `GET http://127.0.0.1:8000/health/` (readiness) if the proxy should stop sen
 Create it before the first `up`, outside the repo, and give it to the user the container runs as (UID and GID 1000; `DOCKER_PROD_USER_UID` and `DOCKER_PROD_USER_GID` change them at build time):
 
 ```bash
-sudo mkdir -p /srv/project-name/uploads/public /srv/project-name/uploads/private
+sudo mkdir -p /srv/project-name/uploads/public
 sudo chown -R 1000:1000 /srv/project-name/uploads
 ```
 
 It is a bind mount of a host folder, not a named volume: a `git clean -fdx`, a fresh clone or an `rsync --delete` deploy never touches it, and the host nginx can read it (it cannot read `/var/lib/docker/volumes`). Compose refuses to start if `DOCKER_PROD_DJANGO_UPLOADS_PATH` is unset or the folder does not exist, and the container exits with the `chown` command to run if it cannot write there. Compose reads `docker/prod/.env` from the compose file's folder, so every `docker compose -f docker/prod/compose.yaml` command, `config` included, sees the path.
 
-Modes and the public/private layout: [files.md#permissions](files.md#permissions), [files.md#public-or-private](files.md#public-or-private).
+Modes and names: [files.md#permissions](files.md#permissions), [files.md#names](files.md#names).
 
 ## Production secrets
 

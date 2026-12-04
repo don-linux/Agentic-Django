@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import subprocess
-from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.contrib.auth.models import Group
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.files.storage import storages
-from django.db import models
-from django.db.models.fields.files import FieldFile
 
-from core.files import protected_file_response
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
 
@@ -41,35 +38,24 @@ def _storages(env: dict[str, str] | None = None) -> dict:
 def test_local_filesystem_is_the_default() -> None:
     configured = _storages()
 
-    backends = {configured["default"]["BACKEND"], configured["private"]["BACKEND"]}
-    assert S3 not in backends
+    assert configured["default"]["BACKEND"] != S3
     assert configured["staticfiles"]["BACKEND"].startswith("whitenoise.")
 
 
 def test_s3_backend_is_selected_by_environment() -> None:
     configured = _storages(S3_ENV)
-    public, private = configured["default"], configured["private"]
 
-    assert public["BACKEND"] == private["BACKEND"] == S3
-    common = {
+    assert configured["default"]["BACKEND"] == S3
+    assert configured["default"]["OPTIONS"] == {
         "bucket_name": "media-bucket",
         "region_name": "us-east-1",
         "endpoint_url": None,
         "file_overwrite": False,
         "default_acl": None,
         "signature_version": "s3v4",
-    }
-    assert public["OPTIONS"] == {
-        **common,
         "location": "public",
         "querystring_auth": False,
         "custom_domain": "cdn.example.invalid",
-    }
-    assert private["OPTIONS"] == {
-        **common,
-        "location": "private",
-        "querystring_auth": True,
-        "querystring_expire": 300,
     }
     assert configured["staticfiles"]["BACKEND"].startswith("whitenoise.")
 
@@ -103,30 +89,17 @@ def test_s3_without_the_image_extra_is_refused() -> None:
     assert "DOCKER_PROD_UV_EXTRAS=s3" in excinfo.value.stderr
 
 
-def test_s3_storages_build_public_and_signed_urls(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The production options, used in-process: no request leaves the machine
-    # (botocore signs URLs locally).
-    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "tests-access-key")
-    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "tests-secret-key")
-    configured = _storages(S3_ENV)
-    settings.STORAGES = {
-        **settings.STORAGES,
-        "default": configured["default"],
-        "private": configured["private"],
-    }
+def test_the_s3_storage_builds_public_urls(settings: Settings) -> None:
+    # The production options, used in-process: no request leaves the machine.
+    settings.STORAGES = {**settings.STORAGES, "default": _storages(S3_ENV)["default"]}
 
     assert (
         storages["default"].url("a.png") == "https://cdn.example.invalid/public/a.png"
     )
-    signed = storages["private"].url("b.pdf")
-    assert "/private/b.pdf?" in signed
-    assert "X-Amz-Expires=300" in signed
-    assert "X-Amz-Signature=" in signed
 
-    field = models.FileField(storage=storages["private"])
-    # FieldFile needs its owner instance; this read never looks at it.
-    response = protected_file_response(FieldFile(Group(), field, "b.pdf"))
-    assert response.status_code == HTTPStatus.FOUND
-    assert "X-Amz-Signature=" in response["Location"]
+
+def test_tests_store_uploads_in_memory() -> None:
+    name = default_storage.save("t/a.txt", ContentFile(b"hi"))
+
+    assert default_storage.__class__.__name__ == "InMemoryStorage"
+    assert default_storage.open(name).read() == b"hi"

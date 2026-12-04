@@ -109,9 +109,9 @@ A non-nullable or unique column on a populated table takes three migrations (add
 
 Read env vars only through the typed classes in `config/settings/env.py` (pydantic-settings): a variable is a field of the class of the settings module that reads it, read as `_env.NAME`; never `os.environ` in settings. New production variables also go in `docker/prod/.env.example`. Production refuses example or weak secrets (`config/settings/guards.py`). [docs/settings.md](docs/settings.md#environment-variables) · [docs/security.md](docs/security.md#production-secrets)
 
-Email uses `MAILERS`, not `EMAIL_*`. Dev → Mailpit; tests → locmem. Send email in the request; Celery is a per-project option. [docs/email.md](docs/email.md). `FileField`/`ImageField`: `core.files.UploadTo` and `MaxFileSizeValidator`; never store the client filename; no unsanitized HTML/SVG. [docs/files.md](docs/files.md)
+Email uses `MAILERS`, not `EMAIL_*`. Dev → Mailpit; tests → locmem. Send email in the request; Celery is a per-project option. [docs/email.md](docs/email.md). `FileField`/`ImageField`: `upload_to` generates the name (never the client filename), plus an extension allow-list and a size limit; no unsanitized HTML/SVG. [docs/files.md](docs/files.md)
 
-A model with a file follows `.agents/skills/add-model-endpoint` plus [docs/files.md](docs/files.md) (private storage, download operation, multipart `File` parameters only on the upload).
+A model with a file follows `.agents/skills/add-model-endpoint` plus [docs/files.md](docs/files.md) (the `default` storage is public, multipart `File` parameters only on the upload).
 
 New auth or secret headers go in `core.sentry.SENSITIVE_HEADERS`. Sentry's `RedisIntegration` and the Django cache spans stay disabled, and `data_collection` keeps `queues` off. django-axes protects only the admin login (`core.admin_lockout.is_outside_admin`). [docs/security.md](docs/security.md#error-tracking) · [admin lockout](docs/security.md#admin-lockout)
 

@@ -2,7 +2,7 @@
 
 An operation produces the content of its 2xx responses in the OpenAPI
 document: JSON for every operation the template ships, a file type for a
-download that declares one (docs/files.md). One that declares no content on
+download that declares one (docs/files.md#endpoint). One that declares no content on
 success, such as a 204, has nothing to negotiate.
 """
 

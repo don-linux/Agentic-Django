@@ -156,28 +156,3 @@ def response_docs(errors: dict[int, Any], *, etag: bool = False) -> dict[str, An
         # Ninja deep-merges openapi_extra: the 200 keeps its body.
         responses[HTTPStatus.OK] = _ETAG_HEADER
     return {"responses": responses}
-
-
-def download_docs(media_type: str, errors: dict[int, Any]) -> dict[str, Any]:
-    """openapi_extra for a download operation (docs/files.md#endpoint).
-
-    The 200 is the file in media_type, which ApiContractMiddleware also
-    negotiates Accept against; the 302 is the redirect to a signed URL when
-    the file is on object storage. Declare both: response={200: None,
-    302: None, **errors}.
-    """
-    docs = response_docs(errors)
-    docs["responses"][HTTPStatus.OK] = {
-        "description": "The file.",
-        "content": {media_type: {"schema": {"type": "string", "format": "binary"}}},
-    }
-    docs["responses"][HTTPStatus.FOUND] = {
-        "description": "A redirect to a signed URL of the file, on object storage.",
-        "headers": {
-            "Location": {
-                "schema": {"type": "string", "format": "uri"},
-                "description": "The signed URL.",
-            }
-        },
-    }
-    return docs

@@ -83,7 +83,6 @@ def _media_storage(settings: Settings) -> None:
     settings.STORAGES = {
         **settings.STORAGES,
         "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
-        "private": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
     }
 
 

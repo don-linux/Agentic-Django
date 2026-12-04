@@ -368,4 +368,4 @@ Django's built-in CSP (`django.middleware.csp.ContentSecurityPolicyMiddleware` a
 - A view that needs another policy uses `django.views.decorators.csp.csp_override({...})`, which replaces the whole policy for that view. To allow one inline script instead, add `CSP.NONCE` to `script-src`, the `django.template.context_processors.csp` context processor, and `nonce="{{ csp_nonce }}"` on the tag.
 - `core/tests/http/test_csp.py` fails if the admin or the docs page gains an inline script. `core/tests/ninja/test_csp.py` pins the docs page to `frame-ancestors 'none'`, `object-src 'none'` and `script-src 'self'`, and fails if the page gains an inline script or `<style>`, loads Swagger from a CDN, or `script-src` allows `'unsafe-inline'`.
 
-nginx sets its own, stricter policy for `/media/` and `/protected-media/` ([NEXT-STEPS.md](NEXT-STEPS.md)).
+nginx sets its own, stricter policy for `/media/` ([NEXT-STEPS.md](NEXT-STEPS.md)).

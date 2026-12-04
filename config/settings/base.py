@@ -376,21 +376,9 @@ MEDIA_URL = _env.DJANGO_MEDIA_URL
 # See docs/files.md#permissions.
 FILE_UPLOAD_PERMISSIONS = 0o644
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
-# Files only their owner may download (core.files.private_storage); never under
-# MEDIA_ROOT. See docs/files.md#public-or-private.
-PRIVATE_MEDIA_ROOT = _env.DJANGO_PRIVATE_MEDIA_ROOT
-PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX = _env.DJANGO_PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX
+# "default" is public: nginx serves MEDIA_ROOT (docs/files.md#names).
 STORAGES: dict[str, dict[str, Any]] = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "private": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
-        "OPTIONS": {
-            "location": PRIVATE_MEDIA_ROOT,
-            # A path nothing serves: private files are only reachable through a
-            # view that checks permissions (core.files.protected_file_response).
-            "base_url": "/private-media-not-served/",
-        },
-    },
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 # Upload limits, at Django's defaults (docs/files.md#limits-and-content-type).
@@ -400,7 +388,7 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
 DATA_UPLOAD_MAX_NUMBER_FILES = 100
 # Django has no global file-size cap: the hard cap per request is the proxy's
-# client_max_body_size, and each file field validates its own size (core/files.py).
+# client_max_body_size, and each file field validates its own size (docs/files.md#names).
 
 TEMPLATES = [
     {

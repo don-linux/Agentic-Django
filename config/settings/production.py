@@ -85,7 +85,7 @@ if _silenced_hsts:
     SILENCED_SYSTEM_CHECKS = _silenced_hsts
 SECURE_CONTENT_TYPE_NOSNIFF = _env.DJANGO_SECURE_CONTENT_TYPE_NOSNIFF
 
-# base.py defines "default" and "private"; production only compresses static files.
+# base.py defines "default"; production only compresses static files.
 STORAGES["staticfiles"] = {
     "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
 }
@@ -97,35 +97,22 @@ if STORAGE_BACKEND == "s3":
     if importlib.util.find_spec("storages") is None:
         msg = "DJANGO_STORAGE_BACKEND=s3 requires an image built with DOCKER_PROD_UV_EXTRAS=s3"
         raise ImproperlyConfigured(msg)
-    _s3_options = {
-        "bucket_name": required(
-            _env.DJANGO_AWS_STORAGE_BUCKET_NAME, "DJANGO_AWS_STORAGE_BUCKET_NAME"
-        ),
-        "region_name": _env.DJANGO_AWS_S3_REGION_NAME,
-        "endpoint_url": _env.DJANGO_AWS_S3_ENDPOINT_URL,
-        # Never replace an object that has the same name; files stay immutable.
-        "file_overwrite": False,
-        # Access comes from the bucket policy (public/ readable), not object ACLs.
-        "default_acl": None,
-        "signature_version": "s3v4",
-    }
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
-            **_s3_options,
+            "bucket_name": required(
+                _env.DJANGO_AWS_STORAGE_BUCKET_NAME, "DJANGO_AWS_STORAGE_BUCKET_NAME"
+            ),
+            "region_name": _env.DJANGO_AWS_S3_REGION_NAME,
+            "endpoint_url": _env.DJANGO_AWS_S3_ENDPOINT_URL,
+            # Never replace an object that has the same name; files stay immutable.
+            "file_overwrite": False,
+            # Access comes from the bucket policy (public/ readable), not object ACLs.
+            "default_acl": None,
+            "signature_version": "s3v4",
             "location": "public",
             "querystring_auth": False,
             "custom_domain": _env.DJANGO_AWS_S3_CUSTOM_DOMAIN,
-        },
-    }
-    # Private files: short-lived signed URLs (core.files.protected_file_response).
-    STORAGES["private"] = {
-        "BACKEND": "storages.backends.s3.S3Storage",
-        "OPTIONS": {
-            **_s3_options,
-            "location": "private",
-            "querystring_auth": True,
-            "querystring_expire": _env.DJANGO_AWS_QUERYSTRING_EXPIRE,
         },
     }
 

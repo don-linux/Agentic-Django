@@ -37,7 +37,7 @@ In `apps/<app>/models.py`:
 - Put invariants in database constraints where possible (`CheckConstraint`, `UniqueConstraint(..., condition=Q(...))` for partial uniqueness). Services will call `full_clean()` as well.
 - Foreign keys default to `on_delete=models.PROTECT`. Use `CASCADE` only for a child owned by its parent, and add the field to `CASCADE_ALLOWED` in `core/tests/test_on_delete_policy.py` with a reason. Use `SET_NULL` only when losing the link is acceptable. Why: [ARCHITECTURE.md#layers](../../../docs/ARCHITECTURE.md#layers).
 - Records that must persist are deactivated, not deleted, unless the on-delete policy already covers a true child row.
-- File and image fields use `core.files.UploadTo` and `MaxFileSizeValidator`, store a generated name (never the client filename), and must not accept unsanitized HTML/SVG. Why: [files.md#field](../../../docs/files.md#field).
+- File and image fields store a name that `upload_to` generates (never the client filename), have an extension allow-list and a size limit, and must not accept unsanitized HTML/SVG. Why: [files.md#names](../../../docs/files.md#names).
 - Sensitive values follow the encryption recipe in [security.md#recipe-encrypting-sensitive-fields](../../../docs/security.md#recipe-encrypting-sensitive-fields) only when the project opts in.
 - No `gettext_lazy`. End-user strings are plain English (`USE_I18N = False`).
 - Default list ordering that is not the primary key, every ordering a client may choose, and every list filter must be indexed. Name indexes `<app>_<model>_<cols>_idx`. `BaseModel.created_at` is **not** indexed: `order_by("id")` is safe; `order_by("-created_at")` needs a named index. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes).
@@ -124,10 +124,10 @@ In `apps/<app>/api/views.py`:
 
 When the new model has a `FileField` or `ImageField`, also follow [docs/files.md](../../../docs/files.md) — do not stop at the JSON checklist.
 
-- User-sensitive files use `storage=private_storage`, never serialize `.url`, and are downloaded through a kebab-case operation (`/download/`) that checks the owner-scoped queryset and returns `protected_file_response(...)`.
+- The `default` storage is public. A user-sensitive file needs a storage nothing serves publicly, never serializes `.url`, and is downloaded through a kebab-case operation (`/download/`) that checks the owner-scoped queryset; the template ships neither ([docs/files.md#names](../../../docs/files.md#names)).
 - The create/upload operation is the only one that accepts `multipart/form-data`: `file: File[UploadedFile]` and `Form[...]` parameters, both imported from `ninja` ([docs/files.md#endpoint](../../../docs/files.md#endpoint)). Every operation with a JSON body still answers a multipart body with 415.
 
-- Services that replace or delete a file call `core.files.delete_file_on_commit` before saving or deleting the row.
+- Services that replace or delete a file remove the old one in `transaction.on_commit`: Django never deletes it.
 - If the story does not name allowed extensions or a size cap, pick a tight allow-list (never unsanitized HTML/SVG) and a cap at or below the proxy `client_max_body_size`, and state the choice. Do not invent a `TextChoices` enum for a kind or type the story does not list.
 - After regenerating `docs/openapi.json`, `apps/users/tests/ninja/test_openapi.py` must allow `multipart/form-data` only on those upload operations (not `== {"application/json"}` for the whole schema).
 
