@@ -501,4 +501,4 @@ jobs:
       # The seed environment holds the seed_dev user's credentials.
       - name: Run the Bruno smoke requests
         working-directory: bruno
-        run: npx --yes @usebruno/cli@4.3.0 run --env seed --tags=smoke
+        run: npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke

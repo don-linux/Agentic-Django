@@ -58,7 +58,7 @@ The CLI runs on the host and needs Node.js with `npx` (the dev image has no Node
 
 ```bash
 python manage.py seed_dev
-cd bruno && npx --yes @usebruno/cli@4.3.0 run --env seed --tags=smoke
+cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 ```
 
 Logout must find a session token (it fails otherwise, since allauth answers 401 even without one), and the next request proves the old token no longer works. The CLI may print a `toBrunoAuth` warning; it comes from Bruno itself and is harmless.
