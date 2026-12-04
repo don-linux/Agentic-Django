@@ -1,7 +1,7 @@
-"""The conformance test accepts 410 and 412 only where the contract can answer them.
+"""The conformance test accepts 410 only where the contract can answer it.
 
 schemathesis runs against a test API (acceptance_urls.py) whose operations
-always answer 410 or 412, configured as test_openapi_conformance.py is: the
+always answer 410, configured as test_openapi_conformance.py is: the
 accepted statuses come from the schema the API serves
 (core/tests/conformance.py). An operation that cannot answer the status by its
 contract fails positive_data_acceptance with ST202.
@@ -52,27 +52,14 @@ def _call(schema, path: str, method: str):
     return case.call_and_validate(checks=[positive_data_acceptance])
 
 
-@pytest.mark.parametrize(
-    ("path", "method", "status"),
-    [
-        ("/api/v1/removed/", "GET", HTTPStatus.GONE),
-        ("/api/v1/if-match/", "PATCH", HTTPStatus.PRECONDITION_FAILED),
-    ],
-)
-def test_a_status_the_contract_can_answer_is_accepted(
-    acceptance_schema, path: str, method: str, status: HTTPStatus
-) -> None:
-    assert _call(acceptance_schema, path, method).status_code == status
+def test_a_status_the_contract_can_answer_is_accepted(acceptance_schema) -> None:
+    response = _call(acceptance_schema, "/api/v1/removed/", "GET")
+
+    assert response.status_code == HTTPStatus.GONE
 
 
-@pytest.mark.parametrize(
-    ("path", "method"),
-    [("/api/v1/not-deprecated/", "GET"), ("/api/v1/no-if-match/", "PATCH")],
-)
-def test_a_status_the_contract_cannot_answer_fails_st202(
-    acceptance_schema, path: str, method: str
-) -> None:
+def test_a_status_the_contract_cannot_answer_fails_st202(acceptance_schema) -> None:
     with pytest.raises(FailureGroup) as excinfo:
-        _call(acceptance_schema, path, method)
+        _call(acceptance_schema, "/api/v1/not-deprecated/", "GET")
 
     assert [failure.code for failure in excinfo.value.exceptions] == ["ST202"]

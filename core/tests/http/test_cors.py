@@ -2,8 +2,8 @@
 
 Cross-origin, a browser shows JavaScript only the CORS-safelisted response
 headers and those in Access-Control-Expose-Headers. The contract sends
-Location on a 201, Retry-After on a 429, an ETag for If-Match, and
-Deprecation, Sunset and Link on a deprecated operation.
+Location on a 201, Retry-After on a 429, and Deprecation, Sunset and Link
+on a deprecated operation.
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ def test_a_browser_client_may_read_the_contract_headers(
     exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
     assert sorted(exposed) == [
         "deprecation",
-        "etag",
         "link",
         "location",
         "retry-after",
@@ -40,18 +39,20 @@ def test_a_browser_client_may_read_the_contract_headers(
 
 
 @pytest.mark.django_db
-def test_a_browser_client_may_send_if_match(client: Client, settings: Settings) -> None:
+def test_a_browser_client_may_send_the_session_token(
+    client: Client, settings: Settings
+) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
     response = client.options(
         "/api/v1/users/me/",
         headers={
             "Origin": ORIGIN,
             "Access-Control-Request-Method": "PATCH",
-            "Access-Control-Request-Headers": "if-match, x-session-token",
+            "Access-Control-Request-Headers": "x-session-token",
         },
     )
     allowed = response["Access-Control-Allow-Headers"].lower().split(", ")
-    assert {"if-match", "x-session-token"} <= set(allowed)
+    assert "x-session-token" in allowed
 
 
 @pytest.mark.django_db

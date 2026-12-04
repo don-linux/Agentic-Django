@@ -1,7 +1,7 @@
-"""A deprecated operation announces its end and then answers 410; If-Match is 412.
+"""A deprecated operation announces its end and then answers 410.
 
-Through Ninja: the temporal response argument carries the headers, IfMatch is
-a required header of the contract, and response_docs documents both.
+Through Ninja: the temporal response argument carries the headers, and
+response_docs documents the 410.
 """
 
 from __future__ import annotations
@@ -23,20 +23,13 @@ from core.api.responses import CURSOR_LIST_ERRORS
 from core.api.responses import GONE_ERRORS
 from core.api.responses import LIST_ERRORS
 from core.api.responses import LOOKUP_ERRORS
-from core.api.responses import PRECONDITION_ERRORS
 from core.api.responses import PUBLIC_ERRORS
-from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
-from core.api.schemas import IfMatch  # runtime: Ninja signature
-from core.concurrency import check_if_match
-from core.concurrency import etag
 from core.tests.ninja.support import make_api
 
 SINCE = datetime(2027, 1, 1, tzinfo=UTC)
 LINK = "https://example.com/docs/api#legacy"
-VERSION = 7
 _GONE = {**PUBLIC_ERRORS, **GONE_ERRORS}
-_PATCH = {**PUBLIC_ERRORS, **WRITE_ERRORS, **PRECONDITION_ERRORS}
 
 
 def _client(*, sunset: datetime | None = None) -> TestClient:
@@ -52,19 +45,6 @@ def _client(*, sunset: datetime | None = None) -> TestClient:
     )
     def legacy(request: HttpRequest, response: HttpResponse) -> dict[str, bool]:
         deprecate(response, since=SINCE, link=LINK, sunset=sunset)
-        return {"ok": True}
-
-    @router.patch(
-        "/thing/",
-        auth=None,
-        response={200: dict[str, bool], **_PATCH},
-        openapi_extra=response_docs(_PATCH, etag=True),
-    )
-    def thing(
-        request: HttpRequest, response: HttpResponse, if_match: IfMatch
-    ) -> dict[str, bool]:
-        check_if_match(if_match=if_match, current=etag(version=VERSION))
-        response["ETag"] = etag(version=VERSION + 1)
         return {"ok": True}
 
     api.add_router("/", router)
@@ -96,57 +76,26 @@ def test_after_its_sunset_the_operation_is_gone() -> None:
     assert LINK in response.json()["detail"]
 
 
-def test_a_write_with_the_current_etag_passes_and_gets_the_new_one() -> None:
-    response = _client().patch("/thing/", headers={"If-Match": etag(version=VERSION)})
-
-    assert response.status_code == HTTPStatus.OK
-    assert response["ETag"] == etag(version=VERSION + 1)
-
-
-def test_a_write_with_a_stale_etag_is_412() -> None:
-    response = _client().patch("/thing/", headers={"If-Match": '"6"'})
-
-    assert response.status_code == HTTPStatus.PRECONDITION_FAILED
-    assert response.json()["code"] == "precondition_failed"
-
-
-def test_a_write_without_if_match_is_a_400_on_the_header() -> None:
-    # The contract requires it, so its absence is a request that does not
-    # match the schema, like any other missing parameter.
-    response = _client().patch("/thing/")
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["code"] == "validation_error"
-    assert list(response.json()["fields"]) == ["If-Match"]
-
-
-def test_the_schema_publishes_the_deprecation_and_the_precondition() -> None:
+def test_the_schema_publishes_the_deprecation_and_the_410() -> None:
     api = make_api(throttle=[])
     router = Router()
 
-    @router.patch(
+    @router.get(
         "/thing/",
         auth=None,
-        response={200: dict[str, bool], **_PATCH},
-        openapi_extra=response_docs(_PATCH, etag=True),
+        response={200: dict[str, bool], **_GONE},
+        openapi_extra=response_docs(_GONE),
         deprecated=True,
     )
-    def thing(request: HttpRequest, if_match: IfMatch) -> dict[str, bool]:
+    def thing(request: HttpRequest) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
-    operation = api.get_openapi_schema(path_prefix="")["paths"]["/thing/"]["patch"]
+    operation = api.get_openapi_schema(path_prefix="")["paths"]["/thing/"]["get"]
 
     assert operation["deprecated"] is True
-    [header] = operation["parameters"]
-    assert (header["in"], header["name"], header["required"]) == (
-        "header",
-        "If-Match",
-        True,
-    )
-    assert "ETag" in operation["responses"][200]["headers"]
     assert "content" in operation["responses"][200]
-    assert operation["responses"][412]["description"].startswith("Precondition")
+    assert operation["responses"][410]["description"].startswith("Gone")
 
 
 @pytest.mark.parametrize(

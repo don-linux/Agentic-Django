@@ -66,9 +66,6 @@ WRITE_ERRORS: dict[int, Any] = {
 CONFLICT_ERRORS: dict[int, Any] = {409: ErrorSchema}
 # A deprecated operation past its sunset date (core.api.deprecation).
 GONE_ERRORS: dict[int, Any] = {410: ErrorSchema}
-# A write whose If-Match names a version that is no longer current
-# (core.concurrency, core.api.schemas.IfMatch).
-PRECONDITION_ERRORS: dict[int, Any] = {412: ErrorSchema}
 
 RESPONSE_DOCS: dict[str, dict[str, Any]] = {
     "400": {
@@ -101,11 +98,6 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
         )
     },
     "410": {"description": "Gone: the operation was removed after its sunset date."},
-    "412": {
-        "description": (
-            "Precondition failed: If-Match does not name the current version."
-        )
-    },
     "415": {"description": "The request Content-Type is not accepted."},
     "429": {
         "description": "Throttled.",
@@ -129,21 +121,10 @@ _LIST_DOCS: dict[int, dict[str, Any]] = {
         )
     },
 }
-_ETAG_HEADER = {
-    "headers": {
-        "ETag": {
-            "schema": {"type": "string"},
-            "description": "The version to send back in If-Match.",
-        }
-    }
-}
 
 
-def response_docs(errors: dict[int, Any], *, etag: bool = False) -> dict[str, Any]:
-    """Operation openapi_extra (guide/operations/#openapi_extra), no schema rewrite.
-
-    etag=True documents the ETag header of the 200 (core.concurrency).
-    """
+def response_docs(errors: dict[int, Any]) -> dict[str, Any]:
+    """Operation openapi_extra (guide/operations/#openapi_extra), no schema rewrite."""
     is_list = errors.get(HTTPStatus.BAD_REQUEST) is ValidationErrorSchema
     responses: dict[int, Any] = {
         code: _LIST_DOCS[code]
@@ -152,7 +133,4 @@ def response_docs(errors: dict[int, Any], *, etag: bool = False) -> dict[str, An
         for code in errors
         if str(code) in RESPONSE_DOCS
     }
-    if etag:
-        # Ninja deep-merges openapi_extra: the 200 keeps its body.
-        responses[HTTPStatus.OK] = _ETAG_HEADER
     return {"responses": responses}

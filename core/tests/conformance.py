@@ -3,11 +3,10 @@ The statuses the contract lets a schema-valid request get, operation by operatio
 
 schemathesis's positive_data_acceptance check accepts 2xx, 3xx, 401, 403, 404,
 409, 429 and 5xx for a valid request: statuses that depend on who asks and on
-the stored data. Two more depend on the operation (ADR 0020): 410 for a
-deprecated operation that declares it, past its sunset, and 412 for one that
-takes If-Match. Each such operation gets them in its own [[operations]] block,
-read from the schema the API serves, so an operation that answers 410 or 412
-without saying so in its contract fails ST202. See
+the stored data. One more depends on the operation (ADR 0020): 410 for a
+deprecated operation that declares it, past its sunset. Each such operation gets
+it in its own [[operations]] block, read from the schema the API serves, so an
+operation that answers 410 without saying so in its contract fails ST202. See
 docs/api.md#contract-conformance and schemathesis's configuration reference
 (operations, checks.<check>.expected-statuses).
 """
@@ -57,17 +56,11 @@ def accepted_statuses(operation: Mapping[str, Any]) -> list[str]:
     declared = {str(status) for status in operation.get("responses", {})}
     if operation.get("deprecated") and "410" in declared:
         statuses.append("410")
-    if any(
-        parameter.get("in") == "header"
-        and parameter.get("name", "").lower() == "if-match"
-        for parameter in operation.get("parameters", [])
-    ):
-        statuses.append("412")
     return statuses
 
 
 def operation_checks(schema: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """One [[operations]] block for each operation that may also answer 410 or 412."""
+    """One [[operations]] block for each operation that may also answer 410."""
     blocks: list[dict[str, Any]] = []
     for item in schema["paths"].values():
         for method, operation in item.items():

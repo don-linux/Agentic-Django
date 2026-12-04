@@ -1,6 +1,6 @@
 """
-The conformance test accepts 410 and 412 only where the contract can answer
-them, and docs/api.md names each generation setting it changes.
+The conformance test accepts 410 only where the contract can answer it, and
+docs/api.md names each generation setting it changes.
 """
 
 from __future__ import annotations
@@ -14,19 +14,7 @@ from core.tests.conformance import accepted_statuses
 from core.tests.conformance import operation_checks
 
 API_DOC = Path(__file__).resolve().parents[2] / "docs" / "api.md"
-IF_MATCH = {"in": "header", "name": "If-Match", "required": True}
 GONE: dict[str, dict[str, str]] = {"200": {}, "410": {}}
-
-
-def test_an_operation_that_takes_if_match_may_answer_412() -> None:
-    assert accepted_statuses({"parameters": [IF_MATCH]}) == [*ACCEPTED_STATUSES, "412"]
-    lower = {**IF_MATCH, "name": "if-match"}
-    assert accepted_statuses({"parameters": [lower]}) == [*ACCEPTED_STATUSES, "412"]
-
-
-def test_if_match_outside_the_headers_is_no_precondition() -> None:
-    query = {**IF_MATCH, "in": "query"}
-    assert accepted_statuses({"parameters": [query]}) == list(ACCEPTED_STATUSES)
 
 
 def test_a_deprecated_operation_that_declares_410_may_answer_it() -> None:
@@ -47,13 +35,8 @@ def test_only_the_operations_with_more_statuses_get_a_block() -> None:
     schema = {
         "paths": {
             "/thing/": {
-                "parameters": [IF_MATCH],
+                "parameters": [],
                 "get": {"operationId": "thing_get", "responses": {"200": {}}},
-                "patch": {
-                    "operationId": "thing_update",
-                    "parameters": [IF_MATCH],
-                    "responses": {"200": {}, "412": {}},
-                },
             },
             "/legacy/": {
                 "get": {
@@ -66,14 +49,6 @@ def test_only_the_operations_with_more_statuses_get_a_block() -> None:
     }
 
     assert operation_checks(schema) == [
-        {
-            "include-operation-id": "thing_update",
-            "checks": {
-                "positive_data_acceptance": {
-                    "expected-statuses": [*ACCEPTED_STATUSES, "412"]
-                }
-            },
-        },
         {
             "include-operation-id": "legacy_get",
             "checks": {

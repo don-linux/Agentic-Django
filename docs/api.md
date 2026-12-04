@@ -201,7 +201,7 @@ Services reject a request that breaks a business rule by raising `core.exception
 
 - **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped. `ConflictError` is always 409.
 - **403** for a caller who may see the object but not change it ([Permissions](#permissions-and-public-endpoints)), **404** to hide one.
-- **410** for an operation past its sunset date, and **412** for a stale `If-Match`, which `core.api.deprecation` and `core.concurrency` raise.
+- **410** for an operation past its sunset date, which `core.api.deprecation` raises.
 
 `ApplicationError(..., status_code=400)` raises `ValueError`. The class does not import Django Ninja; `core.api.exceptions` is the only place that turns it into HTTP, with the body that `core.errors.application_error_body` builds:
 
@@ -213,7 +213,7 @@ raise ConflictError(
 )
 ```
 
-The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`, `PRECONDITION_ERRORS`), and the conformance test accepts it for a valid request where the contract can answer it: 409 on any operation, 410 on a deprecated one that declares it, 412 on one that takes `If-Match`. The generator cannot know the stored data ([Contract conformance](#contract-conformance)).
+The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`), and the conformance test accepts it for a valid request where the contract can answer it: 409 on any operation, 410 on a deprecated one that declares it. The generator cannot know the stored data ([Contract conformance](#contract-conformance)).
 
 The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError`, and `core.db.conflict_on_duplicate` turns the constraint's own refusal into the same error ([duplicates](#duplicates)).
 
@@ -261,7 +261,7 @@ Every new code is added to this table in the same PR. Codes are never renamed on
 | `protected` | 409 | The resource has dependent records and cannot be deleted | `ProtectedError`, `RestrictedError` |
 | `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | A service's check, or `core.db.conflict_on_duplicate` when the unique constraint refuses the write ([Duplicates](#duplicates)) |
 | `gone` | 410 | The operation was deprecated and its sunset date has passed | `core.api.deprecation.deprecate` |
-| `precondition_failed` | 412 | `If-Match` does not name the current version of the resource | `core.concurrency.check_if_match` |
+| `precondition_failed` | 412 | `If-Match` does not name the current version of the resource | An `HttpError(412)` the project raises |
 | `request_too_large` | 413 | The body is larger than the proxy accepts (`client_max_body_size`) | nginx (`docs/NEXT-STEPS.md`) |
 | `bad_request` | 400 | The request was rejected before reaching a view (for example a `Host` not in `ALLOWED_HOSTS`) | `handler400` |
 | `server_error` | 500 | Unhandled error; the body never includes exception details | `handler500` |
@@ -276,7 +276,7 @@ The schema documents error responses with the `ErrorSchema` and `ValidationError
 - `404` → `ErrorSchema` for operations with a path parameter, and for cursor lists (a cursor the server did not issue); a page-number list has no 404, since a page past the last one is a `200` with no items;
 - `400` → `ValidationErrorSchema` on paginated lists too (a `page`, `page_size` or `cursor` parameter out of its range or type);
 - `406` → `ErrorSchema` when the operation only renders JSON;
-- `409`, `410` and `412` → `ErrorSchema` on the operations that can answer them ([Domain errors](#domain-errors));
+- `409` and `410` → `ErrorSchema` on the operations that can answer them ([Domain errors](#domain-errors));
 - `415` → `ErrorSchema` on write operations that only parse JSON;
 - `429` → `ErrorSchema` when throttles apply (the global ones count), with the `Retry-After` header.
 
@@ -296,9 +296,8 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 | `WRITE_ERRORS` | 400, 415, plus `READ_ERRORS` | `POST`, `PUT` and `PATCH` |
 | `CONFLICT_ERRORS` | 409 | A business rule, a duplicate, or a delete that `PROTECT` refuses |
 | `GONE_ERRORS` | 410 | A deprecated operation ([Deprecating](#deprecating-endpoints-and-fields)) |
-| `PRECONDITION_ERRORS` | 412 | A write that takes `If-Match` ([Optimistic concurrency](#optimistic-concurrency)) |
 
-`response_docs` gives a list's 400, and a cursor list's 404, their own descriptions, and `response_docs(..., etag=True)` documents the `ETag` header of the 200. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
+`response_docs` gives a list's 400, and a cursor list's 404, their own descriptions. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
 Every operation sets `operation_id` explicitly to its function's name ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_get`, `users_update`), and `<app>_<resource>_<action>` for another one (`users_me_get`, `projects_members_list`), under the app's tag. The action is `list`, `get`, `create`, `update` (a `PATCH`), `delete`, or a verb for an extra action. No operation sets `url_name`, so Ninja names the URL after the function too: `reverse("api:users_get", kwargs={"id": ...})`. A path with several operations has one URL name per operation, and `resolve()` gives the first one registered, so register the `GET` first. `core/tests/ninja/test_api_conventions.py` checks the names.
 
@@ -366,7 +365,7 @@ It runs in `scripts/check.sh test` and in the `test` job, in about ten seconds.
 
 A failure prints the request as a `curl` command. Fix the server or the schema, whichever is wrong, and regenerate `docs/openapi.json` after a schema change ([Breaking changes](#breaking-changes)).
 
-The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409. The test adds 410 to each deprecated operation that declares it (past its sunset) and 412 to each one that takes `If-Match` (a stale version), read from the served schema by `core/tests/conformance.py`; any other operation that answers 410 or 412 fails ST202 ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)). Two generation settings are off. `generation.with-security-parameters`: the test sends a real session token, and the `ignored_auth` check still probes without it. `generation.allow-x00`: PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
+The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409. The test adds 410 to each deprecated operation that declares it (past its sunset), read from the served schema by `core/tests/conformance.py`; any other operation that answers 410 fails ST202 ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)). Two generation settings are off. `generation.with-security-parameters`: the test sends a real session token, and the `ignored_auth` check still probes without it. `generation.allow-x00`: PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
 
 ## Deprecating endpoints and fields
 
@@ -409,104 +408,6 @@ def exports_legacy_get(request: HttpRequest, response: HttpResponse) -> Export:
 ```
 
 `CORS_EXPOSE_HEADERS` lists `Deprecation`, `Sunset` and `Link`, so a browser client can read them. After the sunset the operation stays in the contract, answering 410, until the project drops it ([ADR 0019](decisions/0019-one-api-on-api-v1.md)).
-
-## Optimistic concurrency
-
-When several clients edit the same resource, the last `PATCH` wins even when it was based on stale data (the "lost update" of [RFC 9110, section 13.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.1)). A resource where that matters makes its writes conditional ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)):
-
-- `GET` and write responses carry an `ETag` from `core.concurrency.etag(version=...)`: the row's `updated_at`, in microseconds (it comes from the database clock), or an integer `version` field that the services increment, for a representation that depends on other rows. The tag is strong, because `If-Match` compares strongly.
-- A write takes `if_match: IfMatch` (`core.api.schemas`), a required header in the contract: a request without it is a 400 `validation_error` on `If-Match`, like any missing parameter. The service passes it to `core.concurrency.check_if_match` inside its `transaction.atomic()`, after `select_for_update()`, so the check and the write cannot interleave with another request. A version that is no longer current is a `412 precondition_failed`; `*` matches any version.
-- The write declares `PRECONDITION_ERRORS`, and both operations document the header with `response_docs(..., etag=True)`. CORS already allows `If-Match` and exposes `ETag`.
-
-It is not on by default: API responses are `no-store`, so there is nothing to revalidate, and Django's `ConditionalGetMiddleware` would hash each body after the view has done all the work. Requiring `If-Match` on an existing write is a breaking change, which oasdiff reports; add it with the endpoint.
-
-```python
-# apps/items/services.py
-from django.db import transaction
-
-from apps.items.models import Item
-from core.concurrency import check_if_match, etag
-
-
-@transaction.atomic
-def item_update(*, item: Item, if_match: str, name: str) -> Item:
-    locked = Item.objects.select_for_update().get(pk=item.pk)
-    check_if_match(if_match=if_match, current=etag(version=locked.updated_at))
-    locked.name = name
-    locked.full_clean()
-    locked.save(update_fields=["name"])
-    return locked
-```
-
-```python
-# apps/items/api/views.py
-_PATCH_ERRORS = {**LOOKUP_ERRORS, **WRITE_ERRORS, **PRECONDITION_ERRORS}
-
-
-@router.get(
-    "/{public_id:id}/",
-    response={200: ItemOut, **LOOKUP_ERRORS},
-    openapi_extra=response_docs(LOOKUP_ERRORS, etag=True),
-    operation_id="items_get",
-)
-def items_get(
-    request: HttpRequest, response: HttpResponse, item_id: PublicIdPath
-) -> Item:
-    item = item_visible(user=request_user(request, User), public_id=item_id)
-    response["ETag"] = etag(version=item.updated_at)
-    return item
-
-
-@router.patch(
-    "/{public_id:id}/",
-    response={200: ItemOut, **_PATCH_ERRORS},
-    openapi_extra=response_docs(_PATCH_ERRORS, etag=True),
-    operation_id="items_update",
-)
-def items_update(
-    request: HttpRequest,
-    response: HttpResponse,
-    item_id: PublicIdPath,
-    if_match: IfMatch,
-    body: ItemUpdateIn,
-) -> Item:
-    item = item_visible(user=request_user(request, User), public_id=item_id)
-    item = item_update(item=item, if_match=if_match, name=body.name)
-    response["ETag"] = etag(version=item.updated_at)
-    return item
-```
-
-```python
-# apps/items/tests/http/test_concurrency.py
-def test_a_patch_based_on_a_stale_etag_gets_412(
-    user_client: Client, item: Item
-) -> None:
-    url = f"/api/v1/items/{item.public_id}/"
-    etag = user_client.get(url).headers["ETag"]
-
-    first = user_client.patch(
-        url, {"name": "A"}, content_type="application/json", HTTP_IF_MATCH=etag
-    )
-    second = user_client.patch(
-        url, {"name": "B"}, content_type="application/json", HTTP_IF_MATCH=etag
-    )
-
-    assert first.status_code == HTTPStatus.OK
-    assert first.headers["ETag"] != etag
-    assert second.status_code == HTTPStatus.PRECONDITION_FAILED
-    assert second.json()["code"] == "precondition_failed"
-
-
-def test_a_patch_without_if_match_is_a_400(user_client: Client, item: Item) -> None:
-    response = user_client.patch(
-        f"/api/v1/items/{item.public_id}/",
-        {"name": "A"},
-        content_type="application/json",
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert list(response.json()["fields"]) == ["If-Match"]
-```
 
 ## Errors outside API views
 

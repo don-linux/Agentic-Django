@@ -15,7 +15,6 @@ from typing import TypeIs
 from uuid import UUID
 
 from ninja import FilterSchema
-from ninja import HeaderEx
 from ninja import P
 from ninja import PathEx
 from ninja import Schema
@@ -160,15 +159,6 @@ PublicIdPath = PathEx[
         WithJsonSchema({"type": "string", "pattern": f"^{PublicIdConverter.regex}$"}),
     ],
     P(alias="id"),
-]
-
-
-# The If-Match header of a write that checks a precondition (core.concurrency).
-# Required in the contract, so a request without it is a 400 like any missing
-# parameter, and a stale one is a 412 (docs/api.md#optimistic-concurrency).
-IfMatch = HeaderEx[
-    str,
-    P(alias="If-Match", description="The ETag of the version the client read."),
 ]
 
 
