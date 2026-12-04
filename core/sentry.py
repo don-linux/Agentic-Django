@@ -8,10 +8,13 @@ process. See docs/security.md#error-tracking.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from typing import TYPE_CHECKING
 from typing import cast
+from urllib.parse import parse_qsl
+from urllib.parse import urlencode
 
 import sentry_sdk
 from sentry_sdk.integrations.celery import CeleryIntegration
@@ -110,6 +113,9 @@ URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^\s/?#]*@", re.IGNORECAS
 # Sentry's own bookkeeping, not data: notes about filtered values, keyed like the
 # event, and the installed packages (pytokens is a package, not a token).
 UNSCRUBBED_SECTIONS = frozenset({"_meta", "modules"})
+# The request fields that the protocol lets an SDK send as a raw string as well as
+# a dict or a list of [name, value] pairs. Cookies are dropped whole.
+RAW_REQUEST_MAPS = ("headers", "query_string", "data")
 
 
 def scrub_event(event: Event, hint: Hint) -> Event:
@@ -124,14 +130,11 @@ def scrub_event(event: Event, hint: Hint) -> Event:
         return event
     request = _as_dict(sections.get("request"))
     if request is not None:
-        headers = _as_dict(request.get("headers"))
-        if headers is not None:
-            for name in headers:
-                if name.lower() in SENSITIVE_HEADERS:
-                    headers[name] = FILTERED
-        if "data" in request:
-            request["data"] = _scrub_data(request["data"])
         request.pop("cookies", None)
+        for field in RAW_REQUEST_MAPS:
+            raw = request.get(field)
+            if isinstance(raw, str):
+                request[field] = _scrub_raw(raw)
     for section in sections.keys() - UNSCRUBBED_SECTIONS:
         sections[section] = _scrub_secrets(sections[section])
     return event
@@ -152,19 +155,68 @@ def _as_items(value: object) -> list[object] | None:
     return None
 
 
+def _as_pairs(items: list[object]) -> list[tuple[str, object]] | None:
+    # A map given as [name, value] pairs: the protocol's "list of tuples", which
+    # keeps the order and repeated names of headers, cookies and query strings.
+    pairs: list[tuple[str, object]] = []
+    for item in items:
+        match _as_items(item):
+            case [str() as name, value]:
+                pairs.append((name, value))
+            case _:
+                return None
+    return pairs
+
+
 def _scrub_secrets(value: object) -> object:
+    """Filter every value under a secret name, in a dict or in [name, value] pairs."""
     mapping = _as_dict(value)
     if mapping is not None:
-        return {
-            name: FILTERED if _names_a_secret(name) else _scrub_secrets(item)
-            for name, item in mapping.items()
-        }
+        return {name: _scrub_named(name, item) for name, item in mapping.items()}
     items = _as_items(value)
     if items is not None:
+        pairs = _as_pairs(items)
+        if pairs is not None:
+            return [[name, _scrub_named(name, item)] for name, item in pairs]
         return [_scrub_secrets(item) for item in items]
     if isinstance(value, str):
-        return URL_CREDENTIALS.sub(rf"\1{FILTERED}@", value)
+        return _scrub_text(value)
     return value
+
+
+def _scrub_named(name: str, value: object) -> object:
+    return FILTERED if _names_a_secret(name) else _scrub_secrets(value)
+
+
+def _scrub_text(text: str) -> str:
+    return URL_CREDENTIALS.sub(rf"\1{FILTERED}@", text)
+
+
+def _scrub_raw(text: str) -> str:
+    """
+    A request map sent as a raw string: a JSON object or list, a form, or opaque.
+
+    JSON and a form are filtered by name and come back unchanged when nothing was
+    filtered. Anything else may hold a secret that no name points at.
+    """
+    try:
+        parsed: object = json.loads(text)
+    except ValueError:
+        parsed = None
+    mapping = _as_dict(parsed)
+    structure = mapping if mapping is not None else _as_items(parsed)
+    if structure is not None:
+        scrubbed = _scrub_secrets(structure)
+        return text if scrubbed == structure else json.dumps(scrubbed)
+    try:
+        fields = parse_qsl(text, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        return FILTERED
+    kept = [
+        (name, FILTERED if _names_a_secret(name) else _scrub_text(value))
+        for name, value in fields
+    ]
+    return text if kept == fields else urlencode(kept, safe="[]")
 
 
 def scrub_span(span: SpanJSON, hint: Hint) -> SpanJSON:
@@ -201,18 +253,6 @@ def _names_a_secret(name: str) -> bool:
     return lowered in SENSITIVE_NAMES or any(
         part in lowered for part in SENSITIVE_NAME_PARTS
     )
-
-
-def _scrub_data(data: object) -> object:
-    mapping = _as_dict(data)
-    if mapping is not None:
-        return {
-            key: FILTERED if key.lower() in SENSITIVE_KEYS else _scrub_data(value)
-            for key, value in mapping.items()
-        }
-    if isinstance(data, list):
-        return [_scrub_data(item) for item in cast("list[object]", data)]
-    return data
 
 
 def init_sentry(

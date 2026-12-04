@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
+from urllib.parse import parse_qsl
 
 import pytest
 import sentry_sdk
@@ -145,6 +146,79 @@ def test_scrub_event_drops_cookies_and_tolerates_events_without_them() -> None:
     assert _scrubbed(without_cookies) == {
         "request": {"headers": {"Accept": "application/json"}},
     }
+
+
+def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
+    # The protocol's ordered maps: [name, value] pairs, as lists or as tuples.
+    request = _scrubbed(
+        {
+            "request": {
+                "headers": [
+                    ["X-Session-Token", "session-secret"],
+                    ("authorization", "Bearer token-secret"),
+                    ["X-Api-Token", "api-secret"],
+                    ["Accept", "application/json"],
+                ],
+                "query_string": [["token", "query-secret"], ["page", "2"]],
+            },
+        }
+    )["request"]
+
+    assert request["headers"] == [
+        ["X-Session-Token", FILTERED],
+        ["authorization", FILTERED],
+        ["X-Api-Token", FILTERED],
+        ["Accept", "application/json"],
+    ]
+    assert request["query_string"] == [["token", FILTERED], ["page", "2"]]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            '{"password": "hunter-two", "name": "Ada"}',
+            {"password": FILTERED, "name": "Ada"},
+        ),
+        (
+            '[{"token": "token-secret"}, {"q": "tea"}]',
+            [{"token": FILTERED}, {"q": "tea"}],
+        ),
+    ],
+)
+def test_scrub_event_filters_a_raw_json_body(raw: str, expected: object) -> None:
+    assert (
+        json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
+    )
+
+
+def test_scrub_event_filters_a_raw_form_body_and_query_string() -> None:
+    request = _scrubbed(
+        {
+            "request": {
+                "data": "password=hunter-two&u=ada",
+                "query_string": "token=query-secret&page=2",
+            },
+        }
+    )["request"]
+
+    assert parse_qsl(request["data"]) == [("password", FILTERED), ("u", "ada")]
+    assert parse_qsl(request["query_string"]) == [("token", FILTERED), ("page", "2")]
+
+
+@pytest.mark.parametrize("raw", ["hunter-two", "a=b&c"])
+def test_scrub_event_filters_a_raw_body_it_cannot_read(raw: str) -> None:
+    # Neither JSON nor a form: nothing shows that it holds no secret.
+    assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
+
+
+@pytest.mark.parametrize("raw", ['{"name":"Ada"}', "[1,2]", "page=2&q=tea%20time", ""])
+def test_scrub_event_keeps_a_raw_body_without_secrets_as_it_came(raw: str) -> None:
+    # Byte for byte: json.dumps and urlencode would write these differently.
+    request = _scrubbed({"request": {"data": raw, "query_string": raw}})["request"]
+
+    assert request["data"] == raw
+    assert request["query_string"] == raw
 
 
 def _task_event() -> dict[str, Any]:
