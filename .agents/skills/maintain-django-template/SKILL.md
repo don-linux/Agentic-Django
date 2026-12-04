@@ -189,7 +189,7 @@ Add the open Dependabot pull requests, and anything you could not check and why.
 6. After each commit:
 
    ```bash
-   scripts/check.sh                 # lint (ruff, ty, mypy, pyright), migrations check, pytest with coverage
+   scripts/check.sh                 # lint (ruff, ty, mypy, pyright), migrations check, pytest in parallel with coverage
    python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
    git diff --exit-code docs/openapi.json
    ```

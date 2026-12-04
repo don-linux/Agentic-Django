@@ -69,7 +69,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 
 ## Checks
 
-`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest with coverage; with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
+`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest in parallel with coverage ([#parallel-runs](#parallel-runs)); with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
 
 ## Type checking
 
@@ -91,6 +91,14 @@ pre-commit install
 Running the test suite.
 
 The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`) are the only ones that reach a server: the Valkey of the dev stack at `VALKEY_URL`, or the CI service. Without it they fail, never skip, because a skipped integration suite in CI would hide exactly what it is for; run the rest with `pytest -m "not valkey"`. They use databases 14 (broker) and 15 (cache) with a key prefix of their own, and delete only their own keys, one by one: nothing empties a whole database.
+
+### Parallel runs
+
+`scripts/check.sh test` runs pytest with [pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html): `-n auto` starts one worker per CPU core and hands each a share of the tests. pytest-django gives each worker its own test database, `test_<name>_gw0`, `test_<name>_gw1` and so on, for a database named `<name>`. Coverage follows the workers through `patch = ["subprocess"]` in `pyproject.toml`, each into its own data file, and `scripts/check.sh` combines them before `coverage report`.
+
+`pytest` without `-n`, or with `-n 0`, runs in one process: for one file (`pytest core/tests/test_net.py`), for `--pdb`, and to tell whether a failure depends on another test. `pytest -n auto` runs the suite in parallel without coverage.
+
+The Valkey tests run on any worker, at the same time as each other and as another checkout's run against the same server: each module, in each worker, writes under its own `run_prefix`, and deletes only its own keys and ACL users. A new test that writes to Valkey goes through the `valkey` fixture; any other test that shares state outside its own database and `tmp_path` keeps it apart per worker the same way.
 
 ### Coverage
 

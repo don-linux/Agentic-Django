@@ -43,7 +43,7 @@ scripts/check.sh            # or scripts/check.sh lint / test
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
-Tests marked `valkey` need the dev-stack Valkey; `pytest -m "not valkey"` runs the rest.
+Tests marked `valkey` need the dev-stack Valkey; `pytest -m "not valkey"` runs the rest. `scripts/check.sh test` runs pytest-xdist (`-n auto`); `pytest` alone runs in one process. A test that writes to Valkey goes through the `valkey` fixture, whose `run_prefix` keeps each worker's keys apart ([parallel runs](docs/development.md#parallel-runs)).
 
 Typing: ty, mypy (django-stubs plugin) and pyright all pass in `scripts/check.sh lint`, each for what only it checks ([docs/typing.md](docs/typing.md)). ty and mypy check the whole repository; pyright checks only `apps/*/api/`, `core/api/` and `core/sentry.py`, strict there (except `auth.py`, [permanent](docs/typing.md#permanent)): no `Unknown` types ([docs/typing.md#strict-api](docs/typing.md#strict-api)). Annotate every model field with its django-stubs generic type. Mark every method that overrides a base class's with `@override` (`typing`); all three checkers enforce it ([docs/typing.md#overrides](docs/typing.md#overrides)). Prefer a real type to a suppression; a suppression is rule-scoped and per checker (`# ty: ignore[rule]`, `# type: ignore[code]`, `# pyright: ignore[rule]`; mypy's goes first on a shared line), and one that stays goes in [docs/typing.md#upstream-workarounds](docs/typing.md#upstream-workarounds).
 
