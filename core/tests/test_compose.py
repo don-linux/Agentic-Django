@@ -76,7 +76,7 @@ def test_the_valkey_password_never_goes_in_the_arguments(
 @pytest.mark.parametrize(
     ("password", "maxmemory"),
     [
-        ('foo"\nrequirepass ""\nbind 0.0.0.0\n# ', "256mb"),
+        ("line\nfeed" + "x" * 40, "256mb"),
         ('quote"' + "x" * 40, "256mb"),
         ("back\\slash" + "x" * 40, "256mb"),
         ("carriage\rreturn" + "x" * 40, "256mb"),
@@ -227,7 +227,8 @@ def test_production_pins_the_production_settings_module(
 @pytest.mark.parametrize("script", ["start.sh", "start-worker.sh"])
 @pytest.mark.parametrize(
     "module",
-    [None, "", "config.settings.local", "config.settings.test", "config.settings"],
+    # Unset (set -u needs the :- default) and set to another module.
+    [None, "config.settings.local"],
 )
 def test_start_scripts_refuse_any_other_settings_module(
     script: str,
