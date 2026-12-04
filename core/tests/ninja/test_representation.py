@@ -142,10 +142,6 @@ def test_strict_types_accept_their_own_json_type() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "code"),
     [
-        ("ratio", "1.5", "float_type"),
-        ("ratio", False, "float_type"),
-        ("flag", 0, "bool_type"),
-        ("flag", "true", "bool_type"),
         ("at", 0, "datetime_type"),
         ("at", "1700000000", "datetime_parsing"),
         ("at", "2026-11-13", "datetime_parsing"),
@@ -160,7 +156,9 @@ def test_strict_types_accept_their_own_json_type() -> None:
 def test_a_body_value_of_another_json_type_is_400(
     field: str, value: object, code: str
 ) -> None:
-    # What Pydantic's lax mode would take, and the schema forbids (ADR 0023).
+    # What Pydantic's lax mode would take, and the schema forbids (ADR 0023):
+    # one row per format our types refuse. StrictFloat and StrictBool are
+    # Pydantic's own, tested there.
     response = _post(_client(), "/typed/", {**VALID, field: value})
     assert _field_code(response, field) == code
 
