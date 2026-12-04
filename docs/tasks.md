@@ -238,6 +238,7 @@ The view answers `202` with the address to poll:
 # apps/reports/api/views.py
 from __future__ import annotations
 
+import datetime as dt
 from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
@@ -262,7 +263,6 @@ from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
 from core.api.schemas import InputSchema
-from core.api.schemas import ISODate
 from core.api.schemas import PublicIdPath
 from core.api.schemas import UTCDateTime
 
@@ -273,15 +273,18 @@ if TYPE_CHECKING:
 
 router = Router(tags=["reports"])
 
+# A month, "2026-10", in years 1000 to 9999: its first day is always a date.
+MONTH = r"^[1-9][0-9]{3}-(?:0[1-9]|1[0-2])$"
+
 
 class ReportRunIn(InputSchema):
-    month: ISODate
+    month: str = Field(pattern=MONTH)
 
 
 class ReportRunOut(BaseSchema):
     id: UUID = Field(json_schema_extra={"readOnly": True})
     url: str = Field(json_schema_extra={"format": "uri", "readOnly": True})
-    month: ISODate
+    month: str
     status: str = Field(json_schema_extra={"readOnly": True})
     error_code: str = Field(json_schema_extra={"readOnly": True})
     created_at: UTCDateTime = Field(json_schema_extra={"readOnly": True})
@@ -289,6 +292,10 @@ class ReportRunOut(BaseSchema):
     @staticmethod
     def resolve_id(obj: ReportRun) -> UUID:
         return obj.public_id
+
+    @staticmethod
+    def resolve_month(obj: ReportRun) -> str:
+        return f"{obj.month:%Y-%m}"
 
     @staticmethod
     def resolve_url(obj: ReportRun, context: dict[str, Any] | None = None) -> str:
@@ -321,7 +328,8 @@ def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
 def reports_create(
     request: HttpRequest, response: HttpResponse, body: ReportRunIn
 ) -> Status[ReportRun]:
-    report = report_request(user=request_user(request, User), month=body.month)
+    month = dt.date.fromisoformat(f"{body.month}-01")
+    report = report_request(user=request_user(request, User), month=month)
     # 202: accepted, not done. The client polls Location until the status is
     # "done" or "failed".
     response["Location"] = _report_url(request, report)
@@ -343,9 +351,9 @@ The selectors `report_run_list` and `report_run_visible` scope reports to their 
 What the client sees:
 
 ```text
-POST /api/v1/reports/  {"month": "2026-10-01"}
+POST /api/v1/reports/  {"month": "2026-10"}
   202 Accepted, Location: <absolute URL of /api/v1/reports/<id>/>
-  {"id": "<id>", "month": "2026-10-01", "status": "pending", "error_code": "", ...}
+  {"id": "<id>", "month": "2026-10", "status": "pending", "error_code": "", ...}
 
 GET /api/v1/reports/<id>/
   200, "status": "running"   ...and later "done", or "failed" with an error_code

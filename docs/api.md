@@ -41,7 +41,7 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 - One resource is a bare JSON object; a list is Ninja's page, `{"items", "count"}` ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
 - Every resource exposes its public UUID as `id` (a string). Integer primary keys never leave the server, including `/_allauth/` payloads (`apps.users.adapters.HeadlessAdapter`). Detail URLs use the same UUID (`/api/v1/users/{id}/`); an integer in that position is a plain 404.
-- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Dates are `YYYY-MM-DD` (`core.api.schemas.ISODate`). Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
+- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
 - Decimals are strings, and declared fields are always present (`null`, never omitted).
 - `Content-Type: application/json`, without a charset parameter: JSON is UTF-8 by definition.
 - Request bodies are `application/json` only: `core.api.parsers.JSONParser.parse_body` answers a non-empty body with another `Content-Type` with 415 `unsupported_media_type` (Ninja itself does not inspect it, [Ninja: request parsers](https://django-ninja.dev/guide/parsers/)), and the schema advertises only JSON. An upload operation takes `File`/`Form` parameters instead of a body, so it accepts multipart ([files.md](files.md#endpoint)).
@@ -57,25 +57,24 @@ Ninja validates a request with Pydantic in lax mode (`model_validate` on the par
 
 | Value | In a request body | In a query parameter | In a response |
 | --- | --- | --- | --- |
-| Text | `str`, with the model's `max_length`, and `min_length=1` for `blank=False` | `QueryText` | `str` |
-| Integer | `JsonInt`, with the model field's range as `ge` and `le` | `int` | `int` |
-| Integer choice | `Annotated[Priority, JsonInteger]` | `Priority` | `Priority` |
+| Text | `str`, with the model's `max_length`, and `min_length=1` for `blank=False` | `Annotated[str, AfterValidator(storable_text)]` | `str` |
 | Number | `StrictFloat` (takes an integer too) | `FiniteFloat` | `float` |
 | Boolean | `StrictBool` | `bool` | `bool` |
 | Datetime | `UTCDateTime` | `UTCDateTime` | `UTCDateTime` |
-| Date | `ISODate` | `ISODate` | `ISODate` |
 | UUID (a `public_id`) | `PublicId` | `PublicId` | `UUID` |
-| Decimal | `Annotated[Decimal, DecimalString(...)]` | `Annotated[Decimal, DecimalString(...)]` | `Annotated[Decimal, DecimalString(...)]` (a string) |
 
-`StrictFloat`, `StrictBool` and `FiniteFloat` are Pydantic's; `JsonInt`, `JsonInteger`, `UTCDateTime`, `ISODate`, `PublicId`, `DecimalString` and `QueryText` are in `core.api.schemas`. `JsonInt` takes any JSON number with a zero fractional part, `2.0` included, which JSON Schema 2020-12 counts as an integer, and refuses `true`, `"2"` and `2.5`; Pydantic's `StrictInt` refuses `2.0`, which the schema allows. An integer states the model field's range, as text states its `max_length`: PostgreSQL's `integer` is 32 bits, and `full_clean()` refuses a value outside it. `DecimalString(max_digits=10, decimal_places=2)` takes the model field's precision: a decimal travels as a string such as `"12.50"`, never as a JSON number, which the parser would read through a float and round, and the request schema publishes the exact `pattern`, so `full_clean()` never refuses a value the schema allows (`negative=True` lets a minus sign through). A response writes it in positional notation, never with an exponent. `JsonInteger` goes on an `IntegerChoices`, an `IntEnum` or an integer `Literal` in a request body, which would otherwise take `true` and `"2"`; text choices need nothing. `QueryText` keeps a NUL out of the SQL, as `InputSchema` does for a body. A query parameter is text, so it keeps the types that parse text: `int` takes `"2"`, and `bool` takes `true`, `false` and Pydantic's other spellings (`1`, `yes`, `on`). `UTCDateTime` takes years 1000 to 9998 in a request, and the request schema publishes that as a `pattern`: Python's `datetime` ends at years 1 and 9999, and an offset would push `0001-01-01T00:00:00+00:01` past it in UTC, a 500. A response is any UTC date-time. `PublicId` takes the hyphenated form only, in either case; Pydantic's `UUID` also takes it without hyphens, in braces, or as a URN. `ConfigDict(strict=True)` is not an option: in Python mode it also refuses the strings a datetime, a date or a UUID arrives as.
+`StrictFloat`, `StrictBool` and `FiniteFloat` are Pydantic's; `UTCDateTime`, `PublicId` and `storable_text` are in `core.api.schemas`. An integer, a date or a decimal in a request body has no type yet ([Not offered yet](#related-objects-enums-and-other-types)). `storable_text` keeps a NUL out of the SQL in a query, as `InputSchema` does for a body. A query parameter is text, so it keeps the types that parse text: `int` takes `"2"`, and `bool` takes `true`, `false` and Pydantic's other spellings (`1`, `yes`, `on`). `UTCDateTime` takes years 1000 to 9998 in a request, and the request schema publishes that as a `pattern`: Python's `datetime` ends at years 1 and 9999, and an offset would push `0001-01-01T00:00:00+00:01` past it in UTC, a 500. A response is any UTC date-time. `PublicId` takes the hyphenated form only, in either case; Pydantic's `UUID` also takes it without hyphens, in braces, or as a URN. `ConfigDict(strict=True)` is not an option: in Python mode it also refuses the strings a datetime or a UUID arrives as.
 
 An input schema states every rule the model's `full_clean()` checks and a schema can express: `max_length` as `maxLength`, `blank=False` as `minLength` 1. Otherwise `full_clean()` answers 400 to a request the schema allows, which the conformance test reports as a schema-valid request rejected (ST202). Every `InputSchema` also refuses, at any depth, the text PostgreSQL cannot store: a NUL (`null_characters_not_allowed`, Django's code and message) and a lone surrogate, which a JSON escape can carry (Pydantic's `string_unicode`). Either one would be a 500 when the row is saved (`core.api.schemas.storable_text`).
 
 #### Related objects, enums and other types
 
 - **A related object** appears as its `public_id`, a string: `project_id: UUID` with a `resolve_project_id(obj)` that returns `obj.project.public_id`, the relation loaded by the selector's `select_related`. Or it appears as a nested output schema when the client needs its fields. A request sends it as `project_id: PublicId`. The service looks it up in the caller's scoped queryset, so an unknown or invisible id is `ObjectDoesNotExist`, a 404 `not_found` like a detail path: the response does not tell whether the object exists, and schemathesis accepts a 404 for a random id. Such an operation declares 404.
-- **A choice** is a Django `TextChoices` or `IntegerChoices` on the model, used as the field type in both schemas, or a `StrEnum` or a `Literal`; an integer one takes `JsonInteger` in a request body ([Field types](#field-types)). The schema publishes the values as an `enum`. A plain `enum.Enum` is not an option: Ninja's encoder writes a member as `str(member)`, `"Color.RED"`, not its value.
+- **A choice** is a Django `TextChoices` or `IntegerChoices` on the model, used as the field type in both schemas, or a `StrEnum` or a `Literal`; an integer one has no request-body type yet (below). The schema publishes the values as an `enum`. A plain `enum.Enum` is not an option: Ninja's encoder writes a member as `str(member)`, `"Color.RED"`, not its value.
 - **Not offered yet**, each for a reason; add a type to `core/api/schemas.py`, with tests and a conformance run, before the first field needs it:
+  - An integer in a request body: a plain `int` takes `"2"` and `true`, which the schema forbids, and Pydantic's `StrictInt` refuses `2.0`, which JSON Schema 2020-12 counts as an integer. The type takes a JSON number with a zero fractional part, and the field states the model field's range as `ge` and `le`: PostgreSQL's `integer` is 32 bits, and `full_clean()` refuses a value outside it. An integer choice (`IntegerChoices`, `IntEnum`, an integer `Literal`) needs the same check before the enum; text choices need nothing.
+  - A date: Pydantic's `date` also takes a number and a datetime at midnight, which the schema does not declare.
+  - A decimal in a request: it travels as a string such as `"12.50"`, never as a JSON number, which the parser would read through a float and round. The request schema publishes the pattern of the model field's `max_digits` and `decimal_places`, so `full_clean()` never refuses a value the schema allows. A response writes a `Decimal` as a string already, but `str()` puts a computed one such as `Decimal("1E+3")` in exponent notation.
   - `time`: Django's JSON encoder cuts it to milliseconds and fails with a 500 on a time with a zone, which Pydantic accepts (`"12:00:00Z"`).
   - `timedelta`: Pydantic also takes a number of seconds for it, which the schema does not declare.
   - Email: Pydantic's `EmailStr` needs `email-validator`, which is not installed. A plain `str` checked by the model's `EmailValidator` answers 400 to strings the schema allows.
@@ -103,19 +102,25 @@ The API keeps `{"code", "detail"}` with `application/json`. `detail` already has
 
 ## Filtering, search and ordering
 
-A list takes its filters as a `core.api.schemas.BaseFilterSchema`, Ninja's `FilterSchema` with every field through `storable_text`, read from the query string, and its sort order as one parameter limited to a `Literal` ([Ninja: filtering](https://django-ninja.dev/guide/filtering/)):
+A list takes its filters as a Ninja `FilterSchema`, read from the query string, and its sort order as one parameter limited to a `Literal` ([Ninja: filtering](https://django-ninja.dev/guide/filtering/)):
 
 ```python
 from typing import Annotated, Literal
 
-from ninja import FilterLookup, Query
+from ninja import FilterLookup, FilterSchema, Query
+from pydantic import AfterValidator
 
-from core.api.schemas import BaseFilterSchema, UTCDateTime
+from core.api.schemas import UTCDateTime, storable_text
 
 
-class ThingFilter(BaseFilterSchema):
+class ThingFilter(FilterSchema):
     # A list of lookups is combined with OR: one search box over two columns.
-    search: Annotated[str | None, FilterLookup(["name__icontains", "code__iexact"])] = None
+    # storable_text: PostgreSQL cannot take a NUL in the SQL either.
+    search: Annotated[
+        str | None,
+        AfterValidator(storable_text),
+        FilterLookup(["name__icontains", "code__iexact"]),
+    ] = None
     status: Annotated[ThingStatus | None, FilterLookup("status")] = None
     created_after: Annotated[UTCDateTime | None, FilterLookup("created_at__gte")] = None
 
@@ -139,7 +144,7 @@ def things_list(
 
 - The view passes the selector a Django `Q` from `get_filter_expression()`, never the `FilterSchema`: only `api/` imports Ninja (the `api-framework-in-api-layer` import contract). The selector scopes the queryset to the caller first, so a filter can only narrow it, then applies `where` and `order_by(ordering, "-id")`. The primary key breaks ties, so pages stay stable.
 - Never pass a client's string to `order_by()`. The `Literal` lets through only the listed fields, and anything else is a 400 `literal_error` under `fields.ordering`.
-- The field types are those of a query parameter ([Field types](#field-types)), and `BaseFilterSchema` keeps a NUL out of the SQL, as `InputSchema` does for a body. A free-text parameter outside a filter schema is `QueryText`.
+- The field types are those of a query parameter ([Field types](#field-types)): free text, in a filter or not, goes through `storable_text`, as `InputSchema` does for a body, or a NUL is a 500 from PostgreSQL.
 - Every filter and every ordering a client may choose needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)). Add the list operation's selector to `LIST_SELECTORS` in `core/tests/ninja/test_list_indexes.py`, once per ordering: that test checks the ordering, and the review checks the filters.
 - An unknown query parameter is still ignored ([ADR 0016](decisions/0016-contract-details-the-template-keeps.md)): a misspelled filter filters nothing.
 
@@ -240,7 +245,7 @@ Every new code is added to this table in the same PR. Codes are never renamed on
 | --- | --- | --- | --- |
 | `validation_error` | 400 | The body failed validation; see `fields` | Pydantic request schemas, Django `ValidationError` |
 | `unknown_field` | 400 | Field-level code inside the `fields` of a `validation_error`: the body has a key that is not a field of this endpoint | Pydantic request schemas with `extra="forbid"` |
-| `null_characters_not_allowed` | 400 | Field-level code: a string has a NUL, which PostgreSQL cannot store (Django's code and message) | `core.api.schemas.storable_text`, through `InputSchema`, `BaseFilterSchema` and `QueryText` |
+| `null_characters_not_allowed` | 400 | Field-level code: a string has a NUL, which PostgreSQL cannot store (Django's code and message) | `core.api.schemas.storable_text`, through `InputSchema` and the query parameters that use it |
 | `invalid` | 400 | Field-level code of a Django `ValidationError` raised without a code | `core.api.exceptions`, for `full_clean()` and other Django validators |
 | `parse_error` | 400 | The body is not valid for its content type (for example malformed JSON, or JSON nested too deeply to decode) | Ninja's request body parsing, through `core.api.parsers.JSONParser` |
 | `not_authenticated` | 401 | No valid credentials were sent (none, an unknown or expired token, or no session) | Ninja authentication (`core.api.auth`) |
