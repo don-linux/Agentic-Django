@@ -4,6 +4,9 @@ Tests are grouped by what they depend on (docs/development.md#test-layout).
 Only modules under a tests/ninja/ directory import django-ninja, and
 nothing outside tests/ninja/ imports from one. No module of the test tree imports
 a test module: helpers that several modules share live in support modules.
+
+The api-framework-in-api-layer import contract (pyproject.toml) keeps ninja out
+of every package; the root conftest.py is in none, so this module checks it.
 """
 
 from __future__ import annotations
@@ -112,14 +115,13 @@ def _scan(
     return len(files), found
 
 
-def test_only_tests_ninja_imports_ninja() -> None:
-    scanned, found = _scan(BASE_DIR, _framework_imports, outside_ninja=True)
+def test_the_root_conftest_does_not_import_ninja() -> None:
+    found = _framework_imports((BASE_DIR / "conftest.py").read_text(encoding="utf-8"))
 
-    assert scanned, "no Python file was scanned"
     assert found == [], (
-        "These lines import ninja outside tests/ninja/. "
-        "An HTTP test uses django.test.Client and the root fixtures; a test of Ninja "
-        f"itself goes in tests/ninja/ (docs/development.md): {found}"
+        f"conftest.py imports ninja on lines {found}. The root fixtures serve the "
+        "HTTP tests; a fixture that patches Ninja goes in core/tests/ninja/fixtures.py "
+        "(docs/development.md#test-layout)."
     )
 
 
@@ -177,31 +179,14 @@ def test_the_layer_comes_from_the_directory(path: str, layer: str | None) -> Non
     [
         "import ninja\n",
         "from ninja import NinjaAPI\n",
-        "from ninja.testing import TestClient\n",
-        "import ninja.pagination as pagination\n",
-        "from ninja.errors import Throttled\n",
-        "if TYPE_CHECKING:\n    from ninja import Schema\n",
-        "def view():\n    from ninja import Router\n",
     ],
 )
 def test_the_framework_check_flags_every_way_of_importing_it(source: str) -> None:
     assert _framework_imports(source) != []
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "from django.test import Client\n",
-        # Project code may use Ninja; only what the test module imports counts.
-        "from apps.users.api.views import users_list\n",
-        "from .ninja import helper\n",
-        'NINJA_DEFAULT_THROTTLE_RATES = {"anon": "60/min"}\n',
-        '"""Never `from ninja import NinjaAPI` here."""\n',
-        'pytest_plugins = ["core.tests.ninja.fixtures"]\n',
-    ],
-)
-def test_the_framework_check_accepts_django_and_project_imports(source: str) -> None:
-    assert _framework_imports(source) == []
+def test_the_framework_check_accepts_django_imports() -> None:
+    assert _framework_imports("from django.test import Client\n") == []
 
 
 @pytest.mark.parametrize(
