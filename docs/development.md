@@ -104,7 +104,7 @@ The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tes
 
 Set `DJANGO_LOG_SQL=True` to print every query under the local settings. Django's `django.db.backends` logger writes at DEBUG level only while `DEBUG` is true.
 
-Query budgets (`django_assert_num_queries`) are measured with the test cache (LocMem) and `cached_db` sessions; in production Valkey serves throttling, rate limits and sessions, so they add no queries. A cached selector is always measured as a miss, because tests never commit.
+Query budgets (`django_assert_num_queries`) are measured with the test cache (LocMem) and `cached_db` sessions; in production Valkey serves throttling, rate limits and sessions, so they add no queries.
 
 ### Async code
 
@@ -116,7 +116,7 @@ user = async_to_sync(User.objects.acreate_user)(
 )
 ```
 
-Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db`, query budgets and `cache_writes` behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database. Example: `apps/users/tests/test_managers.py` (`TestAsyncUserManager`).
+Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db` and query budgets behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database. Example: `apps/users/tests/test_managers.py` (`TestAsyncUserManager`).
 
 ### Test layout
 
@@ -138,21 +138,10 @@ The shared fixtures live in the root `conftest.py`:
 - `CELERY_BROKER_URL` is removed from the environment first: Celery reads it before the Django setting, so an exported value would point the tests at a real broker.
 - `clear_caches` empties every cache before each test, and refuses any backend that is not in memory: on Valkey, `clear()` is `FLUSHDB`.
 - Uploads go to an in-memory storage, so tests never touch the disk.
-- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks` and `core.cache` register theirs with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
+- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks` registers its callbacks with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
 - `assert_constant_queries(call, grow)` runs `call()`, adds rows with `grow()`, runs `call()` again and fails when the query count changed: the N+1 guard for list endpoints.
 
 A test that signs up, logs in or sets a password uses `PASSWORD` from `core/tests/credentials.py`. It is defined once, so ruff's hardcoded-password checks (S105, S106) need no `noqa` anywhere else. A test that needs a second password, such as a wrong or a new one, defines it next to the test.
-
-### Cache writes
-
-`core.cache` stores a read and invalidates a namespace only after the transaction commits, and a test never commits, so every read is a miss. Wrap each step in `with cache_writes():` to run those callbacks when the block ends:
-
-```python
-with cache_writes():
-    thing_get(public_id=...)  # stored when the block ends
-with django_assert_num_queries(0):
-    thing_get(public_id=...)  # served from the cache
-```
 
 ### Production settings loader
 

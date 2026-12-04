@@ -13,14 +13,13 @@ flowchart LR
   Api -->|reads| Selectors["selectors.py"]
   Services --> Models["models.py"]
   Selectors --> Models
-  Selectors -.->|read-through| Cache["core.cache: Valkey"]
   Services -.->|on commit| Tasks["tasks.py: Celery"]
   Tasks --> Services
 ```
 
 - `models.py`: fields, constraints and small properties. File fields follow [docs/files.md](files.md) (generated names, an extension allow-list and a size limit). Invariants live in database constraints where possible and are validated again by services through `full_clean()`; records that must persist are deactivated, not deleted. Domain models inherit `core.models.BaseModel` for `public_id`, `created_at` and `updated_at`; `User` builds on `AbstractBaseUser` and `PermissionsMixin` ([decisions/0010](decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md)). Both timestamps come from the database clock (`Now()`), so every worker shares one clock and a new row has `created_at == updated_at`. `save()` sets `updated_at` (also on `save(update_fields=[...])`), and `BaseQuerySet.update()` bumps it on bulk updates; `bulk_update()` does not, so pass `updated_at` explicitly. FKs default to `on_delete=models.PROTECT`. `CASCADE` only for children owned by their parent and listed in `CASCADE_ALLOWED` (`core/tests/test_on_delete_policy.py`). `SET_NULL` only for optional references where losing the link is acceptable. Deleting a protected row returns 409 `protected`. Append-only tables and an admin audit log are opt-in recipes in [data.md](data.md).
-- `services.py`: every write. Keyword-only arguments, `transaction.atomic`, `full_clean()` before `save()`. Side effects (email, Celery tasks, cache invalidation, webhooks, files) run in `transaction.on_commit(...)`, never directly inside `atomic` (`core.tasks.enqueue_on_commit` and `core.cache.invalidate` already do); read-modify-write on the same row takes `select_for_update()` inside the transaction. A business-rule rejection raises `core.exceptions.ApplicationError` (or `ConflictError`) with a code from [docs/api.md](api.md). Example: `apps.users.services.user_update`.
-- `selectors.py`: every read that is more than a plain lookup. A hot or expensive read is cached here, never in a view ([Caching](#caching)). Example: `apps.users.selectors.user_get`.
+- `services.py`: every write. Keyword-only arguments, `transaction.atomic`, `full_clean()` before `save()`. Side effects (email, Celery tasks, cache invalidation, webhooks, files) run in `transaction.on_commit(...)`, never directly inside `atomic` (`core.tasks.enqueue_on_commit` already does); read-modify-write on the same row takes `select_for_update()` inside the transaction. A business-rule rejection raises `core.exceptions.ApplicationError` (or `ConflictError`) with a code from [docs/api.md](api.md). Example: `apps.users.services.user_update`.
+- `selectors.py`: every read that is more than a plain lookup. A hot or expensive read that a project caches is cached here, never in a view ([Caching](#caching)). Example: `apps.users.selectors.user_visible`.
 - `tasks.py`, only in an app that needs one: Celery tasks. A task is thin: it loads rows by id, calls a service and handles retries ([Background tasks](#background-tasks)).
 - `api/`: Django Ninja routers, operations and Pydantic schemas. Views validate input, call one service or selector and return a schema. `core.api` returns every error as `{"code", "detail"}` ([docs/api.md](api.md)): it converts Django `ValidationError` to `400`, `ObjectDoesNotExist` to `404`, `ProtectedError`/`RestrictedError` and `ApplicationError` to their status, returns `401` on unauthenticated calls, and paginates list endpoints (`page_size = 20`). Routers are mounted in `config/api.py` and served under `/api/v1/`. APIs never expose integer pks; use `public_id` (UUIDv7, `core.models.PublicIdModel`). Every list or detail operation scopes its lookup to the requesting user or tenant, and has a test that another user's object returns 404.
 
@@ -30,9 +29,9 @@ Tests mirror that split under `tests/`: `services/` and `selectors/` for the fra
 
 The rules that keep business logic out of the API layer, so another API framework only replaces `api/` ([HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide)):
 
-- **Names.** `<entity>_<verb>`, entity first: services `user_update`, `user_deactivate`, `user_anonymize`; selectors `user_get`, `user_list`, `user_visible`. One module per layer (`services.py`, `selectors.py`); a large app may turn either into a package of the same name.
+- **Names.** `<entity>_<verb>`, entity first: services `user_update`, `user_deactivate`, `user_anonymize`; selectors `user_list`, `user_visible`. One module per layer (`services.py`, `selectors.py`); a large app may turn either into a package of the same name.
 - **Signatures.** Keyword-only arguments (`def user_update(*, user: User, name: str) -> User`), fully typed ([Strict typing](#strict-typing)). Arguments are plain values and model instances: never a `request`, a Ninja schema, or a response. The operation reads `request.user` and the validated schema fields and passes them by name.
-- **Writes.** `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects on commit (`core.cache.invalidate`, `core.tasks.enqueue_on_commit`), `select_for_update()` for read-modify-write. A service returns the instance it wrote.
+- **Writes.** `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects on commit (`core.tasks.enqueue_on_commit`), `select_for_update()` for read-modify-write. A service returns the instance it wrote.
 - **Errors.** `full_clean()` raises Django's `ValidationError`; a broken business rule raises `core.exceptions.ApplicationError` or `ConflictError` with a code from [api.md#error-codes](api.md#error-codes). Never an HTTP status by hand or a Ninja HTTP exception for a domain rule: the API layer maps them ([api.md#domain-errors](api.md#domain-errors)).
 - **Reads.** A selector returns a `QuerySet` (lists, so the view can paginate) or one instance, and owns `select_related()`, `prefetch_related()`, ordering and caching.
 - **Callers.** Views, the admin, management commands and Celery tasks write through services. A rule that more than one caller needs lives in the service, not in a view, an admin method or a command.
@@ -43,14 +42,14 @@ The rules that keep business logic out of the API layer, so another API framewor
 
 ### Strict typing
 
-ty and mypy check every module, and pyright the API layer in strict mode ([typing.md](typing.md)); mypy requires annotations everywhere (`disallow_untyped_defs`). The domain layer also gets the rest of `--strict` plus `disallow_any_explicit` (`[[tool.mypy.overrides]]` in `pyproject.toml`): services, selectors, models and managers of every app, and `core.models`, `core.exceptions`, `core.errors`, `core.cache` and `core.tasks`; `core.sentry` too, because its hooks are the last filter before an event leaves the process. That means no `Any`, no bare `list` or `dict`, no call into untyped code, no `Any` returned. They are what another API framework would call, so their signatures are the contract; a wrong argument fails `mypy` before any test runs. An argument passed through untouched is `object`, not `Any` (`**extra_fields: object`), and an override of `Model.save` repeats Django's keyword-only signature. When a library returns `Any` (a cache `get()`, `Session.get_decoded()`), narrow it with `cast()` or a typed variable at that line, never with a suppression comment ([typing.md#suppressions](typing.md#suppressions)).
+ty and mypy check every module, and pyright the API layer in strict mode ([typing.md](typing.md)); mypy requires annotations everywhere (`disallow_untyped_defs`). The domain layer also gets the rest of `--strict` plus `disallow_any_explicit` (`[[tool.mypy.overrides]]` in `pyproject.toml`): services, selectors, models and managers of every app, and `core.models`, `core.exceptions`, `core.errors` and `core.tasks`; `core.sentry` too, because its hooks are the last filter before an event leaves the process. That means no `Any`, no bare `list` or `dict`, no call into untyped code, no `Any` returned. They are what another API framework would call, so their signatures are the contract; a wrong argument fails `mypy` before any test runs. An argument passed through untouched is `object`, not `Any` (`**extra_fields: object`), and an override of `Model.save` repeats Django's keyword-only signature. When a library returns `Any` (a cache `get()`, `Session.get_decoded()`), narrow it with `cast()` or a typed variable at that line, never with a suppression comment ([typing.md#suppressions](typing.md#suppressions)).
 
 ### Import contracts
 
 `lint-imports` (import-linter, in `scripts/check.sh lint`) enforces the layers above with the contracts in `[tool.importlinter]` of `pyproject.toml`:
 
 - Only the API layer imports Django Ninja: `apps/<app>/api/` and `core/api/`, plus the tests under `tests/ninja/`. Routers are mounted in `config/api.py`. Everything else, including `core.net` and the error handlers, works without Ninja, so another API framework replaces the API layer and nothing else.
-- Domain code (`models`, `managers`, `services`, `selectors`, `signals`, `tasks`, and `core.models`, `core.exceptions`, `core.errors`, `core.cache`, `core.tasks`) never imports the API layer or `config`.
+- Domain code (`models`, `managers`, `services`, `selectors`, `signals`, `tasks`, and `core.models`, `core.exceptions`, `core.errors`, `core.tasks`) never imports the API layer or `config`.
 - `core` never imports an app, so shared code stays reusable when apps change. A command that writes app data lives in that app (`seed_dev` is in `apps/users/management/commands/` and uses `user_update` and `user_primary_email_sync`). Only `core/tests/` and the `config` it loads are exempt.
 - Inside an app, imports go down `api` → `admin` | `management` | `views` | `adapters` → `services` : `tasks` → `signals` → `selectors` → `models` → `managers`. Modules on one line with `|` never import each other; `services` and `tasks` may (docs/tasks.md). Every layer is optional, and modules outside the list (`apps.py`, `forms.py`, `tests/`) are not checked.
 
@@ -86,49 +85,25 @@ Valkey is the cache in every environment except tests, which use LocMem. The bac
 
 | Database | Use |
 | --- | --- |
-| 0 | The cache: API throttles, allauth rate limits, django-axes counters, the cached copy of each session, and cached reads |
+| 0 | The cache: API throttles, allauth rate limits, django-axes counters, and the cached copy of each session |
 | 1 | The Celery broker: the task queue |
 | 2 | Reserved for a Celery result backend, which the template does not use ([NEXT-STEPS.md](NEXT-STEPS.md#per-project-options)) |
 | 14, 15 | The integration tests (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`) |
 
-```mermaid
-sequenceDiagram
-  participant View
-  participant Selector
-  participant Valkey
-  participant Postgres
-  View->>Selector: get or list, after authentication, permissions and throttles
-  Selector->>Valkey: GET key (namespace version and parts)
-  alt hit
-    Valkey-->>Selector: value
-  else miss
-    Selector->>Postgres: query
-    Selector->>Valkey: SET value EX ttl, after the commit
-  end
-  Note over Selector,Valkey: a service that writes calls invalidate(), also after the commit
-```
-
-- **Cached reads** belong to selectors, through `core.cache.read_through`. Keys are `<KEY_PREFIX>:<VERSION>:<app>.<resource>:v<namespace version>:<parts>`. A service that writes calls `core.cache.invalidate()`, which replaces the namespace version once the transaction commits; the old entries are never read again and expire.
+- **No cached reads.** The template caches no query. A project that caches one does it in the selector, never in a view, and the service that writes drops the stale entries on commit (AGENTS.md, "Caching (Valkey)").
 - **Every key has a TTL.** Valkey runs with `volatile-lru`: when memory runs out it evicts the least recently used keys that have a TTL, and never the task queue, which has none. `ValkeyCache` turns `timeout=None` into `VALKEY_MAX_TTL` (30 days), so no library can write a key that lives forever.
 - **Sessions** use `cached_db`: a request reads its session from Valkey, and the row in `django_session` is the durable copy, so restarting Valkey signs nobody out. Deactivating a user deletes that user's sessions from both.
-- **Staleness.** A cached read is at most one TTL old after a write that skipped invalidation: a Valkey outage, raw SQL, or a `queryset.update()` without `invalidate()`. Data that must be exact is not cached.
-- **Outages.** Reads and writes fail open and are logged: a selector falls back to the database, and throttles and rate limits stop counting. Deletes raise, so a session that could not be removed never looks removed ([security.md](security.md#valkey-outages)). Meanwhile `/health/` answers 503 `cache unavailable`; `/health/live/` does not look at Valkey.
+- **Outages.** Reads and writes fail open and are logged: throttles and rate limits stop counting. Deletes raise, so a session that could not be removed never looks removed ([security.md](security.md#valkey-outages)). Meanwhile `/health/` answers 503 `cache unavailable`; `/health/live/` does not look at Valkey.
 - **HTTP caching is separate.** API responses are `no-store` (`core.middleware.ApiNoStoreMiddleware`), and `cache_page` and the cache middleware are banned ([api.md](api.md#caching)).
 
 The rules for code are in AGENTS.md, "Caching (Valkey)".
 
 Key and cache details:
 
-- The namespace version lives under `ns:<namespace>` and expires after seven days (`NAMESPACE_TTL`). Versions are `time.time_ns()`, never a counter that restarts at 1.
-- Unsafe or long key parts are hashed, so client input cannot forge a `:` separator; when the joined parts pass 160 characters, they are hashed as one. Never derive `DJANGO_CACHE_VERSION` from `APP_RELEASE`: every deploy would reset the rate limits.
-- `read_through` has no default `ttl`, and it stores the value after the commit, so a test that never commits always misses. Any cache error, including a bad pickle, falls back to the loader.
-- `invalidate()` writes with `strict_set` (never fail-open). If Valkey is down after the commit, the error is logged (`robust=True`) and stale entries live until their TTL.
+- Never derive `DJANGO_CACHE_VERSION` from `APP_RELEASE`: every deploy would reset the rate limits.
 - `VALKEY_MAX_TTL` becomes `MAX_TTL`, a top-level `CACHES` key, not an `OPTIONS` one.
-- Do not call `user_get` for `request.user`, and do not invalidate the users namespace when only `last_login` changed.
 - django-axes keeps its counters in the default cache, so every worker shares them.
 - On Valkey, `cache.clear()` is `FLUSHDB`: it wipes sessions, rate limits and throttles whatever the key prefix. Only `conftest.py` may call it, on the in-memory test caches; `scripts/check.sh lint` fails on any other call. The check (`scripts/forbid_cache_clear.py`) parses the code, so a comment or a docstring that names the call passes.
-
-- TTLs: 60 seconds for lists and counts, 300 seconds for single objects, up to 24 hours for reference data. A namespace that caches model instances (`user_get` in `apps/users/selectors.py`) bumps its cache version (`USER_CACHE_VERSION`) when the model's fields change (a cached instance is a pickle of its field values) and defers secret fields such as the password.
 
 ## Background tasks
 

@@ -19,15 +19,11 @@ from django.db.models.signals import pre_delete
 from django.test import Client
 
 from apps.users.models import User
-from apps.users.selectors import USER_NAMESPACE
 from apps.users.tests.factories import UserFactory
-from core.cache import build_key
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-    from conftest import CacheWrites
 
 pytestmark = pytest.mark.django_db
 
@@ -53,21 +49,11 @@ def _run(*args: str) -> str:
     return out.getvalue()
 
 
-def _user_cache_version() -> str:
-    # The key of a fixed part changes exactly when the namespace version does.
-    return build_key(USER_NAMESPACE, "probe")
-
-
-def test_noinput_with_the_email_deletes_the_user_and_its_cascade(
-    cache_writes: CacheWrites,
-) -> None:
+def test_noinput_with_the_email_deletes_the_user_and_its_cascade() -> None:
     user = _user_with_history()
-    before = _user_cache_version()
 
-    with cache_writes():
-        output = _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
+    output = _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
-    assert _user_cache_version() != before
     assert not User.objects.filter(pk=user.pk).exists()
     assert not EmailAddress.objects.filter(email=EMAIL).exists()
     assert not LogEntry.objects.exists()
@@ -100,21 +86,16 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
 
 
 @pytest.mark.parametrize("confirm", ["", "someone@example.com"])
-def test_noinput_without_a_matching_email_deletes_nothing(
-    confirm: str, cache_writes: CacheWrites
-) -> None:
+def test_noinput_without_a_matching_email_deletes_nothing(confirm: str) -> None:
     user = _user_with_history()
-    before = _user_cache_version()
 
-    # The preview deletes in a transaction that rolls back: the rows stay, and
-    # what receivers deferred to on_commit never runs.
-    with cache_writes(), pytest.raises(CommandError, match="nothing deleted"):
+    # The preview deletes in a transaction that rolls back: the rows stay.
+    with pytest.raises(CommandError, match="nothing deleted"):
         _run(str(user.public_id), "--noinput", "--confirm", confirm)
 
     assert User.objects.filter(pk=user.pk).exists()
     assert EmailAddress.objects.filter(user=user).count() == 1
     assert LogEntry.objects.filter(user=user).count() == 1
-    assert _user_cache_version() == before
 
 
 def test_rows_added_after_the_preview_stop_the_delete() -> None:

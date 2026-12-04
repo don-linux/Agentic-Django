@@ -58,8 +58,8 @@ def main() -> int:
     if hits:
         sys.stdout.write("".join(f"{hit}\n" for hit in hits))
         sys.stderr.write(
-            "cache.clear() is only allowed in conftest.py: "
-            "invalidate with core.cache.invalidate().\n"
+            "cache.clear() is only allowed in conftest.py: on Valkey it is "
+            "FLUSHDB. Delete the keys you wrote with cache.delete_many().\n"
         )
         return 1
     return 0

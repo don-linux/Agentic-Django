@@ -59,7 +59,7 @@ def test_a_real_call_fails(tmp_path: Path, source: str) -> None:
     assert result.returncode == 1
     assert result.stdout.startswith(f"{module}:")
     assert ".clear()" in result.stdout
-    assert "core.cache.invalidate()" in result.stderr
+    assert "cache.delete_many()" in result.stderr
 
 
 def test_conftest_may_clear_the_test_caches(tmp_path: Path) -> None:

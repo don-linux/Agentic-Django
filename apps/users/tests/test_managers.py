@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from io import StringIO
-from typing import TYPE_CHECKING
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -11,12 +10,7 @@ from django.db import IntegrityError
 
 from apps.users.adapters import AccountAdapter
 from apps.users.models import User
-from apps.users.selectors import USER_NAMESPACE
-from core.cache import build_key
 from core.tests.credentials import PASSWORD
-
-if TYPE_CHECKING:
-    from conftest import CacheWrites
 
 
 @pytest.mark.parametrize("name", ["username", "first_name", "last_name"])
@@ -185,20 +179,6 @@ class TestAsyncUserManager:
             )
 
         assert not User.objects.exists()
-
-    def test_acreate_user_invalidates_cached_users(
-        self, cache_writes: CacheWrites
-    ) -> None:
-        # The key of a fixed part changes exactly when the namespace version does.
-        before = build_key(USER_NAMESPACE, "probe")
-
-        with cache_writes():
-            async_to_sync(User.objects.acreate_user)(
-                email="cached@example.com",
-                password=PASSWORD,
-            )
-
-        assert build_key(USER_NAMESPACE, "probe") != before
 
 
 @pytest.mark.django_db

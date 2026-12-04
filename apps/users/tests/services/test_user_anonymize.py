@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
@@ -15,13 +14,9 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from apps.users.models import User
-from apps.users.selectors import user_get
 from apps.users.services import user_anonymize
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import verified_user
-
-if TYPE_CHECKING:
-    from conftest import CacheWrites
 
 pytestmark = pytest.mark.django_db
 
@@ -109,17 +104,6 @@ def test_anonymize_scrubs_the_admin_history_of_the_email_addresses() -> None:
     assert list(LogEntry.objects.values_list("object_repr", flat=True)) == [
         f"deleted-{user.public_id}@anonymized.invalid",
     ]
-
-
-def test_anonymize_invalidates_the_cached_user(cache_writes: CacheWrites) -> None:
-    user = _verified_user()
-    with cache_writes():
-        user_get(public_id=user.public_id)
-
-    with cache_writes():
-        user_anonymize(user=user)
-
-    assert user_get(public_id=user.public_id).email.startswith("deleted-")
 
 
 def test_anonymize_rolls_back_when_full_clean_fails() -> None:

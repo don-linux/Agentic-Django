@@ -1,13 +1,13 @@
 ---
 name: add-model-endpoint
-description: Add a domain model and its /api/v1 endpoint using this template's layout — BaseModel with UUIDv7 public_id and timestamps, keyword-only services, selectors (cached when the read is hot), Pydantic schemas, Ninja operations with declared error responses, throttle scope, OpenAPI, tests including negative paths, a Bruno request, and a named migration. Use when the user asks to add a model, a resource, a CRUD or list/detail endpoint, or a new API under /api/v1.
+description: Add a domain model and its /api/v1 endpoint using this template's layout — BaseModel with UUIDv7 public_id and timestamps, keyword-only services, selectors, Pydantic schemas, Ninja operations with declared error responses, throttle scope, OpenAPI, tests including negative paths, a Bruno request, and a named migration. Use when the user asks to add a model, a resource, a CRUD or list/detail endpoint, or a new API under /api/v1.
 ---
 
 # Add a model and its API endpoint
 
 Follow this checklist in order. Mandatory rules stay in [AGENTS.md](../../../AGENTS.md); this skill is the recipe. The "why" and the numbers (TTLs, page sizes, rates) live in the linked docs — do not copy them back into AGENTS.md or into this file.
 
-Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `signals.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
+Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
 
 `User` is a special case: it builds on `AbstractBaseUser` and `PermissionsMixin` (not `AbstractUser`; see `docs/decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md`) and declares its own `public_id`. **New domain models inherit `core.models.BaseModel`.** They do not copy User's inheritance.
 
@@ -61,11 +61,11 @@ In `apps/<app>/services.py` (naming and signature rules: [ARCHITECTURE.md#servic
 - Import the model at module top. Use `TYPE_CHECKING` only for types that would otherwise be unused at runtime (typically `User`). Do not hide the model import inside the function (ruff `PLC0415`).
 - One function per write, keyword-only arguments, wrapped in `transaction.atomic`, `full_clean()` before `save()`. `BaseModel.save()` already includes `"updated_at"` when `update_fields` is non-empty.
 - Business logic lives here. Operations stay thin: the schema validates, the operation calls one service or selector and returns its result.
-- Side effects (cache invalidation, Celery, email, webhooks, files) run in `transaction.on_commit(...)`. Use `core.cache.invalidate("<app>.<resource>")` and `core.tasks.enqueue_on_commit(task, **kwargs)` — they already defer to commit. Never call `task.delay()`, `apply_async()`, or `delay_on_commit()`.
+- Side effects (cache invalidation, Celery, email, webhooks, files) run in `transaction.on_commit(...)`. Use `core.tasks.enqueue_on_commit(task, **kwargs)` — it already defers to commit. Never call `task.delay()`, `apply_async()`, or `delay_on_commit()`.
 - Read-modify-write on the same row uses `select_for_update()` inside the service transaction (counters, balances, single-use codes).
 - Business rejections raise `core.exceptions.ApplicationError` (409 unless `status_code` says 403 or 404) or `ConflictError`, with a stable `snake_case` code. Never 400: the request already matched the schema, `ApplicationError` refuses it, and the conformance test would fail with ST202 ([api.md#domain-errors](../../../docs/api.md#domain-errors)). Register a new code in [api.md#error-codes](../../../docs/api.md#error-codes) when it is first used. Never raise a Ninja or Django HTTP exception for a domain rule. Do not catch `ValidationError` in the view; the API exception handlers already map it.
 - A unique field is a named `UniqueConstraint` in `Meta.constraints`, checked in the service before `full_clean()`: a duplicate raises `ConflictError(..., code="already_exists", extra={"field": "<field>"})`, a 409. `full_clean()` would answer 400 to a request the schema allows, and the conformance test fails with ST202. Why: [api.md#duplicates](../../../docs/api.md#duplicates).
-- `objects.filter(...).update(...)` already bumps `updated_at`. `bulk_update()` does not: include `updated_at` in its fields. After `queryset.update()`, `bulk_create()`, `bulk_update()`, or `RunPython`, call `invalidate()` yourself (no signals fire). If the selector is cached, also add `post_save` / `post_delete` receivers in `apps/<app>/signals.py` for admin and other non-service writes.
+- `objects.filter(...).update(...)` already bumps `updated_at`. `bulk_update()` does not: include `updated_at` in its fields.
 
 ## 4. Selectors (reads)
 
@@ -79,15 +79,7 @@ In `apps/<app>/selectors.py`:
 
 ### When the read is hot or expensive
 
-Wrap the query in `core.cache.read_through("<app>.<resource>", *parts, ttl=..., loader=...)`. Cache in the selector, never in the view, so authentication, permissions and throttles always run first.
-
-- Every key has a positive `ttl` in seconds (`read_through` has no default and rejects `ttl <= 0`). Pick the value from [ARCHITECTURE.md#caching](../../../docs/ARCHITECTURE.md#caching). Never call the Django cache API with `timeout=None`.
-- Data that depends on the user or tenant includes `user.pk` (or the tenant id) in the key parts. Never cache per-user data under a shared key. Never put raw client input, emails, tokens or other PII in a key.
-- Prefer plain data (dicts, lists, primitives, `Schema.model_dump(mode="json")` output) over model instances. If a namespace caches instances, bump a namespace version when the model's fields change (a cached instance is a pickle of its field values) and defer secret fields. Worked example: `user_get` in `apps/users/selectors.py` (`USER_CACHE_VERSION`, `.defer("password")`).
-- Do not cache `request.user`, authentication, permission checks, or data that must be strictly consistent (balances, stock, single-use codes).
-- If you cache, also add `apps/<app>/signals.py` with `post_save` / `post_delete` receivers that call `invalidate("<app>.<resource>")`. Import the module from `AppConfig.ready()`.
-
-Why: [ARCHITECTURE.md#caching](../../../docs/ARCHITECTURE.md#caching). Outages: [security.md#valkey-outages](../../../docs/security.md#valkey-outages).
+The template caches no reads ([ARCHITECTURE.md#caching](../../../docs/ARCHITECTURE.md#caching)). If the story needs one, cache it in the selector, never in the view, so authentication, permissions and throttles always run first, and follow AGENTS.md, "Caching (Valkey)": a TTL on every key, `user.pk` (or the tenant id) in the key of per-user data, no PII in a key, plain data rather than model instances, and stale entries dropped by the writing service on commit. Outages: [security.md#valkey-outages](../../../docs/security.md#valkey-outages).
 
 ## 5. Schemas
 
@@ -174,7 +166,7 @@ Every new endpoint needs:
 - Every list endpoint also gets `assert_constant_queries` that grows related data.
 - A service test for the `full_clean()` failure.
 
-If the selector is cached, also test: a second read makes zero queries (`cache_writes` + `django_assert_num_queries(0)`), a write through the service returns fresh data, and a rolled-back write leaves the cache untouched. Behaviour that only a real Valkey can show belongs in `core/tests/test_valkey_integration.py` (marker `valkey`).
+Behaviour that only a real Valkey can show belongs in `core/tests/test_valkey_integration.py` (marker `valkey`).
 
 `core/tests/test_openapi_conformance.py` already sends the new operations requests generated from the schema (schemathesis), and fails on any response the schema does not describe. Fix the server or the schema: the test has no exceptions ([api.md#contract-conformance](../../../docs/api.md#contract-conformance)). For a detail route, add a factory to its `OWNED_IDS` that returns the `public_id` of an object the caller owns; without it every generated request to the route is a 404.
 

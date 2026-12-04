@@ -168,7 +168,7 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"django.views.decorators.cache.cache_page".msg = "Cache the query in its selector with core.cache.read_through (AGENTS.md, Caching)."
+"django.views.decorators.cache.cache_page".msg = "Responses are never cached on the server: cache the query in its selector (AGENTS.md, Caching)."
 "django.middleware.cache".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.CacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.UpdateCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
@@ -299,7 +299,6 @@ module = [
   "core.exceptions",
   "core.errors",
   "core.models",
-  "core.cache",
   "core.tasks",
   "core.sentry",
 ]
@@ -356,7 +355,6 @@ source_modules = [
   "core.models",
   "core.exceptions",
   "core.errors",
-  "core.cache",
   "core.tasks",
 ]
 forbidden_modules = [ "apps.*.api", "core.api", "config" ]
