@@ -22,6 +22,11 @@ from schemathesis.errors import FailureGroup
 
 from core.tests.conformance import acceptance_config
 
+# The WSGI handler sends request_started, which closes stale database
+# connections: without database access, the first test that a fresh pytest-xdist
+# worker runs here fails with "Database access not allowed".
+pytestmark = pytest.mark.django_db
+
 SCHEMA_URL = "/api/v1/openapi.json"
 
 
