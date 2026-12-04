@@ -49,7 +49,7 @@ def server_url() -> str:
 
 @pytest.fixture(scope="module")
 def run_prefix() -> str:
-    """A key prefix no other run, project or environment uses."""
+    """A key prefix no other module, xdist worker, run, project or environment uses."""
     return f"it-{uuid.uuid4().hex[:12]}"
 
 

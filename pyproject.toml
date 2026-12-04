@@ -204,6 +204,10 @@ filterwarnings = [ "error" ]
 
 [tool.coverage.run]
 branch = true
+# Measure the subprocesses too: the pytest-xdist workers of scripts/check.sh
+# and the settings the tests load in a subprocess. It turns on parallel data
+# files, so scripts/check.sh runs coverage combine before the report.
+patch = [ "subprocess" ]
 source = [ "apps", "config", "core" ]
 omit = [
   "*/migrations/*",
