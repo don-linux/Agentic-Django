@@ -3,7 +3,7 @@ FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd3
 
 # Keep uv in sync with .github/actions/setup-python-env: Dependabot does not
 # update images referenced by COPY --from.
-COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /uvx /bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git build-essential libpq-dev \
