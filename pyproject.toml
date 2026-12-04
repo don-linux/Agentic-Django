@@ -426,7 +426,6 @@ strict = [
     "core/api/__init__.py",
     "core/api/api.py",
     "core/api/converters.py",
-    "core/api/deprecation.py",
     "core/api/exceptions.py",
     "core/api/negotiation.py",
     "core/api/pagination.py",

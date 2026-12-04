@@ -64,8 +64,6 @@ WRITE_ERRORS: dict[int, Any] = {
 # keys refuse (protected). Add it to the operations that can
 # (docs/api.md#domain-errors, ADR 0018).
 CONFLICT_ERRORS: dict[int, Any] = {409: ErrorSchema}
-# A deprecated operation past its sunset date (core.api.deprecation).
-GONE_ERRORS: dict[int, Any] = {410: ErrorSchema}
 
 RESPONSE_DOCS: dict[str, dict[str, Any]] = {
     "400": {
@@ -97,7 +95,6 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
             "already used, or dependent records that protect the resource."
         )
     },
-    "410": {"description": "Gone: the operation was removed after its sunset date."},
     "415": {"description": "The request Content-Type is not accepted."},
     "429": {
         "description": "Throttled.",

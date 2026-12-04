@@ -2,8 +2,7 @@
 
 Cross-origin, a browser shows JavaScript only the CORS-safelisted response
 headers and those in Access-Control-Expose-Headers. The contract sends
-Location on a 201, Retry-After on a 429, and Deprecation, Sunset and Link
-on a deprecated operation.
+Location on a 201 and Retry-After on a 429.
 """
 
 from __future__ import annotations
@@ -29,13 +28,7 @@ def test_a_browser_client_may_read_the_contract_headers(
     assert response.status_code == HTTPStatus.OK
     assert response["Access-Control-Allow-Origin"] == ORIGIN
     exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
-    assert sorted(exposed) == [
-        "deprecation",
-        "link",
-        "location",
-        "retry-after",
-        "sunset",
-    ]
+    assert sorted(exposed) == ["location", "retry-after"]
 
 
 @pytest.mark.django_db

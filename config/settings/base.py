@@ -575,16 +575,11 @@ CORS_ALLOW_HEADERS = (
     "x-password-reset-key",
 )
 # Response headers of the contract that a browser client must read: Location on
-# a 201, Retry-After on a 429, and Deprecation, Sunset and Link on a deprecated
-# operation (core.api.deprecation). Cross-origin, a browser shows JavaScript
-# only the CORS-safelisted response headers and the ones listed here (Fetch
-# standard).
+# a 201 and Retry-After on a 429. Cross-origin, a browser shows JavaScript only
+# the CORS-safelisted response headers and the ones listed here (Fetch standard).
 CORS_EXPOSE_HEADERS = (
     "Location",
     "Retry-After",
-    "Deprecation",
-    "Sunset",
-    "Link",
 )
 
 # For the admin and Swagger UI, which run with staff sessions; styles allow

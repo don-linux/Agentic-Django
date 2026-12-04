@@ -201,7 +201,6 @@ Services reject a request that breaks a business rule by raising `core.exception
 
 - **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped. `ConflictError` is always 409.
 - **403** for a caller who may see the object but not change it ([Permissions](#permissions-and-public-endpoints)), **404** to hide one.
-- **410** for an operation past its sunset date, which `core.api.deprecation` raises.
 
 `ApplicationError(..., status_code=400)` raises `ValueError`. The class does not import Django Ninja; `core.api.exceptions` is the only place that turns it into HTTP, with the body that `core.errors.application_error_body` builds:
 
@@ -213,7 +212,7 @@ raise ConflictError(
 )
 ```
 
-The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`), and the conformance test accepts it for a valid request where the contract can answer it: 409 on any operation, 410 on a deprecated one that declares it. The generator cannot know the stored data ([Contract conformance](#contract-conformance)).
+The operation declares the status with `CONFLICT_ERRORS`, and the conformance test accepts a 409 for a valid request to any operation: the generator cannot know the stored data ([Contract conformance](#contract-conformance)).
 
 The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError`, and `core.db.conflict_on_duplicate` turns the constraint's own refusal into the same error ([duplicates](#duplicates)).
 
@@ -260,7 +259,7 @@ Every new code is added to this table in the same PR. Codes are never renamed on
 | `idempotency_key_reused` | 409 | The `Idempotency-Key` was already used with a different payload | Create endpoints that follow [Idempotent retries](#idempotent-retries) |
 | `protected` | 409 | The resource has dependent records and cannot be deleted | `ProtectedError`, `RestrictedError` |
 | `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | A service's check, or `core.db.conflict_on_duplicate` when the unique constraint refuses the write ([Duplicates](#duplicates)) |
-| `gone` | 410 | The operation was deprecated and its sunset date has passed | `core.api.deprecation.deprecate` |
+| `gone` | 410 | The operation was deprecated and its sunset date has passed | An `HttpError(410)` the project raises |
 | `precondition_failed` | 412 | `If-Match` does not name the current version of the resource | An `HttpError(412)` the project raises |
 | `request_too_large` | 413 | The body is larger than the proxy accepts (`client_max_body_size`) | nginx (`docs/NEXT-STEPS.md`) |
 | `bad_request` | 400 | The request was rejected before reaching a view (for example a `Host` not in `ALLOWED_HOSTS`) | `handler400` |
@@ -276,7 +275,7 @@ The schema documents error responses with the `ErrorSchema` and `ValidationError
 - `404` → `ErrorSchema` for operations with a path parameter, and for cursor lists (a cursor the server did not issue); a page-number list has no 404, since a page past the last one is a `200` with no items;
 - `400` → `ValidationErrorSchema` on paginated lists too (a `page`, `page_size` or `cursor` parameter out of its range or type);
 - `406` → `ErrorSchema` when the operation only renders JSON;
-- `409` and `410` → `ErrorSchema` on the operations that can answer them ([Domain errors](#domain-errors));
+- `409` → `ErrorSchema` on the operations that can answer it ([Domain errors](#domain-errors));
 - `415` → `ErrorSchema` on write operations that only parse JSON;
 - `429` → `ErrorSchema` when throttles apply (the global ones count), with the `Retry-After` header.
 
@@ -295,7 +294,6 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 | `CURSOR_LIST_ERRORS` | `READ_ERRORS` and `CURSOR_PAGE_ERRORS` | An authenticated cursor list |
 | `WRITE_ERRORS` | 400, 415, plus `READ_ERRORS` | `POST`, `PUT` and `PATCH` |
 | `CONFLICT_ERRORS` | 409 | A business rule, a duplicate, or a delete that `PROTECT` refuses |
-| `GONE_ERRORS` | 410 | A deprecated operation ([Deprecating](#deprecating-endpoints-and-fields)) |
 
 `response_docs` gives a list's 400, and a cursor list's 404, their own descriptions. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
@@ -365,49 +363,15 @@ It runs in `scripts/check.sh test` and in the `test` job, in about ten seconds.
 
 A failure prints the request as a `curl` command. Fix the server or the schema, whichever is wrong, and regenerate `docs/openapi.json` after a schema change ([Breaking changes](#breaking-changes)).
 
-The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409. The test adds 410 to each deprecated operation that declares it (past its sunset), read from the served schema by `core/tests/conformance.py`; any other operation that answers 410 fails ST202 ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)). Two generation settings are off. `generation.with-security-parameters`: the test sends a real session token, and the `ignored_auth` check still probes without it. `generation.allow-x00`: PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
+The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409. `core/tests/conformance.py` writes those defaults out. Any other status for a valid request, such as a 410 or a 412 that a project adds, fails ST202 until the test accepts it for that operation (schemathesis's `operations` setting). Two generation settings are off. `generation.with-security-parameters`: the test sends a real session token, and the `ignored_auth` check still probes without it. `generation.allow-x00`: PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
 
 ## Deprecating endpoints and fields
 
-Mobile apps keep calling an endpoint for months after a release replaces it, so an endpoint or field is deprecated before it goes, and clients learn it two ways. Nothing is deprecated today; the pieces ship in `core` ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)).
+Mobile apps keep calling an endpoint for months after a release replaces it, so an endpoint or field is deprecated before it goes. Nothing is deprecated today.
 
-**In the schema**, so generated clients flag it at compile time: `deprecated=True` on the route decorator ([Ninja: deprecated](https://django-ninja.dev/guide/operations/#deprecated)), or `Field(deprecated=True)` on a field of an input or output schema, which the schema publishes as `deprecated: true`. A deprecated field stays in the model and in the schema; its replacement is added next to it first.
+The schema says so, and generated clients flag it at compile time: `deprecated=True` on the route decorator ([Ninja: deprecated](https://django-ninja.dev/guide/operations/#deprecated)), or `Field(deprecated=True)` on a field of an input or output schema, which the schema publishes as `deprecated: true`. A deprecated field stays in the model and in the schema; its replacement is added next to it first. The deprecated operation or field stays in the contract until the project drops it ([ADR 0019](decisions/0019-one-api-on-api-v1.md)).
 
-**In the response**, while the operation is deprecated, `core.api.deprecation.deprecate` sets:
-
-- `Deprecation: @<unix timestamp>` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)): when it was deprecated.
-- `Sunset: <HTTP date>` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)): when it stops working, once that date is decided.
-- `Link: <https://.../docs/api#...>; rel="deprecation"`: where the replacement is explained.
-
-After the sunset date it raises `410 Gone` with the code `gone` instead, so the operation declares `GONE_ERRORS`. The operation takes Ninja's temporal `response: HttpResponse` argument ([Ninja: setting headers](https://django-ninja.dev/guide/temporal-response/#setting-headers)):
-
-```python
-from datetime import UTC, datetime
-
-from core.api.deprecation import deprecate
-from core.api.responses import GONE_ERRORS, READ_ERRORS, response_docs
-
-_LEGACY_ERRORS = {**READ_ERRORS, **GONE_ERRORS}
-
-
-@router.get(
-    "/legacy-export/",
-    response={200: ExportOut, **_LEGACY_ERRORS},
-    openapi_extra=response_docs(_LEGACY_ERRORS),
-    operation_id="exports_legacy_get",
-    deprecated=True,
-)
-def exports_legacy_get(request: HttpRequest, response: HttpResponse) -> Export:
-    deprecate(
-        response,
-        since=datetime(2027, 1, 1, tzinfo=UTC),
-        link="https://example.com/docs/api#legacy-export",
-        sunset=datetime(2027, 7, 1, tzinfo=UTC),
-    )
-    return export_latest()
-```
-
-`CORS_EXPOSE_HEADERS` lists `Deprecation`, `Sunset` and `Link`, so a browser client can read them. After the sunset the operation stays in the contract, answering 410, until the project drops it ([ADR 0019](decisions/0019-one-api-on-api-v1.md)).
+The template ships nothing that announces a deprecation in the response. A project that wants the `Deprecation` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) and `Sunset` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)) headers sets them through Ninja's temporal `response: HttpResponse` argument ([Ninja: setting headers](https://django-ninja.dev/guide/temporal-response/#setting-headers)) and adds them to `CORS_EXPOSE_HEADERS`, so a browser client can read them. A 410 after the sunset date is declared on the operation, and the conformance test must accept it there ([Contract conformance](#contract-conformance)).
 
 ## Errors outside API views
 
