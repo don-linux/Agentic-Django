@@ -11,8 +11,6 @@ import re
 from functools import cache
 from pathlib import Path
 
-import pytest
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 SKIPPED_DIRS = {
     ".git",
@@ -76,9 +74,13 @@ def test_there_are_pointers_to_check() -> None:
     assert len(_pointers()) > MIN_POINTERS
 
 
-@pytest.mark.parametrize(("source", "doc", "anchor"), _pointers())
-def test_a_docs_pointer_names_a_real_heading(
-    source: str, doc: str, anchor: str
-) -> None:
-    assert (BASE_DIR / "docs" / doc).is_file(), f"{source}: docs/{doc} does not exist"
-    assert anchor in _anchors(doc), f"{source}: docs/{doc} has no #{anchor}"
+def test_every_docs_pointer_names_a_real_heading() -> None:
+    broken = [
+        f"{source}: docs/{doc} does not exist"
+        if not (BASE_DIR / "docs" / doc).is_file()
+        else f"{source}: docs/{doc} has no #{anchor}"
+        for source, doc, anchor in _pointers()
+        if not (BASE_DIR / "docs" / doc).is_file() or anchor not in _anchors(doc)
+    ]
+
+    assert not broken, "Docs pointers to missing headings:\n" + "\n".join(broken)
