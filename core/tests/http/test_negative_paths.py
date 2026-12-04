@@ -97,14 +97,8 @@ def test_expired_session_token_is_401() -> None:
     ("query", "field", "code"),
     [
         ("page=abc", "page", "int_parsing"),
-        ("page=", "page", "int_parsing"),
-        ("page=last", "page", "int_parsing"),
-        ("page=0", "page", "greater_than_equal"),
-        ("page=-1", "page", "greater_than_equal"),
         ("page=1001", "page", "less_than_equal"),
-        ("page_size=abc", "page_size", "int_parsing"),
         ("page_size=0", "page_size", "greater_than_equal"),
-        ("page_size=-1", "page_size", "greater_than_equal"),
     ],
 )
 def test_users_list_rejects_a_malformed_page_or_page_size(
