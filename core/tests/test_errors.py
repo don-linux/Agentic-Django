@@ -38,6 +38,9 @@ def test_extra_is_added_only_when_given() -> None:
         "detail": "X.",
         "extra": {"available": 2},
     }
+    # Given means not None: an empty extra is still part of the body.
+    assert error_body("x", "X.", extra={}) == {"code": "x", "detail": "X.", "extra": {}}
+    assert "extra" not in error_body("x", "X.")
 
 
 def test_an_application_error_keeps_its_code_message_and_extra() -> None:
