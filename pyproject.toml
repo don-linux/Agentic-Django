@@ -69,6 +69,7 @@ dev = [
   # Read by the tests of the compose files and the agent skills only; the API
   # serves the schema as JSON (ADR 0014).
   "pyyaml==6.0.4",
+  "ty==1.1.0",
 ]
 
 [tool.ruff]
@@ -221,6 +222,43 @@ fail_under = 98
 show_missing = true
 skip_covered = true
 exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
+
+# Three type checkers, each for what only it checks (ADR 0021, docs/typing.md).
+# ty checks the whole repository first, in a fraction of a second. It reads
+# django-stubs as plain stubs, without a plugin, which is why mypy stays.
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.analysis]
+# ty reads only `# ty: ignore[rule]`; `# type: ignore[code]` belongs to mypy.
+# See docs/typing.md#suppressions.
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+# ty's default, stated: a rule at "warn" fails the check too.
+error-on-warning = true
+
+[tool.ty.rules]
+# The same rules pyright and mypy enforce (docs/typing.md#overrides,
+# docs/typing.md#deprecated-apis), and a suppression always names its rule and
+# fails once it is no longer needed.
+missing-override-decorator = "error"
+deprecated = "error"
+blanket-ignore-comment = "error"
+unused-ignore-comment = "error"
+
+[[tool.ty.overrides]]
+# The API layer and the Sentry hooks: an Any returned where the signature
+# promises a type (pyright's strict mode reports Unknown, not an explicit Any),
+# and a generic without its type arguments. Not on the domain: a model's
+# `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
+# plugin already checks returns. core/tests/test_type_checker_scopes.py keeps
+# every glob matching a file. See docs/typing.md#what-each-one-catches.
+include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
+
+[tool.ty.overrides.rules]
+unsound-return = "error"
+missing-type-argument = "error"
 
 [tool.mypy]
 python_version = "3.14"

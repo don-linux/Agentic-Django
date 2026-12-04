@@ -16,6 +16,10 @@ run_lint() {
     # On Valkey clear() is FLUSHDB: it wipes sessions, rate limits and throttles,
     # whatever the key prefix. Only conftest.py empties the (in-memory) test caches.
     python scripts/forbid_cache_clear.py apps core config
+    echo "== ty"
+    # The fastest checker first; mypy and pyright then check what only they check
+    # (docs/typing.md).
+    ty check
     echo "== mypy"
     mypy .
     echo "== pyright"

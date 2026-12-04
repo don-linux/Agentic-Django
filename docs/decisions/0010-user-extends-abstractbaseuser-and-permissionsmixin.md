@@ -33,7 +33,7 @@ Django's guide covers this case. Its `UserManager` is meant for models whose fie
 **What to keep in mind:**
 
 - The async creators hash the password on the event loop, as Django's own `UserManager` does. `_build_user` must stay free of queries.
-- `is_active` is annotated with the union that django-stubs gives `AbstractBaseUser.is_active` ([typing.md](../typing.md#model-field-annotations)).
+- `is_active` is annotated with its own field type, as the other fields, not with the union django-stubs gives `AbstractBaseUser.is_active` ([typing.md](../typing.md#model-field-annotations)).
 - Do not switch `User` to `AbstractUser` without a new record: the async creators would break.
 
 ## Alternatives

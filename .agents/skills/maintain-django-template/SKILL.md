@@ -58,11 +58,11 @@ uvx "$pip_audit" --strict --disable-pip -r "$scratch/requirements.txt"
 
 The pins in `pyproject.toml` are also the minimum versions. For each direct package that moves, note:
 
-- `requires-python`, the Python classifier, ruff `target-version`, mypy `python_version` and pyright `pythonVersion` for a Python minor release.
+- `requires-python`, the Python classifier, ruff `target-version`, ty `python-version`, mypy `python_version` and pyright `pythonVersion` for a Python minor release.
 - django-upgrade `--target-version` (`.pre-commit-config.yaml` and `scripts/check.sh`), `django-stubs`, and every mention of the Django version for a Django feature release: the "Django X.Y" text and the `docs.djangoproject.com/en/X.Y/` links (`rg -n 'Django 6\.1|/en/6\.1/' --glob '!uv.lock' .` for 6.1).
 - Which Django versions the new django-allauth, django-ninja, django-axes and django-cors-headers support, and the reverse.
-- `django-stubs` and `django-stubs-ext` move together and with Django; `celery-types` with Celery, `kombu` with Celery, `pydantic` within the range django-ninja supports, and `pydantic-settings` with `pydantic`; `python-dotenv` stays within the range pydantic-settings requires, and `dj-database-url` moves on its own. `hypothesis` stays within the range `schemathesis` requires; a new release of either can generate new requests in `core/tests/test_openapi_conformance.py`, and what they find is a bug to fix, not noise. Pyright (`pyright[nodejs]`) moves on its own, and a new release may report new errors: fix them, or scope a suppression and record it in [docs/typing.md](../../../docs/typing.md#suppressions).
-- When django-stubs, django-ninja or pyright moves, review [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds) (step 6 below).
+- `django-stubs` and `django-stubs-ext` move together and with Django; `celery-types` with Celery, `kombu` with Celery, `pydantic` within the range django-ninja supports, and `pydantic-settings` with `pydantic`; `python-dotenv` stays within the range pydantic-settings requires, and `dj-database-url` moves on its own. `hypothesis` stays within the range `schemathesis` requires; a new release of either can generate new requests in `core/tests/test_openapi_conformance.py`, and what they find is a bug to fix, not noise. ty and Pyright (`pyright[nodejs]`) each move on their own, and a new release may report new errors (a ty minor release may, by ty's versioning policy): fix them, or scope a suppression and record it in [docs/typing.md](../../../docs/typing.md#suppressions).
+- When django-stubs, django-ninja, ty or pyright moves, review [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds) (step 6 below).
 
 ### Docker images
 
@@ -189,15 +189,15 @@ Add the open Dependabot pull requests, and anything you could not check and why.
 6. After each commit:
 
    ```bash
-   scripts/check.sh                 # lint (ruff, mypy, pyright), migrations check, pytest with coverage
+   scripts/check.sh                 # lint (ruff, ty, mypy, pyright), migrations check, pytest with coverage
    python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
    git diff --exit-code docs/openapi.json
    ```
 
-   After a django-stubs, django-ninja or pyright bump, walk [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds):
+   After a django-stubs, django-ninja, ty or pyright bump, walk [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds):
 
    - Every django-stubs or django-ninja bump: walk [Tracked upstream](../../../docs/typing.md#tracked-upstream). Run each row's check command; for a fix that is in the release you are moving to, follow its "When it ships" column in the same pull request. A merged pull request or a closed issue is not enough: the fix must be in that release (read its release notes). Report each row's state, even when nothing ships.
-   - Every bump: remove each suppression in the "Permanent" tables one at a time and run `scripts/check.sh lint`. One that is no longer needed goes, with its row. Both checkers already fail on a stale suppression (mypy `warn_unused_ignores`, pyright `reportUnnecessaryTypeIgnoreComment`), so `lint` names the ones the upgrade made unnecessary.
+   - Every bump: remove each suppression in the "Permanent" tables one at a time and run `scripts/check.sh lint`. One that is no longer needed goes, with its row. Each checker already fails on a stale suppression (ty `unused-ignore-comment`, mypy `warn_unused_ignores`, pyright `reportUnnecessaryTypeIgnoreComment`), so `lint` names the ones the upgrade made unnecessary.
    - django-ninja: re-read [Django Ninja mechanisms](../../../docs/typing.md#django-ninja-mechanisms) against the release notes and the linked guide pages; the pin tests under `tests/ninja/` fail when a private behavior changed.
 
    A schema diff after a django-ninja, pydantic or django-allauth bump is a change in the API: commit it with that upgrade and say so in the report. A django-ninja bump may need changes under `tests/ninja/` only; a failure under `tests/http/` is a change in the HTTP contract: report it and never edit the assertion to make it pass ([docs/development.md](../../../docs/development.md#test-layout)). After a Django or PostgreSQL bump, also run `scripts/check.sh reversible` against a throwaway database ([docs/ci.md](../../../docs/ci.md#reversible-migrations)).
@@ -207,7 +207,7 @@ Add the open Dependabot pull requests, and anything you could not check and why.
 
 ### Python minor release
 
-Dependabot ignores it. In one commit, move together: `.python-version`, `requires-python` and the classifier, ruff `target-version`, mypy `python_version`, pyright `pythonVersion`, `python-version` in `.github/actions/setup-python-env/action.yml`, the `FROM` tag and digest of both Dockerfiles, and the docs that name the version (`rg -n '3\.14' .`). Check first that every dependency ships wheels for the new version.
+Dependabot ignores it. In one commit, move together: `.python-version`, `requires-python` and the classifier, ruff `target-version`, ty `python-version`, mypy `python_version`, pyright `pythonVersion`, `python-version` in `.github/actions/setup-python-env/action.yml`, the `FROM` tag and digest of both Dockerfiles, and the docs that name the version (`rg -n '3\.14' .`). Check first that every dependency ships wheels for the new version.
 
 ### PostgreSQL or Valkey major
 

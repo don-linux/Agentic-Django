@@ -46,9 +46,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=False,
         help_text="Designates whether the user can log into this admin site.",
     )
-    # django-stubs annotates AbstractBaseUser.is_active with this union, and pyright
-    # requires a redeclared class variable to keep its declared type (docs/typing.md).
-    is_active: bool | BooleanField[bool | Combinable, bool] = BooleanField(
+    # Annotated with its field type, as the others: ty refuses `user.is_active = False`
+    # through the union django-stubs gives AbstractBaseUser.is_active
+    # (`bool | BooleanField`). pyright refuses the narrower redeclaration
+    # (docs/typing.md#permanent).
+    is_active: BooleanField[bool | Combinable, bool] = BooleanField(  # pyright: ignore[reportIncompatibleVariableOverride]
         "active",
         default=True,
         help_text=(
@@ -60,7 +62,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         DateTimeField("date joined", default=timezone.now)
     )
     # One name field: first and last name do not cover name patterns around the
-    # globe. Annotated for pyright, as in core/models.py (docs/typing.md).
+    # globe. Annotated for ty and pyright, as in core/models.py (docs/typing.md).
     name: CharField[str | int | Combinable, str] = CharField(
         "Name", blank=True, max_length=255
     )
@@ -72,8 +74,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=uuid.uuid7, unique=True, editable=False
     )
 
-    # Reverse accessors. The django-stubs mypy plugin declares them; pyright does
-    # not run the plugin, so they are declared here (django-stubs README, "Do I
+    # Reverse accessors. The django-stubs mypy plugin declares them; ty and pyright
+    # do not run the plugin, so they are declared here (django-stubs README, "Do I
     # need to annotate reverse relations?"). Annotations only: no runtime effect.
     emailaddress_set: RelatedManager[EmailAddress]
     authenticator_set: RelatedManager[Authenticator]

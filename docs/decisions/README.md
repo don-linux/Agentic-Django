@@ -24,6 +24,7 @@ Short records of why the template is the way it is, one decision per file (a lig
 | [0018](0018-a-business-rule-never-answers-400.md) | A business rule answers 409, 403 or 404, never 400 | Accepted |
 | [0019](0019-one-api-on-api-v1.md) | One API, on `/api/v1/`, with its contract as native OpenAPI 3.1.0 JSON | Accepted |
 | [0020](0020-preconditions-and-removed-operations.md) | A precondition is a required `If-Match`; a stale one is a 412, a removed operation a 410 | Accepted |
+| [0021](0021-three-type-checkers-each-for-what-only-it-checks.md) | Three type checkers, each for what only it checks: ty, mypy with the django-stubs plugin, and pyright | Accepted |
 
 ## Writing one
 

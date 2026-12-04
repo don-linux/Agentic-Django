@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 def _is_superuser(user: AbstractBaseUser | AnonymousUser) -> bool:
     # HttpRequest.user is AbstractBaseUser | AnonymousUser in django-stubs 6.1.2.
     # is_superuser lives on PermissionsMixin (and AnonymousUser), not on
-    # AbstractBaseUser, so pyright cannot see it on request.user.
+    # AbstractBaseUser, so a type checker cannot see it on request.user.
     return isinstance(user, PermissionsMixin) and user.is_superuser
 
 
