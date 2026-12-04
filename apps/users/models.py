@@ -48,9 +48,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     # Annotated with its field type, as the others: ty refuses `user.is_active = False`
     # through the union django-stubs gives AbstractBaseUser.is_active
-    # (`bool | BooleanField`). pyright refuses the narrower redeclaration
-    # (docs/typing.md#permanent).
-    is_active: BooleanField[bool | Combinable, bool] = BooleanField(  # pyright: ignore[reportIncompatibleVariableOverride]
+    # (`bool | BooleanField`; docs/typing.md#model-field-annotations).
+    is_active: BooleanField[bool | Combinable, bool] = BooleanField(
         "active",
         default=True,
         help_text=(

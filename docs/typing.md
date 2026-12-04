@@ -1,6 +1,6 @@
 # Typing
 
-Three type checkers run on every change, each for what only it checks ([ADR 0021](decisions/0021-three-type-checkers-each-for-what-only-it-checks.md)). ty runs first, on the whole repository, in a fraction of a second. mypy runs with the django-stubs plugin, the only one that knows the app registry, the ORM and the settings. pyright checks the whole repository in `standard` mode and the API layer in `strict` mode, where no type may be `Unknown`. All three are pinned in the `dev` group of `pyproject.toml` and run in `scripts/check.sh lint` ([development.md#checks](development.md#checks)), in the container and in CI ([ci.md#lint](ci.md#lint)).
+Three type checkers run on every change, each for what only it checks ([ADR 0021](decisions/0021-three-type-checkers-each-for-what-only-it-checks.md)). ty runs first, on the whole repository, in a fraction of a second. mypy runs with the django-stubs plugin, the only one that knows the app registry, the ORM and the settings. pyright checks the API layer and the Sentry hooks in `strict` mode, where no type may be `Unknown`. All three are pinned in the `dev` group of `pyproject.toml` and run in `scripts/check.sh lint` ([development.md#checks](development.md#checks)), in the container and in CI ([ci.md#lint](ci.md#lint)).
 
 ## Running them
 
@@ -10,21 +10,21 @@ Inside the dev container, run `scripts/check.sh lint`. On the host, or from CI, 
 uv run --env-file .env scripts/check.sh lint               # every check below, as CI runs it
 uv run ty check                                            # ty alone, on the whole repository
 uv run --env-file .env mypy .                              # mypy with the django-stubs plugin (it imports the settings)
-uv run pyright                                             # pyright alone
+uv run pyright                                             # pyright alone, on the API layer and the Sentry hooks
 ```
 
 - `ty` reads `[tool.ty]`: Python 3.14, the rules below at `error`, and only its own suppressions. It finds the project environment through `VIRTUAL_ENV`, which `uv run` sets and the dev image names ([with-docker.md#running-as-root](development/with-docker.md#running-as-root)). It writes no cache. It reads django-stubs as plain stubs, without a plugin, so it sees a model field through its annotation ([below](#model-field-annotations)).
-- `pyright` is installed as `pyright[nodejs]`. The `nodejs` extra pulls `nodejs-wheel-binaries`, pinned in `uv.lock`, and pyright-python uses it before anything else, so Node.js is never downloaded at run time. `[tool.pyright]` in `pyproject.toml` sets `standard` mode and no `include` or `exclude`. pyright's defaults already skip hidden directories (`.venv`, `.agents`), `__pycache__` and `node_modules`. The API layer runs in `strict` mode ([below](#strict-api)).
+- `pyright` is installed as `pyright[nodejs]`. The `nodejs` extra pulls `nodejs-wheel-binaries`, pinned in `uv.lock`, and pyright-python uses it before anything else, so Node.js is never downloaded at run time. `[tool.pyright]` in `pyproject.toml` includes `apps/**/api`, `core/api` and `core/sentry.py` only, and checks them in `strict` mode ([below](#strict-api)), except two modules in `standard` mode. Write `apps/**/api`, not `apps/*/api`: in `include`, pyright matches no directory through a single `*`, and says nothing (`core/tests/test_type_checker_scopes.py` refuses one).
 - `mypy` reads `[tool.mypy]`. Every module needs annotations (`disallow_untyped_defs`), and `enable_error_code` adds `possibly-undefined`, `truthy-bool`, `ignore-without-code`, `exhaustive-match`, `unimported-reveal`, `explicit-override` ([Overrides](#overrides)) and `deprecated` ([Deprecated APIs](#deprecated-apis)). The domain layer also gets the rest of `--strict`: services, selectors, models and managers, and `core.models`, `core.exceptions`, `core.errors`, `core.cache` and `core.tasks` ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)), and so do the Sentry hooks in `core.sentry`.
 - ruff's `ANN` rules fail on a public function without annotations, also in pre-commit, before any checker runs.
 
 ## What each one catches
 
-What each tool reports for a typical mistake:
+What each tool reports for a typical mistake. pyright reports it only in the API layer and the Sentry hooks:
 
 | Mistake | ruff | ty | mypy + plugin | pyright | tests |
 | --- | --- | --- | --- | --- | --- |
-| A view or public function without annotations | yes (`ANN`) | no | yes | no | yes |
+| A view or public function without annotations | yes (`ANN`) | no | yes | yes ([strict](#strict-api)) | yes |
 | A wrong attribute on a schema, a model field or a service argument | no | yes | yes | yes | yes |
 | A selector that returns `.values()` where a `QuerySet[Model]` is declared | no | yes | yes | yes | yes |
 | `.first().name` without a `None` check | no | yes | yes | yes | yes |
@@ -79,7 +79,7 @@ Each checker has its own suppression comment, scoped to one rule, and fails on o
 
 - ty reads only `# ty: ignore[rule]` (`respect-type-ignore-comments = false`), refuses one without a rule (`blanket-ignore-comment`) and reports an unused one (`unused-ignore-comment`).
 - mypy reads only `# type: ignore[code]`, and fails on an unused one (`warn_unused_ignores`).
-- pyright reads only `# pyright: ignore[rule]` (`enableTypeIgnoreComments = false`) and fails on an unused one (`reportUnnecessaryTypeIgnoreComment`).
+- pyright reads only `# pyright: ignore[rule]` (`enableTypeIgnoreComments = false`) and fails on an unused one (`reportUnnecessaryTypeIgnoreComment`), in the files it checks. Anywhere else it would never be read, so `core/tests/test_type_checker_scopes.py` refuses a `# pyright:` comment outside them.
 - A line that several checkers flag carries one comment for each, mypy's first: mypy reads `# type: ignore` only at the start of the comment. `# type: ignore[code, ty:rule]` does not work, because mypy reports the `ty:` code as unused.
 
 Before you add a comment, try a real type:
@@ -106,7 +106,7 @@ Without the annotation ty and pyright see the field as `Unknown` and let any use
 - The two type arguments are the set and get types, the `_pyi_private_set_type` and `_pyi_private_get_type` of the field class in django-stubs.
 - A nullable field adds `| None` to both. mypy's plugin fails when the annotation and `null=` disagree, so ty and pyright trust the annotation and mypy checks it.
 - `core/tests/test_model_field_annotations.py` fails on an unannotated field in `apps/*/models.py` or `core/models.py`.
-- A field that redeclares an attribute a base class already annotates takes its own field type too. django-stubs 6.1.2 annotates `AbstractBaseUser.is_active` as `bool | BooleanField[bool | Combinable, bool]`, and ty refuses an assignment such as `user.is_active = False` through that union, so `User.is_active` is `BooleanField[bool | Combinable, bool]`. pyright's `standard` mode refuses the narrower redeclaration ([Permanent](#permanent)).
+- A field that redeclares an attribute a base class already annotates takes its own field type too. django-stubs 6.1.2 annotates `AbstractBaseUser.is_active` as `bool | BooleanField[bool | Combinable, bool]`, and ty refuses an assignment such as `user.is_active = False` through that union, so `User.is_active` is `BooleanField[bool | Combinable, bool]`.
 - With `from __future__ import annotations` the annotation has no effect at run time, and `makemigrations` ignores it.
 
 This is a workaround with an expiry date; see [Tracked: model field annotations](#tracked-model-field-annotations).
@@ -141,8 +141,6 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 | --- | --- | --- | --- |
 | `core/api/auth.py` in pyright's `standard` mode | `pyproject.toml` (`strict` leaves it out) | It imports django-allauth's Ninja security class, and django-allauth ships no types: strict mode asks for stubs (`reportMissingTypeStubs`). A local stub would be a second copy of allauth's API to keep in step. | django-allauth 65.23.0 (no `py.typed`) |
 | `core/api/cursor.py` in pyright's `standard` mode | `pyproject.toml` (`strict` leaves it out) | `LimitCursorPagination` calls `super().paginate_queryset()` and `super().apaginate_queryset()` to turn Ninja's invalid-cursor error into a 404. Ninja types their `queryset` as a bare `QuerySet`, so both calls are partially unknown (`reportUnknownMemberType`) whatever the subclass declares. | django-ninja 1.8.0 `ninja/pagination.py` (`CursorPagination.paginate_queryset`) |
-| `# pyright: ignore[reportIncompatibleVariableOverride]` on a factory's nested `class Meta` | `apps/users/tests/factories.py` | A nested `Meta` is a new class that replaces the base class's `Meta`, and pyright reports that by design in `standard` mode. A model avoids it by subclassing its parent's `Meta`, as Django documents: `User.Meta` extends `AbstractBaseUser.Meta` and `PermissionsMixin.Meta`, and a domain model writes `class Meta(BaseModel.Meta):`. A factory cannot: factory-boy's metaclass consumes `Meta`, so `DjangoModelFactory.Meta` does not exist at run time. | [microsoft/pyright#6814](https://github.com/microsoft/pyright/issues/6814) (as designed: "This behavior is correct, not a bug"); [typeddjango/django-stubs#748](https://github.com/typeddjango/django-stubs/issues/748); [Meta inheritance](https://docs.djangoproject.com/en/6.1/topics/db/models/#meta-inheritance) |
-| `# pyright: ignore[reportIncompatibleVariableOverride]` on `User.is_active` | `apps/users/models.py` | The field is annotated with its own type ([Model field annotations](#model-field-annotations)), and pyright in `standard` mode requires a redeclared mutable class variable to keep the base's declared type. The base's union would make ty refuse every assignment to the field. | django-stubs 6.1.2 `django-stubs/contrib/auth/base_user.pyi` (`AbstractBaseUser.is_active`) |
 | `# noqa: N801` on `class cookieAuth` | `core/api/auth.py` | Ninja names an OpenAPI security scheme after its class, and the contract publishes `cookieAuth`; a CapWords name would rename the scheme, which oasdiff reports. | django-ninja 1.8.0 `ninja/openapi/schema.py` (`operation_security` uses the class `__name__`) |
 | `# type: ignore[misc]` on a factory's `__new__` under `TYPE_CHECKING` | `apps/*/tests/factories.py` | Calling a factory class returns a model instance. factory-boy 3.3.3 types `create()` and `build()` as returning the model, but not the metaclass `__call__` behind `UserFactory(...)`, so this `__new__` tells the checkers; mypy rejects a `__new__` that returns another type. | factory-boy 3.3.3 `factory/base.py` (`FactoryMetaClass.__call__`, `BaseFactory.create`) |
 
