@@ -140,14 +140,19 @@ def _media_ranges(accept: str) -> list[tuple[str, str, dict[str, str]]]:
     return ranges
 
 
-def _precedence(main: str, sub: str, params: dict[str, str]) -> int:
+def _precedence(main: str, sub: str) -> int:
     """How specific a media range is (RFC 9110 section 12.5.1): */* 0, type/* 1,
-    type/subtype 2, with a parameter other than q 3."""
+    type/subtype 2.
+
+    A range with parameters other than q would rank above its type/subtype, but
+    the media types offered have none: with q=0 it covers nothing
+    (_refuses_only_its_variant), and above 0 it makes its type acceptable from
+    the type/subtype level just as well."""
     if main == "*":
         return 0
     if sub == "*":
         return 1
-    return 2 if set(params) <= {"q"} else 3
+    return 2
 
 
 def _covers(r_main: str, r_sub: str, main: str, sub: str) -> bool:
@@ -168,12 +173,12 @@ def _is_acceptable(
     media_type: str, ranges: list[tuple[str, str, dict[str, str]]]
 ) -> bool:
     """RFC 9110 section 12.5.1: the most specific ranges that cover a media
-    type give its weight (type/subtype with parameters, type/subtype, type/*,
-    then */*, as _precedence). It is acceptable unless all of them have q=0;
-    a media type no range covers is not acceptable. A q=0 range with
-    parameters covers none (_refuses_only_its_variant); above 0 it does. Of
-    two equally specific ranges, one above 0 and one with q=0, the media type
-    is acceptable: RFC 9110 does not define that case."""
+    type give its weight (type/subtype, type/*, then */*, as _precedence). It
+    is acceptable unless all of them have q=0; a media type no range covers is
+    not acceptable. A q=0 range with parameters covers none
+    (_refuses_only_its_variant); above 0 it does. Of two equally specific
+    ranges, one above 0 and one with q=0, the media type is acceptable: RFC
+    9110 does not define that case."""
     main, _, sub = media_type.partition("/")
     covering = [
         r
@@ -182,11 +187,11 @@ def _is_acceptable(
     ]
     if not covering:
         return False
-    top = max(_precedence(*r) for r in covering)
+    top = max(_precedence(r_main, r_sub) for r_main, r_sub, _ in covering)
     return any(
         not _is_zero_weight(params.get("q", ""))
         for r_main, r_sub, params in covering
-        if _precedence(r_main, r_sub, params) == top
+        if _precedence(r_main, r_sub) == top
     )
 
 
