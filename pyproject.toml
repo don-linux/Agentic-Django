@@ -28,7 +28,7 @@ dependencies = [
   "gunicorn==27.0.1",
   "pydantic==2.14.4",
   # The settings modules read the environment through it (config/settings/env.py).
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   # Loads the root .env for local settings (config/settings/_env_file.py); also a
   # dependency of pydantic-settings.
   "python-dotenv==1.2.4",
