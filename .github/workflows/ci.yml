@@ -116,8 +116,8 @@ jobs:
       # The oasdiff CLI pinned by version and checksum, like gitleaks.
       - name: Install oasdiff
         env:
-          OASDIFF_VERSION: "1.39.0"
-          OASDIFF_SHA256: "71a85930728f367a2086077b7ae1411319421549d18473a3e8258b6451520433"
+          OASDIFF_VERSION: "1.41.0"
+          OASDIFF_SHA256: "96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7"
         run: |
           set -euo pipefail
           curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
