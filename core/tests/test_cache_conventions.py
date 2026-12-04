@@ -1,4 +1,4 @@
-"""Responses are never cached on the server: the parts ruff cannot check alone."""
+"""Banned APIs: ruff keeps its list, and the per-site cache stays out of MIDDLEWARE."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 PER_SITE_CACHE = "django.middleware.cache."
 
 
-def test_ruff_bans_the_response_cache_apis() -> None:
+def test_ruff_bans_the_response_cache_apis_and_django_tasks() -> None:
     pyproject = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())
     lint = pyproject["tool"]["ruff"]["lint"]
 
@@ -21,6 +21,7 @@ def test_ruff_bans_the_response_cache_apis() -> None:
     assert set(lint["flake8-tidy-imports"]["banned-api"]) >= {
         "django.views.decorators.cache.cache_page",
         "django.middleware.cache",
+        "django.tasks",
     }
 
 

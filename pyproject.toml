@@ -173,6 +173,7 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 "django.middleware.cache.CacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.UpdateCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.FetchFromCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
+"django.tasks".msg = "Background work goes through Celery: use core.tasks.enqueue_on_commit (AGENTS.md, Background tasks)."
 
 [tool.pytest]
 addopts = [
