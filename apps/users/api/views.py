@@ -55,7 +55,7 @@ class UserOut(BaseSchema):
 
     @staticmethod
     def resolve_url(obj: User, context: dict[str, Any] | None = None) -> str:
-        request = (context or {}).get("request")
+        request: HttpRequest | None = (context or {}).get("request")
         # reverse() keeps the script prefix (SCRIPT_NAME, FORCE_SCRIPT_NAME);
         # build_absolute_uri() only adds the host.
         path = reverse("api:users_get", kwargs={"id": obj.public_id})
