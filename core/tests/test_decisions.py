@@ -9,8 +9,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 DECISIONS = Path(__file__).resolve().parents[2] / "docs" / "decisions"
 RECORD = re.compile(r"(\d{4})-[a-z0-9-]+\.md")
 RECORDS = sorted(path for path in DECISIONS.glob("*.md") if RECORD.fullmatch(path.name))
@@ -38,26 +36,40 @@ def test_records_are_numbered_from_0001_without_gaps() -> None:
     assert numbers == list(range(1, len(numbers) + 1))
 
 
-@pytest.mark.parametrize("record", RECORDS, ids=lambda path: path.stem)
-def test_a_record_has_a_title_with_its_number_and_a_status(record: Path) -> None:
-    text = record.read_text()
+def test_every_record_has_a_title_with_its_number_and_a_status() -> None:
+    broken = []
+    for record in RECORDS:
+        text = record.read_text()
+        if not text.startswith(f"# {record.name[:4]}. "):
+            broken.append(f"{record.name}: the title does not start with its number")
+        if not STATUS.search(text):
+            broken.append(f"{record.name}: no '- Status:' line")
 
-    assert text.startswith(f"# {record.name[:4]}. ")
-    assert STATUS.search(text), f"{record.name} has no '- Status:' line"
+    assert RECORDS, "no decision record found"
+    assert not broken, "\n".join(broken)
 
 
-@pytest.mark.parametrize("record", RECORDS, ids=lambda path: path.stem)
-def test_the_index_lists_the_record(record: Path) -> None:
-    assert f"]({record.name})" in (DECISIONS / "README.md").read_text()
+def test_the_index_lists_every_record() -> None:
+    index = (DECISIONS / "README.md").read_text()
+    missing = [record.name for record in RECORDS if f"]({record.name})" not in index]
+
+    assert RECORDS, "no decision record found"
+    assert not missing, f"docs/decisions/README.md does not list: {missing}"
 
 
 def _history(text: str) -> list[str]:
     return HISTORY.findall(text.split("\n## Alternatives", 1)[0])
 
 
-@pytest.mark.parametrize("record", ACCEPTED, ids=lambda path: path.stem)
-def test_an_accepted_record_describes_the_current_design(record: Path) -> None:
-    assert _history(record.read_text()) == []
+def test_every_accepted_record_describes_the_current_design() -> None:
+    told = {
+        record.name: found
+        for record in ACCEPTED
+        if (found := _history(record.read_text()))
+    }
+
+    assert ACCEPTED, "no accepted decision record found"
+    assert not told, f"These accepted records tell their history: {told}"
 
 
 def test_a_record_that_tells_its_history_is_found() -> None:
