@@ -25,6 +25,9 @@ SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 LOGIN_URL = "/_allauth/app/v1/auth/login"
+# production.py reads DJANGO_MAILER_TIMEOUT, in seconds.
+DEFAULT_MAILER_TIMEOUT = 10
+CUSTOM_MAILER_TIMEOUT = 3
 
 
 def _assert_identity(message: mail.EmailMessage) -> None:
@@ -66,11 +69,11 @@ def test_production_reads_the_mailer_timeout_from_env() -> None:
     default = load_production_settings("MAILERS")["MAILERS"]["default"]["OPTIONS"]
     custom = load_production_settings(
         "MAILERS",
-        env={"DJANGO_MAILER_TIMEOUT": "3"},
+        env={"DJANGO_MAILER_TIMEOUT": str(CUSTOM_MAILER_TIMEOUT)},
     )["MAILERS"]["default"]["OPTIONS"]
 
-    assert default["timeout"] == 10  # noqa: PLR2004
-    assert custom["timeout"] == 3  # noqa: PLR2004
+    assert default["timeout"] == DEFAULT_MAILER_TIMEOUT
+    assert custom["timeout"] == CUSTOM_MAILER_TIMEOUT
 
 
 def _pending(payload: dict[str, Any], flow_id: str) -> bool:
@@ -192,7 +195,8 @@ def test_resends_are_capped_and_login_starts_a_new_flow(
     assert statuses == [HTTPStatus.OK, HTTPStatus.OK, HTTPStatus.CONFLICT]
     assert login.status_code == HTTPStatus.UNAUTHORIZED
     assert _pending(login.json(), "verify_email")
-    assert len(mail.outbox) == 4  # signup, two resends, and the new login flow  # noqa: PLR2004
+    # The signup, each resend that was accepted, and the new login flow.
+    assert len(mail.outbox) == 1 + statuses.count(HTTPStatus.OK) + 1
 
 
 def _assert_headless_body(message: mail.EmailMessage) -> None:

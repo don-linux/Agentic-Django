@@ -12,6 +12,8 @@ from core.tests.accounts import session_token
 if TYPE_CHECKING:
     from django.test import Client
 
+    from apps.users.models import User
+
 
 def _assert_json_error(response, status: HTTPStatus, code: str) -> None:
     assert response.status_code == status
@@ -64,7 +66,7 @@ def test_api_docs_json_accept_is_json_406(client) -> None:
 
 
 def test_schema_is_json_whatever_the_query_string(admin_client) -> None:
-    # The schema is JSON only (ADR 0019); a ?format= parameter changes nothing.
+    # The schema is JSON only (ADR 0014); a ?format= parameter changes nothing.
     response = admin_client.get("/api/v1/schema/?format=yaml")
 
     assert response.status_code == HTTPStatus.OK
@@ -74,12 +76,20 @@ def test_schema_is_json_whatever_the_query_string(admin_client) -> None:
 
 @pytest.mark.django_db
 def test_a_staff_token_opens_the_docs_next_to_another_users_session(
-    user_client,
+    client: Client, user: User
 ) -> None:
     # The X-Session-Token comes first, as on every API route: a non-staff
     # session cookie in the same browser does not hide a staff token.
+    client.force_login(user)
     staff_token = session_token("docs-staff@example.com", is_staff=True)
-    response = user_client.get(
-        "/api/v1/schema/", headers={"X-Session-Token": staff_token}
-    )
+    response = client.get("/api/v1/schema/", headers={"X-Session-Token": staff_token})
+    assert response.status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+def test_a_superuser_without_staff_opens_the_docs(client: Client) -> None:
+    # The rule of the API's session cookie, Ninja's SessionAuthIsStaff: staff
+    # or superuser. The admin itself still wants is_staff.
+    token = session_token("docs-root@example.com", is_superuser=True, is_staff=False)
+    response = client.get("/api/v1/schema/", headers={"X-Session-Token": token})
     assert response.status_code == HTTPStatus.OK

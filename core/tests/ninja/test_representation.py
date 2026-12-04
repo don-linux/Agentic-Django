@@ -1,7 +1,7 @@
 """docs/api.md#representation on Ninja: field types, UTC datetimes, 201 and 204.
 
 UTCDateTime and ISODate accept RFC 3339 only, the strict types of a body take
-no other JSON type (ADR 0022), decimals are strings, a 201 has its Location
+no other JSON type (ADR 0017), decimals are strings, a 201 has its Location
 from the url field, and a 204 is empty.
 """
 
@@ -16,8 +16,8 @@ from typing import Annotated
 from typing import Literal
 
 import pytest
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
-from django.http import HttpResponse  # noqa: TC002  # runtime: response argument
+from django.http import HttpRequest  # runtime: Ninja signature
+from django.http import HttpResponse  # runtime: response argument
 from ninja import Query
 from ninja import Router
 from ninja import Schema
@@ -161,7 +161,8 @@ def _client() -> TestClient:
 
 
 def _post(client: TestClient, path: str, body: dict[str, object]):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return client.post(path, json=body, content_type="application/json")
 
 
@@ -171,7 +172,7 @@ def _field_code(response, field: str) -> str:
 
 
 def test_a_datetime_without_a_time_zone_is_400(settings: Settings) -> None:
-    # RFC 3339 requires the offset; the server does not guess one (ADR 0022).
+    # RFC 3339 requires the offset; the server does not guess one (ADR 0017).
     settings.TIME_ZONE = "America/Mexico_City"
     response = _post(_client(), "/echo/", {"at": "2026-11-13T18:00:00.123456"})
     assert _field_code(response, "at") == "datetime_parsing"
@@ -232,7 +233,7 @@ def test_a_number_with_no_fraction_is_an_integer() -> None:
 def test_a_body_value_of_another_json_type_is_400(
     field: str, value: object, code: str
 ) -> None:
-    # What Pydantic's lax mode would take, and the schema forbids (ADR 0022).
+    # What Pydantic's lax mode would take, and the schema forbids (ADR 0017).
     response = _post(_client(), "/typed/", {**VALID, field: value})
     assert _field_code(response, field) == code
 
@@ -269,7 +270,7 @@ def test_an_offset_input_is_converted_to_utc() -> None:
 def test_output_datetimes_render_in_utc_with_z(settings: Settings) -> None:
     settings.TIME_ZONE = "America/Mexico_City"
     response = _client().get("/local/")
-    # Microseconds kept (ADR 0021); DjangoJSONEncoder would cut them to ms.
+    # Microseconds kept (ADR 0016); DjangoJSONEncoder would cut them to ms.
     assert response.json()["at"] == "2026-11-13T18:00:00.123456Z"
 
 

@@ -31,6 +31,7 @@ from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
+from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.cache_helpers import SESSION_URL
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
     from pytest_django.fixtures import Settings
 
-    from conftest import ThrottleRates
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
@@ -102,6 +102,7 @@ def test_expired_session_token_is_401() -> None:
         ("page=last", "page", "int_parsing"),
         ("page=0", "page", "greater_than_equal"),
         ("page=-1", "page", "greater_than_equal"),
+        ("page=1001", "page", "less_than_equal"),
         ("page_size=abc", "page_size", "int_parsing"),
         ("page_size=0", "page_size", "greater_than_equal"),
         ("page_size=-1", "page_size", "greater_than_equal"),
@@ -119,16 +120,19 @@ def test_users_list_rejects_a_malformed_page_or_page_size(
 
 
 @pytest.mark.django_db
-def test_users_list_cuts_a_page_size_above_100_and_404s_past_the_last_page(
+def test_users_list_cuts_a_page_size_above_100_and_empties_past_the_last_page(
     user: User, user_client: Client
 ) -> None:
     listed = user_client.get("/api/v1/users/?page_size=101")
     past_the_end = user_client.get("/api/v1/users/?page=2")
+    deepest = user_client.get("/api/v1/users/?page=1000")
 
     assert listed.status_code == HTTPStatus.OK
     assert listed.json()["count"] == 1
-    assert past_the_end.status_code == HTTPStatus.NOT_FOUND
-    assert past_the_end.json() == {"code": "not_found", "detail": "Not Found"}
+    assert past_the_end.status_code == HTTPStatus.OK
+    assert past_the_end.json() == {"items": [], "count": 1}
+    assert deepest.status_code == HTTPStatus.OK
+    assert deepest.json() == {"items": [], "count": 1}
 
 
 @pytest.mark.django_db
@@ -161,7 +165,7 @@ def test_staff_and_superuser_still_see_only_themselves() -> None:
     listed = client.get("/api/v1/users/")
     assert listed.status_code == HTTPStatus.OK
     assert listed.json()["count"] == 1
-    assert listed.json()["results"][0]["id"] == str(staff.public_id)
+    assert listed.json()["items"][0]["id"] == str(staff.public_id)
 
     for method in ("get", "patch"):
         request = getattr(client, method)
@@ -316,9 +320,8 @@ def test_disallowed_methods_are_rejected(
     if method in {"post", "put"}:
         kwargs = {"data": {"name": "Nope"}, "content_type": "application/json"}
     # An undeclared method is a 405 before authentication.
-    caller = Client()
-    if not anonymous:
-        caller.force_login(user)
+    headers = {} if anonymous else {"X-Session-Token": token_for(user)}
+    caller = Client(headers=headers)
     response = getattr(caller, method)(paths[path_key], **kwargs)
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
@@ -558,11 +561,11 @@ def test_patch_me_succeeds_during_a_valkey_outage(
     caplog: pytest.LogCaptureFixture,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
     request: pytest.FixtureRequest,
+    on_commit_errors: list[logging.LogRecord],
 ) -> None:
     user = verified_user("patch-outage@example.com")
-    client = Client()
-    # force_login() saves a session: log in before the outage starts.
-    client.force_login(user)
+    # The login saves the session behind the token: log in before the outage.
+    client = Client(headers={"X-Session-Token": log_in(user)})
     request.getfixturevalue("valkey_outage")
     # on_commit hooks do not run inside the pytest-django transaction unless
     # they are executed, and the log assertion below needs them.
@@ -582,6 +585,11 @@ def test_patch_me_succeeds_during_a_valkey_outage(
         record.getMessage() + " " + (record.exc_text or "") for record in caplog.records
     )
     assert "on_commit" in joined or "_replace_version" in joined
+    # What failed is the invalidation of the users after the commit: the
+    # service and the post_save receiver each register one.
+    assert on_commit_errors
+    assert all("_replace_version" in record.getMessage() for record in on_commit_errors)
+    on_commit_errors.clear()
 
 
 @pytest.mark.django_db
@@ -600,8 +608,9 @@ def test_unhandled_database_error_on_the_users_list_is_a_json_500(
     def fail(self: object, sql: object, params: object = None) -> None:
         raise exc
 
-    client = Client(raise_request_exception=False)
-    client.force_login(user)
+    client = Client(
+        raise_request_exception=False, headers={"X-Session-Token": token_for(user)}
+    )
     with monkeypatch.context() as patch:
         patch.setattr("django.db.backends.utils.CursorWrapper.execute", fail)
         response = client.get("/api/v1/users/")
@@ -617,16 +626,11 @@ def test_unhandled_database_error_on_the_users_list_is_a_json_500(
 
 
 @pytest.mark.django_db
-def test_users_me_returns_429_with_retry_after(
-    user: User, throttle_rates: ThrottleRates
-) -> None:
-    throttle_rates({"user": "2/min", "anon": "100/min"})
-    client = Client()
-    client.force_login(user)
-
-    assert client.get(ME_URL).status_code == HTTPStatus.OK
-    assert client.get(ME_URL).status_code == HTTPStatus.OK
-    response = client.get(ME_URL)
+@pytest.mark.usefixtures("throttled_api")
+def test_users_me_returns_429_with_retry_after(user_client: Client) -> None:
+    assert user_client.get(ME_URL).status_code == HTTPStatus.OK
+    assert user_client.get(ME_URL).status_code == HTTPStatus.OK
+    response = user_client.get(ME_URL)
 
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     assert response.json()["code"] == "throttled"

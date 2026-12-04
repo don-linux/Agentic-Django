@@ -15,20 +15,13 @@
             "in": "query",
             "name": "page",
             "schema": {
-              "anyOf": [
-                {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "A page number within the paginated result set.",
-              "title": "Page"
+              "default": 1,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
             },
-            "required": false,
-            "description": "A page number within the paginated result set."
+            "required": false
           },
           {
             "in": "query",
@@ -43,11 +36,9 @@
                   "type": "null"
                 }
               ],
-              "description": "Number of results to return per page.",
               "title": "Page Size"
             },
-            "required": false,
-            "description": "Number of results to return per page."
+            "required": false
           }
         ],
         "responses": {
@@ -117,16 +108,6 @@
               }
             }
           },
-          "404": {
-            "description": "Not found or not visible, a page past the last one, or a cursor the server did not issue.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Validation error; `fields` lists each error.",
             "content": {
@@ -153,8 +134,8 @@
     },
     "/api/v1/users/me/": {
       "get": {
-        "operationId": "users_me_retrieve",
-        "summary": "Retrieve the current user",
+        "operationId": "users_me_get",
+        "summary": "Get the current user",
         "parameters": [],
         "responses": {
           "200": {
@@ -237,8 +218,8 @@
         ]
       },
       "patch": {
-        "operationId": "users_me_partial_update",
-        "summary": "Partially update the current user",
+        "operationId": "users_me_update",
+        "summary": "Update the current user",
         "parameters": [],
         "responses": {
           "200": {
@@ -343,15 +324,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UserUpdateIn"
-                  }
-                ]
+                "$ref": "#/components/schemas/UserUpdateIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "security": [
           {
@@ -365,8 +342,8 @@
     },
     "/api/v1/users/{id}/": {
       "get": {
-        "operationId": "users_retrieve",
-        "summary": "Retrieve a user",
+        "operationId": "users_get",
+        "summary": "Get a user",
         "parameters": [
           {
             "in": "path",
@@ -470,8 +447,8 @@
         ]
       },
       "patch": {
-        "operationId": "users_partial_update",
-        "summary": "Partially update a user",
+        "operationId": "users_update",
+        "summary": "Update a user",
         "parameters": [
           {
             "in": "path",
@@ -597,15 +574,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "allOf": [
-                  {
-                    "$ref": "#/components/schemas/UserUpdateIn"
-                  }
-                ]
+                "$ref": "#/components/schemas/UserUpdateIn"
               }
             }
           },
-          "required": false
+          "required": true
         },
         "security": [
           {
@@ -623,17 +596,11 @@
       "PageNumberIn": {
         "properties": {
           "page": {
-            "anyOf": [
-              {
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A page number within the paginated result set.",
-            "title": "Page"
+            "default": 1,
+            "maximum": 1000,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
           },
           "page_size": {
             "anyOf": [
@@ -645,7 +612,6 @@
                 "type": "null"
               }
             ],
-            "description": "Number of results to return per page.",
             "title": "Page Size"
           }
         },
@@ -654,47 +620,21 @@
       },
       "PagedUserOut": {
         "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "next": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "format": "uri",
-            "title": "Next"
-          },
-          "previous": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "format": "uri",
-            "title": "Previous"
-          },
-          "results": {
+          "items": {
             "items": {
               "$ref": "#/components/schemas/UserOut"
             },
-            "title": "Results",
+            "title": "Items",
             "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
           }
         },
         "required": [
-          "count",
-          "next",
-          "previous",
-          "results"
+          "items",
+          "count"
         ],
         "title": "PagedUserOut",
         "type": "object"
@@ -778,6 +718,7 @@
       },
       "UserUpdateIn": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "name": {
             "maxLength": 255,

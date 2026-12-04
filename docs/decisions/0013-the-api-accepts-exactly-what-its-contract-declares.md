@@ -1,8 +1,7 @@
-# 0018. The API accepts exactly what its contract declares
+# 0013. The API accepts exactly what its contract declares
 
 - Status: Accepted
 - Date: 2026-11-23
-- Supersedes: [0016](0016-api-checked-against-openapi-with-schemathesis.md)
 
 ## Context
 
@@ -19,8 +18,8 @@
 
 The server accepts exactly what `docs/openapi.json` declares, and the schema declares everything the server requires:
 
-- **List parameters.** `page` and `page_size` are whole numbers of at least 1, as in Ninja's `PageNumberPagination`. Anything else is a 400 `validation_error`, which list operations declare. A `page_size` above 100 is cut to 100, as Ninja does, and a page past the last one is a 404.
-- **Request bodies.** A value of another JSON type is a 400 ([0022](0022-request-fields-validate-strictly.md)). A read-only key such as `id` is `unknown_field` like any other key. Strings are stored as sent, so `maxLength` counts every character.
+- **List parameters.** `page` and `page_size` are whole numbers of at least 1, as in Ninja's `PageNumberPagination`, and `page` is at most 1000 ([0016](0016-contract-details-the-template-keeps.md)). Anything else is a 400 `validation_error`, which list operations declare. A `page_size` above 100 is cut to 100, and a page past the last one is a 200 with no items, as Ninja does.
+- **Request bodies.** A value of another JSON type is a 400 ([0017](0017-request-fields-validate-strictly.md)). A read-only key such as `id` is `unknown_field` like any other key. Strings are stored as sent, so `maxLength` counts every character.
 - **Validation order.** Ninja validates the path, the query and the body before the view looks anything up, so an invalid request is a 400 whether or not the object exists.
 - **The conformance test.** `core/tests/test_openapi_conformance.py` runs every schemathesis check with no `filter_failure`. Its generation settings are:
   - `allow-x00` off. PostgreSQL text cannot store NUL, so every input schema refuses `\x00` with `null_characters_not_allowed`. schemathesis documents this setting for servers and drivers that reject NUL bytes, and a `pattern` in the schema would be a breaking change (oasdiff `request-property-pattern-added`).
@@ -32,7 +31,7 @@ See [api.md#contract-conformance](../api.md#contract-conformance).
 ## Consequences
 
 - A conformance failure is a server bug or a schema bug. There is no exception list to grow.
-- `minimum: 1` on `page` and `page_size` sits inside `anyOf[integer, null]`, which oasdiff 1.39.0 does not report. The parameters stay nullable, because removing `null` is an oasdiff ERR.
+- The schema publishes the ranges as Ninja's inputs declare them: `page` is an integer with `minimum: 1` and `maximum: 1000`, and `page_size` is `anyOf[integer, null]` with `minimum: 1` on the integer.
 - NUL and lone surrogates are tested directly (`core/tests/ninja/test_storable_text.py`), because schemathesis generates neither.
 
 ## Alternatives

@@ -6,9 +6,9 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 
 - **Python 3.14** and **Django 6.1**, installed and locked with **uv**
 - **Django Ninja**, with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`)
-- Type checked with **pyright** (standard) and **mypy** with the django-stubs plugin ([docs/typing.md](docs/typing.md))
+- Type checked with **ty** on the whole repository, **mypy** with the django-stubs plugin, and **pyright** in strict mode on the API layer and the Sentry hooks ([docs/typing.md](docs/typing.md))
 - **django-allauth** in headless mode: signup, login, email verification by code, and password reset over JSON
-- **PostgreSQL 18**
+- **PostgreSQL 19**
 - **Valkey**, on by default: cache, session cache (`cached_db`), and the Celery broker
 - **Celery**, wired, with a worker that runs by default. The only shipped task is `core.ping`; there are no business tasks
 - **Gunicorn** and **WhiteNoise** in production
@@ -19,7 +19,7 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 
 ## Start here
 
-- After copying the repo, follow the ordered checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). It starts with renaming the placeholders (`project`, `Project`, `project-name`, `example.com`, …) with the `personalize-django-template` skill.
+- After *Use this template* on GitHub, or a folder copy, follow the ordered checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). It starts with renaming the placeholders (`project`, `Project`, `project-name`, `example.com`, …) with the `personalize-django-template` skill.
 - Development: [docs/development.md](docs/development.md)
 - Production: [docs/deploy.md](docs/deploy.md)
 - Documentation index: [docs/README.md](docs/README.md)

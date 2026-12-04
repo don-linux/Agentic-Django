@@ -19,6 +19,7 @@ from django.test import Client
 
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import token_for
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
@@ -31,9 +32,9 @@ ME = "/api/v1/users/me/"
 
 
 def _client(user: User) -> Client:
-    client = Client(raise_request_exception=False)
-    client.force_login(user)
-    return client
+    return Client(
+        raise_request_exception=False, headers={"X-Session-Token": token_for(user)}
+    )
 
 
 @pytest.mark.parametrize("debug", [False, True])

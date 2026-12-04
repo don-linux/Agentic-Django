@@ -161,7 +161,7 @@ def test_every_test_carries_the_marker_of_its_directory(
     [
         ("apps/users/tests/http/test_views.py", "http"),
         ("core/tests/ninja/test_schema.py", "ninja"),
-        ("core/tests/ninja/adapters.py", "ninja"),
+        ("core/tests/ninja/fixtures.py", "ninja"),
         ("core/tests/test_net.py", None),
         # An app or a module that is only named http or ninja is no layer.
         ("apps/http/tests/test_views.py", None),
@@ -197,7 +197,7 @@ def test_the_framework_check_flags_every_way_of_importing_it(source: str) -> Non
         "from .ninja import helper\n",
         'NINJA_DEFAULT_THROTTLE_RATES = {"anon": "60/min"}\n',
         '"""Never `from ninja import NinjaAPI` here."""\n',
-        'pytest_plugins = ["core.tests.ninja.adapters"]\n',
+        'pytest_plugins = ["core.tests.ninja.fixtures"]\n',
     ],
 )
 def test_the_framework_check_accepts_django_and_project_imports(source: str) -> None:
@@ -220,7 +220,7 @@ def test_the_ninja_package_check_flags_imports_from_tests_ninja(source: str) -> 
     "source",
     [
         # A string names the plugin: loading it is not an import.
-        'pytest_plugins = ["core.tests.ninja.adapters"]\n',
+        'pytest_plugins = ["core.tests.ninja.fixtures"]\n',
         "from apps.users.api.views import users_list\n",
         "from core.tests.routes import _routes\n",
     ],
@@ -249,7 +249,7 @@ def test_the_test_import_check_flags_every_way_of_importing_one(source: str) -> 
         "from core.tests.cache_helpers import _login\n",
         "from apps.users.tests.factories import UserFactory\n",
         "from django.test import Client\n",
-        "from conftest import ThrottleRates\n",
+        "from conftest import TrustedProxies\n",
         'ROOT_URLCONF = "core.tests.ninja.test_schema"\n',
     ],
 )

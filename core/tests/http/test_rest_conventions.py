@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.test import override_settings
-from django.urls import get_resolver
 
+from core.tests.accounts import token_for
 from core.tests.routes import _routes
+from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -67,10 +68,9 @@ def test_api_responses_are_not_cacheable_by_default(
     *,
     authenticated: bool,
 ) -> None:
-    if authenticated:
-        client.force_login(user)
+    headers = {"X-Session-Token": token_for(user)} if authenticated else {}
 
-    response = client.get("/api/v1/users/me/")
+    response = client.get("/api/v1/users/me/", headers=headers)
 
     cache_control = response.headers["Cache-Control"]
     assert "no-store" in cache_control
@@ -105,7 +105,7 @@ def route_naming_problems(routes: list[str]) -> list[str]:
 
 
 def test_api_routes_are_kebab_case_with_trailing_slash() -> None:
-    routes = _routes(get_resolver().url_patterns)
+    routes = _routes(root_urlpatterns())
 
     assert any(route.startswith("api/v1/users/") for route in routes)
     assert route_naming_problems(routes) == []

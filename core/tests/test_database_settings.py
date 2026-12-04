@@ -13,6 +13,7 @@ from core.tests.production_settings import load_settings
 
 # Production keeps connections for a minute; a URL's port is an int, not a string.
 CONN_MAX_AGE_SECONDS = 60
+CONNECT_TIMEOUT_SECONDS = 5
 URL_PORT = 5433
 VARS_PASSWORD = "vars-password-ok"  # noqa: S105
 URL_PASSWORD = "url-pass"  # noqa: S105
@@ -21,7 +22,9 @@ RESERVED_CHARACTERS = "p@ss:w/#"
 
 
 def test_connect_timeout_is_set() -> None:
-    assert settings.DATABASES["default"]["OPTIONS"]["connect_timeout"] == 5  # noqa: PLR2004
+    options = settings.DATABASES["default"]["OPTIONS"]
+
+    assert options["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
 
 
 @pytest.mark.parametrize(
@@ -54,7 +57,7 @@ def test_production_bounds_connections_and_queries() -> None:
     assert database["NAME"] == "tests"
     assert database["USER"] == "tests"
     assert database["PASSWORD"] == PRODUCTION_ENV["POSTGRES_PASSWORD"]
-    assert database["OPTIONS"]["connect_timeout"] == 5  # noqa: PLR2004
+    assert database["OPTIONS"]["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
     assert database["OPTIONS"]["options"] == "-c statement_timeout=30000"
 
 

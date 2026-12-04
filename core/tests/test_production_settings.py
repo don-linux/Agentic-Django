@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +13,8 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings.guards import MIN_SECRET_KEY_LENGTH
 from config.settings.guards import MIN_SECRET_KEY_UNIQUE_CHARACTERS
 from config.settings.guards import assert_production_hosts
-from config.settings.guards import assert_production_secrets
 from core.tests.guard_values import STRONG_KEY
-from core.tests.guard_values import VALID_SECRETS as VALID
+from core.tests.guard_values import secrets_guard
 from core.tests.production_settings import BASE_DIR
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
@@ -22,15 +22,16 @@ from core.tests.production_settings import load_settings
 # Production's HSTS max-age until the operator ramps it (docs/security.md#hsts).
 DEFAULT_HSTS_SECONDS = 60
 
-VALID_HOSTS: dict[str, Any] = {
-    "allowed_hosts": ["api.tests.invalid"],
-    "csrf_trusted_origins": ["https://app.tests.invalid"],
-}
+hosts_guard = partial(
+    assert_production_hosts,
+    allowed_hosts=["api.tests.invalid"],
+    csrf_trusted_origins=["https://app.tests.invalid"],
+)
 
 
 def _assert_rejected(match: str, **overrides: Any) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
-        assert_production_secrets(**{**VALID, **overrides})
+        secrets_guard(**overrides)
     for value in overrides.values():
         if isinstance(value, str) and value:
             # Messages name the variable but never echo the secret.
@@ -39,21 +40,19 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
 
 def _assert_hosts_rejected(match: str, **overrides: Any) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
-        assert_production_hosts(**{**VALID_HOSTS, **overrides})
+        hosts_guard(**overrides)
     for value in overrides.values():
         if isinstance(value, str) and value:
             assert value not in str(excinfo.value)
 
 
 def test_valid_settings_pass() -> None:
-    assert_production_secrets(**VALID)
-    assert_production_hosts(**VALID_HOSTS)
+    secrets_guard()
+    hosts_guard()
 
 
 def test_valid_fallback_passes() -> None:
-    assert_production_secrets(
-        **{**VALID, "secret_key_fallbacks": [STRONG_KEY[::-1]]},
-    )
+    secrets_guard(secret_key_fallbacks=[STRONG_KEY[::-1]])
 
 
 def test_a_weak_secret_key_is_rejected_even_with_a_valid_fallback() -> None:
@@ -69,7 +68,7 @@ def test_a_secret_key_of_exactly_the_minimum_length_passes() -> None:
     key = ("Ab1-c" * MIN_SECRET_KEY_LENGTH)[:MIN_SECRET_KEY_LENGTH]
     assert len(set(key)) >= MIN_SECRET_KEY_UNIQUE_CHARACTERS
 
-    assert_production_secrets(**{**VALID, "secret_key": key})
+    secrets_guard(secret_key=key)
 
 
 @pytest.mark.parametrize(
@@ -119,7 +118,7 @@ def test_empty_db_password_is_rejected() -> None:
 
 def test_unset_db_password_is_allowed() -> None:
     # No password at all: peer auth or a DATABASE_URL without one.
-    assert_production_secrets(**{**VALID, "db_password": None})
+    secrets_guard(db_password=None)
 
 
 def test_wildcard_allowed_hosts_is_rejected() -> None:
@@ -157,7 +156,7 @@ def test_example_or_empty_allowed_hosts_are_rejected(
     ],
 )
 def test_real_or_reserved_test_hosts_pass(allowed_hosts: list[str]) -> None:
-    assert_production_hosts(**{**VALID_HOSTS, "allowed_hosts": allowed_hosts})
+    hosts_guard(allowed_hosts=allowed_hosts)
 
 
 @pytest.mark.parametrize(
@@ -180,14 +179,12 @@ def test_example_csrf_origins_are_rejected(
 
 def test_empty_csrf_origins_pass() -> None:
     # Token-only or same-origin clients may not need a cross-origin CSRF list.
-    assert_production_hosts(**{**VALID_HOSTS, "csrf_trusted_origins": []})
+    hosts_guard(csrf_trusted_origins=[])
 
 
 def test_all_problems_are_reported_together() -> None:
     with pytest.raises(ImproperlyConfigured) as excinfo:
-        assert_production_secrets(
-            **{**VALID, "secret_key": "change-me", "admin_url": "admin/"},
-        )
+        secrets_guard(secret_key="change-me", admin_url="admin/")  # noqa: S106
     message = str(excinfo.value)
     assert "DJANGO_SECRET_KEY" in message
     assert "DJANGO_ADMIN_URL" in message

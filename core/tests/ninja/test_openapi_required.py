@@ -17,9 +17,9 @@ def test_request_components_keep_their_own_required_list() -> None:
     assert "required" not in body or "name" not in body.get("required", [])
 
 
-def test_a_page_always_has_its_links_even_when_they_are_null() -> None:
+def test_a_page_requires_its_items_and_count() -> None:
     page = _schema()["components"]["schemas"]["PagedUserOut"]
-    assert set(page["required"]) == {"count", "next", "previous", "results"}
+    assert set(page["required"]) == {"items", "count"}
 
 
 def test_a_declared_optional_field_stays_optional() -> None:

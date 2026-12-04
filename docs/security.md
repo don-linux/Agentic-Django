@@ -10,7 +10,7 @@ The production container refuses to start while a secret still has an example or
 - `VALKEY_URL` and `VALKEY_PASSWORD` are both required. The URL starts with `redis://` or `rediss://` and carries no credentials; a `rediss://` URL must end with `?ssl_cert_reqs=required`. The password has at least 32 characters, no `change-me`, and no quote, backslash or line break (Compose writes it into `valkey.conf`). `VALKEY_CACHE_DB` and `VALKEY_BROKER_DB` must differ.
 - Celery must reach a real worker: eager mode off, and a broker on `redis://` or `rediss://`. A `rediss://` broker must verify the certificate (`ssl_cert_reqs=required`), also when `CELERY_BROKER_URL` is set by hand.
 - `DJANGO_ALLOWED_HOSTS` must be set, and no entry may contain `*` or be an example domain (`example.com`, `example.org`, `example.net` or a subdomain of one) or `localhost`. Reserved test names (`.invalid`, `.test`) are accepted, for CI and tests.
-- Each `DJANGO_CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS` entry is an `https://` origin with no path, not an example domain or `localhost`. `CORS_ALLOWED_ORIGINS` is the browser frontend's origin, like `FRONTEND_URL`. `DJANGO_CSRF_TRUSTED_ORIGINS` names only a frontend that writes with the session cookie: API clients send `X-Session-Token`, which CSRF does not apply to. Both may stay empty.
+- Each `DJANGO_CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS` entry is an `https://` origin with no path, not an example domain or `localhost`. `CORS_ALLOWED_ORIGINS` is the browser frontend's origin, like `FRONTEND_URL`. `DJANGO_CSRF_TRUSTED_ORIGINS` names only the origin of a staff tool that writes with the session cookie: the API takes the cookie from staff and superusers only, and every other client sends `X-Session-Token`, which CSRF does not apply to. Both may stay empty.
 - `DJANGO_DEFAULT_FROM_EMAIL` and `FRONTEND_URL` must be real: not empty, not an example domain, and `FRONTEND_URL` uses `https://` ([email.md](email.md#how-it-works)).
 - HSTS must stay valid as it ramps ([HSTS](#hsts)).
 
@@ -121,6 +121,8 @@ django-axes guards only the Django admin login: 5 failures for one username and 
 - The admin login form posts the field `username`, even though it holds the email.
 
 ### Admin permissions
+
+The API's session cookie (`core.api.auth.cookieAuth`, Ninja's `SessionAuthIsStaff`) and the API docs take a staff member or a superuser; the session of anyone else is no credential, a 401. A superuser without `is_staff` can therefore use the API and its docs from a browser, but not the admin, which wants `is_staff` (`AdminSite.has_permission`).
 
 Only a superuser grants or removes privileges. For staff without `is_superuser`, the user admin shows `is_staff`, `is_superuser`, groups and permissions read-only, refuses to change any staff or superuser account (their own included), and its "Deactivate selected users" and "Reactivate selected users" actions skip them. One gap remains in Django's group admin: a staff user who may change groups (`auth.change_group`) can add permissions to a group they belong to. Grant that permission only to superusers.
 

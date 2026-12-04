@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.db.models.deletion import Collector
 from django.test import Client
 from django.utils import timezone
 
@@ -49,17 +48,10 @@ def test_a_delete_invalidates(cache_writes: CacheWrites) -> None:
     doomed = UserFactory()
     before = _current_version()
 
-    # User.delete() is blocked; the hard_delete_user path deletes through a
-    # Collector, which still sends post_delete.
+    # User.delete() is blocked; hard_delete_user deletes through
+    # UserQuerySet.hard_delete(), which still sends post_delete.
     with cache_writes():
-        collector = Collector(using="default")
-        # django-stubs 6.1.2 types collect() as
-        # _IndexableCollection[Model | None], a Protocol whose __getitem__
-        # also takes `index` by name; typeshed's list and tuple take it
-        # positional-only, so Pyright 1.1.414 does not treat list[User] or
-        # tuple[User] as that protocol.
-        collector.collect([doomed])  # pyright: ignore[reportArgumentType]
-        collector.delete()
+        User.objects.get_queryset().filter(pk=doomed.pk).hard_delete()
 
     assert _current_version() != before
 

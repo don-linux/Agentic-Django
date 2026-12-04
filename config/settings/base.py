@@ -39,10 +39,9 @@ USE_I18N = False
 USE_TZ = True
 
 
+default_database: dict[str, Any]
 if _env.DATABASE_URL is not None:
-    default_database: dict[str, Any] = {
-        **dj_database_url.parse(_env.DATABASE_URL.get_secret_value())
-    }
+    default_database = {**dj_database_url.parse(_env.DATABASE_URL.get_secret_value())}
 else:
     default_database = {
         "ENGINE": "django.db.backends.postgresql",
@@ -314,9 +313,9 @@ AUTH_USER_MODEL = "users.User"
 PASSWORD_HASHERS = [
     # Django's Argon2 with the cost below (core/hashers.py).
     "core.hashers.Argon2PasswordHasher",
+    # Verifies PBKDF2 hashes, Django's default, such as those of a database
+    # moved from a project on Django's settings.
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
-    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
-    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
 ]
 # Argon2 cost. Defaults are Django 6.1's (time 2, 102400 KiB, parallelism 8). Each
 # concurrent hash allocates ARGON2_MEMORY_COST_KIB; on a 1-2 GB server consider the
@@ -565,7 +564,11 @@ NINJA_DESCRIPTION = (
 )
 NINJA_VERSION = "1.0.0"
 NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
-NINJA_PAGINATION_CLASS = "core.api.pagination.LimitPageNumberPagination"
+# Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
+# most 100. core.api.pagination.MAX_PAGE caps the page number.
+NINJA_PAGINATION_CLASS = "core.api.pagination.PageNumberPagination"
+NINJA_PAGINATION_PER_PAGE = 20
+NINJA_MAX_PER_PAGE_SIZE = 100
 NINJA_NUM_PROXIES = TRUSTED_PROXY_COUNT
 NINJA_DEFAULT_THROTTLE_RATES = {
     "anon": _env.DJANGO_THROTTLE_ANON_RATE,
@@ -574,9 +577,6 @@ NINJA_DEFAULT_THROTTLE_RATES = {
 }
 # A bad rate is a 500 on every request: refuse it at startup.
 assert_throttle_rates(NINJA_DEFAULT_THROTTLE_RATES)
-
-# Deepest page LimitPageNumberPagination serves; deeper pages are a 404.
-API_MAX_PAGE_NUMBER = _env.DJANGO_API_MAX_PAGE_NUMBER
 
 CORS_URLS_REGEX = r"^/(api|_allauth)/.*$"
 CORS_ALLOWED_ORIGINS = _env.CORS_ALLOWED_ORIGINS

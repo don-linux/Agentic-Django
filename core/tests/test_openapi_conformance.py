@@ -15,7 +15,7 @@ Every check runs and no failure is filtered out: the API accepts exactly what
 the schema declares. A new endpoint is covered as soon as it is in the schema;
 a new detail route also adds its factory to OWNED_IDS.
 A failure prints the curl command that reproduces it. See
-docs/api.md#contract-conformance and ADR 0018.
+docs/api.md#contract-conformance and ADR 0013.
 """
 
 from __future__ import annotations
@@ -25,11 +25,14 @@ from typing import TYPE_CHECKING
 import pytest
 import schemathesis
 from django.core.wsgi import get_wsgi_application
+from django.test import Client
 from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
 from core.tests.accounts import session_token
+from core.tests.conformance import GENERATION
+from core.tests.conformance import acceptance_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -39,6 +42,7 @@ if TYPE_CHECKING:
     from schemathesis.schemas import BaseSchema
 
 CALLER = "conformance@example.com"
+SCHEMA_URL = "/api/v1/schema/"
 # One factory per resource with a detail route: given the caller, it returns
 # the public id of an object the caller can see, creating it if needed. Half of
 # the requests to a detail route draw from these ids (a 2xx when the id fits
@@ -67,32 +71,16 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
     owned_ids = [factory(caller) for factory in OWNED_IDS]
     # schemathesis sends its requests with the Host header "localhost".
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
+    served = Client(headers={"X-Session-Token": staff_token}).get(SCHEMA_URL).json()
     config = schemathesis.Config.from_dict(
         {
-            "generation": {
-                # The test sends a real session token; generated credentials would
-                # only be noise. ignored_auth still probes without it.
-                "with-security-parameters": False,
-                # PostgreSQL text cannot store NUL, so the API refuses \x00 in a
-                # string (null_characters_not_allowed). schemathesis documents
-                # this switch for servers and drivers that reject NUL bytes; a
-                # pattern in the schema instead would be an oasdiff ERR
-                # (request-property-pattern-added). See ADR 0018.
-                "allow-x00": False,
-            },
-            # A valid request may meet state the generator cannot know. Its
-            # defaults already take a conflict with stored data (409); add a
-            # deprecated operation past its sunset (410) and an If-Match that
-            # names another version (412). 5xx stays a failure of
-            # not_a_server_error (docs/api.md#contract-conformance).
-            "checks": {
-                "positive_data_acceptance": {
-                    "expected-statuses": [
-                        *("2xx", "3xx", "401", "403", "404", "409"),
-                        *("410", "412", "429", "5xx"),
-                    ]
-                }
-            },
+            "generation": GENERATION,
+            # A valid request may meet state the generator cannot know: a
+            # conflict with stored data (409) on any operation, a sunset (410)
+            # on a deprecated one that declares it, a stale If-Match (412) on
+            # one that takes it. Read from the served schema; 5xx stays a
+            # failure of not_a_server_error (docs/api.md#contract-conformance).
+            **acceptance_config(served),
             # Half of the positive requests to a detail route use an id the caller
             # can see (OWNED_IDS); the rest are unknown ids, which must be 404.
             "dictionaries": {"caller": {"values": owned_ids}},
@@ -100,7 +88,7 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
         }
     )
     return schemathesis.openapi.from_wsgi(
-        "/api/v1/schema/",
+        SCHEMA_URL,
         get_wsgi_application(),
         config=config,
         headers={"X-Session-Token": staff_token, "Accept": "application/json"},

@@ -1,4 +1,4 @@
-# 0009. Bruno scripts store values with bru.setVar
+# 0007. Bruno scripts store values with bru.setVar
 
 - Status: Accepted
 - Date: 2026-11-18

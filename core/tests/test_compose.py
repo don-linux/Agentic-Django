@@ -336,6 +336,29 @@ def test_development_runs_as_the_host_user(development: dict[str, Any]) -> None:
     assert {"HOST_UID=1000", "HOST_GID=1000"} <= set(example)
 
 
+def _dockerfile_env(path: str) -> dict[str, str]:
+    text = (BASE_DIR / path).read_text().replace("\\\n", " ")
+    env: dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("ENV "):
+            for token in shlex.split(line.removeprefix("ENV ")):
+                name, _, value = token.partition("=")
+                env[name] = value
+    return env
+
+
+def test_development_image_names_the_environment_the_checkers_read() -> None:
+    # The checkout is bind-mounted at /app with the host's own .venv inside it.
+    # ty reads VIRTUAL_ENV, then .venv under the project: without the variable it
+    # takes the host's environment, or stops on a stale one ("Invalid local
+    # virtual environment"), instead of the image's.
+    env = _dockerfile_env("docker/dev/Dockerfile")
+
+    assert env.get("VIRTUAL_ENV"), "docker/dev/Dockerfile must set VIRTUAL_ENV"
+    assert env["VIRTUAL_ENV"] == env["UV_PROJECT_ENVIRONMENT"]
+    assert env["PATH"].startswith(f"{env['VIRTUAL_ENV']}/bin:")
+
+
 def test_development_waits_for_its_dependencies_and_forwards_signals(
     development: dict[str, Any],
 ) -> None:
@@ -566,8 +589,46 @@ def test_pre_commit_and_pyproject_pin_the_same_version(
     assert pins == revs
 
 
-def test_devcontainer_leaves_pyright_to_the_project_config() -> None:
-    # [tool.pyright] in pyproject.toml decides the checks, in the editor too.
+def _check_overrides(settings: list[str]) -> list[str]:
+    return [
+        key
+        for key in settings
+        if "typeCheckingMode" in key or key.startswith("ty.configuration")
+    ]
+
+
+def test_the_editor_leaves_the_checks_to_the_project_config() -> None:
+    # [tool.ty] and [tool.pyright] in pyproject.toml decide the checks, in the
+    # editor too.
     data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-    settings = data["customizations"]["vscode"]["settings"]
-    assert not [key for key in settings if "typeCheckingMode" in key]
+    settings = [
+        *data["customizations"]["vscode"]["settings"],
+        *_load_jsonc(BASE_DIR / ".vscode/settings.json"),
+    ]
+    assert _check_overrides(settings) == []
+
+
+def test_an_editor_setting_that_overrides_the_checks_is_found() -> None:
+    settings = [
+        "python.analysis.typeCheckingMode",
+        "ty.configuration",
+        "ty.configurationFile",
+        "ty.importStrategy",
+    ]
+    assert _check_overrides(settings) == settings[:3]
+
+
+def test_the_editor_runs_the_pinned_ty() -> None:
+    # ty is the language server (pyright strict runs in scripts/check.sh lint and
+    # CI). The extension runs the ty that uv.lock pins, found through the
+    # interpreter in /opt/venv, not the one it bundles: the editor reports what
+    # the lint reports.
+    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
+    vscode = data["customizations"]["vscode"]
+    recommended = _load_jsonc(BASE_DIR / ".vscode/extensions.json")
+    assert "astral-sh.ty" in vscode["extensions"]
+    assert "astral-sh.ty" in recommended["recommendations"]
+    assert not [name for name in vscode["extensions"] if "pyright" in name.lower()]
+    assert vscode["settings"]["python.defaultInterpreterPath"] == "/opt/venv/bin/python"
+    workspace = _load_jsonc(BASE_DIR / ".vscode/settings.json")
+    assert workspace["ty.importStrategy"] == "fromEnvironment"

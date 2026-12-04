@@ -9,7 +9,7 @@ The template is changed by people and by coding agents, often months apart. The 
 
 ## Decision
 
-Each decision that shapes the template gets a short record in `docs/decisions/`, numbered, in the format of [template.md](template.md), and listed in [README.md](README.md). Records are never rewritten; a new record supersedes an old one.
+Each decision that shapes the template gets a short record in `docs/decisions/`, numbered, in the format of [template.md](template.md), and listed in [README.md](README.md). A record's decision is never rewritten: a new record supersedes it, and the old one stays, marked `Superseded by NNNN` ([README.md](README.md#writing-one)).
 
 ## Consequences
 

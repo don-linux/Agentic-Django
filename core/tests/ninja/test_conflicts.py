@@ -1,4 +1,4 @@
-"""A duplicate is a 409 the operation declares (docs/api.md#duplicates, ADR 0023).
+"""A duplicate is a 409 the operation declares (docs/api.md#duplicates, ADR 0018).
 
 The schema cannot say a value must be unused, so the 400 of full_clean() would
 reject a request the schema allows; schemathesis accepts a 409 for it. The
@@ -10,7 +10,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
+from django.http import HttpRequest  # runtime: Ninja signature
 from ninja import Router
 from ninja import Status
 from ninja.testing import TestClient
@@ -62,7 +62,8 @@ def _api_and_client() -> tuple[NinjaAPI, TestClient]:
 
 
 def _post(client: TestClient, code: str):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return client.post("/things/", json={"code": code}, content_type="application/json")
 
 

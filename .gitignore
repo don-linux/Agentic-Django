@@ -42,6 +42,7 @@ venv/
 ENV/
 
 .mypy_cache/
+.import_linter_cache/
 
 # lychee request cache (only written when --cache is passed)
 .lycheecache
@@ -186,5 +187,5 @@ credentials.json
 *.pem
 *.key
 
-# Template zips from scripts/package-template.sh (and Python sdists/wheels)
+# Python sdists and wheels (uv build)
 /dist/

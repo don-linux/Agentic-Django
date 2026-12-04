@@ -25,8 +25,8 @@ class PublicIdModel(models.Model):
     See docs/ARCHITECTURE.md#layers.
     """
 
-    # Field annotations repeat django-stubs' set/get types so pyright sees them
-    # (it does not run the mypy plugin, which also checks them against null=).
+    # Field annotations repeat django-stubs' set/get types so ty and pyright see
+    # them (they do not run the mypy plugin, which also checks them against null=).
     # See docs/typing.md#model-field-annotations.
     public_id: models.UUIDField[str | uuid.UUID, uuid.UUID] = models.UUIDField(
         default=uuid.uuid7, unique=True, editable=False

@@ -184,6 +184,30 @@ def test_the_closure_reads_the_lock() -> None:
     assert "mypy" not in _production_closure()
 
 
+def test_the_type_checkers_stay_in_the_dev_group() -> None:
+    # scripts/check.sh lint runs them; the production image never does.
+    checkers = {"ty", "mypy", "pyright", "django-stubs"}
+
+    assert checkers & _production_closure() == set()
+
+
+def test_a_type_checker_among_the_project_dependencies_is_found() -> None:
+    # The negative case: `uv add ty` without `--dev` lands in [project].
+    lock = _lock(
+        {
+            "name": "project",
+            "source": {"virtual": "."},
+            "dependencies": [{"name": "django"}, {"name": "ty"}],
+        },
+        {"name": "django", "source": {"registry": "https://pypi.org/simple"}},
+        {"name": "ty", "source": {"registry": "https://pypi.org/simple"}},
+    )
+    assert _production_closure(lock, {"project": {"name": "project"}}) == {
+        "django",
+        "ty",
+    }
+
+
 def test_the_root_package_follows_the_project_name() -> None:
     # personalize-django-template renames [project].name; uv.lock follows it.
     lock = _lock(

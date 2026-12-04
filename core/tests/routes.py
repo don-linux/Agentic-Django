@@ -3,9 +3,33 @@
 from __future__ import annotations
 
 import re
+from importlib import import_module
 
+from django.conf import settings
 from django.urls import URLPattern
 from django.urls import URLResolver
+
+
+def root_urlpatterns() -> list[URLPattern | URLResolver]:
+    """The urlpatterns of ROOT_URLCONF, the list Django resolves every path with."""
+    urlpatterns: list[URLPattern | URLResolver] = import_module(
+        settings.ROOT_URLCONF
+    ).urlpatterns
+    return urlpatterns
+
+
+def api_routes(
+    patterns: list[URLPattern | URLResolver], prefix: str = ""
+) -> list[tuple[str, str | None]]:
+    """(route, url name) of every URL pattern under /api/v1/."""
+    found: list[tuple[str, str | None]] = []
+    for pattern in patterns:
+        route = prefix + str(pattern.pattern)
+        if isinstance(pattern, URLResolver):
+            found += api_routes(pattern.url_patterns, route)
+        elif route.startswith("api/v1/"):
+            found.append((route, pattern.name))
+    return found
 
 
 def _routes(patterns: list[URLPattern | URLResolver], prefix: str = "") -> list[str]:

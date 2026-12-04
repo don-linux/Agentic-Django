@@ -26,6 +26,7 @@ from pydantic import Field
 from pydantic import PlainSerializer
 from pydantic import WithJsonSchema
 from pydantic import field_validator
+from pydantic import model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_core import PydanticKnownError
 from pydantic_core import core_schema
@@ -62,12 +63,13 @@ _UUID_PARSING: Final = "uuid_parsing"
 _INT_TYPE: Final = "int_type"
 _STRING_TYPE: Final = "string_type"
 _STRING_PATTERN_MISMATCH: Final = "string_pattern_mismatch"
+_TOO_SHORT: Final = "too_short"
 
 
 def _rfc3339_date_time(value: object) -> object:
     # Pydantic would also take a number or a numeric string (a Unix time), a
     # date alone, or a value without a time zone: none is a date-time, which
-    # the schema publishes (ADR 0022). A datetime comes from server code (a
+    # the schema publishes (ADR 0017). A datetime comes from server code (a
     # model, a response), never from JSON.
     if isinstance(value, dt.datetime):
         return value
@@ -105,7 +107,7 @@ def _as_utc(value: dt.datetime) -> dt.datetime:
 def _iso_z(value: dt.datetime) -> str:
     # ISO 8601 in UTC with "Z", microseconds kept, so a client can send the
     # value back (a filter, a comparison) without losing precision; Ninja's
-    # renderer, DjangoJSONEncoder, would cut it to milliseconds (ADR 0021).
+    # renderer, DjangoJSONEncoder, would cut it to milliseconds (ADR 0016).
     return _as_utc(value).isoformat().replace("+00:00", "Z")
 
 
@@ -321,7 +323,7 @@ class BaseFilterSchema(FilterSchema):
     """A list's filters, read from the query string with Query[...].
 
     Every field goes through storable_text, as in InputSchema. Unknown query
-    parameters stay ignored (ADR 0021). See
+    parameters stay ignored (ADR 0016). See
     docs/api.md#filtering-search-and-ordering.
     """
 
@@ -334,7 +336,7 @@ class BaseFilterSchema(FilterSchema):
 class InputSchema(Schema):
     # A body key that is not a field is a 400 unknown_field, not a typo ignored.
     # Strings are kept as sent, so maxLength applies to the value the client
-    # sent. See docs/api.md#representation and ADR 0018.
+    # sent. See docs/api.md#representation and ADR 0013.
     model_config = ConfigDict(extra="forbid")
 
     @field_validator("*")
@@ -342,6 +344,26 @@ class InputSchema(Schema):
     def reject_unstorable_text(cls, value: object) -> object:
         # Every field of every input schema; a nested one runs this itself.
         return storable_text(value)
+
+
+class PatchSchema(InputSchema):
+    # A PATCH body: every field has a default and at least one is sent. A PATCH
+    # that changes nothing is a client error, so {} is a 400 too_short,
+    # Pydantic's error for a dict below its min_length, and a missing body is
+    # Pydantic's missing. The schema publishes minProperties: 1. Views read the
+    # sent fields with model_dump(exclude_unset=True). A comment, not a
+    # docstring: Pydantic would publish a docstring as the description.
+    model_config = ConfigDict(json_schema_extra={"minProperties": 1})
+
+    @model_validator(mode="before")
+    @classmethod
+    def require_a_field(cls, data: object) -> object:
+        if data == {}:
+            raise PydanticKnownError(
+                _TOO_SHORT,
+                {"field_type": "Dictionary", "min_length": 1, "actual_length": 0},
+            )
+        return data
 
 
 class ErrorSchema(Schema):

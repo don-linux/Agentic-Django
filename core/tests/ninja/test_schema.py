@@ -1,5 +1,5 @@
 """The schema and the docs are Ninja's own views, staff-only by session or by
-X-Session-Token through NinjaAPI(docs_decorator=...) (ADR 0019)."""
+X-Session-Token through NinjaAPI(docs_decorator=...) (ADR 0014)."""
 
 from __future__ import annotations
 

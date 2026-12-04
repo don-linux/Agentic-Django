@@ -24,7 +24,6 @@ From `.env.example`. The dev Compose file passes it to the django, worker and Po
 | `DJANGO_EMAIL_SIGNATURE_NAME` | No | `Project` | Name in the account-email signature. |
 | `DJANGO_EMAIL_SUBJECT_PREFIX` | No | `[Project]` and a space | Prefix of every email subject. |
 | `DJANGO_DEFAULT_FROM_EMAIL` | No | `Project <noreply@example.com>` | Sender of every email. |
-| `DJANGO_API_MAX_PAGE_NUMBER` | No | `1000` | Deepest page a page-number list serves; deeper is a 404. |
 | `DJANGO_LOG_SQL` | No | `False` | Print every SQL query in the `runserver` console. |
 | `DJANGO_LOG_FORMAT` | No | `text` | Log lines: `text`, or `json` (one object per line). Production defaults to `json`. |
 

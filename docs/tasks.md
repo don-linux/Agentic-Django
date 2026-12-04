@@ -27,7 +27,7 @@ Add a task only when the work does not fit in a request: a report, an export, bu
 
 In development the `celery_worker` service runs the tasks. It does not reload code, so restart it after changing a task: `docker compose -f docker/dev/compose.yaml restart celery_worker`.
 
-Tests run tasks inline (`config/settings/test.py`). Test the service directly, call the task with `task.apply(kwargs=...)`, and test the enqueue by wrapping the call in `django_capture_on_commit_callbacks(execute=True)`: the task runs when the block ends. With `apply_async` patched, the same block shows one call after a commit and none after a rollback.
+Tests run tasks inline (`config/settings/test.py`). Test the service directly, call the task with `task.apply(kwargs=...)`, and test the enqueue by wrapping the call in `django_capture_on_commit_callbacks(execute=True)`: the task runs when the block ends. With `apply_async` patched, the same block shows one call after a commit and none after a rollback. The publish is a robust callback in tests too, so a task that raises is logged rather than raised; the `on_commit_errors` fixture fails the test unless it asserts on the error and clears the list ([development.md#test-fixtures](development.md#test-fixtures)).
 
 Celery's `delay_on_commit` would raise if the broker is down after the commit; `core.tasks.enqueue_on_commit` logs instead, because a 500 would tell the client that data already saved was not.
 
@@ -254,7 +254,7 @@ from apps.reports.selectors import report_run_visible
 from apps.reports.services import report_request
 from apps.users.models import User
 from core.api.auth import request_user
-from core.api.pagination import LimitPageNumberPagination
+from core.api.pagination import PageNumberPagination
 from core.api.responses import LIST_ERRORS
 from core.api.responses import LOOKUP_ERRORS
 from core.api.responses import WRITE_ERRORS
@@ -296,7 +296,7 @@ class ReportRunOut(BaseSchema):
 
 def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
     # reverse() keeps the script prefix; build_absolute_uri() adds the host.
-    path = reverse("api:report-detail", kwargs={"id": report.public_id})
+    path = reverse("api:reports_get", kwargs={"id": report.public_id})
     return request.build_absolute_uri(path) if request is not None else path
 
 
@@ -305,9 +305,8 @@ def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
     response={200: list[ReportRunOut], **LIST_ERRORS},
     openapi_extra=response_docs(LIST_ERRORS),
     operation_id="reports_list",
-    url_name="report-list",
 )
-@paginate(LimitPageNumberPagination)
+@paginate(PageNumberPagination)
 def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
     return report_run_list(user=request_user(request, User))
 
@@ -317,11 +316,10 @@ def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
     response={202: ReportRunOut, **WRITE_ERRORS},
     openapi_extra=response_docs(WRITE_ERRORS),
     operation_id="reports_create",
-    url_name="report-list",
 )
 def reports_create(
     request: HttpRequest, response: HttpResponse, body: ReportRunIn
-) -> Any:
+) -> Status[ReportRun]:
     report = report_request(user=request_user(request, User), month=body.month)
     # 202: accepted, not done. The client polls Location until the status is
     # "done" or "failed".
@@ -333,10 +331,9 @@ def reports_create(
     "/{public_id:id}/",
     response={200: ReportRunOut, **LOOKUP_ERRORS},
     openapi_extra=response_docs(LOOKUP_ERRORS),
-    operation_id="reports_retrieve",
-    url_name="report-detail",
+    operation_id="reports_get",
 )
-def reports_retrieve(request: HttpRequest, report_id: PublicIdPath) -> ReportRun:
+def reports_get(request: HttpRequest, report_id: PublicIdPath) -> ReportRun:
     return report_run_visible(user=request_user(request, User), public_id=report_id)
 ```
 

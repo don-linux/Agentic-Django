@@ -10,13 +10,19 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING
+from typing import cast
 
 import sentry_sdk
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
+
+if TYPE_CHECKING:
+    from sentry_sdk.types import Event
+    from sentry_sdk.types import Hint
+    from sentry_sdk.types import SpanJSON
 
 FILTERED = "[Filtered]"
 # Lowercase header names. Add every new custom auth or secret header here.
@@ -106,87 +112,106 @@ URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^\s/?#]*@", re.IGNORECAS
 UNSCRUBBED_SECTIONS = frozenset({"_meta", "modules"})
 
 
-def scrub_event(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
+def scrub_event(event: Event, hint: Hint) -> Event:
     """
     before_send hook: the last filter before an event leaves the process.
 
-    See docs/security.md#error-tracking for what it filters.
+    Every section is walked by name, the ones sentry-sdk's Event type does not
+    list yet included. See docs/security.md#error-tracking for what it filters.
     """
-    request = event.get("request")
-    if isinstance(request, dict):
-        headers = request.get("headers")
-        if isinstance(headers, dict):
+    sections = _as_dict(event)
+    if sections is None:
+        return event
+    request = _as_dict(sections.get("request"))
+    if request is not None:
+        headers = _as_dict(request.get("headers"))
+        if headers is not None:
             for name in headers:
                 if name.lower() in SENSITIVE_HEADERS:
                     headers[name] = FILTERED
         if "data" in request:
             request["data"] = _scrub_data(request["data"])
         request.pop("cookies", None)
-    for section in event.keys() - UNSCRUBBED_SECTIONS:
-        event[section] = _scrub_secrets(event[section])
+    for section in sections.keys() - UNSCRUBBED_SECTIONS:
+        sections[section] = _scrub_secrets(sections[section])
     return event
 
 
-def _scrub_secrets(value: Any) -> Any:
+def _as_dict(value: object) -> dict[str, object] | None:
+    # Every key is a string: sentry-sdk serializes an event before before_send
+    # (sentry_sdk/client.py, _prepare_event), and builds a span's JSON from its
+    # string-keyed attributes (sentry_sdk/traces.py, Span._to_json).
     if isinstance(value, dict):
+        return cast("dict[str, object]", value)
+    return None
+
+
+def _as_items(value: object) -> list[object] | None:
+    if isinstance(value, (list, tuple)):
+        return list(cast("list[object] | tuple[object, ...]", value))
+    return None
+
+
+def _scrub_secrets(value: object) -> object:
+    mapping = _as_dict(value)
+    if mapping is not None:
         return {
             name: FILTERED if _names_a_secret(name) else _scrub_secrets(item)
-            for name, item in value.items()
+            for name, item in mapping.items()
         }
-    if isinstance(value, (list, tuple)):
-        return [_scrub_secrets(item) for item in value]
+    items = _as_items(value)
+    if items is not None:
+        return [_scrub_secrets(item) for item in items]
     if isinstance(value, str):
         return URL_CREDENTIALS.sub(rf"\1{FILTERED}@", value)
     return value
 
 
-def scrub_span(span: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any]:
+def scrub_span(span: SpanJSON, hint: Hint) -> SpanJSON:
     """
     before_send_span hook: the last filter before a span leaves the process.
 
     Tracing is optional (SENTRY_TRACES_SAMPLE_RATE). The SDK keeps only the name and
     the attributes of what this returns; a span cannot be dropped here.
     """
-    if "name" in span:
-        span["name"] = _scrub_secrets(span["name"])
-    if "attributes" in span:
-        span["attributes"] = _scrub_attributes(span["attributes"])
+    fields = _as_dict(span)
+    if fields is None:
+        return span
+    if "name" in fields:
+        fields["name"] = _scrub_secrets(fields["name"])
+    if "attributes" in fields:
+        fields["attributes"] = _scrub_attributes(fields["attributes"])
     return span
 
 
-def _scrub_attributes(attributes: Any) -> Any:
+def _scrub_attributes(attributes: object) -> object:
     scrubbed = _scrub_secrets(attributes)
-    if isinstance(scrubbed, dict):
+    mapping = _as_dict(scrubbed)
+    if mapping is not None:
         # An attribute is named like http.request.header.x-session-token: its last
         # part is the name that counts.
-        for name in scrubbed:
-            if (
-                isinstance(name, str)
-                and name.lower().rsplit(".", 1)[-1] in SENSITIVE_NAMES
-            ):
-                scrubbed[name] = FILTERED
+        for name in mapping:
+            if name.lower().rsplit(".", 1)[-1] in SENSITIVE_NAMES:
+                mapping[name] = FILTERED
     return scrubbed
 
 
-def _names_a_secret(name: object) -> bool:
-    if not isinstance(name, str):
-        return False
+def _names_a_secret(name: str) -> bool:
     lowered = name.lower()
     return lowered in SENSITIVE_NAMES or any(
         part in lowered for part in SENSITIVE_NAME_PARTS
     )
 
 
-def _scrub_data(data: Any) -> Any:
-    if isinstance(data, dict):
+def _scrub_data(data: object) -> object:
+    mapping = _as_dict(data)
+    if mapping is not None:
         return {
-            key: FILTERED
-            if isinstance(key, str) and key.lower() in SENSITIVE_KEYS
-            else _scrub_data(value)
-            for key, value in data.items()
+            key: FILTERED if key.lower() in SENSITIVE_KEYS else _scrub_data(value)
+            for key, value in mapping.items()
         }
     if isinstance(data, list):
-        return [_scrub_data(item) for item in data]
+        return [_scrub_data(item) for item in cast("list[object]", data)]
     return data
 
 
@@ -244,6 +269,6 @@ def init_sentry(
             # scrub_event filters the rest by name and masks URL credentials.
             "stack_frame_variables": {"mode": "denylist"},
         },
-        before_send=scrub_event,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-        before_send_span=scrub_span,  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
+        before_send=scrub_event,
+        before_send_span=scrub_span,
     )

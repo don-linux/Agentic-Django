@@ -4,7 +4,7 @@ The checklist after you copy this template, in order: personalize it, work on it
 
 ## After the copy
 
-1. **Start the repository.** In a folder copy, with no `.git`, run `git init -b main`: CI runs on pushes to `main`, and the Git hooks need a repository.
+1. **Start the repository.** On GitHub, *Use this template* creates it with `main`. A folder copy, with no `.git`, runs `git init -b main` first: CI runs on pushes to `main`, and the Git hooks need a repository.
 2. **Personalize the placeholders.** Run the `personalize-django-template` skill. `project`, `Project`, `project-name`, `example.com` and `project_db` still appear in settings, Compose, email and the schema ([development.md#personalize](development.md#personalize)).
 3. **Bring the stack up**, with Docker or without it ([development/](development/README.md)). With Docker, the dev containers run as a non-root user, `django`, with `HOST_UID` and `HOST_GID` from `docker/dev/.env` (1000 by default). On Linux, if `id -u` or `id -g` prints something else, set them first. After changing them, rebuild with `docker compose -f docker/dev/compose.yaml up -d --build` ([with-docker.md#running-as-root](development/with-docker.md#running-as-root)).
 4. **Install the Git hooks** on the host ([development.md#pre-commit](development.md#pre-commit)).
@@ -192,7 +192,7 @@ Modes and the public/private layout: [files.md#permissions](files.md#permissions
 - `DJANGO_DEFAULT_FROM_EMAIL`, an address on a domain verified with your provider.
 - `FRONTEND_URL`, the real frontend, used in email links.
 - `DJANGO_ALLOWED_HOSTS`, the API host.
-- `CORS_ALLOWED_ORIGINS`, the frontend's origin (the same origin as `FRONTEND_URL`), not the API host. `DJANGO_CSRF_TRUSTED_ORIGINS` only for a frontend that writes with the session cookie; API clients send `X-Session-Token`, which CSRF does not apply to.
+- `CORS_ALLOWED_ORIGINS`, the frontend's origin (the same origin as `FRONTEND_URL`), not the API host. `DJANGO_CSRF_TRUSTED_ORIGINS` only for a staff tool that writes with the session cookie; the API takes the cookie from staff and superusers only, and every other client sends `X-Session-Token`, which CSRF does not apply to.
 - `DJANGO_TRUSTED_PROXY_COUNT`, the number of proxies that append to `X-Forwarded-For` (default `1`, for a single nginx).
 
 To rotate `DJANGO_SECRET_KEY` later without signing everyone out, see [security.md#rotating-secret_key](security.md#rotating-secret_key).
@@ -281,7 +281,7 @@ Left out of the template on purpose. Add one when a project needs it:
 - **A second Valkey for the task queue:** one instance holds the cache and the queue, and `volatile-lru` already keeps eviction away from the queue. When cache load must not touch tasks at all, add another Valkey service with `maxmemory-policy noeviction` and point `CELERY_BROKER_URL` at it. That variable takes a full URL with its credentials and replaces the one built from `VALKEY_*`, so it is a secret.
 - **Separate Valkey users for the cache and the broker:** with `ACL SETUSER`, one user limited to database 0 and another to database 1 (`db=0`, `db=1`). The cache takes `VALKEY_USERNAME` and `VALKEY_PASSWORD`; the broker takes a full `CELERY_BROKER_URL` with the other user. A leaked cache credential then cannot read or forge tasks.
 - **Celery results (`AsyncResult`, chords):** the template stores none; the outcome of a task lives in the row it updates. A project that needs them sets `CELERY_RESULT_BACKEND` to database 2 of Valkey, `CELERY_TASK_IGNORE_RESULT = False` and a `CELERY_RESULT_EXPIRES`, so results expire like every other key.
-- **Filtering, search and ordering:** the recipe is in [api.md#filtering-search-and-ordering](api.md#filtering-search-and-ordering): a `BaseFilterSchema` per list, a `Literal` for the order, and an index for each.
+- **Filtering, search and ordering:** `core.api.schemas.BaseFilterSchema` ships, and no list uses it yet. The recipe in [api.md#filtering-search-and-ordering](api.md#filtering-search-and-ordering) adds a subclass per list, a `Literal` for the order, and an index for each.
 - **Object permissions:** scoping the selector's queryset to the caller is the first layer; a service raises a 403 for an object the caller can see but may not change ([api.md#permissions-and-public-endpoints](api.md#permissions-and-public-endpoints)).
-- **Soft delete:** an opt-in `SoftDeleteModel` with `deleted_at`, a default manager that hides deleted rows plus an `all_objects` manager, `soft_delete` and `restore` services, and unique constraints with `condition=Q(deleted_at__isnull=True)`.
+- **Soft delete:** an abstract model to write, with `deleted_at`, a default manager that hides deleted rows plus an `all_objects` manager, `soft_delete` and `restore` services, and unique constraints with `condition=Q(deleted_at__isnull=True)`.
 - **Fixing a mistyped email during the pending verification:** `ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_CHANGE = True` lets the user change the address inside the `verify_email` flow (`POST /_allauth/app/v1/account/email` with the pending session token). Weigh the account-enumeration limit allauth notes for it before turning it on.

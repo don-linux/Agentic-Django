@@ -75,7 +75,7 @@ def test_the_plain_django_handlers_answer_the_same_body() -> None:
 
 
 def test_errors_built_outside_ninja_are_compact_utf8_json() -> None:
-    # The same bytes as the API's renderer (ADR 0021): no spaces, no \\u escapes.
+    # The same bytes as the API's renderer (ADR 0016): no spaces, no \\u escapes.
     response = page_not_found(RequestFactory().get("/nowhere/"), Exception())
     assert response.content == b'{"code":"not_found","detail":"Not Found"}'
     assert json_error("not_found", "Où?", HTTPStatus.NOT_FOUND).content == (
@@ -100,6 +100,6 @@ def test_application_error_keeps_its_message_and_defaults_to_409() -> None:
 
 def test_a_business_rule_never_answers_400() -> None:
     # The request matched the schema: a 400 would refuse what the contract
-    # allows (ADR 0023).
+    # allows (ADR 0018).
     with pytest.raises(ValueError, match="never answers 400"):
         ApplicationError("Message.", code="some_rule", status_code=400)

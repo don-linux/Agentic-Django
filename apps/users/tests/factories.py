@@ -60,11 +60,7 @@ class UserFactory(DjangoModelFactory[User]):
         _apply_password(user, password, save=True)
         return user
 
-    # factory-boy's metaclass consumes Meta (DjangoModelFactory.Meta does not
-    # exist at run time), so this Meta cannot subclass it; Pyright 1.1.414 reads
-    # the nested class in factory/django.py and flags the override, by design
-    # (microsoft/pyright#6814).
-    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
+    class Meta:
         model = User
         django_get_or_create = ["email"]
         skip_postgeneration_save = True

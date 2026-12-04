@@ -1,4 +1,4 @@
-# 0020. OPTIONS, Allow and 406 follow Django and RFC 9110
+# 0015. OPTIONS, Allow and 406 follow Django and RFC 9110
 
 - Status: Accepted
 - Date: 2026-11-23

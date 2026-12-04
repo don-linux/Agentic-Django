@@ -13,9 +13,13 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import token_for
+from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
+    import logging
     from collections.abc import Callable
+    from collections.abc import Iterator
     from contextlib import AbstractContextManager
 
     from django.test import override_settings
@@ -26,12 +30,11 @@ if TYPE_CHECKING:
 
     ConstantQueriesCheck = Callable[[Callable[[], object], Callable[[], object]], None]
     CacheWrites = Callable[[], AbstractContextManager[list[Callable[[], object]]]]
-    ThrottleRates = Callable[[dict[str, str]], None]
     TrustedProxies = Callable[[int], override_settings]
 
-# Fixture modules: the adapters between framework-neutral tests and Ninja
-# (throttle_rates, trusted_proxies) and the real-Valkey fixtures.
-pytest_plugins = ["core.tests.ninja.adapters", "core.tests.valkey_fixtures"]
+# Fixture modules: the adapter between framework-neutral tests and Ninja
+# (trusted_proxies) and the real-Valkey fixtures.
+pytest_plugins = ["core.tests.ninja.fixtures", "core.tests.valkey_fixtures"]
 
 # Celery reads this variable before the Django setting, so a shell that exports it
 # would point the tests at a real broker in spite of config/settings/test.py.
@@ -51,6 +54,27 @@ def pytest_collection_modifyitems(
             if parent == "tests" and child in LAYERS:
                 item.add_marker(child)
                 break
+
+
+@pytest.fixture(autouse=True)
+def on_commit_errors() -> Iterator[list[logging.LogRecord]]:
+    """
+    The errors of robust on_commit callbacks; the test fails if any is unchecked.
+
+    See core/tests/on_commit.py.
+    """
+    with unchecked_on_commit_errors() as records:
+        yield records
+
+
+@pytest.fixture
+def throttled_api(settings: Settings) -> None:
+    """
+    Serve /api/v1/ with the global throttles at anon 100/min and user 2/min.
+
+    See core/tests/throttled_urls.py.
+    """
+    settings.ROOT_URLCONF = "core.tests.throttled_urls"
 
 
 @pytest.fixture(autouse=True)
@@ -114,15 +138,15 @@ def user(db: None) -> User:
 @pytest.fixture
 def user_client(user: User) -> Client:
     """
-    A Django test client logged in as `user`, independent of `client`.
+    A Django test client signed in as `user` the way app clients are.
 
-    force_login() opens a real session, so requests go through the same
-    authentication as a browser session. Unauthenticated tests use pytest-django's
-    `client`.
+    The API takes the session cookie from staff only (core.api.auth.cookieAuth),
+    so `user` logs in through allauth headless and every request sends its
+    X-Session-Token: the authentication, and the queries, of a real client.
+    Independent of `client`, which unauthenticated tests use; a staff browser
+    session is `admin_client`.
     """
-    client = Client()
-    client.force_login(user)
-    return client
+    return Client(headers={"X-Session-Token": token_for(user)})
 
 
 @pytest.fixture

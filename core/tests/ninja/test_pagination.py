@@ -1,90 +1,128 @@
 from __future__ import annotations
 
-import asyncio
 import uuid
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.test import RequestFactory
-from django.test import override_settings
-from ninja import Schema
 
 from apps.users.models import User
-from core.api.pagination import CachedCountPageNumberPagination
-from core.api.pagination import LimitCursorPagination
-from core.api.pagination import LimitPageNumberPagination
-from core.api.pagination import PageNumberIn
+from config.api import api as project_api
+from core.api.cursor import LimitCursorPagination
+from core.api.pagination import MAX_PAGE
 from core.cache import invalidate
+from core.tests.ninja.pagination_views import _alist
 from core.tests.ninja.pagination_views import _create_users
 from core.tests.ninja.pagination_views import _list
 from core.tests.ninja.pagination_views import cached_count_api
 from core.tests.ninja.pagination_views import cursor_api
-from core.tests.ninja.pagination_views import ordered_api
+from core.tests.ninja.pagination_views import default_api
+from core.tests.ninja.pagination_views import page_number_api
 
 if TYPE_CHECKING:
     from conftest import CacheWrites
 
 pytestmark = pytest.mark.django_db
 
+DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 
 
-def test_ordered_list_has_the_pagination_envelope() -> None:
+def test_a_page_number_list_answers_items_and_count() -> None:
     total, page_size = 3, 2
     _create_users(total)
 
-    response = _list(ordered_api(), f"?page_size={page_size}")
-    data = response.json()
-
-    assert set(data) == {"count", "next", "previous", "results"}
-    assert data["count"] == total
-    assert len(data["results"]) == page_size
-    assert data["next"] is not None
-    assert data["previous"] is None
-
-
-def test_page_size_is_capped_at_100() -> None:
-    _create_users(MAX_PAGE_SIZE + 1)
-
-    response = _list(ordered_api(), "?page_size=1000")
-
-    assert len(response.json()["results"]) == MAX_PAGE_SIZE
-
-
-@override_settings(API_MAX_PAGE_NUMBER=2)
-def test_pages_beyond_the_cap_are_404() -> None:
-    _create_users(5)
-
-    response = _list(ordered_api(), "?page_size=1&page=3")
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {"code": "not_found", "detail": "Not Found"}
-
-
-@override_settings(API_MAX_PAGE_NUMBER=2)
-def test_a_page_beyond_the_cap_is_404_before_counting(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # The cap guards against the COUNT(*) and OFFSET of a deep page, so it is
-    # checked first.
-    def never(*_args: object) -> int:
-        msg = "counted a page beyond the cap"
-        raise AssertionError(msg)
-
-    monkeypatch.setattr(LimitPageNumberPagination, "count_items", never)
-    response = _list(ordered_api(), "?page_size=1&page=3")
-    assert response.status_code == HTTPStatus.NOT_FOUND
-
-
-@override_settings(API_MAX_PAGE_NUMBER=2)
-def test_the_deepest_allowed_page_still_works() -> None:
-    _create_users(5)
-
-    response = _list(ordered_api(), "?page_size=1&page=2")
+    response = _list(page_number_api(), f"?page_size={page_size}")
 
     assert response.status_code == HTTPStatus.OK
-    assert len(response.json()["results"]) == 1
+    assert set(response.json()) == {"items", "count"}
+    assert response.json()["count"] == total
+    assert len(response.json()["items"]) == page_size
+
+
+def test_a_page_past_the_last_one_is_an_empty_200() -> None:
+    total = 3
+    _create_users(total)
+
+    response = _list(page_number_api(), "?page=999")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == {"items": [], "count": total}
+
+
+@pytest.mark.parametrize("api", [page_number_api, cached_count_api])
+def test_page_size_is_20_by_default_and_at_most_100(api) -> None:
+    _create_users(MAX_PAGE_SIZE + 1)
+
+    default = _list(api())
+    capped = _list(api(), "?page_size=500")
+
+    assert len(default.json()["items"]) == DEFAULT_PAGE_SIZE
+    assert len(capped.json()["items"]) == MAX_PAGE_SIZE
+
+
+@pytest.mark.parametrize(
+    ("page", "error"),
+    [
+        ("0", "greater_than_equal"),
+        ("abc", "int_parsing"),
+        ("", "int_parsing"),
+        (str(MAX_PAGE + 1), "less_than_equal"),
+    ],
+)
+@pytest.mark.parametrize("api", [page_number_api, cached_count_api, default_api])
+def test_page_is_a_whole_number_from_1_to_1000(api, page: str, error: str) -> None:
+    response = _list(api(), f"?page={page}")
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert [item["code"] for item in body["fields"]["page"]] == [error]
+
+
+@pytest.mark.parametrize("api", [page_number_api, cached_count_api, default_api])
+def test_the_deepest_page_is_served(api) -> None:
+    _create_users(1)
+
+    response = _list(api(), f"?page={MAX_PAGE}")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == {"items": [], "count": 1}
+
+
+def _paged_operations() -> list[dict]:
+    schema = project_api.get_openapi_schema()
+    return [
+        operation
+        for item in schema["paths"].values()
+        for operation in item.values()
+        if any(parameter["name"] == "page" for parameter in operation["parameters"])
+    ]
+
+
+def test_every_page_parameter_publishes_the_cap() -> None:
+    operations = _paged_operations()
+
+    assert operations
+    for operation in operations:
+        (page,) = [p for p in operation["parameters"] if p["name"] == "page"]
+        assert page["schema"]["minimum"] == 1
+        assert page["schema"]["maximum"] == MAX_PAGE
+
+
+def test_every_page_number_list_answers_one_items_and_count_envelope() -> None:
+    components = project_api.get_openapi_schema()["components"]["schemas"]
+
+    def component(schema: dict) -> dict:
+        return components[schema["$ref"].rsplit("/", 1)[1]]
+
+    for operation in _paged_operations():
+        content = operation["responses"][200]["content"]["application/json"]
+        page = component(content["schema"])
+        assert set(page["properties"]) == {"items", "count"}
+        item = component(page["properties"]["items"]["items"])
+        # No paginated page inside a page: @paginate applied once.
+        assert not {"items", "count"} <= set(item["properties"])
 
 
 def test_cursor_pagination_follows_next_links_without_a_count() -> None:
@@ -143,23 +181,25 @@ def _counts(queries: list[dict[str, str]]) -> int:
     return sum("COUNT(" in query["sql"] for query in queries)
 
 
+@pytest.mark.parametrize("call", [_list, _alist])
 def test_cached_count_runs_the_count_once_per_query(
     cache_writes: CacheWrites,
     django_assert_num_queries,
+    call,
 ) -> None:
     total, page_size = 3, 2
     _create_users(total)
-    api = cached_count_api()
+    api = cached_count_api(is_async=call is _alist)
 
     with cache_writes(), django_assert_num_queries(2) as first:
-        response = _list(api)
+        response = call(api)
     with django_assert_num_queries(1) as second:
-        cached = _list(api, f"?page_size={page_size}")
+        cached = call(api, f"?page_size={page_size}")
 
     assert _counts(first.captured_queries) == 1
     assert _counts(second.captured_queries) == 0
     assert response.json()["count"] == cached.json()["count"] == total
-    assert len(cached.json()["results"]) == page_size
+    assert len(cached.json()["items"]) == page_size
 
 
 def test_cached_count_is_counted_again_after_an_invalidation(
@@ -210,60 +250,31 @@ def test_cached_count_of_an_empty_queryset_runs_no_query(
     with django_assert_num_queries(0):
         response = _list(api)
 
-    assert response.json()["count"] == 0
-    assert response.json()["results"] == []
+    assert response.json() == {"items": [], "count": 0}
 
 
-def test_cached_count_pagination_counts_a_queryset() -> None:
-    total = 3
-    _create_users(total)
-    paginator = CachedCountPageNumberPagination()
-
-    assert paginator.count_items(User.objects.all()) == total
-
-
-def test_page_number_pagination_rejects_a_foreign_input_schema() -> None:
-    # paginate_queryset accepts any Schema to match Ninja's base signature and
-    # narrows to PageNumberIn; anything else is a wiring bug, not a 404.
-    paginator = LimitPageNumberPagination()
-    with pytest.raises(TypeError, match="expected PageNumberIn"):
-        paginator.paginate_queryset(
-            User.objects.none(), Schema(), RequestFactory().get("/")
-        )
-
-
-@pytest.mark.parametrize(
-    "paginator", [LimitPageNumberPagination, CachedCountPageNumberPagination]
-)
-def test_page_number_pagination_refuses_async_views(paginator: type) -> None:
-    # Ninja's inherited apaginate_queryset answers {items, count} with no 404 for
-    # a bad page: an async view would change the contract without a failing test.
-    with pytest.raises(NotImplementedError, match="sync views only"):
-        asyncio.run(
-            paginator().apaginate_queryset(
-                User.objects.none(),
-                PageNumberIn(),
-                RequestFactory().get("/"),
-            )
-        )
-
-
-@pytest.mark.django_db
-def test_the_previous_link_to_the_first_page_has_no_page_parameter() -> None:
-    # ninja.testing's request URL has no query string, so only the page
-    # parameter shows here.
-    _create_users(3)
-    second = _list(ordered_api(), "?page=2&page_size=1").json()
-    third = _list(ordered_api(), "?page=3&page_size=1").json()
-    assert second["previous"] == "http://testlocation/"
-    assert third["previous"] == "http://testlocation/?page=2"
-
-
-@pytest.mark.django_db
-def test_cached_count_counts_a_plain_list() -> None:
-    users = 2
+@pytest.mark.parametrize("call", [_list, _alist])
+def test_cached_count_pages_a_plain_list(call) -> None:
+    # Ninja's paginators take a list as well as a queryset.
+    users, page_size = 3, 2
     _create_users(users)
-    api = cached_count_api(lambda: list(User.objects.order_by("pk")))
-    response = _list(api)
+    # Read before the view runs: an async view cannot run the sync ORM.
+    rows = list(User.objects.order_by("pk"))
+    api = cached_count_api(lambda: rows, is_async=call is _alist)
+
+    response = call(api, f"?page_size={page_size}&page=2")
+
     assert response.status_code == HTTPStatus.OK
-    assert response.json()["count"] == users
+    assert response.json() == {
+        "items": [{"email": "user2@example.com"}],
+        "count": users,
+    }
+
+
+def test_an_empty_queryset_is_an_empty_page_on_any_page() -> None:
+    api = cached_count_api(User.objects.none)
+
+    for page in ("1", "2"):
+        response = _list(api, f"?page={page}")
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {"items": [], "count": 0}

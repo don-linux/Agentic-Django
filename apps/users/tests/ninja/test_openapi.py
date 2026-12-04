@@ -28,7 +28,7 @@ def test_api_schema_generated_successfully(admin_client) -> None:
     url = reverse("api:openapi-json")
     response = admin_client.get(url)
     assert response.status_code == HTTPStatus.OK
-    # Ninja's openapi_json view: JSON only (ADR 0019).
+    # Ninja's openapi_json view: JSON only (ADR 0014).
     assert response["Content-Type"] == "application/json"
     assert response.json()["openapi"] == "3.1.0"
 

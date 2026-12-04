@@ -73,7 +73,6 @@ PROJECT_ENV = {
     "DJANGO_EMAIL_SUBJECT_PREFIX": "[Acme] ",
     "DJANGO_EMAIL_SIGNATURE_NAME": "Acme",
     "DJANGO_ACCOUNT_ALLOW_REGISTRATION": "False",
-    "DJANGO_API_MAX_PAGE_NUMBER": "50",
 }
 # In .env.example but harmless to the tests: test.py sets DEBUG, the key and the
 # mailer itself, only local.py reads DJANGO_LOG_SQL, and DJANGO_LOG_FORMAT only
@@ -100,7 +99,6 @@ PINNED = (
     "EMAIL_SIGNATURE_NAME",
     "MFA_TOTP_ISSUER",
     "ACCOUNT_ALLOW_REGISTRATION",
-    "API_MAX_PAGE_NUMBER",
 )
 
 

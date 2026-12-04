@@ -12,7 +12,7 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
-from django.http import HttpRequest  # noqa: TC002  # runtime: Ninja signature
+from django.http import HttpRequest  # runtime: Ninja signature
 from ninja import Router
 from ninja.testing import TestClient
 from pydantic_core import PydanticCustomError
@@ -57,7 +57,8 @@ def _client() -> TestClient:
 
 
 def _post(body: dict[str, object]):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post("/text/", json=body, content_type="application/json")
 
 

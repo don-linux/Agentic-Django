@@ -1,4 +1,4 @@
-# 0008. The dependency audit is a required check
+# 0006. The dependency audit is a required check
 
 - Status: Accepted
 - Date: 2026-11-18

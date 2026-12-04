@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
+# The per-key hourly limit the test sets for reset_password.
+RESETS_PER_HOUR = 2
 
 
 def test_email_limits_add_an_hourly_cap_per_address() -> None:
@@ -39,7 +41,9 @@ def test_hourly_cap_stops_reset_emails_to_one_address(
     settings: Settings, client: Client
 ) -> None:
     # A new dict, not an in-place change: allauth reads the setting per request.
-    settings.ACCOUNT_RATE_LIMITS = {"reset_password": "100/m/ip,100/m/key,2/h/key"}
+    settings.ACCOUNT_RATE_LIMITS = {
+        "reset_password": f"100/m/ip,100/m/key,{RESETS_PER_HOUR}/h/key"
+    }
     user = UserFactory()
 
     responses = [
@@ -54,4 +58,4 @@ def test_hourly_cap_stops_reset_emails_to_one_address(
         HTTPStatus.UNAUTHORIZED,
         HTTPStatus.TOO_MANY_REQUESTS,
     ]
-    assert len(mail.outbox) == 2  # noqa: PLR2004
+    assert len(mail.outbox) == RESETS_PER_HOUR

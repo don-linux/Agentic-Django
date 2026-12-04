@@ -1,4 +1,4 @@
-"""The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0006).
+"""The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0005).
 
 Ninja's error loc is (source, parameter name, field...) for a body and
 (source, name) for query/path. Only the first one or two parts are framework
@@ -10,15 +10,15 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from typing import Any
 
 import pytest
 from ninja import Router
 from ninja.testing import TestClient
 
-from core.api.api import ContractAPI
+from core.api.api import build_api
+from core.api.exceptions import _code_and_detail
 from core.api.exceptions import _ninja_validation_fields
-from core.api.exceptions import register_exception_handlers
-from core.api.parsers import JSONParser
 from core.api.schemas import InputSchema
 from core.api.schemas import PublicId
 from core.tests.ninja.support import make_api
@@ -41,12 +41,9 @@ class Payload(InputSchema):
 
 
 def _client() -> TestClient:
-    api = ContractAPI(
-        urls_namespace=f"validation-shape-{id(object())}",
-        auth=None,
-        parser=JSONParser(),
+    api = build_api(
+        urls_namespace=f"validation-shape-{id(object())}", auth=None, throttle=[]
     )
-    register_exception_handlers(api)
     router = Router()
 
     @router.post("/named-payload/", auth=None)
@@ -66,7 +63,8 @@ def _client() -> TestClient:
 
 
 def _post(path: str, data: object):
-    # ninja.testing builds a Mock request: content_type must be set explicitly.
+    # ninja.testing builds an HttpRequest without a Content-Type
+    # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post(path, json=data, content_type="application/json")
 
 
@@ -132,7 +130,7 @@ def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
 
 
 def test_an_unknown_field_is_unknown_field_whatever_its_value() -> None:
-    # Pydantic's extra_forbidden is the registered code unknown_field (ADR 0006),
+    # Pydantic's extra_forbidden is the registered code unknown_field (ADR 0005),
     # with Pydantic's message, at any depth and for any value, None included.
     valid = {"title": "t", "body": "b", "path": "p", "page": 1, "tags": []}
     response = _post(
@@ -217,3 +215,55 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     assert response.status_code == HTTPStatus.BAD_REQUEST, response.content
     tree = response.json()["fields"]["quantities"]["not-a-uuid"]
     assert set(tree) == {"[key]", "non_field_errors"}
+
+
+@pytest.mark.parametrize(
+    ("err", "expected"),
+    [
+        (
+            {"type": "extra_forbidden", "msg": "Extra inputs are not permitted"},
+            ("unknown_field", "Extra inputs are not permitted"),
+        ),
+        (
+            {"type": "string_too_short", "msg": "String should have at least 3"},
+            ("string_too_short", "String should have at least 3"),
+        ),
+        ({"type": "custom_rule", "msg": "Custom."}, ("custom_rule", "Custom.")),
+    ],
+)
+def test_a_field_error_keeps_pydantic_s_type_except_unknown_field(
+    err: dict[str, Any], expected: tuple[str, str]
+) -> None:
+    assert _code_and_detail(err) == expected
+
+
+def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:
+    # The key's own error goes under its non_field_errors; none is dropped.
+    fields = _ninja_validation_fields(
+        [
+            {"loc": ("body", "body", "address"), "type": "missing", "msg": "m"},
+            {"loc": ("body", "body", "address", "city"), "type": "missing", "msg": "m"},
+        ]
+    )
+    assert fields == {
+        "address": {
+            "non_field_errors": [{"code": "missing", "detail": "m"}],
+            "city": [{"code": "missing", "detail": "m"}],
+        }
+    }
+
+
+def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
+
+    fields = _ninja_validation_fields(
+        [
+            {
+                "loc": ("body", "body", "address", "street"),
+                "type": "string_too_short",
+                "msg": "too short",
+            }
+        ]
+    )
+    assert fields == {
+        "address": {"street": [{"code": "string_too_short", "detail": "too short"}]}
+    }

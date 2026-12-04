@@ -60,3 +60,18 @@ def test_source_files_are_not_ignored(path: str) -> None:
 )
 def test_secrets_and_editor_files_stay_ignored(path: str) -> None:
     assert _ignored(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".mypy_cache/3.14/cache.db",
+        ".import_linter_cache/contracts.json",
+        ".pytest_cache/v/cache/nodeids",
+        ".ruff_cache/0.15.0/state",
+        # uv build writes sdists and wheels here.
+        "dist/project-0.1.0.tar.gz",
+    ],
+)
+def test_tool_caches_and_build_output_stay_ignored(path: str) -> None:
+    assert _ignored(path)

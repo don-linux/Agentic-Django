@@ -1,10 +1,10 @@
 """
-The API's exception handlers: every error is the body of core.errors (ADR 0006).
+The API's exception handlers: every error is the body of core.errors (ADR 0005).
 
 {code, detail}, plus fields for a validation error and extra for some domain
 errors. Ninja's own handlers answer a validation error with 422 and only
 {"detail"}; these answer 400 (docs/api.md#error-codes). Each detail comes from
-the code that raised the error: Pydantic, Ninja or Django (ADR 0017). See
+the code that raised the error: Pydantic, Ninja or Django (ADR 0012). See
 https://django-ninja.dev/guide/errors/ and django-ninja 1.8.0 ninja/errors.py.
 """
 
@@ -33,11 +33,15 @@ from ninja.errors import Throttled
 from ninja.errors import ValidationError as NinjaValidationError
 
 from core.errors import FORBIDDEN_DETAIL
+from core.errors import GONE_CODE
+from core.errors import METHOD_NOT_ALLOWED_CODE
+from core.errors import NOT_ACCEPTABLE_CODE
 from core.errors import NOT_AUTHENTICATED_CODE
 from core.errors import NOT_FOUND_CODE
 from core.errors import NOT_FOUND_DETAIL
 from core.errors import PARSE_ERROR_CODE
 from core.errors import PERMISSION_DENIED_CODE
+from core.errors import PRECONDITION_FAILED_CODE
 from core.errors import THROTTLED_CODE
 from core.errors import UNSUPPORTED_MEDIA_TYPE_CODE
 from core.errors import application_error_body
@@ -71,10 +75,14 @@ def _field_item(message: str, code: str) -> dict[str, str]:
 _SOURCES = frozenset({"query", "path", "header", "cookie", "form", "file"})
 
 # A key that is not a field (extra="forbid") is the registered code unknown_field
-# (ADR 0006, docs/api.md#error-codes). Every other field error keeps Pydantic's
+# (ADR 0005, docs/api.md#error-codes). Every other field error keeps Pydantic's
 # own type and message: https://docs.pydantic.dev/latest/errors/validation_errors/
 # Errors on an object itself, rather than on one of its fields (docs/api.md#error-body).
 NON_FIELD_KEY = "non_field_errors"
+# One error ({code, detail}), and the tree of them under fields: a field's
+# errors, or the tree of a nested object's fields.
+type FieldError = dict[str, str]
+type FieldTree = dict[str, FieldTree | list[FieldError]]
 _EXTRA_FORBIDDEN = "extra_forbidden"
 _UNKNOWN_FIELD = "unknown_field"
 # The code of a Django ValidationError raised without one.
@@ -96,34 +104,38 @@ def _code_and_detail(err: Mapping[str, Any]) -> tuple[str, str]:
     return code, str(err["msg"])
 
 
-def _branch(tree: dict[str, Any], key: str) -> dict[str, Any]:
+def _branch(tree: FieldTree, key: str) -> FieldTree:
     # The errors nested under key. Errors already on key itself (a dict key
     # Pydantic rejected, then its value) move to that branch's non_field_errors.
     current = tree.get(key)
     if isinstance(current, dict):
         return current
-    branch: dict[str, Any] = {}
+    branch: FieldTree = {}
     if isinstance(current, list):
         branch[NON_FIELD_KEY] = current
     tree[key] = branch
     return branch
 
 
-def _add(tree: dict[str, Any], key: str, item: dict[str, str]) -> None:
+def _add(tree: FieldTree, key: str, item: FieldError) -> None:
     current = tree.get(key)
     if isinstance(current, dict):
-        current.setdefault(NON_FIELD_KEY, []).append(item)
+        # key already holds nested errors: this one goes to their non_field_errors.
+        tree, key = current, NON_FIELD_KEY
+        current = tree.get(key)
+    if isinstance(current, list):
+        current.append(item)
     else:
-        tree.setdefault(key, []).append(item)
+        tree[key] = [item]
 
 
-def _ninja_validation_fields(errors: list[dict[str, Any]]) -> dict[str, Any]:
+def _ninja_validation_fields(errors: list[dict[str, Any]]) -> FieldTree:
     """Turn Ninja/Pydantic error dicts into the nested {code, detail} tree."""
-    fields: dict[str, Any] = {}
+    fields: FieldTree = {}
     for err in errors:
         loc = _error_path(err.get("loc", ())) or [NON_FIELD_KEY]
         code, msg = _code_and_detail(err)
-        tree: dict[str, Any] = fields
+        tree = fields
         for key in loc[:-1]:
             tree = _branch(tree, key)
         _add(tree, loc[-1], _field_item(msg, code))
@@ -135,7 +147,7 @@ def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
         fields: dict[str, Any] = {}
         for field, errors in exc.error_dict.items():
             key = NON_FIELD_KEY if field == NON_FIELD_ERRORS else field
-            items = []
+            items: list[FieldError] = []
             for err in errors:
                 message = err.messages[0] if err.messages else str(err)
                 items.append(_field_item(message, err.code or _INVALID))
@@ -152,16 +164,24 @@ def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
     }
 
 
-# The code of an HttpError that is not a 401, from its status alone
-# (docs/api.md#error-codes). Ninja 1.8.0 raises HttpError for a body it cannot
-# parse (400) and a failed CSRF check (403), and core.api.parsers raises the
-# 415; core/tests/ninja/test_ninja_http_errors.py pins Ninja's raise sites.
+# The code of an HttpError that is not a 401, from its status alone: the
+# registered code of that status (docs/api.md#error-codes). Ninja 1.8.0 raises
+# HttpError for a body it cannot parse (400, so parse_error among the 400 codes)
+# and a failed CSRF check (403), and core.api.parsers raises the 415;
+# core/tests/ninja/test_ninja_http_errors.py pins Ninja's raise sites.
 _HTTP_ERROR_CODES: dict[int, str] = {
     HTTPStatus.BAD_REQUEST: PARSE_ERROR_CODE,
     HTTPStatus.FORBIDDEN: PERMISSION_DENIED_CODE,
+    HTTPStatus.NOT_FOUND: NOT_FOUND_CODE,
+    HTTPStatus.METHOD_NOT_ALLOWED: METHOD_NOT_ALLOWED_CODE,
+    HTTPStatus.NOT_ACCEPTABLE: NOT_ACCEPTABLE_CODE,
+    HTTPStatus.GONE: GONE_CODE,
+    HTTPStatus.PRECONDITION_FAILED: PRECONDITION_FAILED_CODE,
     HTTPStatus.UNSUPPORTED_MEDIA_TYPE: UNSUPPORTED_MEDIA_TYPE_CODE,
+    HTTPStatus.TOO_MANY_REQUESTS: THROTTLED_CODE,
 }
-# Any other status keeps "error"; nothing in Ninja 1.8.0 or the template sends one.
+# 409 has several codes (protected, already_exists, idempotency_key_reused), and
+# other statuses have none: those keep "error".
 _HTTP_ERROR_FALLBACK = "error"
 
 
@@ -217,7 +237,7 @@ class _ErrorHandlers:
     def on_does_not_exist(
         self, request: HttpRequest, exc: ObjectDoesNotExist
     ) -> HttpResponse:
-        # Model.DoesNotExist from a selector or service: 404, never 500 (ADR 0006).
+        # Model.DoesNotExist from a selector or service: 404, never 500 (ADR 0005).
         return self.on_404(request, Http404())
 
     def on_auth(self, request: HttpRequest, exc: AuthenticationError) -> HttpResponse:

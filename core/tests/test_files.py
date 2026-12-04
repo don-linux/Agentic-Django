@@ -40,6 +40,8 @@ if TYPE_CHECKING:
     from django.core.files.storage import Storage
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 
+# Names drawn for one client filename: none may repeat.
+DRAWS = 50
 GENERATED = re.compile(r"invoices/document/[0-9a-f]{32}(\.[a-z0-9]+)?")
 
 
@@ -75,9 +77,9 @@ def test_upload_to_drops_the_client_name_and_directories(
 def test_upload_to_names_are_unique() -> None:
     upload_to = UploadTo("invoices/document")
 
-    names = {upload_to(_instance(), "same.pdf") for _ in range(50)}
+    names = {upload_to(_instance(), "same.pdf") for _ in range(DRAWS)}
 
-    assert len(names) == 50  # noqa: PLR2004
+    assert len(names) == DRAWS
 
 
 def test_helpers_serialize_into_migrations() -> None:

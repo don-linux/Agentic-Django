@@ -18,6 +18,8 @@ from typing import TypedDict
 from django.http import JsonResponse
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from django.http import HttpRequest
 
     from core.exceptions import ApplicationError
@@ -33,6 +35,8 @@ NOT_FOUND_CODE = "not_found"
 METHOD_NOT_ALLOWED_CODE = "method_not_allowed"
 NOT_ACCEPTABLE_CODE = "not_acceptable"
 PROTECTED_CODE = "protected"
+GONE_CODE = "gone"
+PRECONDITION_FAILED_CODE = "precondition_failed"
 UNSUPPORTED_MEDIA_TYPE_CODE = "unsupported_media_type"
 THROTTLED_CODE = "throttled"
 SERVER_ERROR_CODE = "server_error"
@@ -40,14 +44,14 @@ SERVER_ERROR_CODE = "server_error"
 VALIDATION_ERROR_DETAIL = "Invalid input."
 PROTECTED_DETAIL = "This resource has dependent records and cannot be deleted."
 # The titles of Django's default error pages (django/views/defaults.py); Ninja's
-# default 404 handler also says "Not Found" (ninja/errors.py). See ADR 0017.
+# default 404 handler also says "Not Found" (ninja/errors.py). See ADR 0012.
 BAD_REQUEST_DETAIL = "Bad Request"
 FORBIDDEN_DETAIL = "Forbidden"
 NOT_FOUND_DETAIL = "Not Found"
 SERVER_ERROR_DETAIL = "Server Error"
 
 
-# The API's JSON encoding (ADR 0021): no spaces, UTF-8 without \\u escapes, and
+# The API's JSON encoding (ADR 0016): no spaces, UTF-8 without \\u escapes, and
 # never NaN or Infinity. The API's renderer (core.api.api.CompactJSONRenderer)
 # and the error responses built outside Ninja both use it.
 COMPACT_JSON: dict[str, object] = {
@@ -66,7 +70,7 @@ class ErrorBody(TypedDict):
 class ValidationErrorBody(TypedDict):
     code: str
     detail: str
-    fields: dict[str, object]
+    fields: Mapping[str, object]
 
 
 def error_body(
@@ -86,7 +90,7 @@ def protected_error_body() -> ErrorBody:
     return error_body(PROTECTED_CODE, PROTECTED_DETAIL)
 
 
-def validation_error_body(fields: dict[str, object]) -> ValidationErrorBody:
+def validation_error_body(fields: Mapping[str, object]) -> ValidationErrorBody:
     return {
         "code": VALIDATION_ERROR_CODE,
         "detail": VALIDATION_ERROR_DETAIL,

@@ -11,7 +11,6 @@ import logging
 from typing import Protocol
 
 from celery import shared_task
-from django.conf import settings
 from django.db import transaction
 from kombu.exceptions import OperationalError
 from kombu.utils.json import dumps
@@ -64,11 +63,11 @@ def enqueue_on_commit(task: PublishableTask, /, **kwargs: object) -> None:
             # let the request succeed.
             logger.exception("could not enqueue task %s", task.name)
 
-    # robust: in production, another failure is logged by Django and does not
-    # stop the request's other on_commit callbacks. In eager mode (tests) the
-    # task runs inside apply_async, and its own error must reach the test.
-    eager = bool(getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False))
-    transaction.on_commit(publish, robust=not eager)
+    # robust: any other failure is logged by Django and does not stop the
+    # request's other on_commit callbacks. Tests run the same way: in eager mode
+    # the task runs inside apply_async, and conftest.py fails a test that leaves
+    # its error unchecked (core/tests/on_commit.py).
+    transaction.on_commit(publish, robust=True)
 
 
 @shared_task(name="core.ping", ignore_result=True)

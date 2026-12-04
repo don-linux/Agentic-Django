@@ -12,6 +12,7 @@
   "python.testing.cwd": "${workspaceFolder}",
   "python.testing.pytestArgs": [],
   "ruff.importStrategy": "fromEnvironment",
+  "ty.importStrategy": "fromEnvironment",
   "mypy-type-checker.importStrategy": "fromEnvironment",
   "mypy-type-checker.cwd": "${workspaceFolder}"
 }

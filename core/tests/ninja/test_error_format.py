@@ -4,12 +4,15 @@ from http import HTTPStatus
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import ProtectedError
 from django.db.models import RestrictedError
+from django.http import Http404
 from ninja import Router
 from ninja.errors import Throttled
 from ninja.testing import TestClient
 
+from apps.users.models import User
 from core.exceptions import ApplicationError
 from core.exceptions import ConflictError
 from core.tests.ninja.support import make_api
@@ -124,3 +127,59 @@ def test_throttled_without_a_wait_has_no_retry_after() -> None:
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
     assert response.json() == {"code": "throttled", "detail": "Too many requests."}
     assert not response.has_header("Retry-After")
+
+
+def test_django_dict_validation_error_maps_to_400_json() -> None:
+    def raises() -> None:
+        raise DjangoValidationError(
+            {"name": ["Invalid name."], "__all__": ["Cross-field rule failed."]}
+        )
+
+    response = _client(raises).post("/err/", json={})
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "Invalid input.",
+        "fields": {
+            "name": [{"code": "invalid", "detail": "Invalid name."}],
+            "non_field_errors": [
+                {"code": "invalid", "detail": "Cross-field rule failed."}
+            ],
+        },
+    }
+
+
+def test_django_plain_validation_error_maps_to_non_field_errors() -> None:
+    def raises() -> None:
+        msg = "Service rule violated."
+        raise DjangoValidationError(msg)
+
+    response = _client(raises).post("/err/", json={})
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json() == {
+        "code": "validation_error",
+        "detail": "Invalid input.",
+        "fields": {
+            "non_field_errors": [
+                {"code": "invalid", "detail": "Service rule violated."}
+            ]
+        },
+    }
+
+
+def test_object_does_not_exist_maps_to_404_json() -> None:
+    def raises() -> None:
+        msg = "User matching query does not exist."
+        raise User.DoesNotExist(msg)
+
+    # Ninja does not catch Model.DoesNotExist; core.api.exceptions maps it, and
+    # Http404, to 404. A 404 never repeats the exception's message, which may
+    # name a model.
+    def raises_404() -> None:
+        msg = "No User matches the given query."
+        raise Http404(msg)
+
+    for raiser in (raises, raises_404):
+        response = _client(raiser).get("/err/")
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert response.json() == {"code": "not_found", "detail": "Not Found"}

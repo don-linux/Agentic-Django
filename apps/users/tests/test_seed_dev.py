@@ -31,7 +31,11 @@ def test_seed_dev_is_idempotent() -> None:
     assert (
         User.objects.filter(email="user@example.com", is_superuser=False).count() == 1
     )
-    assert EmailAddress.objects.filter(verified=True, primary=True).count() == 2  # noqa: PLR2004
+    verified = EmailAddress.objects.filter(verified=True, primary=True)
+    assert sorted(verified.values_list("email", flat=True)) == [
+        "admin@example.com",
+        "user@example.com",
+    ]
 
 
 @override_settings(DEBUG=True)

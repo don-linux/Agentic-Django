@@ -32,12 +32,15 @@ PUBLIC_ERRORS: dict[int, Any] = {406: ErrorSchema, 429: ErrorSchema}
 # Plus 401/403 on an authenticated operation (core.api.exceptions).
 READ_ERRORS: dict[int, Any] = {401: ErrorSchema, 403: ErrorSchema, **PUBLIC_ERRORS}
 LOOKUP_ERRORS: dict[int, Any] = {**READ_ERRORS, 404: ErrorSchema}
-# A paginated list: a malformed page, page_size or cursor parameter is a 400
-# with fields, and a page past the last one, or a cursor the server did not
-# issue, is a 404 (docs/api.md#pagination). A public list spreads
-# {**PUBLIC_ERRORS, **PAGE_ERRORS}.
-PAGE_ERRORS: dict[int, Any] = {404: ErrorSchema, 400: ValidationErrorSchema}
+# A page-number list: a page or page_size that is not a whole number in range
+# is a 400 with fields; a page past the last one is a 200 with no items
+# (docs/api.md#pagination). A public list spreads {**PUBLIC_ERRORS, **PAGE_ERRORS}.
+PAGE_ERRORS: dict[int, Any] = {400: ValidationErrorSchema}
 LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **PAGE_ERRORS}
+# A cursor list (core.api.cursor.LimitCursorPagination) also answers 404
+# for a cursor the server did not issue.
+CURSOR_PAGE_ERRORS: dict[int, Any] = {**PAGE_ERRORS, 404: ErrorSchema}
+CURSOR_LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **CURSOR_PAGE_ERRORS}
 
 
 def _one_of(schema: dict[str, Any]) -> None:
@@ -59,7 +62,7 @@ WRITE_ERRORS: dict[int, Any] = {
 # A request that breaks a business rule (ApplicationError, ConflictError), a
 # unique value already used (already_exists), or a delete that PROTECT foreign
 # keys refuse (protected). Add it to the operations that can
-# (docs/api.md#domain-errors, ADR 0023).
+# (docs/api.md#domain-errors, ADR 0018).
 CONFLICT_ERRORS: dict[int, Any] = {409: ErrorSchema}
 # A deprecated operation past its sunset date (core.api.deprecation).
 GONE_ERRORS: dict[int, Any] = {410: ErrorSchema}
@@ -117,13 +120,12 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
 
 
 # A list's 400 has only ValidationErrorSchema (PAGE_ERRORS: query parameters,
-# no request body to parse), and its 404 may be a page.
+# no request body to parse), and a cursor list's 404 may be the cursor.
 _LIST_DOCS: dict[int, dict[str, Any]] = {
     400: {"description": "Validation error; `fields` lists each error."},
     404: {
         "description": (
-            "Not found or not visible, a page past the last one, or a cursor "
-            "the server did not issue."
+            "Not found or not visible, or a cursor the server did not issue."
         )
     },
 }

@@ -64,11 +64,11 @@ Never read `os.environ` in a settings module: `core/tests/test_env_reference.py`
 `config/settings/test.py`:
 
 - Caches are in memory (`LocMemCache`, key prefix `test`), and `conftest.py` empties them before each test. Tests never reach a real Valkey, except the suite marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`), which uses the Valkey at `VALKEY_URL` on its own databases and key prefix.
-- Tasks run inline (`CELERY_TASK_ALWAYS_EAGER`, errors propagate) and the broker is `memory://`. Eager mode exists only here; production refuses it.
+- Tasks run inline (`CELERY_TASK_ALWAYS_EAGER`) and the broker is `memory://`. Eager mode exists only here; production refuses it. A task's error is logged by the on-commit callback that publishes it, as in production, and `conftest.py` fails the test unless it checks the error ([development.md#test-fixtures](development.md#test-fixtures)).
 - `axes.W001` is silenced: `LocMemCache` is per process, which is fine for one test process. Every other environment uses Valkey, where the check stays on.
 - Passwords hash with MD5 for speed, mail uses the in-memory backend, and `WHITENOISE_AUTOREFRESH` is on.
 - Throttles stay on; a test that needs other rates patches them ([api.md#throttling](api.md#throttling)).
-- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), `ACCOUNT_ALLOW_REGISTRATION` and `API_MAX_PAGE_NUMBER`. A new variable in `.env.example` is pinned here too, or listed as harmless in `core/tests/test_test_settings.py`.
+- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `ACCOUNT_ALLOW_REGISTRATION`. A new variable in `.env.example` is pinned here too, or listed as harmless in `core/tests/test_test_settings.py`.
 
 ## Production overrides
 

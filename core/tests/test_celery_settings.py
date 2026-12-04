@@ -20,6 +20,20 @@ SERVER = "redis://cache.tests.invalid:6379"
 HOST = "cache.tests.invalid"
 BROKER_DB = 1
 ONE_HOUR = 3600
+# The broker gives up instead of hanging (config/settings/base.py), in seconds.
+BROKER_TIMEOUTS = {
+    "socket_connect_timeout": 2,
+    "socket_timeout": 5,
+    "health_check_interval": 30,
+}
+# The env.py defaults: two pool processes, each replaced after 100 tasks or
+# 200,000 KiB, and 20 seconds for running tasks on a soft shutdown.
+WORKER_SIZING = {
+    "worker_concurrency": 2,
+    "worker_max_tasks_per_child": 100,
+    "worker_max_memory_per_child": 200_000,
+    "worker_soft_shutdown_timeout": 20.0,
+}
 SETTINGS_MODULES = [
     "config.settings.base",
     "config.settings.local",
@@ -172,10 +186,8 @@ def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
 def test_the_broker_connection_gives_up_instead_of_hanging() -> None:
     options = celery_app.conf.broker_transport_options
 
-    assert options["socket_connect_timeout"] == 2  # noqa: PLR2004
-    assert options["socket_timeout"] == 5  # noqa: PLR2004
+    assert {name: options[name] for name in BROKER_TIMEOUTS} == BROKER_TIMEOUTS
     assert options["socket_keepalive"] is True
-    assert options["health_check_interval"] == 30  # noqa: PLR2004
 
 
 def test_the_settings_celery_6_will_default_to_are_explicit() -> None:
@@ -189,10 +201,7 @@ def test_the_settings_celery_6_will_default_to_are_explicit() -> None:
 def test_worker_sizing_and_recycling() -> None:
     conf = celery_app.conf
 
-    assert conf.worker_concurrency == 2  # noqa: PLR2004
-    assert conf.worker_max_tasks_per_child == 100  # noqa: PLR2004
-    assert conf.worker_max_memory_per_child == 200_000  # noqa: PLR2004
-    assert conf.worker_soft_shutdown_timeout == 20.0  # noqa: PLR2004
+    assert {name: getattr(conf, name) for name in WORKER_SIZING} == WORKER_SIZING
     assert conf.beat_schedule == {}
 
 

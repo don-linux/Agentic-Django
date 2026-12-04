@@ -1,6 +1,6 @@
 # Development setups
 
-Pick one setup. Topics that do not depend on it (checks, tests, Bruno, packaging) are in [../development.md](../development.md).
+Pick one setup. Topics that do not depend on it (checks, tests, Bruno) are in [../development.md](../development.md).
 
 - [with-docker.md](with-docker.md): the dev Compose stack or the Dev Container. Postgres, Valkey and Mailpit run as containers.
 - [without-docker.md](without-docker.md): Django on your machine against a local Postgres, Valkey and SMTP catcher.

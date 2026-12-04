@@ -58,7 +58,7 @@ The CLI runs on the host and needs Node.js with `npx` (the dev image has no Node
 
 ```bash
 python manage.py seed_dev
-cd bruno && npx --yes @usebruno/cli@4.3.0 run --env seed --tags=smoke
+cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 ```
 
 Logout must find a session token (it fails otherwise, since allauth answers 401 even without one), and the next request proves the old token no longer works. The CLI may print a `toBrunoAuth` warning; it comes from Bruno itself and is harmless.
@@ -69,15 +69,15 @@ Signup, verification and password reset stay manual, because their codes arrive 
 
 ## Checks
 
-`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest with coverage; with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
+`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest with coverage; with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
 
 ## Type checking
 
-`scripts/check.sh lint` runs pyright (`standard`, the primary checker) and mypy with the django-stubs plugin on the whole repository. Run them on the host with `uv run --env-file .env scripts/check.sh lint`, or one at a time with `uv run pyright` and `uv run --env-file .env mypy .`: the django-stubs plugin imports the settings, which need the `.env` values. Model fields carry their django-stubs generic type, and each checker has its own rule-scoped suppression comment. What each checker catches, how to suppress, and the upstream workarounds still in the code: [typing.md](typing.md).
+`scripts/check.sh lint` runs three type checkers, each for what only it checks: ty on the whole repository, first; mypy with the django-stubs plugin on the whole repository; and pyright on `apps/*/api/`, `core/api/` and `core/sentry.py` only, in `strict` mode ([typing.md#strict-api](typing.md#strict-api)). Run them on the host with `uv run --env-file .env scripts/check.sh lint`, or one at a time with `uv run ty check`, `uv run --env-file .env mypy .` and `uv run pyright`: the django-stubs plugin imports the settings, which need the `.env` values. Model fields carry their django-stubs generic type, and each checker has its own rule-scoped suppression comment. What each checker catches, how to suppress, and the upstream workarounds still in the code: [typing.md](typing.md).
 
 ## Pre-commit
 
-Install the Git hooks once after cloning. They run on the host (ruff, django-upgrade, file hygiene, `uv lock`, gitleaks, markdownlint); mypy, pyright and pytest stay in the container and CI:
+Install the Git hooks once after cloning. They run on the host (ruff, django-upgrade, file hygiene, `uv lock`, gitleaks, markdownlint); ty, mypy, pyright and pytest stay in the container and CI:
 
 ```bash
 uv tool install pre-commit==4.7.0
@@ -122,8 +122,8 @@ Called this way, the ORM's `sync_to_async` work runs on the test's own thread an
 
 Tests are grouped by what they depend on, so the API framework can change without touching the contract tests:
 
-- `apps/<app>/tests/http/` and `core/tests/http/`: the HTTP contract. Each test calls a literal path (`/api/v1/...`, `/_allauth/...`, `/admin/...`, `/health/...`) with `django.test.Client` and asserts the status, the headers and the body. These modules never import `ninja`. The root fixtures `client`, `user_client` (logged in with `force_login()`) and `admin_client` authenticate; `throttle_rates` and `trusted_proxies` set the throttle rates and the trusted proxy count. Never change an assertion here to make a test pass after a framework change: only the client or the setup may change.
-- `apps/<app>/tests/ninja/` and `core/tests/ninja/`: tests of Django Ninja itself, such as schemas, routers, exception handlers, paginators, throttle classes, parsers and the OpenAPI schema. `core/tests/ninja/adapters.py` implements `throttle_rates` and `trusted_proxies`.
+- `apps/<app>/tests/http/` and `core/tests/http/`: the HTTP contract. Each test calls a literal path (`/api/v1/...`, `/_allauth/...`, `/admin/...`, `/health/...`) with `django.test.Client` and asserts the status, the headers and the body. These modules never import `ninja`. The root fixtures `client`, `user_client` (logged in through allauth headless, sending `X-Session-Token` as app clients do) and `admin_client` (a staff session cookie) authenticate; `throttled_api` serves the API with low global throttle rates, and `trusted_proxies` sets the trusted proxy count. Never change an assertion here to make a test pass after a framework change: only the client or the setup may change.
+- `apps/<app>/tests/ninja/` and `core/tests/ninja/`: tests of Django Ninja itself, such as schemas, routers, exception handlers, paginators, throttle classes, parsers and the OpenAPI schema. `core/tests/ninja/fixtures.py` implements `trusted_proxies`.
 - `apps/<app>/tests/services/`, `apps/<app>/tests/selectors/` and the rest of `apps/<app>/tests/` and `core/tests/`: framework-neutral tests of models, services, selectors, settings, the cache, tasks and tooling.
 - `core/tests/test_openapi_conformance.py`: the API against its OpenAPI contract, with requests schemathesis generates and sends through the WSGI application ([api.md#contract-conformance](api.md#contract-conformance)). It is not under `http/`: the client is schemathesis's, not `django.test.Client`, and the test commits to the database (`transactional_db`), since the WSGI handler closes the connection of a test transaction.
 
@@ -138,6 +138,7 @@ The shared fixtures live in the root `conftest.py`:
 - `CELERY_BROKER_URL` is removed from the environment first: Celery reads it before the Django setting, so an exported value would point the tests at a real broker.
 - `clear_caches` empties every cache before each test, and refuses any backend that is not in memory: on Valkey, `clear()` is `FLUSHDB`.
 - Uploads go to an in-memory storage, so tests never touch the disk.
+- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks`, `core.cache` and `core.files` register theirs with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
 - `assert_constant_queries(call, grow)` runs `call()`, adds rows with `grow()`, runs `call()` again and fails when the query count changed: the N+1 guard for list endpoints.
 
 A test that signs up, logs in or sets a password uses `PASSWORD` from `core/tests/credentials.py`. It is defined once, so ruff's hardcoded-password checks (S105, S106) need no `noqa` anywhere else. A test that needs a second password, such as a wrong or a new one, defines it next to the test.
@@ -156,16 +157,6 @@ with django_assert_num_queries(0):
 ### Production settings loader
 
 Tests that need `config.settings.production` import it in a subprocess (`core/tests/production_settings.py`): `production.py` mutates dicts it shares with `base.py` (for example `DATABASES` and `CACHES`), so importing it in the test process would change the settings the run is using. The subprocess starts without any `DJANGO_*`, `POSTGRES_*`, `ALLAUTH_*`, `SENTRY_*`, `VALKEY_*`, `CELERY_*` or `CORS_*` variable, `FRONTEND_URL` or `DATABASE_URL`, so nothing inherited leaks in.
-
-## Packaging
-
-Share the template as a zip built from the last commit:
-
-```bash
-scripts/package-template.sh   # writes dist/<repo>-<commit>.zip
-```
-
-The script uses `git archive`, so only files tracked at `HEAD` are included: never `.env`, `__pycache__`, caches or uploads from the working tree. It refuses to run with uncommitted changes and checks the zip before keeping it: the contents must match `git ls-files`, and a force-added secret (`.env`, `.envrc`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `secrets.y*ml`, `credentials.json`, `*.pem`, `*.key`), cache or upload refuses the package. Never zip the working directory.
 
 ## Graphify
 

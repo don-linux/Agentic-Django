@@ -1,8 +1,8 @@
 """
 Every model field is annotated with its django-stubs generic type.
 
-pyright does not run the django-stubs mypy plugin, so an unannotated
-`name = CharField(...)` is Unknown to it. mypy's plugin checks that the
+ty and pyright do not run the django-stubs mypy plugin, so an unannotated
+`name = CharField(...)` is Unknown to them. mypy's plugin checks that the
 annotation matches the field (null=True needs `| None`). See
 docs/typing.md#model-field-annotations.
 """

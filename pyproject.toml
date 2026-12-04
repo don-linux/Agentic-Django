@@ -1,6 +1,6 @@
 [project]
 name = "project"
-version = "0.0.1"
+version = "0.1.0"
 description = "Django project template"
 readme = "README.md"
 license = { text = "MIT" }
@@ -17,7 +17,7 @@ dependencies = [
   "celery[redis]==5.7.0",
   # DATABASE_URL into a DATABASES entry (config/settings/base.py).
   "dj-database-url==3.1.2",
-  "django==6.1.3",
+  "django==6.1.4",
   "django-allauth[headless,mfa]==65.23.0",
   "django-axes==9.1.0",
   "django-cors-headers==4.9.0",
@@ -28,7 +28,7 @@ dependencies = [
   "gunicorn==27.0.1",
   "pydantic==2.14.4",
   # The settings modules read the environment through it (config/settings/env.py).
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   # Loads the root .env for local settings (config/settings/_env_file.py); also a
   # dependency of pydantic-settings.
   "python-dotenv==1.2.4",
@@ -48,7 +48,7 @@ s3 = [
 [dependency-groups]
 dev = [
   "celery-types==0.26.0",
-  "coverage==7.17.5",
+  "coverage==7.18.0",
   "django-extensions==4.1",
   "django-storages[s3]==1.14.6",
   "django-stubs[compatible-mypy]==6.1.2",
@@ -56,7 +56,7 @@ dev = [
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
   # Imported by the schemathesis test for its settings; schemathesis requires it.
-  "hypothesis==6.170.17",
+  "hypothesis==6.170.28",
   "import-linter==2.17",
   "mypy==2.4.1",
   "pytest==9.2.0",
@@ -64,11 +64,12 @@ dev = [
   "pytest-sugar==1.1.1",
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
-  "schemathesis==4.34.2",
+  "schemathesis==4.34.4",
   "pyright[nodejs]==1.1.414",
   # Read by the tests of the compose files and the agent skills only; the API
-  # serves the schema as JSON (ADR 0019).
+  # serves the schema as JSON (ADR 0014).
   "pyyaml==6.0.4",
+  "ty==1.1.0",
 ]
 
 [tool.ruff]
@@ -157,9 +158,12 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 "conftest.py" = [ "S101", "ANN" ]
 "**/tests/**" = [ "S101", "ANN" ]
 # Django Ninja evaluates view signatures and schemas at import time, so an import
-# used only in an annotation is still a runtime import in the API layer.
+# used only in an annotation is still a runtime import in the API layer and in
+# the tests of Django Ninja itself, which build views.
 "apps/*/api/**" = [ "TC001", "TC002", "TC003" ]
 "core/api/**" = [ "TC001", "TC002", "TC003" ]
+"apps/*/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
+"core/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
@@ -219,6 +223,43 @@ show_missing = true
 skip_covered = true
 exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
 
+# Three type checkers, each for what only it checks (ADR 0021, docs/typing.md).
+# ty checks the whole repository first, in a fraction of a second. It reads
+# django-stubs as plain stubs, without a plugin, which is why mypy stays.
+[tool.ty.environment]
+python-version = "3.14"
+
+[tool.ty.analysis]
+# ty reads only `# ty: ignore[rule]`; `# type: ignore[code]` belongs to mypy.
+# See docs/typing.md#suppressions.
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+# ty's default, stated: a rule at "warn" fails the check too.
+error-on-warning = true
+
+[tool.ty.rules]
+# The same rules pyright and mypy enforce (docs/typing.md#overrides,
+# docs/typing.md#deprecated-apis), and a suppression always names its rule and
+# fails once it is no longer needed.
+missing-override-decorator = "error"
+deprecated = "error"
+blanket-ignore-comment = "error"
+unused-ignore-comment = "error"
+
+[[tool.ty.overrides]]
+# The API layer and the Sentry hooks: an Any returned where the signature
+# promises a type (pyright's strict mode reports Unknown, not an explicit Any),
+# and a generic without its type arguments. Not on the domain: a model's
+# `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
+# plugin already checks returns. core/tests/test_type_checker_scopes.py keeps
+# every glob matching a file. See docs/typing.md#what-each-one-catches.
+include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
+
+[tool.ty.overrides.rules]
+unsound-return = "error"
+missing-type-argument = "error"
+
 [tool.mypy]
 python_version = "3.14"
 check_untyped_defs = true
@@ -246,9 +287,10 @@ module = [ "factory" ]
 implicit_reexport = true
 
 [[tool.mypy.overrides]]
-# The framework-neutral layers are typed strictly: no Any, no bare generics, no
-# untyped calls. The flags --strict adds on top of [tool.mypy]; explicit Any is
-# refused too. See docs/ARCHITECTURE.md#strict-typing.
+# The framework-neutral layers, and the Sentry hooks that filter every event, are
+# typed strictly: no Any, no bare generics, no untyped calls. The flags --strict
+# adds on top of [tool.mypy]; explicit Any is refused too. See
+# docs/ARCHITECTURE.md#strict-typing.
 module = [
   "apps.*.services",
   "apps.*.selectors",
@@ -256,9 +298,11 @@ module = [
   "apps.*.managers",
   "core.exceptions",
   "core.errors",
+  "core.db",
   "core.models",
   "core.cache",
   "core.tasks",
+  "core.sentry",
 ]
 disallow_any_generics = true
 disallow_any_explicit = true
@@ -294,7 +338,7 @@ allowed_importers = [
   "apps.*.api",
   "core.api",
   # The tests of Django Ninja itself, and the fixtures that patch it for the
-  # other tests (core/tests/ninja/adapters.py).
+  # other tests (core/tests/ninja/fixtures.py).
   "core.tests.ninja",
   "apps.*.tests.ninja",
 ]
@@ -313,6 +357,7 @@ source_modules = [
   "core.models",
   "core.exceptions",
   "core.errors",
+  "core.db",
   "core.cache",
   "core.tasks",
 ]
@@ -349,13 +394,16 @@ ignore_imports = [
 
 
 [tool.pyright]
-# standard on the whole repository: apps, core, config, migrations, tests,
-# conftest.py, manage.py and scripts/. No include/exclude:
-# pyright's defaults already skip **/.* (.venv, .agents), **/__pycache__ and
-# **/node_modules. Errors get a real type; a suppression is a rule-scoped
+# The API layer and the Sentry hooks only, for what only pyright checks there:
+# no Unknown type (strict, below). ty and mypy check the whole repository
+# (ADR 0021). `apps/**/api`, not `apps/*/api`: in include, pyright matches no
+# directory through a single `*`, and says nothing.
+# core/tests/test_type_checker_scopes.py keeps this list covering every strict
+# module. Errors get a real type; a suppression is a rule-scoped
 # `# pyright: ignore[rule]` that pyright reports once it is no longer needed.
 # `# type: ignore[code]` belongs to mypy (warn_unused_ignores) and pyright does
 # not read it. See docs/typing.md#suppressions.
+include = [ "apps/**/api", "core/api", "core/sentry.py" ]
 pythonVersion = "3.14"
 typeCheckingMode = "standard"
 enableTypeIgnoreComments = false
@@ -367,6 +415,24 @@ reportImplicitOverride = "error"
 # A call to an API its library marks @deprecated (PEP 702) fails the check, before
 # a test meets the DeprecationWarning. See docs/typing.md#deprecated-apis.
 reportDeprecated = "error"
-# Each app's endpoints and schemas, and the base schemas they extend, get strict
-# mode: no Unknown types, no missing type arguments. See docs/typing.md#strict-api.
-strict = ["apps/*/api", "core/api/schemas.py"]
+# Each app's endpoints and schemas, core/api and the Sentry hooks get strict
+# mode: no Unknown types, no missing type arguments. Two core/api modules stay
+# in standard mode, each with its row in docs/typing.md#permanent: auth.py
+# (allauth ships no types) and cursor.py (Ninja's bare QuerySet).
+# core/tests/test_strict_modules.py keeps this list complete. See
+# docs/typing.md#strict-api.
+strict = [
+    "apps/*/api",
+    "core/api/__init__.py",
+    "core/api/api.py",
+    "core/api/converters.py",
+    "core/api/deprecation.py",
+    "core/api/exceptions.py",
+    "core/api/negotiation.py",
+    "core/api/pagination.py",
+    "core/api/parsers.py",
+    "core/api/responses.py",
+    "core/api/schemas.py",
+    "core/api/throttling.py",
+    "core/sentry.py",
+]

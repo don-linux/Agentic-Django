@@ -33,7 +33,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DJANGO_ADMIN_URL` | Yes | | Path of the admin, hard to guess, with a trailing slash, not under `api/`, `_allauth/`, `static/`, `media/` or `health/`. |
 | `DJANGO_ALLOWED_HOSTS` | Yes | | The API host. |
 | `DJANGO_TIME_ZONE` | No | `UTC` | Display and date-boundary zone; data is stored in UTC. |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | No | Empty | The origin (`https://host`) of a frontend that writes with the session cookie, not the API host. API clients send `X-Session-Token`, which CSRF does not apply to, and the admin is same-origin, so it usually stays empty. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | No | Empty | The origin (`https://host`) of a staff tool that writes with the session cookie, not the API host. The API takes the cookie from staff and superusers only, every other client sends `X-Session-Token`, which CSRF does not apply to, and the admin is same-origin, so it usually stays empty. |
 | `DJANGO_MEDIA_URL` | No | `/media/` | URL prefix of public uploads. |
 
 ### Security
@@ -130,7 +130,6 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `DJANGO_TRUSTED_PROXY_COUNT` | No | `1` | Reverse proxies that append to `X-Forwarded-For`; sets the client IP for rate limits and throttles. |
-| `DJANGO_API_MAX_PAGE_NUMBER` | No | `1000` | Deepest page a page-number list serves; deeper is a 404. |
 | `DJANGO_THROTTLE_ANON_RATE` | No | `60/min` | API limit per anonymous client IP, like `60/min` or `1000/hour`; another format refuses to start. |
 | `DJANGO_THROTTLE_USER_RATE` | No | `600/min` | API limit per authenticated user, like `60/min` or `1000/hour`; another format refuses to start. |
 

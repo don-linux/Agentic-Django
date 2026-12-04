@@ -1,7 +1,9 @@
-"""The project NinjaAPI instance, mounted at /api/v1/."""
+"""The project NinjaAPI instance, mounted at /api/v1/, and the factory it comes from."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+from typing import Any
 from typing import override
 
 from django.conf import settings
@@ -18,6 +20,12 @@ from core.api.throttling import AnonThrottle
 from core.api.throttling import UserThrottle
 from core.errors import COMPACT_JSON
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
+    from ninja.throttling import BaseThrottle
+
 # Registered once per process, here, before a router path uses {public_id:...}.
 # register_converter() refuses a name that is already registered, and tests
 # reload config.urls, so the URLconf is not the place:
@@ -28,7 +36,7 @@ register_converter(PublicIdConverter, "public_id")
 
 class CompactJSONRenderer(JSONRenderer):
     """Compact JSON in UTF-8: no spaces after separators, no \\u escapes (RFC 8259,
-    section 8.1, makes UTF-8 the encoding). Smaller bodies; see ADR 0021.
+    section 8.1, makes UTF-8 the encoding). Smaller bodies; see ADR 0016.
 
     No NaN or Infinity either (RFC 8259, section 6): json.dumps would write
     them as bare tokens, which no JSON parser accepts, so a non-finite float
@@ -39,28 +47,50 @@ class CompactJSONRenderer(JSONRenderer):
 
 class ContractAPI(NinjaAPI):
     """Content-Type application/json without a charset parameter, which RFC 8259
-    (section 11) does not define for JSON. See ADR 0021."""
+    (section 11) does not define for JSON. See ADR 0016."""
 
     @override
     def get_content_type(self) -> str:
         return self.renderer.media_type or "application/json"
 
 
-api = ContractAPI(
+def build_api(
+    *,
+    urls_namespace: str,
+    auth: Sequence[Callable[..., Any]] | Callable[..., Any] | None,
+    throttle: list[BaseThrottle],
+    **options: Any,
+) -> ContractAPI:
+    """
+    A ContractAPI with the project's parser, renderer and exception handlers.
+
+    The project API comes from here, and so does every API a test builds, so a
+    test sees the same parsing, rendering and error bodies as a client.
+    `options` are NinjaAPI's other keyword arguments.
+    """
+    built = ContractAPI(
+        urls_namespace=urls_namespace,
+        auth=auth,
+        throttle=throttle,
+        parser=JSONParser(),
+        renderer=CompactJSONRenderer(),
+        **options,
+    )
+    register_exception_handlers(built)
+    return built
+
+
+api = build_api(
+    urls_namespace="api",
+    auth=API_AUTH,
+    throttle=[AnonThrottle(), UserThrottle()],
     title=settings.NINJA_TITLE,
     description=settings.NINJA_DESCRIPTION,
     version=settings.NINJA_VERSION,
-    urls_namespace="api",
     # Ninja's own schema (JSON) and Swagger views, staff-only through the
-    # documented docs_decorator (ADR 0019).
+    # documented docs_decorator (ADR 0014).
     openapi_url="/schema/",
     docs_url="/docs/",
     docs_decorator=staff_docs_required,
-    auth=API_AUTH,
-    throttle=[AnonThrottle(), UserThrottle()],
-    parser=JSONParser(),
-    renderer=CompactJSONRenderer(),
     servers=settings.NINJA_SERVERS,
 )
-
-register_exception_handlers(api)

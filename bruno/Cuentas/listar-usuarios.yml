@@ -18,9 +18,9 @@ runtime:
     - expression: res.body.count
       operator: eq
       value: "1"
-    - expression: res.body.results[0].id
+    - expression: res.body.items[0].id
       operator: isString
-    - expression: res.body.results[0].url
+    - expression: res.body.items[0].url
       operator: isString
 
 settings:

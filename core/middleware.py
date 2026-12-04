@@ -22,7 +22,6 @@ from weakref import WeakKeyDictionary
 from django.conf import settings
 from django.core.exceptions import BadRequest
 from django.core.exceptions import PermissionDenied
-from django.core.handlers.exception import get_exception_response
 from django.db import Error
 from django.db import connection
 from django.http import Http404
@@ -30,11 +29,10 @@ from django.http import HttpResponse
 from django.http import HttpResponseBadRequest
 from django.http import HttpResponseNotAllowed
 from django.middleware.common import CommonMiddleware
-from django.urls import get_resolver
-from django.urls import get_urlconf
 from django.utils.cache import add_never_cache_headers
 from redis.exceptions import RedisError
 
+from core import errors
 from core.cache import probe
 
 if TYPE_CHECKING:
@@ -56,7 +54,7 @@ REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 # What request_id_var holds outside a request (a shell, a command, a worker).
 NO_REQUEST_ID = "-"
-# The current request id, and its only home: the request object carries no copy.
+# The current request id; the request object has no attribute for it.
 # core.logging.RequestIdFilter and core.tasks.enqueue_on_commit read it; other code
 # calls request_id_var.get() (docs/ARCHITECTURE.md#deployment).
 request_id_var: ContextVar[str] = ContextVar("request_id", default=NO_REQUEST_ID)
@@ -193,16 +191,21 @@ class ApiDebugErrorMiddleware:
     instead of calling the URLconf's handler400/404/500. That is useful for the
     admin, but Bruno and clients against a local server would otherwise see
     HTML for an unmatched UUID or an unknown API route. On those paths, an HTML
-    400, 403, 404 or 500 is replaced by what the URLconf's handler answers.
+    400, 403, 404 or 500 is replaced by what core.errors answers: the views
+    config/urls.py names as handler400/403/404/500, called with the exception
+    Django passes them.
     """
 
     _JSON_PREFIXES = ("/api/", "/_allauth/")
-    # What Django passes each handler (django.core.handlers.exception,
-    # response_for_exception); handler500 takes no exception.
-    _EXCEPTIONS: ClassVar[dict[int, type[Exception]]] = {
-        HTTPStatus.BAD_REQUEST: BadRequest,
-        HTTPStatus.FORBIDDEN: PermissionDenied,
-        HTTPStatus.NOT_FOUND: Http404,
+    _HANDLERS: ClassVar[dict[int, Callable[[HttpRequest], HttpResponse]]] = {
+        HTTPStatus.BAD_REQUEST: lambda request: errors.bad_request(
+            request, BadRequest()
+        ),
+        HTTPStatus.FORBIDDEN: lambda request: errors.permission_denied(
+            request, PermissionDenied()
+        ),
+        HTTPStatus.NOT_FOUND: lambda request: errors.page_not_found(request, Http404()),
+        HTTPStatus.INTERNAL_SERVER_ERROR: errors.server_error,
     }
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
@@ -214,12 +217,12 @@ class ApiDebugErrorMiddleware:
             return response
         if not request.path_info.startswith(self._JSON_PREFIXES):
             return response
-        status = response.status_code
-        if status not in (*self._EXCEPTIONS, HTTPStatus.INTERNAL_SERVER_ERROR):
+        handler = self._HANDLERS.get(response.status_code)
+        if handler is None:
             return response
         if response.get("Content-Type", "").startswith("application/json"):
             return response
-        replacement = self._json_error(request, status)
+        replacement = handler(request)
         # The response being replaced went through the middleware inside this
         # one (CORS, X-Frame-Options): keep the headers and cookies they set,
         # but not those that describe the old body.
@@ -228,15 +231,6 @@ class ApiDebugErrorMiddleware:
                 replacement[header] = value
         replacement.cookies.update(response.cookies)
         return replacement
-
-    def _json_error(self, request: HttpRequest, status: int) -> HttpResponse:
-        # The URLconf's handler, as Django calls it without DEBUG.
-        resolver = get_resolver(get_urlconf())
-        if status == HTTPStatus.INTERNAL_SERVER_ERROR:
-            return resolver.resolve_error_handler(status)(request)
-        return get_exception_response(
-            request, resolver, status, self._EXCEPTIONS[status]()
-        )
 
 
 class ApiNoStoreMiddleware:

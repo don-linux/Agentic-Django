@@ -6,10 +6,10 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.urls import get_resolver
 
 from core.tests.routes import _routes
 from core.tests.routes import api_integer_pk_route_problems
+from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -30,4 +30,4 @@ def test_unknown_list_query_params_are_ignored(
 
 
 def test_api_routes_do_not_capture_integer_pk() -> None:
-    assert api_integer_pk_route_problems(_routes(get_resolver().url_patterns)) == []
+    assert api_integer_pk_route_problems(_routes(root_urlpatterns())) == []

@@ -31,7 +31,6 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 EMAIL_SIGNATURE_NAME = "Project"
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
 ACCOUNT_ALLOW_REGISTRATION = True
-API_MAX_PAGE_NUMBER = 1000
 SECRET_KEY = (
     # Development/test only. Production requires DJANGO_SECRET_KEY.
     "django-insecure-otKr9mZP2VQewcgyiVcGv5qzNzkYhqXEz5_78Z_6grdsa9KFJKOtrxdAdDT0GQaM"
@@ -59,6 +58,11 @@ CELERY_BROKER_URL = "memory://"
 SILENCED_SYSTEM_CHECKS = ["axes.W001"]
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+# The smallest Argon2 cost, for core/tests/test_hashers.py: core.hashers reads it
+# once, when the hasher's module is imported.
+ARGON2_TIME_COST = 1
+ARGON2_MEMORY_COST_KIB = 8
+ARGON2_PARALLELISM = 1
 
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
 

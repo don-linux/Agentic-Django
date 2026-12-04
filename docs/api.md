@@ -26,7 +26,7 @@ With `DEBUG=True`, Django raises `RuntimeError` (a 500) for a POST, PUT, PATCH o
 
 Errors use the [error body](#error-body): 400, 401 (with `WWW-Authenticate`), 403, 404 (also for another user's object), 405 (with `Allow`), 406, 409, 415, and 429 (with `Retry-After`).
 
-A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-Token`, never 403: the `AuthenticationError` handler in `core.api.exceptions` sets the header. `core.api.auth.API_AUTH` tries the `X-Session-Token` first and the staff session cookie second ([Ninja: multiple authenticators](https://django-ninja.dev/guide/authentication/#multiple-authenticators)); a cookie write without a CSRF token is 403 `permission_denied`.
+A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-Token`, never 403: the `AuthenticationError` handler in `core.api.exceptions` sets the header. `core.api.auth.API_AUTH` tries the `X-Session-Token` first and the session cookie second ([Ninja: multiple authenticators](https://django-ninja.dev/guide/authentication/#multiple-authenticators)). The cookie counts for a staff member or a superuser only, as Ninja's `SessionAuthIsStaff` decides; any other session is no credential, a 401. A staff cookie write without a CSRF token is 403 `permission_denied`.
 
 #### HEAD, OPTIONS and 405
 
@@ -39,20 +39,21 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 ### Representation
 
-- One resource is a bare JSON object; a list is the pagination envelope (`count`, `next`, `previous`, `results`, with absolute links). Why the template keeps these rules: [ADR 0021](decisions/0021-contract-details-the-template-keeps.md).
+- One resource is a bare JSON object; a list is Ninja's page: `{"items", "count"}` for page numbers, `{"results", "next", "previous"}` with absolute links for a cursor ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
 - Every resource exposes its public UUID as `id` (a string). Integer primary keys never leave the server, including `/_allauth/` payloads (`apps.users.adapters.HeadlessAdapter`). Detail URLs use the same UUID (`/api/v1/users/{id}/`); an integer in that position is a plain 404.
-- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0022](decisions/0022-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Dates are `YYYY-MM-DD` (`core.api.schemas.ISODate`). Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
+- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Dates are `YYYY-MM-DD` (`core.api.schemas.ISODate`). Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
 - Decimals are strings, and declared fields are always present (`null`, never omitted).
 - `Content-Type: application/json`, without a charset parameter: JSON is UTF-8 by definition.
 - Request bodies are `application/json` only: `core.api.parsers.JSONParser.parse_body` answers a non-empty body with another `Content-Type` with 415 `unsupported_media_type` (Ninja itself does not inspect it, [Ninja: request parsers](https://django-ninja.dev/guide/parsers/)), and the schema advertises only JSON. An upload operation takes `File`/`Form` parameters instead of a body, so it accepts multipart ([files.md](files.md#endpoint)).
 - A request body key that is not a field of the endpoint is a 400 `validation_error` whose `fields` entry has the code `unknown_field`, not a silently ignored key. That includes the read-only `id` and `url` of a `GET` body sent back in a `PATCH`. A value of the wrong type is a 400 too (a number for a string field is `string_type`), and strings are stored as sent, without trimming, so `maxLength` counts every character the client sent.
-- Content negotiation uses the `Accept` header only ([RFC 9110, section 12.5.1](https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1)). Each operation produces the media types its 2xx responses declare in the schema: JSON for every operation the template ships, HTML for `/api/v1/docs/`, and a file's type for a download that declares one ([files.md](files.md#endpoint)). `ApiContractMiddleware` answers an `Accept` that takes none of them with 406 `not_acceptable`; an operation that declares no content on success, such as a 204, is not negotiated. The order is the one Django and Ninja dispatch in: a path that is not a route is 404 whatever the `Accept`, a method the route lacks is 405, `OPTIONS` answers without negotiating (it has no body), and only then comes the 406, before authentication ([ADR 0020](decisions/0020-options-allow-and-406-follow-django-and-rfc-9110.md)). A media type is not acceptable when the most specific ranges that cover it (`type/subtype` with parameters, then `type/subtype`, `type/*` and `*/*`) all have `q=0`, "not acceptable" (section 12.4.2), so `*/*, application/json;q=0` is 406 on a JSON resource. A range with `q=0` and parameters other than `q` refuses only the variant with those parameters (section 12.5.1, table 5, as Django's `MediaType.match`), so `application/json, application/json;indent=2;q=0` is JSON; above 0, a range covers a media type whatever its parameters. Of two ranges equally specific, one above 0 and one with `q=0`, the media type is acceptable: RFC 9110 does not define that case. `q="0"` and `q = 0` are `q=0` too; `q=00` is not a valid qvalue and, like other weights, is ignored. Every member of the header counts. The server bounds its size: gunicorn joins repeated header lines into one value, and allows at most `limit_request_fields` lines of `limit_request_field_size` bytes each (`docker/prod/gunicorn.conf.py`). A present but empty `Accept` is 406, and so is a range like `*/json`, which RFC 9110 does not allow. `?format=` is ignored like any other unknown query parameter: it never changes a response, and a pagination link keeps it, as it keeps every query parameter. The schema at `/api/v1/schema/` is Ninja's own view and is JSON only (`application/json`); an `Accept` that excludes JSON is 406 ([ADR 0019](decisions/0019-the-schema-and-docs-are-ninja-s-own-views.md)). JSON responses are compact and ignore `; indent=N`, error bodies built outside Ninja included (`core.errors.json_error`); the schema is Ninja's own `JsonResponse`, with spaces. Generate the schema file with `python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json`, the command `scripts/check.sh` compares byte for byte.
+- A `PATCH` body is required and sends at least one field (`core.api.schemas.PatchSchema`, published as `minProperties: 1`): a missing body is a 400 `validation_error` with `missing` under `fields.non_field_errors`, and `{}` one with `too_short`. Each field stays optional, and the operation changes only the fields sent ([ADR 0016](decisions/0016-contract-details-the-template-keeps.md)).
+- Content negotiation uses the `Accept` header only ([RFC 9110, section 12.5.1](https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1)). Each operation produces the media types its 2xx responses declare in the schema: JSON for every operation the template ships, HTML for `/api/v1/docs/`, and a file's type for a download that declares one ([files.md](files.md#endpoint)). `ApiContractMiddleware` answers an `Accept` that takes none of them with 406 `not_acceptable`; an operation that declares no content on success, such as a 204, is not negotiated. The order is the one Django and Ninja dispatch in: a path that is not a route is 404 whatever the `Accept`, a method the route lacks is 405, `OPTIONS` answers without negotiating (it has no body), and only then comes the 406, before authentication ([ADR 0015](decisions/0015-options-allow-and-406-follow-django-and-rfc-9110.md)). A media type is not acceptable when the most specific ranges that cover it (`type/subtype` with parameters, then `type/subtype`, `type/*` and `*/*`) all have `q=0`, "not acceptable" (section 12.4.2), so `*/*, application/json;q=0` is 406 on a JSON resource. A range with `q=0` and parameters other than `q` refuses only the variant with those parameters (section 12.5.1, table 5, as Django's `MediaType.match`), so `application/json, application/json;indent=2;q=0` is JSON; above 0, a range covers a media type whatever its parameters. Of two ranges equally specific, one above 0 and one with `q=0`, the media type is acceptable: RFC 9110 does not define that case. `q="0"` and `q = 0` are `q=0` too; `q=00` is not a valid qvalue and, like other weights, is ignored. Every member of the header counts. The server bounds its size: gunicorn joins repeated header lines into one value, and allows at most `limit_request_fields` lines of `limit_request_field_size` bytes each (`docker/prod/gunicorn.conf.py`). A present but empty `Accept` is 406, and so is a range like `*/json`, which RFC 9110 does not allow. `?format=` is ignored like any other unknown query parameter: it never changes a response, and a pagination link keeps it, as it keeps every query parameter. The schema at `/api/v1/schema/` is Ninja's own view and is JSON only (`application/json`); an `Accept` that excludes JSON is 406 ([ADR 0014](decisions/0014-the-schema-and-docs-are-ninja-s-own-views.md)). JSON responses are compact and ignore `; indent=N`, error bodies built outside Ninja included (`core.errors.json_error`); the schema is Ninja's own `JsonResponse`, with spaces. Generate the schema file with `python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json`, the command `scripts/check.sh` compares byte for byte.
 
 `apps.users.adapters.HeadlessAdapter` overrides `get_user_dataclass` and `user_as_dataclass` (not `serialize_user`), so allauth's user payload carries the public UUID as `"id"` and its schema stays in sync. The schema at `/api/v1/schema/` and Swagger UI at `/api/v1/docs/` are Ninja's own views, staff-only through `NinjaAPI(docs_decorator=staff_docs_required)` (`core/api/auth.py`), and production fills the schema's `servers` from `ALLOWED_HOSTS`.
 
 #### Field types
 
-Ninja validates a request with Pydantic in lax mode (`model_validate` on the parsed JSON), which converts between JSON types: `"1"` or `true` for an integer, `0` for a boolean, a Unix time for a datetime. The schema forbids those values and the conformance test sends them, so request fields use these types ([ADR 0022](decisions/0022-request-fields-validate-strictly.md)):
+Ninja validates a request with Pydantic in lax mode (`model_validate` on the parsed JSON), which converts between JSON types: `"1"` or `true` for an integer, `0` for a boolean, a Unix time for a datetime. The schema forbids those values and the conformance test sends them, so request fields use these types ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)):
 
 | Value | In a request body | In a query parameter | In a response |
 | --- | --- | --- | --- |
@@ -97,10 +98,10 @@ The API keeps `{"code", "detail"}` with `application/json`. `detail` already has
 
 ## Pagination
 
-- Default: `core.api.pagination.LimitPageNumberPagination`. `?page=` and `?page_size=` (20 by default, at most 100); the response is `count`, `next`, `previous`, `results`. Both parameters are whole numbers of at least 1, validated as in Ninja's own `PageNumberPagination`: anything else (`?page=abc`, `?page=`, `?page=0`, `?page_size=-1`) is a `400 validation_error` with the parameter under `fields`, and a `page_size` above 100 is cut to 100. Every page runs `COUNT(*)` plus `OFFSET`, which slows down with depth, so pages deeper than `DJANGO_API_MAX_PAGE_NUMBER` (1000) are a `404 not_found`, like any page past the end. Use it for admin-like lists where the total matters.
-- Opt-in: `@paginate(LimitCursorPagination)` from `core.api.pagination` ([Ninja: CursorPagination](https://django-ninja.dev/guide/pagination/#cursorpagination)) for large or append-heavy tables, feeds, and infinite scroll. Clients follow the `next`/`previous` links (`?cursor=`); there is no `count`, and every page costs the same at any depth. It orders by `-public_id`; a custom `ordering` must be unique and indexed. `page_size` is a whole number of at least 1, as on a page-number list (`CursorIn`; Ninja's own input would turn `0` into `1`). The schema takes any string as a cursor, so a cursor the server did not issue, or one whose position the ordering cannot take, is a `404 not_found`, like a page past the last one; a client that follows the links never sends one. `/api/v1/users/` does not use cursor pagination.
+- Default: `core.api.pagination.PageNumberPagination`, Ninja's `PageNumberPagination` with a cap on `page` ([Ninja: pagination](https://django-ninja.dev/guide/pagination/)). It is also `NINJA_PAGINATION_CLASS`, so a bare `@paginate` uses it. `?page=` and `?page_size=` (20 by default, at most 100: `NINJA_PAGINATION_PER_PAGE` and `NINJA_MAX_PER_PAGE_SIZE`); the response is Ninja's `{"items", "count"}`. Both parameters are whole numbers of at least 1, and `page` is at most 1000 (`MAX_PAGE`, published as the parameter's `maximum`): anything else (`?page=abc`, `?page=`, `?page=0`, `?page=1001`, `?page_size=-1`) is a `400 validation_error` with the parameter under `fields`, and a `page_size` above 100 is cut to 100, as Ninja does. A page past the last one is a `200` with no items, as in Ninja; `count` tells the client where the list ends. Every page runs `COUNT(*)` plus `OFFSET`, which slows down with depth, hence the cap. Use it for admin-like lists where the total matters. The operation declares `LIST_ERRORS`.
+- Opt-in: `@paginate(LimitCursorPagination)` from `core.api.cursor` ([Ninja: CursorPagination](https://django-ninja.dev/guide/pagination/#cursorpagination)) for large or append-heavy tables, feeds, and infinite scroll. Clients follow the `next`/`previous` links (`?cursor=`) and read the page from `results`; there is no `count`, and every page costs the same at any depth. It orders by `-public_id`; a custom `ordering` must be unique and indexed. `page_size` is a whole number of at least 1, as on a page-number list (`CursorIn`; Ninja's own input would turn `0` into `1`). The schema takes any string as a cursor, so a cursor the server did not issue, or one whose position the ordering cannot take, is a `404 not_found`; a client that follows the links never sends one. The operation declares `CURSOR_LIST_ERRORS`. `/api/v1/users/` does not use cursor pagination.
 - Opt-in: `core.api.pagination.CachedCountPageNumberPagination` for page-number lists over a large table, where `COUNT(*)` is the expensive query of every page. It caches the total of each query in Valkey for 60 seconds, so `count` and the last page number may lag by up to a minute, or less when the service that writes the model calls `core.cache.invalidate()`. The key is the SQL of the queryset, so each user's or tenant's list has its own total. The rows of a page are never cached, and cursor pages have no count to cache.
-- Not offered: limit-offset. Ninja's `LimitOffsetPagination` publishes `{items, count}`, a second list envelope, and page numbers and cursors cover the same lists.
+- Not offered: limit-offset. Ninja's `LimitOffsetPagination` would add a third pair of list parameters, `limit` and `offset`, for the lists that page numbers and cursors already cover.
 
 ## Filtering, search and ordering
 
@@ -125,7 +126,7 @@ ThingOrdering = Literal["created_at", "-created_at", "name", "-name"]
 
 
 @router.get("/", response={200: list[ThingOut], **LIST_ERRORS}, ...)
-@paginate(LimitPageNumberPagination)
+@paginate(PageNumberPagination)
 def things_list(
     request: HttpRequest,
     filters: Query[ThingFilter],
@@ -142,7 +143,7 @@ def things_list(
 - Never pass a client's string to `order_by()`. The `Literal` lets through only the listed fields, and anything else is a 400 `literal_error` under `fields.ordering`.
 - The field types are those of a query parameter ([Field types](#field-types)), and `BaseFilterSchema` keeps a NUL out of the SQL, as `InputSchema` does for a body. A free-text parameter outside a filter schema is `QueryText`.
 - Every filter and every ordering a client may choose needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)). Add the list operation's selector to `LIST_SELECTORS` in `core/tests/ninja/test_list_indexes.py`, once per ordering: that test checks the ordering, and the review checks the filters.
-- An unknown query parameter is still ignored ([ADR 0021](decisions/0021-contract-details-the-template-keeps.md)): a misspelled filter filters nothing.
+- An unknown query parameter is still ignored ([ADR 0016](decisions/0016-contract-details-the-template-keeps.md)): a misspelled filter filters nothing.
 
 ## Idempotent retries
 
@@ -163,7 +164,7 @@ Every error response from an API view has this JSON body:
 ```
 
 - `code`: a stable `snake_case` identifier listed in [Error codes](#error-codes).
-- `detail`: an English message for humans. It can change between releases. It is the text of the code that raised the error: Pydantic for a field, Ninja's exception (or its default 404 and 405 texts), or the title of Django's default error page outside Ninja; the template writes its own only where none of them has one ([ADR 0017](decisions/0017-error-texts-come-from-the-code-that-raises-the-error.md)). A 404 never repeats the exception's message.
+- `detail`: an English message for humans. It can change between releases. It is the text of the code that raised the error: Pydantic for a field, Ninja's exception (or its default 404 and 405 texts), or the title of Django's default error page outside Ninja; the template writes its own only where none of them has one ([ADR 0012](decisions/0012-error-texts-come-from-the-code-that-raises-the-error.md)). A 404 never repeats the exception's message.
 - `extra` (optional): structured context for a domain error, for example `{"available": 2}`.
 
 Validation errors (`400`) add `fields`, with one list of `{code, detail}` items per field. Nested schemas keep their nesting, list items are keyed by index, and errors that belong to no single field go under `non_field_errors`. That holds at any depth: when one location has errors of its own and errors under it, such as a dict key that is rejected along with its value, its own go under its `non_field_errors`:
@@ -189,14 +190,14 @@ An item from request validation carries Pydantic's error type as `code` and its 
 | 400 | `{"code": "parse_error", "detail": "Cannot parse request body"}` | Malformed body; field errors use `validation_error` (above) |
 | 401 | `{"code": "not_authenticated", "detail": "Unauthorized"}` | Sent with `WWW-Authenticate: X-Session-Token` |
 | 403 | `{"code": "permission_denied", "detail": "Forbidden"}` | Authenticated but not allowed; a CSRF failure says `CSRF check Failed` |
-| 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else and for a page past the end |
+| 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else and for a cursor the server did not issue |
 | 405 | `{"code": "method_not_allowed", "detail": "Method not allowed"}` | Sent with `Allow` |
 | 409 | `{"code": "protected", "detail": "This resource has dependent records and cannot be deleted."}` | Also domain conflicts raised with `ConflictError` |
 | 429 | `{"code": "throttled", "detail": "Too many requests."}` | Sent with `Retry-After`, the wait in whole seconds rounded up |
 
 ## Domain errors
 
-Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError` or its subclass `ConflictError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0023](decisions/0023-a-business-rule-never-answers-400.md)):
+Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError` or its subclass `ConflictError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)):
 
 - **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped. `ConflictError` is always 409.
 - **403** for a caller who may see the object but not change it ([Permissions](#permissions-and-public-endpoints)), **404** to hide one.
@@ -212,24 +213,31 @@ raise ConflictError(
 )
 ```
 
-The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`, `PRECONDITION_ERRORS`), and the conformance test accepts 409, 410 and 412 for a valid request: the generator cannot know the stored data ([Contract conformance](#contract-conformance)).
+The operation declares the status with `CONFLICT_ERRORS` (or `GONE_ERRORS`, `PRECONDITION_ERRORS`), and the conformance test accepts it for a valid request where the contract can answer it: 409 on any operation, 410 on a deprecated one that declares it, 412 on one that takes `If-Match`. The generator cannot know the stored data ([Contract conformance](#contract-conformance)).
 
-The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError` ([duplicates](#duplicates)).
+The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError`, and `core.db.conflict_on_duplicate` turns the constraint's own refusal into the same error ([duplicates](#duplicates)).
 
 ### Duplicates
 
-A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0023](decisions/0023-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`:
+A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`. Then it writes inside `core.db.conflict_on_duplicate`, which names the unique constraint:
 
 ```python
+from core.db import conflict_on_duplicate
+from core.exceptions import ConflictError
+
+DUPLICATE = "A thing with this code already exists."
+
 if Thing.objects.filter(code=code).exists():
-    raise ConflictError(
-        "A thing with this code already exists.",
-        code="already_exists",
-        extra={"field": "code"},
-    )
+    raise ConflictError(DUPLICATE, code="already_exists", extra={"field": "code"})
+thing = Thing(code=code)
+thing.full_clean()
+with conflict_on_duplicate(
+    constraint="things_thing_code_uniq", field="code", message=DUPLICATE
+):
+    thing.save()
 ```
 
-`full_clean()` still runs, and the database constraint stays the last backstop: when two requests pass the check at the same moment, the constraint refuses the second with an `IntegrityError` (a 500). An operation that can create a duplicate declares `CONFLICT_ERRORS` from `core.api.responses`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
+When two requests pass the check at the same moment, the constraint refuses the second write, and `conflict_on_duplicate` turns that `IntegrityError` into the same 409. It runs the block in a savepoint, so the transaction stays usable, and it converts a unique violation of the constraint it names only (`psycopg.errors.UniqueViolation`, matched by `diag.constraint_name`); any other `IntegrityError` is a bug and stays a 500. Declare the rule as `UniqueConstraint(fields=["code"], name="things_thing_code_uniq")` in `Meta.constraints` rather than `unique=True`, whose constraint PostgreSQL names (`<table>_<column>_key`); a case-insensitive rule is an expression constraint anyway, like the users' email. `full_clean()` still runs between the check and the write: a duplicate committed in the instant between the check and its unique query gets that query's 400. An operation that can create a duplicate declares `CONFLICT_ERRORS` from `core.api.responses`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
 
 ## Error codes
 
@@ -251,13 +259,13 @@ Every new code is added to this table in the same PR. Codes are never renamed on
 | `throttled` | 429 | Too many requests; retry after `Retry-After` seconds | Ninja throttling |
 | `idempotency_key_reused` | 409 | The `Idempotency-Key` was already used with a different payload | Create endpoints that follow [Idempotent retries](#idempotent-retries) |
 | `protected` | 409 | The resource has dependent records and cannot be deleted | `ProtectedError`, `RestrictedError` |
-| `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | Create and update endpoints that follow [Duplicates](#duplicates) |
+| `already_exists` | 409 | A unique value the request sends is already used; `extra.field` names the field | A service's check, or `core.db.conflict_on_duplicate` when the unique constraint refuses the write ([Duplicates](#duplicates)) |
 | `gone` | 410 | The operation was deprecated and its sunset date has passed | `core.api.deprecation.deprecate` |
 | `precondition_failed` | 412 | `If-Match` does not name the current version of the resource | `core.concurrency.check_if_match` |
 | `request_too_large` | 413 | The body is larger than the proxy accepts (`client_max_body_size`) | nginx (`docs/NEXT-STEPS.md`) |
 | `bad_request` | 400 | The request was rejected before reaching a view (for example a `Host` not in `ALLOWED_HOSTS`) | `handler400` |
 | `server_error` | 500 | Unhandled error; the body never includes exception details | `handler500` |
-| `error` | The `HttpError`'s status | An `HttpError` whose status has no code of its own; nothing in Ninja 1.8.0 or the template raises one | Ninja `HttpError`, coded by status in `core.api.exceptions` |
+| `error` | The `HttpError`'s status | An `HttpError` whose status has no registered code, or several (409); nothing in Ninja 1.8.0 or the template raises one | Ninja `HttpError`, coded by status in `core.api.exceptions` |
 
 ## Error responses in OpenAPI
 
@@ -265,8 +273,8 @@ The schema documents error responses with the `ErrorSchema` and `ValidationError
 
 - `400` → a `oneOf` of `ValidationErrorSchema` (field errors, `fields` present) and `ErrorSchema` (malformed JSON, `parse_error`) for `POST`, `PUT`, and `PATCH`;
 - `401` and `403` → `ErrorSchema` on authenticated operations. `401` declares the `WWW-Authenticate` header;
-- `404` → `ErrorSchema` for operations with a path parameter, and for paginated lists (a page past the last one, deeper than `DJANGO_API_MAX_PAGE_NUMBER`, or a cursor the server did not issue);
-- `400` → `ValidationErrorSchema` on paginated lists too (a malformed `page`, `page_size` or `cursor` parameter);
+- `404` → `ErrorSchema` for operations with a path parameter, and for cursor lists (a cursor the server did not issue); a page-number list has no 404, since a page past the last one is a `200` with no items;
+- `400` → `ValidationErrorSchema` on paginated lists too (a `page`, `page_size` or `cursor` parameter out of its range or type);
 - `406` → `ErrorSchema` when the operation only renders JSON;
 - `409`, `410` and `412` → `ErrorSchema` on the operations that can answer them ([Domain errors](#domain-errors));
 - `415` → `ErrorSchema` on write operations that only parse JSON;
@@ -281,22 +289,24 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 | `PUBLIC_ERRORS` | 406, 429 | Every operation, a public one (`auth=None`) included |
 | `READ_ERRORS` | 401, 403, plus `PUBLIC_ERRORS` | Every authenticated operation |
 | `LOOKUP_ERRORS` | 404, plus `READ_ERRORS` | An operation with a path id |
-| `PAGE_ERRORS` | 404, 400 | A paginated list; a public list spreads `{**PUBLIC_ERRORS, **PAGE_ERRORS}` |
-| `LIST_ERRORS` | `READ_ERRORS` and `PAGE_ERRORS` | An authenticated paginated list |
+| `PAGE_ERRORS` | 400 | A page-number list; a public list spreads `{**PUBLIC_ERRORS, **PAGE_ERRORS}` |
+| `LIST_ERRORS` | `READ_ERRORS` and `PAGE_ERRORS` | An authenticated page-number list |
+| `CURSOR_PAGE_ERRORS` | 400, 404 | A cursor list; a public one spreads `{**PUBLIC_ERRORS, **CURSOR_PAGE_ERRORS}` |
+| `CURSOR_LIST_ERRORS` | `READ_ERRORS` and `CURSOR_PAGE_ERRORS` | An authenticated cursor list |
 | `WRITE_ERRORS` | 400, 415, plus `READ_ERRORS` | `POST`, `PUT` and `PATCH` |
 | `CONFLICT_ERRORS` | 409 | A business rule, a duplicate, or a delete that `PROTECT` refuses |
 | `GONE_ERRORS` | 410 | A deprecated operation ([Deprecating](#deprecating-endpoints-and-fields)) |
 | `PRECONDITION_ERRORS` | 412 | A write that takes `If-Match` ([Optimistic concurrency](#optimistic-concurrency)) |
 
-`response_docs` gives a list's 404 and 400 their own descriptions, and `response_docs(..., etag=True)` documents the `ETag` header of the 200. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
+`response_docs` gives a list's 400, and a cursor list's 404, their own descriptions, and `response_docs(..., etag=True)` documents the `ETag` header of the 200. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
-Every operation sets `operation_id` explicitly, so a renamed function never changes the contract ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_retrieve`, `users_partial_update`), and `<app>_<resource>_<action>` for another one (`users_me_retrieve`, `projects_members_list`), under the app's tag. The action is `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`, or a verb for an extra action.
+Every operation sets `operation_id` explicitly to its function's name ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_get`, `users_update`), and `<app>_<resource>_<action>` for another one (`users_me_get`, `projects_members_list`), under the app's tag. The action is `list`, `get`, `create`, `update` (a `PATCH`), `delete`, or a verb for an extra action. No operation sets `url_name`, so Ninja names the URL after the function too: `reverse("api:users_get", kwargs={"id": ...})`. A path with several operations has one URL name per operation, and `resolve()` gives the first one registered, so register the `GET` first. `core/tests/ninja/test_api_conventions.py` checks the names.
 
-The schema is Ninja 1.8.0's own output; nothing rewrites it afterwards. Contract details come from documented options: `response=` maps (`core.api.responses`), `openapi_extra` for descriptions and headers, Pydantic `WithJsonSchema` for the path `id` pattern and `json_schema_extra` for `readOnly` and the 400 `oneOf`. An optional body (`BodyEx[T, P(default_factory=T)]`, the type-checker spelling of `Body(default_factory=...)`, [Ninja: request body](https://django-ninja.dev/guide/body/)) is a one-item `allOf` around its `$ref`, so the `api-contract` job runs oasdiff with `--flatten-allof` ([Breaking changes](#breaking-changes)).
+The schema is Ninja 1.8.0's own output; nothing rewrites it afterwards. Contract details come from documented options: `response=` maps (`core.api.responses`), `openapi_extra` for descriptions and headers, Pydantic `WithJsonSchema` for the path `id` pattern and `json_schema_extra` for `readOnly`, the 400 `oneOf` and the `minProperties: 1` of a `PATCH` body (`core.api.schemas.PatchSchema`).
 
 ## Permissions and public endpoints
 
-Scoping comes first: a selector returns only what the caller may see, so another user's object is a 404 and its existence never leaks. A permission check is the second layer, for an object the caller can see but may not change. For example, a member of a project who is not its owner may read it but not delete it. The service raises it with the registered code and its own text ([ADR 0017](decisions/0017-error-texts-come-from-the-code-that-raises-the-error.md)):
+Scoping comes first: a selector returns only what the caller may see, so another user's object is a 404 and its existence never leaks. A permission check is the second layer, for an object the caller can see but may not change. For example, a member of a project who is not its owner may read it but not delete it. The service raises it with the registered code and its own text ([ADR 0012](decisions/0012-error-texts-come-from-the-code-that-raises-the-error.md)):
 
 ```python
 from http import HTTPStatus
@@ -321,7 +331,7 @@ Global limits are always on: `anon` per client IP (`DJANGO_THROTTLE_ANON_RATE`, 
 
 - Sensitive or expensive operations add a scope: `throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope="orders.checkout")]` from `core.api.throttling`, with the rate registered in `NINJA_DEFAULT_THROTTLE_RATES`. `ScopedThrottle` counts per user, or per client IP when anonymous. An unregistered scope raises `ImproperlyConfigured` when the throttle is built, that is, when the module that declares the operation is imported.
 - `throttle=` on a router or operation replaces the API-level throttles instead of adding to them ([Ninja: router and operation level](https://django-ninja.dev/guide/throttling/#router-and-operation-level)), so always list `AnonThrottle()` and `UserThrottle()` with the scoped one.
-- Every scoped endpoint has a test that the N+1th call returns `429` `throttled`. A test sets rates with the `throttle_rates` fixture, which patches `SimpleRateThrottle.THROTTLE_RATES` (`core/tests/ninja/adapters.py`). The test settings keep every scoped rate of `base.py` and only raise `anon` and `user` out of reach, so a scoped endpoint has its real rate under pytest.
+- Every scoped endpoint has a test that the N+1th call returns `429` `throttled`. A throttle reads its rate once, when it is built, as Ninja's do, so a test does not change rates. The test settings keep every scoped rate of `base.py`, so a scoped endpoint has its real rate under pytest, and raise only `anon` and `user` out of reach. A test of the global limits uses the `throttled_api` fixture, which serves `/api/v1/` from `core/tests/throttled_urls.py`: the routers mounted again on an API with `anon` at `100/min` and `user` at `2/min`.
 - The client IP comes from `REMOTE_ADDR` unless a proxy is trusted. In production, `DJANGO_TRUSTED_PROXY_COUNT` (default `1`) sets `TRUSTED_PROXY_COUNT` and allauth's `ALLAUTH_TRUSTED_PROXY_COUNT`, and must equal the number of proxies that append to `X-Forwarded-For`.
 - Counters live in the default cache, which is Valkey, shared by every gunicorn worker. While Valkey is unreachable they stop counting instead of failing requests ([security.md](security.md#valkey-outages)).
 
@@ -329,15 +339,15 @@ The client is the `X-Forwarded-For` entry that many trusted proxies from the end
 
 ## Breaking changes
 
-`docs/openapi.json` is the contract. The `lint` job proves it matches the code; on a pull request, the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) against the base branch's copy and fails on any change at level `ERR`: a removed path or operation, a removed or newly required request field, a removed required response field, a narrowed type or enum. oasdiff rates a removed request field only `WARN`, but request bodies reject unknown keys (`unknown_field`), so a client that still sends it gets a `400`: `.github/oasdiff-levels.txt` raises `request-property-removed` to `ERR`. Such a change is not made: the template has one API, `/api/v1/`, and no other version ([ADR 0024](decisions/0024-one-api-on-api-v1.md)). The replacement is added next to the old endpoint or field, and the old one is deprecated ([Deprecating endpoints and fields](#deprecating-endpoints-and-fields)). Run it locally before pushing (oasdiff 1.39.0, the version in `ci.yml`):
+`docs/openapi.json` is the contract. The `lint` job proves it matches the code; on a pull request, the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) against the base branch's copy and fails on any change at level `ERR`: a removed path or operation, a removed or newly required request field, a removed required response field, a narrowed type or enum. oasdiff rates a removed request field only `WARN`, but request bodies reject unknown keys (`unknown_field`), so a client that still sends it gets a `400`: `.github/oasdiff-levels.txt` raises `request-property-removed` to `ERR`. Such a change is not made: the template has one API, `/api/v1/`, and no other version ([ADR 0019](decisions/0019-one-api-on-api-v1.md)). The replacement is added next to the old endpoint or field, and the old one is deprecated ([Deprecating endpoints and fields](#deprecating-endpoints-and-fields)). Run it locally before pushing (oasdiff 1.41.0, the version in `ci.yml`):
 
 ```bash
 git show origin/main:docs/openapi.json > /tmp/openapi-base.json
-oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severity-levels .github/oasdiff-levels.txt --flatten-allof
-oasdiff changelog /tmp/openapi-base.json docs/openapi.json --flatten-allof    # every change, breaking or not
+oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severity-levels .github/oasdiff-levels.txt
+oasdiff changelog /tmp/openapi-base.json docs/openapi.json    # every change, breaking or not
 ```
 
-The same comparison checks a change of API framework: generate the new schema, then compare it with the last committed one. Component names that Ninja emits (`UserOut`, `ErrorSchema`, `ValidationErrorSchema`, and the like) are treated as non-breaking. oasdiff reports a removed response field only when the field is in its component's `required` list, so every response component lists each property the API always renders: all model fields, including optional ones such as `User.name`, and a page's `next` and `previous`, which are `null` at either end. `Error.extra` stays optional. Request schemas set `additionalProperties: false`.
+oasdiff compares the schemas behind each `$ref`, so renaming a component (`UserOut`, `ErrorSchema`, `ValidationErrorSchema`, and the like) is not a breaking change. It reports a removed response field only when the field is in its component's `required` list, so every response component lists each property the API always renders: all model fields, including optional ones such as `User.name`. Ninja's page components list theirs: `items` and `count` on a page-number list, and `results`, `next` and `previous` on a cursor list, where `next` and `previous` are `null` at either end. `ErrorSchema.extra` stays optional. Request schemas set `additionalProperties: false`.
 
 ## Contract conformance
 
@@ -356,11 +366,11 @@ It runs in `scripts/check.sh test` and in the `test` job, in about ten seconds.
 
 A failure prints the request as a `curl` command. Fix the server or the schema, whichever is wrong, and regenerate `docs/openapi.json` after a schema change ([Breaking changes](#breaking-changes)).
 
-The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0018](decisions/0018-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409, and the test adds 410 for an operation past its sunset and 412 for a stale `If-Match` ([ADR 0025](decisions/0025-preconditions-and-removed-operations.md)). One generation setting stays: `generation.allow-x00` is off. PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
+The test has no exceptions: the API accepts exactly what the schema declares, and every schemathesis check runs ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md)). For a valid request, the positive-data check takes the statuses that depend on state the generator cannot know: its defaults already include 409. The test adds 410 to each deprecated operation that declares it (past its sunset) and 412 to each one that takes `If-Match` (a stale version), read from the served schema by `core/tests/conformance.py`; any other operation that answers 410 or 412 fails ST202 ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)). Two generation settings are off. `generation.with-security-parameters`: the test sends a real session token, and the `ignored_auth` check still probes without it. `generation.allow-x00`: PostgreSQL text cannot store NUL, so every input schema rejects `\x00` in a string with `null_characters_not_allowed` ([field types](#field-types)). schemathesis documents this setting for servers and drivers that reject NUL bytes ([schemathesis: triage](https://schemathesis.readthedocs.io/en/stable/guides/triage/)). A `pattern` in the schema would be a breaking change for the `api-contract` job. `core/tests/ninja/test_storable_text.py` sends NUL and lone surrogates directly, since schemathesis generates neither.
 
 ## Deprecating endpoints and fields
 
-Mobile apps keep calling an endpoint for months after a release replaces it, so an endpoint or field is deprecated before it goes, and clients learn it two ways. Nothing is deprecated today; the pieces ship in `core` ([ADR 0025](decisions/0025-preconditions-and-removed-operations.md)).
+Mobile apps keep calling an endpoint for months after a release replaces it, so an endpoint or field is deprecated before it goes, and clients learn it two ways. Nothing is deprecated today; the pieces ship in `core` ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)).
 
 **In the schema**, so generated clients flag it at compile time: `deprecated=True` on the route decorator ([Ninja: deprecated](https://django-ninja.dev/guide/operations/#deprecated)), or `Field(deprecated=True)` on a field of an input or output schema, which the schema publishes as `deprecated: true`. A deprecated field stays in the model and in the schema; its replacement is added next to it first.
 
@@ -385,10 +395,10 @@ _LEGACY_ERRORS = {**READ_ERRORS, **GONE_ERRORS}
     "/legacy-export/",
     response={200: ExportOut, **_LEGACY_ERRORS},
     openapi_extra=response_docs(_LEGACY_ERRORS),
-    operation_id="exports_legacy_retrieve",
+    operation_id="exports_legacy_get",
     deprecated=True,
 )
-def exports_legacy_retrieve(request: HttpRequest, response: HttpResponse) -> Export:
+def exports_legacy_get(request: HttpRequest, response: HttpResponse) -> Export:
     deprecate(
         response,
         since=datetime(2027, 1, 1, tzinfo=UTC),
@@ -398,11 +408,11 @@ def exports_legacy_retrieve(request: HttpRequest, response: HttpResponse) -> Exp
     return export_latest()
 ```
 
-`CORS_EXPOSE_HEADERS` lists `Deprecation`, `Sunset` and `Link`, so a browser client can read them. After the sunset the operation stays in the contract, answering 410, until the project drops it ([ADR 0024](decisions/0024-one-api-on-api-v1.md)).
+`CORS_EXPOSE_HEADERS` lists `Deprecation`, `Sunset` and `Link`, so a browser client can read them. After the sunset the operation stays in the contract, answering 410, until the project drops it ([ADR 0019](decisions/0019-one-api-on-api-v1.md)).
 
 ## Optimistic concurrency
 
-When several clients edit the same resource, the last `PATCH` wins even when it was based on stale data (the "lost update" of [RFC 9110, section 13.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.1)). A resource where that matters makes its writes conditional ([ADR 0025](decisions/0025-preconditions-and-removed-operations.md)):
+When several clients edit the same resource, the last `PATCH` wins even when it was based on stale data (the "lost update" of [RFC 9110, section 13.1](https://www.rfc-editor.org/rfc/rfc9110#section-13.1)). A resource where that matters makes its writes conditional ([ADR 0020](decisions/0020-preconditions-and-removed-operations.md)):
 
 - `GET` and write responses carry an `ETag` from `core.concurrency.etag(version=...)`: the row's `updated_at`, in microseconds (it comes from the database clock), or an integer `version` field that the services increment, for a representation that depends on other rows. The tag is strong, because `If-Match` compares strongly.
 - A write takes `if_match: IfMatch` (`core.api.schemas`), a required header in the contract: a request without it is a 400 `validation_error` on `If-Match`, like any missing parameter. The service passes it to `core.concurrency.check_if_match` inside its `transaction.atomic()`, after `select_for_update()`, so the check and the write cannot interleave with another request. A version that is no longer current is a `412 precondition_failed`; `*` matches any version.
@@ -437,9 +447,9 @@ _PATCH_ERRORS = {**LOOKUP_ERRORS, **WRITE_ERRORS, **PRECONDITION_ERRORS}
     "/{public_id:id}/",
     response={200: ItemOut, **LOOKUP_ERRORS},
     openapi_extra=response_docs(LOOKUP_ERRORS, etag=True),
-    operation_id="items_retrieve",
+    operation_id="items_get",
 )
-def items_retrieve(
+def items_get(
     request: HttpRequest, response: HttpResponse, item_id: PublicIdPath
 ) -> Item:
     item = item_visible(user=request_user(request, User), public_id=item_id)
@@ -451,9 +461,9 @@ def items_retrieve(
     "/{public_id:id}/",
     response={200: ItemOut, **_PATCH_ERRORS},
     openapi_extra=response_docs(_PATCH_ERRORS, etag=True),
-    operation_id="items_partial_update",
+    operation_id="items_update",
 )
-def items_partial_update(
+def items_update(
     request: HttpRequest,
     response: HttpResponse,
     item_id: PublicIdPath,

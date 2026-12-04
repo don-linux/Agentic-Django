@@ -196,7 +196,7 @@ def test_local_settings_do_not_silence_the_axes_cache_check() -> None:
 def test_axes_accepts_valkey_as_a_shared_cache() -> None:
     # axes.W001 fires for per-process caches; it must stay quiet on Valkey.
     with override_settings(CACHES={"default": _cache()}):
-        assert axes_cache_check(None) == []
+        assert axes_cache_check(app_configs=None) == []
 
 
 def _key_prefix(value: str | None) -> str:

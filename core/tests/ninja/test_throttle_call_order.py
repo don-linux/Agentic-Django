@@ -1,6 +1,6 @@
 """Pin the Ninja call order core.api.throttling relies on (docs/typing.md).
 
-RefreshingRateMixin keeps each check's state on a per-thread copy and reads it
+PerRequestStateMixin keeps each check's state on a copy per context and reads it
 back in wait(). That is only correct while Ninja calls a throttle's wait()
 right after its own allow_request() returned False, in the same thread and
 with no other allow_request() of that throttle in between (django-ninja 1.8.0
@@ -90,7 +90,7 @@ def test_wait_follows_its_own_allow_request_in_the_same_thread() -> None:
     response = client.get("/pinned/", META=REMOTE)
 
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    # wait() read the per-thread copy that allow_request() filled.
+    # wait() read the copy that allow_request() filled in the same context.
     assert int(response.headers["Retry-After"]) > 0
     _assert_wait_follows_its_own_allow(events)
 
