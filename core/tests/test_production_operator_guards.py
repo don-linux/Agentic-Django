@@ -6,31 +6,27 @@ from typing import Any
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
-from config.settings.guards import assert_production_email
 from config.settings.guards import assert_production_hosts
 from config.settings.guards import assert_production_hsts
-from config.settings.guards import assert_production_secrets
 from config.settings.guards import assert_production_valkey
-from core.tests.guard_values import VALID_EMAIL
-from core.tests.guard_values import VALID_SECRETS
 from core.tests.guard_values import _smtp
+from core.tests.guard_values import email_guard
+from core.tests.guard_values import secrets_guard
 from core.tests.production_settings import load_production_settings
 
 
 def test_case_variants_of_placeholders_are_rejected() -> None:
     with pytest.raises(ImproperlyConfigured, match="DJANGO_SECRET_KEY"):
-        assert_production_secrets(
-            **{**VALID_SECRETS, "secret_key": ("CHANGE-ME-" * 6)[:55]},
-        )
+        secrets_guard(secret_key=("CHANGE-ME-" * 6)[:55])
     with pytest.raises(ImproperlyConfigured, match="DJANGO_ADMIN_URL"):
-        assert_production_secrets(**{**VALID_SECRETS, "admin_url": "Change-Me/"})
+        secrets_guard(admin_url="Change-Me/")
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_PASSWORD"):
-        assert_production_secrets(**{**VALID_SECRETS, "db_password": "CHANGE-ME"})
+        secrets_guard(db_password="CHANGE-ME")  # noqa: S106
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_PASSWORD"):
-        assert_production_secrets(**{**VALID_SECRETS, "db_password": "changeme"})
+        secrets_guard(db_password="changeme")  # noqa: S106
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_PASSWORD"):
-        assert_production_secrets(**{**VALID_SECRETS, "db_password": ""})
-    assert_production_secrets(**{**VALID_SECRETS, "db_password": None})
+        secrets_guard(db_password="")
+    secrets_guard(db_password=None)
 
 
 @pytest.mark.parametrize(
@@ -38,12 +34,12 @@ def test_case_variants_of_placeholders_are_rejected() -> None:
 )
 def test_an_admin_url_under_an_app_route_is_rejected(admin_url: str) -> None:
     with pytest.raises(ImproperlyConfigured, match="DJANGO_ADMIN_URL"):
-        assert_production_secrets(**{**VALID_SECRETS, "admin_url": admin_url})
+        secrets_guard(admin_url=admin_url)
 
 
 @pytest.mark.parametrize("admin_url", ["staff-7f3k/", "apiary/", "ops/api/"])
 def test_an_admin_url_beside_the_app_routes_is_accepted(admin_url: str) -> None:
-    assert_production_secrets(**{**VALID_SECRETS, "admin_url": admin_url})
+    secrets_guard(admin_url=admin_url)
 
 
 def test_example_and_empty_and_star_hosts_are_rejected() -> None:
@@ -62,19 +58,13 @@ def test_example_and_empty_and_star_hosts_are_rejected() -> None:
 
 def test_empty_from_and_example_org_and_http_frontend_are_rejected() -> None:
     with pytest.raises(ImproperlyConfigured, match="DJANGO_DEFAULT_FROM_EMAIL"):
-        assert_production_email(**{**VALID_EMAIL, "default_from_email": ""})
+        email_guard(default_from_email="")
     with pytest.raises(ImproperlyConfigured, match="DJANGO_DEFAULT_FROM_EMAIL"):
-        assert_production_email(
-            **{**VALID_EMAIL, "default_from_email": "Ops <noreply@example.org>"},
-        )
+        email_guard(default_from_email="Ops <noreply@example.org>")
     with pytest.raises(ImproperlyConfigured, match="FRONTEND_URL"):
-        assert_production_email(
-            **{**VALID_EMAIL, "frontend_url": "http://app.tests.invalid"},
-        )
+        email_guard(frontend_url="http://app.tests.invalid")
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
-        assert_production_email(
-            **{**VALID_EMAIL, "mailers": _smtp(host="smtp.example.org")}
-        )
+        email_guard(mailers=_smtp(host="smtp.example.org"))
 
 
 def test_csrf_origins_with_slash_http_or_example_are_rejected() -> None:

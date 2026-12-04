@@ -6,39 +6,35 @@ from typing import Any
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
-from config.settings.guards import assert_production_email
-from core.tests.guard_values import VALID_EMAIL as VALID
 from core.tests.guard_values import _smtp
+from core.tests.guard_values import email_guard
 from core.tests.production_settings import load_production_settings
 
 
 def test_real_values_pass() -> None:
-    assert_production_email(**VALID)
+    email_guard()
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1"])
 def test_a_loopback_mail_host_is_refused(host: str) -> None:
     # In the container, loopback is the container itself: nothing answers SMTP.
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
-        assert_production_email(**{**VALID, "mailers": _smtp(host=host)})
+        email_guard(mailers=_smtp(host=host))
 
 
 def test_a_relay_on_the_host_and_anymail_pass() -> None:
-    assert_production_email(**{**VALID, "mailers": _smtp(host="host.docker.internal")})
+    email_guard(mailers=_smtp(host="host.docker.internal"))
     anymail = {"default": {"BACKEND": "anymail.backends.postmark.EmailBackend"}}
-    assert_production_email(**{**VALID, "mailers": anymail})
+    email_guard(mailers=anymail)
 
 
 def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
     # Only example.com and its subdomains are placeholders, not a name that
     # merely ends with the same letters.
-    assert_production_email(
-        **{
-            **VALID,
-            "mailers": _smtp(host="smtp.notexample.com"),
-            "default_from_email": "Ops <noreply@notexample.com>",
-            "frontend_url": "https://app.example.com.mx",
-        },
+    email_guard(
+        mailers=_smtp(host="smtp.notexample.com"),
+        default_from_email="Ops <noreply@notexample.com>",
+        frontend_url="https://app.example.com.mx",
     )
 
 
@@ -98,7 +94,7 @@ def test_example_or_broken_values_are_rejected(
     variable: str,
 ) -> None:
     with pytest.raises(ImproperlyConfigured, match=variable):
-        assert_production_email(**{**VALID, **overrides})
+        email_guard(**overrides)
 
 
 def test_production_module_calls_the_email_guard() -> None:

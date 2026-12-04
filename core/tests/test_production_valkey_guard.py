@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from functools import partial
 from typing import Any
 
 import pytest
@@ -12,18 +13,19 @@ from core.tests.production_settings import PRODUCTION_ENV
 from core.tests.production_settings import load_production_settings
 
 STRONG = "tests-only-valkey-guard-" + "Kq8vN2xR7mPz4wLs9TjB6yHc"
-VALID: dict[str, Any] = {
-    "url": "redis://valkey:6379",
-    "password": STRONG,
-    "cache_db": 0,
-    "broker_db": 1,
-}
+valkey_guard = partial(
+    assert_production_valkey,
+    url="redis://valkey:6379",
+    password=STRONG,
+    cache_db=0,
+    broker_db=1,
+)
 TLS_URL = "rediss://cache.tests.invalid:6380"
 
 
 def _assert_rejected(match: str, **overrides: Any) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
-        assert_production_valkey(**{**VALID, **overrides})
+        valkey_guard(**overrides)
     for value in overrides.values():
         if isinstance(value, str) and value:
             # Messages name the variable but never echo its value.
@@ -43,7 +45,7 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
     ],
 )
 def test_valid_settings_pass(url: str) -> None:
-    assert_production_valkey(**{**VALID, "url": url})
+    valkey_guard(url=url)
 
 
 @pytest.mark.parametrize(
@@ -99,7 +101,7 @@ def test_tls_that_skips_the_host_name_check_is_rejected(
     url = TLS_URL + template.format(host_name_check)
 
     with pytest.raises(ImproperlyConfigured, match="ssl_check_hostname") as excinfo:
-        assert_production_valkey(**{**VALID, "url": url})
+        valkey_guard(url=url)
 
     message = str(excinfo.value)
     assert url not in message
@@ -109,7 +111,7 @@ def test_tls_that_skips_the_host_name_check_is_rejected(
 
 def test_the_tls_message_shows_neither_the_url_nor_the_password() -> None:
     with pytest.raises(ImproperlyConfigured) as excinfo:
-        assert_production_valkey(**{**VALID, "url": TLS_URL})
+        valkey_guard(url=TLS_URL)
 
     message = str(excinfo.value)
     assert "?ssl_cert_reqs=required" in message
