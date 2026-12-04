@@ -22,7 +22,7 @@
         "miguelsolorio.fluent-icons",
         "PKief.material-icon-theme",
         // Python
-        "anysphere.cursorpyright",
+        "astral-sh.ty",
         "ms-python.python",
         "ms-python.debugpy",
         "ms-python.vscode-python-envs",

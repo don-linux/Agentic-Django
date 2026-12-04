@@ -26,6 +26,7 @@ The rules are in [docs/typing.md](../typing.md) and [AGENTS.md](../../AGENTS.md#
 
 - `scripts/check.sh lint` is faster than with two checkers: ty adds a fraction of a second, and pyright takes about a third of its whole-repository time.
 - Outside the API layer, three checks of pyright's `standard` mode that neither ty nor mypy makes are gone: a read of a `NotRequired` key of a `TypedDict` without a check, an `except` clause that can never be reached, and an unhashable dictionary key.
+- In the editor, ty is the language server (the `astral-sh.ty` extension, running the pinned ty) next to the mypy extension. pyright's strict check shows only in `scripts/check.sh lint` and CI.
 - A line that several checkers flag carries one comment for each, mypy's first ([typing.md#suppressions](../typing.md#suppressions)).
 - `User.is_active` is annotated with its own field type, as the other fields: ty refuses an assignment through the union django-stubs gives `AbstractBaseUser.is_active` ([typing.md#model-field-annotations](../typing.md#model-field-annotations)).
 - The dev image names its virtualenv in `VIRTUAL_ENV`: ty looks for an active environment before a project's `.venv`, and the bind mount brings the host's `.venv` into `/app` ([with-docker.md#running-as-root](../development/with-docker.md#running-as-root)).

@@ -589,8 +589,46 @@ def test_pre_commit_and_pyproject_pin_the_same_version(
     assert pins == revs
 
 
-def test_devcontainer_leaves_pyright_to_the_project_config() -> None:
-    # [tool.pyright] in pyproject.toml decides the checks, in the editor too.
+def _check_overrides(settings: list[str]) -> list[str]:
+    return [
+        key
+        for key in settings
+        if "typeCheckingMode" in key or key.startswith("ty.configuration")
+    ]
+
+
+def test_the_editor_leaves_the_checks_to_the_project_config() -> None:
+    # [tool.ty] and [tool.pyright] in pyproject.toml decide the checks, in the
+    # editor too.
     data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-    settings = data["customizations"]["vscode"]["settings"]
-    assert not [key for key in settings if "typeCheckingMode" in key]
+    settings = [
+        *data["customizations"]["vscode"]["settings"],
+        *_load_jsonc(BASE_DIR / ".vscode/settings.json"),
+    ]
+    assert _check_overrides(settings) == []
+
+
+def test_an_editor_setting_that_overrides_the_checks_is_found() -> None:
+    settings = [
+        "python.analysis.typeCheckingMode",
+        "ty.configuration",
+        "ty.configurationFile",
+        "ty.importStrategy",
+    ]
+    assert _check_overrides(settings) == settings[:3]
+
+
+def test_the_editor_runs_the_pinned_ty() -> None:
+    # ty is the language server (pyright strict runs in scripts/check.sh lint and
+    # CI). The extension runs the ty that uv.lock pins, found through the
+    # interpreter in /opt/venv, not the one it bundles: the editor reports what
+    # the lint reports.
+    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
+    vscode = data["customizations"]["vscode"]
+    recommended = _load_jsonc(BASE_DIR / ".vscode/extensions.json")
+    assert "astral-sh.ty" in vscode["extensions"]
+    assert "astral-sh.ty" in recommended["recommendations"]
+    assert not [name for name in vscode["extensions"] if "pyright" in name.lower()]
+    assert vscode["settings"]["python.defaultInterpreterPath"] == "/opt/venv/bin/python"
+    workspace = _load_jsonc(BASE_DIR / ".vscode/settings.json")
+    assert workspace["ty.importStrategy"] == "fromEnvironment"
