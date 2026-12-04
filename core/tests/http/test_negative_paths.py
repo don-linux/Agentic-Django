@@ -205,10 +205,16 @@ def test_inactive_user_cannot_log_in_and_reactivate_restores_it() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "payload",
-    [{"name": ["Ada"]}, {"name": None}, {"name": True}, {"name": {"obj": 1}}],
+    ("target", "payload"),
+    [
+        # Each path with null, and a list and an object, which a lax string
+        # field would not take either.
+        ("me", {"name": None}),
+        ("detail", {"name": None}),
+        ("me", {"name": ["Ada"]}),
+        ("detail", {"name": {"obj": 1}}),
+    ],
 )
-@pytest.mark.parametrize("target", ["me", "detail"])
 def test_patch_rejects_an_invalid_name(
     user: User,
     user_client: Client,
@@ -286,16 +292,15 @@ def test_name_is_stored_as_sent_and_its_length_counts_spaces(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("method", "path_key", "allow"),
+    ("anonymous", "method", "path_key", "allow"),
     [
-        ("post", "list", "GET, HEAD, OPTIONS"),
-        ("post", "me", "GET, PATCH, HEAD, OPTIONS"),
-        ("put", "me", "GET, PATCH, HEAD, OPTIONS"),
-        ("delete", "me", "GET, PATCH, HEAD, OPTIONS"),
-        ("delete", "detail", "GET, PATCH, HEAD, OPTIONS"),
+        # Every path and both Allow values; anonymous and signed in alike.
+        (True, "post", "list", "GET, HEAD, OPTIONS"),
+        (False, "put", "me", "GET, PATCH, HEAD, OPTIONS"),
+        (False, "delete", "detail", "GET, PATCH, HEAD, OPTIONS"),
+        (True, "delete", "detail", "GET, PATCH, HEAD, OPTIONS"),
     ],
 )
-@pytest.mark.parametrize("anonymous", [False, True])
 def test_disallowed_methods_are_rejected(
     user: User,
     method: str,

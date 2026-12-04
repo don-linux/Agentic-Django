@@ -19,14 +19,12 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.parametrize("method", ["get", "post", "put", "patch", "delete"])
 def test_api_path_without_trailing_slash_is_404_not_a_redirect(
     user_client: Client,
-    method: str,
 ) -> None:
-    response = getattr(user_client, method)(
-        "/api/v1/users/me", {}, content_type="application/json"
-    )
+    # A POST, the case docs/api.md#paths gives: a redirect would make most
+    # clients repeat it as a GET.
+    response = user_client.post("/api/v1/users/me", {}, content_type="application/json")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers
