@@ -39,10 +39,9 @@ USE_I18N = False
 USE_TZ = True
 
 
+default_database: dict[str, Any]
 if _env.DATABASE_URL is not None:
-    default_database: dict[str, Any] = {
-        **dj_database_url.parse(_env.DATABASE_URL.get_secret_value())
-    }
+    default_database = {**dj_database_url.parse(_env.DATABASE_URL.get_secret_value())}
 else:
     default_database = {
         "ENGINE": "django.db.backends.postgresql",
