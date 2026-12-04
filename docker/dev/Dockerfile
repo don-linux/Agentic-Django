@@ -1,5 +1,5 @@
 # Pinned by tag and digest; Dependabot updates both.
-FROM python:3.14.10-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 # Keep uv in sync with .github/actions/setup-python-env: Dependabot does not
 # update images referenced by COPY --from.
