@@ -1,7 +1,7 @@
 """docs/api.md#representation on Ninja: field types, UTC datetimes, 201 and 204.
 
 UTCDateTime accepts RFC 3339 only, the strict types of a body take no other
-JSON type (ADR 0017), decimals are strings, a 201 has its Location from the
+JSON type (ADR 0023), decimals are strings, a 201 has its Location from the
 url field, and a 204 is empty.
 """
 
@@ -125,7 +125,7 @@ def _field_code(response, field: str) -> str:
 
 
 def test_a_datetime_without_a_time_zone_is_400(settings: Settings) -> None:
-    # RFC 3339 requires the offset; the server does not guess one (ADR 0017).
+    # RFC 3339 requires the offset; the server does not guess one (ADR 0023).
     settings.TIME_ZONE = "America/Mexico_City"
     response = _post(_client(), "/echo/", {"at": "2026-11-13T18:00:00.123456"})
     assert _field_code(response, "at") == "datetime_parsing"
@@ -160,7 +160,7 @@ def test_strict_types_accept_their_own_json_type() -> None:
 def test_a_body_value_of_another_json_type_is_400(
     field: str, value: object, code: str
 ) -> None:
-    # What Pydantic's lax mode would take, and the schema forbids (ADR 0017).
+    # What Pydantic's lax mode would take, and the schema forbids (ADR 0023).
     response = _post(_client(), "/typed/", {**VALID, field: value})
     assert _field_code(response, field) == code
 

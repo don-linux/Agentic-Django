@@ -7,7 +7,7 @@
 
 The API publishes its OpenAPI document and a Swagger page for staff. Ninja 1.8.0 serves both through `NinjaAPI(openapi_url=..., docs_url=..., docs_decorator=...)`.
 
-Its Swagger template keeps the settings in a `<script type="application/json">` data block. It loads its init code from the static file `ninja/swagger-ui-init.js`, through `{% static %}`, so production serves it under its hashed name. It therefore needs no inline script under the CSP. The committed contract is JSON ([0019](0019-one-api-on-api-v1.md)).
+Its Swagger template keeps the settings in a `<script type="application/json">` data block. It loads its init code from the static file `ninja/swagger-ui-init.js`, through `{% static %}`, so production serves it under its hashed name. It therefore needs no inline script under the CSP. The committed contract is JSON ([0025](0025-one-api-on-api-v1.md)).
 
 ## Decision
 

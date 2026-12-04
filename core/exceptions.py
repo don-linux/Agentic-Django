@@ -23,7 +23,7 @@ class ApplicationError(Exception):
     The status is 409 unless `status_code` says otherwise: 403 for a caller
     who may not, 404 to hide an object, 410 for a removed operation, 412 for a
     stale precondition. Never 400: the request already matched the schema, and
-    the contract answers 400 only for one that does not (ADR 0018). See
+    the contract answers 400 only for one that does not (ADR 0024). See
     docs/api.md#domain-errors.
     """
 

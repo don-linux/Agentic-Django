@@ -1,6 +1,6 @@
 # 0020. A precondition is a required If-Match; a stale one is a 412, a removed operation a 410
 
-- Status: Accepted
+- Status: Superseded by 0022
 - Date: 2026-11-23
 
 ## Context
