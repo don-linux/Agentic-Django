@@ -29,31 +29,37 @@ def _client(exc: HttpError) -> TestClient:
     return TestClient(api)
 
 
-@pytest.mark.parametrize(
-    ("status", "message", "code"),
-    [
-        # Ninja's own raise sites (test_ninja_http_errors.py) and messages.
-        (HTTPStatus.BAD_REQUEST, "Cannot parse request body", "parse_error"),
-        (HTTPStatus.FORBIDDEN, "CSRF check Failed", "permission_denied"),
-        # Any message: the code follows the status alone.
-        (HTTPStatus.BAD_REQUEST, "nope", "parse_error"),
-        (HTTPStatus.FORBIDDEN, "nope", "permission_denied"),
-        (HTTPStatus.NOT_FOUND, "nope", "not_found"),
-        (HTTPStatus.METHOD_NOT_ALLOWED, "nope", "method_not_allowed"),
-        (HTTPStatus.NOT_ACCEPTABLE, "nope", "not_acceptable"),
-        (HTTPStatus.GONE, "nope", "gone"),
-        (HTTPStatus.PRECONDITION_FAILED, "nope", "precondition_failed"),
-        (HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "nope", "unsupported_media_type"),
-        (HTTPStatus.TOO_MANY_REQUESTS, "nope", "throttled"),
-    ],
-)
-def test_an_http_error_answers_the_code_of_its_status(
-    status: HTTPStatus, message: str, code: str
-) -> None:
-    response = _client(HttpError(status, message)).get("/err/")
+# (status, message) -> the code it answers, with the message as the detail.
+TABLE = {
+    # Ninja's own raise sites (test_ninja_http_errors.py) and messages.
+    (HTTPStatus.BAD_REQUEST, "Cannot parse request body"): "parse_error",
+    (HTTPStatus.FORBIDDEN, "CSRF check Failed"): "permission_denied",
+    # Any message: the code follows the status alone.
+    (HTTPStatus.BAD_REQUEST, "nope"): "parse_error",
+    (HTTPStatus.FORBIDDEN, "nope"): "permission_denied",
+    (HTTPStatus.NOT_FOUND, "nope"): "not_found",
+    (HTTPStatus.METHOD_NOT_ALLOWED, "nope"): "method_not_allowed",
+    (HTTPStatus.NOT_ACCEPTABLE, "nope"): "not_acceptable",
+    (HTTPStatus.GONE, "nope"): "gone",
+    (HTTPStatus.PRECONDITION_FAILED, "nope"): "precondition_failed",
+    (HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "nope"): "unsupported_media_type",
+    (HTTPStatus.TOO_MANY_REQUESTS, "nope"): "throttled",
+}
 
-    assert response.status_code == status
-    assert response.json() == {"code": code, "detail": message}
+
+def _answer(status: HTTPStatus, message: str) -> tuple[int, object]:
+    response = _client(HttpError(status, message)).get("/err/")
+    return response.status_code, response.json()
+
+
+def test_an_http_error_answers_the_code_of_its_status() -> None:
+    # One equality: a broken row shows up in the dict diff with its key.
+    answers = {(status, message): _answer(status, message) for status, message in TABLE}
+
+    assert answers == {
+        (status, message): (status, {"code": code, "detail": message})
+        for (status, message), code in TABLE.items()
+    }
 
 
 @pytest.mark.parametrize("status", [HTTPStatus.CONFLICT, HTTPStatus.IM_A_TEAPOT])
