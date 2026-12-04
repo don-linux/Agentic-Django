@@ -106,10 +106,10 @@ def test_a_strict_module_outside_the_ty_override_is_found() -> None:
 
 
 def test_pyright_checks_the_files_ty_holds_to_its_api_rules() -> None:
-    # Every strict module, and the two core/api modules in standard mode.
+    # Every strict module, and the core/api module in standard mode.
     pyright = _python_files(_pyright_include())
 
-    assert {"core/api/auth.py", "core/api/cursor.py"} <= pyright
+    assert "core/api/auth.py" in pyright
     assert pyright == _python_files(_ty_override_globs())
 
 

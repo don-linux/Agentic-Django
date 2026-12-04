@@ -39,7 +39,7 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 ### Representation
 
-- One resource is a bare JSON object; a list is Ninja's page: `{"items", "count"}` for page numbers, `{"results", "next", "previous"}` with absolute links for a cursor ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
+- One resource is a bare JSON object; a list is Ninja's page, `{"items", "count"}` ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
 - Every resource exposes its public UUID as `id` (a string). Integer primary keys never leave the server, including `/_allauth/` payloads (`apps.users.adapters.HeadlessAdapter`). Detail URLs use the same UUID (`/api/v1/users/{id}/`); an integer in that position is a plain 404.
 - Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Dates are `YYYY-MM-DD` (`core.api.schemas.ISODate`). Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
 - Decimals are strings, and declared fields are always present (`null`, never omitted).
@@ -99,9 +99,8 @@ The API keeps `{"code", "detail"}` with `application/json`. `detail` already has
 ## Pagination
 
 - Default: `core.api.pagination.PageNumberPagination`, Ninja's `PageNumberPagination` with a cap on `page` ([Ninja: pagination](https://django-ninja.dev/guide/pagination/)). It is also `NINJA_PAGINATION_CLASS`, so a bare `@paginate` uses it. `?page=` and `?page_size=` (20 by default, at most 100: `NINJA_PAGINATION_PER_PAGE` and `NINJA_MAX_PER_PAGE_SIZE`); the response is Ninja's `{"items", "count"}`. Both parameters are whole numbers of at least 1, and `page` is at most 1000 (`MAX_PAGE`, published as the parameter's `maximum`): anything else (`?page=abc`, `?page=`, `?page=0`, `?page=1001`, `?page_size=-1`) is a `400 validation_error` with the parameter under `fields`, and a `page_size` above 100 is cut to 100, as Ninja does. A page past the last one is a `200` with no items, as in Ninja; `count` tells the client where the list ends. Every page runs `COUNT(*)` plus `OFFSET`, which slows down with depth, hence the cap. Use it for admin-like lists where the total matters. The operation declares `LIST_ERRORS`.
-- Opt-in: `@paginate(LimitCursorPagination)` from `core.api.cursor` ([Ninja: CursorPagination](https://django-ninja.dev/guide/pagination/#cursorpagination)) for large or append-heavy tables, feeds, and infinite scroll. Clients follow the `next`/`previous` links (`?cursor=`) and read the page from `results`; there is no `count`, and every page costs the same at any depth. It orders by `-public_id`; a custom `ordering` must be unique and indexed. `page_size` is a whole number of at least 1, as on a page-number list (`CursorIn`; Ninja's own input would turn `0` into `1`). The schema takes any string as a cursor, so a cursor the server did not issue, or one whose position the ordering cannot take, is a `404 not_found`; a client that follows the links never sends one. The operation declares `CURSOR_LIST_ERRORS`. `/api/v1/users/` does not use cursor pagination.
-- Opt-in: `core.api.pagination.CachedCountPageNumberPagination` for page-number lists over a large table, where `COUNT(*)` is the expensive query of every page. It caches the total of each query in Valkey for 60 seconds, so `count` and the last page number may lag by up to a minute, or less when the service that writes the model calls `core.cache.invalidate()`. The key is the SQL of the queryset, so each user's or tenant's list has its own total. The rows of a page are never cached, and cursor pages have no count to cache.
-- Not offered: limit-offset. Ninja's `LimitOffsetPagination` would add a third pair of list parameters, `limit` and `offset`, for the lists that page numbers and cursors already cover.
+- Opt-in: `core.api.pagination.CachedCountPageNumberPagination` for page-number lists over a large table, where `COUNT(*)` is the expensive query of every page. It caches the total of each query in Valkey for 60 seconds, so `count` and the last page number may lag by up to a minute, or less when the service that writes the model calls `core.cache.invalidate()`. The key is the SQL of the queryset, so each user's or tenant's list has its own total. The rows of a page are never cached.
+- Not shipped: cursor and limit-offset pagination. Ninja has both ([Ninja: CursorPagination](https://django-ninja.dev/guide/pagination/#cursorpagination)). A project that adds `CursorPagination` passes it an `ordering` on `public_id`: the first field of the ordering is encoded in the cursor, and Ninja's default, `("-pk",)`, would put the integer pk in it.
 
 ## Filtering, search and ordering
 
@@ -190,7 +189,7 @@ An item from request validation carries Pydantic's error type as `code` and its 
 | 400 | `{"code": "parse_error", "detail": "Cannot parse request body"}` | Malformed body; field errors use `validation_error` (above) |
 | 401 | `{"code": "not_authenticated", "detail": "Unauthorized"}` | Sent with `WWW-Authenticate: X-Session-Token` |
 | 403 | `{"code": "permission_denied", "detail": "Forbidden"}` | Authenticated but not allowed; a CSRF failure says `CSRF check Failed` |
-| 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else and for a cursor the server did not issue |
+| 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else |
 | 405 | `{"code": "method_not_allowed", "detail": "Method not allowed"}` | Sent with `Allow` |
 | 409 | `{"code": "protected", "detail": "This resource has dependent records and cannot be deleted."}` | Also domain conflicts raised with `ConflictError` |
 | 429 | `{"code": "throttled", "detail": "Too many requests."}` | Sent with `Retry-After`, the wait in whole seconds rounded up |
@@ -268,8 +267,8 @@ The schema documents error responses with the `ErrorSchema` and `ValidationError
 
 - `400` → a `oneOf` of `ValidationErrorSchema` (field errors, `fields` present) and `ErrorSchema` (malformed JSON, `parse_error`) for `POST`, `PUT`, and `PATCH`;
 - `401` and `403` → `ErrorSchema` on authenticated operations. `401` declares the `WWW-Authenticate` header;
-- `404` → `ErrorSchema` for operations with a path parameter, and for cursor lists (a cursor the server did not issue); a page-number list has no 404, since a page past the last one is a `200` with no items;
-- `400` → `ValidationErrorSchema` on paginated lists too (a `page`, `page_size` or `cursor` parameter out of its range or type);
+- `404` → `ErrorSchema` for operations with a path parameter; a page-number list has no 404, since a page past the last one is a `200` with no items;
+- `400` → `ValidationErrorSchema` on paginated lists too (a `page` or `page_size` parameter out of its range or type);
 - `406` → `ErrorSchema` when the operation only renders JSON;
 - `409` → `ErrorSchema` on the operations that can answer it ([Domain errors](#domain-errors));
 - `415` → `ErrorSchema` on write operations that only parse JSON;
@@ -286,12 +285,10 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 | `LOOKUP_ERRORS` | 404, plus `READ_ERRORS` | An operation with a path id |
 | `PAGE_ERRORS` | 400 | A page-number list; a public list spreads `{**PUBLIC_ERRORS, **PAGE_ERRORS}` |
 | `LIST_ERRORS` | `READ_ERRORS` and `PAGE_ERRORS` | An authenticated page-number list |
-| `CURSOR_PAGE_ERRORS` | 400, 404 | A cursor list; a public one spreads `{**PUBLIC_ERRORS, **CURSOR_PAGE_ERRORS}` |
-| `CURSOR_LIST_ERRORS` | `READ_ERRORS` and `CURSOR_PAGE_ERRORS` | An authenticated cursor list |
 | `WRITE_ERRORS` | 400, 415, plus `READ_ERRORS` | `POST`, `PUT` and `PATCH` |
 | `CONFLICT_ERRORS` | 409 | A business rule, a duplicate, or a delete that `PROTECT` refuses |
 
-`response_docs` gives a list's 400, and a cursor list's 404, their own descriptions. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` or `cursor` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
+`response_docs` gives a list's 400 its own description. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
 Every operation sets `operation_id` explicitly to its function's name ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_get`, `users_update`), and `<app>_<resource>_<action>` for another one (`users_me_get`, `projects_members_list`), under the app's tag. The action is `list`, `get`, `create`, `update` (a `PATCH`), `delete`, or a verb for an extra action. No operation sets `url_name`, so Ninja names the URL after the function too: `reverse("api:users_get", kwargs={"id": ...})`. A path with several operations has one URL name per operation, and `resolve()` gives the first one registered, so register the `GET` first. `core/tests/ninja/test_api_conventions.py` checks the names.
 
@@ -340,7 +337,7 @@ oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severi
 oasdiff changelog /tmp/openapi-base.json docs/openapi.json    # every change, breaking or not
 ```
 
-oasdiff compares the schemas behind each `$ref`, so renaming a component (`UserOut`, `ErrorSchema`, `ValidationErrorSchema`, and the like) is not a breaking change. It reports a removed response field only when the field is in its component's `required` list, so every response component lists each property the API always renders: all model fields, including optional ones such as `User.name`. Ninja's page components list theirs: `items` and `count` on a page-number list, and `results`, `next` and `previous` on a cursor list, where `next` and `previous` are `null` at either end. `ErrorSchema.extra` stays optional. Request schemas set `additionalProperties: false`.
+oasdiff compares the schemas behind each `$ref`, so renaming a component (`UserOut`, `ErrorSchema`, `ValidationErrorSchema`, and the like) is not a breaking change. It reports a removed response field only when the field is in its component's `required` list, so every response component lists each property the API always renders: all model fields, including optional ones such as `User.name`. Ninja's page components list theirs: `items` and `count` on a page-number list. `ErrorSchema.extra` stays optional. Request schemas set `additionalProperties: false`.
 
 ## Contract conformance
 

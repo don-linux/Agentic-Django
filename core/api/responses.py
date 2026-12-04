@@ -37,10 +37,6 @@ LOOKUP_ERRORS: dict[int, Any] = {**READ_ERRORS, 404: ErrorSchema}
 # (docs/api.md#pagination). A public list spreads {**PUBLIC_ERRORS, **PAGE_ERRORS}.
 PAGE_ERRORS: dict[int, Any] = {400: ValidationErrorSchema}
 LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **PAGE_ERRORS}
-# A cursor list (core.api.cursor.LimitCursorPagination) also answers 404
-# for a cursor the server did not issue.
-CURSOR_PAGE_ERRORS: dict[int, Any] = {**PAGE_ERRORS, 404: ErrorSchema}
-CURSOR_LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **CURSOR_PAGE_ERRORS}
 
 
 def _one_of(schema: dict[str, Any]) -> None:
@@ -109,14 +105,9 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
 
 
 # A list's 400 has only ValidationErrorSchema (PAGE_ERRORS: query parameters,
-# no request body to parse), and a cursor list's 404 may be the cursor.
+# no request body to parse).
 _LIST_DOCS: dict[int, dict[str, Any]] = {
     400: {"description": "Validation error; `fields` lists each error."},
-    404: {
-        "description": (
-            "Not found or not visible, or a cursor the server did not issue."
-        )
-    },
 }
 
 

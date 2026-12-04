@@ -6,8 +6,8 @@ default (NINJA_PAGINATION_PER_PAGE), at most 100 (NINJA_MAX_PER_PAGE_SIZE),
 and page at most MAX_PAGE, since every page runs COUNT(*) and OFFSET. A page
 past the last one is a 200 with no items, as in Ninja. page and page_size are
 validated by the Input schema: a value that is not a whole number in range is
-a 400 under fields. CachedCountPageNumberPagination caches the count. Cursor
-pagination is in core.api.cursor. See docs/api.md#pagination,
+a 400 under fields. CachedCountPageNumberPagination caches the count. See
+docs/api.md#pagination,
 https://django-ninja.dev/guide/pagination/ and django-ninja 1.8.0
 ninja/pagination.py.
 """

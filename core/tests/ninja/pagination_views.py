@@ -14,7 +14,6 @@ from ninja.testing import TestClient
 
 from apps.users.models import User
 from core.api.api import build_api
-from core.api.cursor import LimitCursorPagination
 from core.api.pagination import CachedCountPageNumberPagination
 from core.api.pagination import PageNumberPagination
 
@@ -89,12 +88,4 @@ def cached_count_api(queryset=None, *, is_async: bool = False) -> NinjaAPI:
         source,
         namespace=f"pag-cached-{id(source)}-{is_async}",
         is_async=is_async,
-    )
-
-
-def cursor_api() -> NinjaAPI:
-    return _api(
-        LimitCursorPagination,
-        User.objects.all,
-        namespace="pag-cursor",
     )

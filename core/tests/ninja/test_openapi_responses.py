@@ -1,9 +1,8 @@
 """docs/openapi.json declares every status the runtime answers (docs/api.md).
 
 Every operation lists 406/429, and 401/403 unless it is public; writes add
-400/415, lookups add 404, paginated lists (a page or cursor parameter) add 400,
-cursor lists also 404, and the WWW-Authenticate and Retry-After headers are
-documented.
+400/415, lookups add 404, paginated lists (a page parameter) add 400, and the
+WWW-Authenticate and Retry-After headers are documented.
 oasdiff does not flag a removed error response, so this test is the only guard.
 """
 
@@ -24,7 +23,6 @@ if TYPE_CHECKING:
 
 COMMON = {"401", "403", "406", "429"}
 WRITE = {"400", "415"}
-PAGE_PARAMETERS = {"page", "cursor"}
 
 
 def _operations() -> dict[tuple[str, str], dict[str, Any]]:
@@ -40,12 +38,10 @@ def _expected_codes(path: str, method: str, op: dict[str, Any]) -> set[str]:
         expected -= {"401", "403"}
     if method in {"POST", "PUT", "PATCH"}:
         expected |= WRITE
-    query = _query(op)
-    if "{" in path or "cursor" in query:
-        # A cursor the server did not issue is a 404 (docs/api.md#pagination).
+    if "{" in path:
         expected.add("404")
-    if query & PAGE_PARAMETERS:
-        # A malformed page, page_size or cursor (docs/api.md#pagination).
+    if "page" in _query(op):
+        # A malformed page or page_size (docs/api.md#pagination).
         expected.add("400")
     return expected
 
@@ -83,22 +79,16 @@ def test_only_a_public_operation_may_leave_out_401_and_403() -> None:
     assert {"401", "403"} <= _expected_codes("/api/v1/things/", "GET", private)
 
 
-@pytest.mark.parametrize(
-    ("parameter", "expected", "absent"),
-    [("page", {"400"}, {"404"}), ("cursor", {"400", "404"}, set())],
-)
-def test_a_paginated_list_is_recognized_by_its_parameters(
-    parameter: str, expected: set[str], absent: set[str]
-) -> None:
+def test_a_paginated_list_is_recognized_by_its_page_parameter() -> None:
     op: dict[str, Any] = {
         "operationId": "things_feed",
-        "parameters": [{"name": parameter, "in": "query"}],
+        "parameters": [{"name": "page", "in": "query"}],
         "security": [{"XSessionTokenAuth": []}],
     }
     codes = _expected_codes("/api/v1/things/", "GET", op)
 
-    assert expected <= codes
-    assert not absent & codes
+    assert "400" in codes
+    assert "404" not in codes
 
 
 def test_error_responses_document_their_headers() -> None:

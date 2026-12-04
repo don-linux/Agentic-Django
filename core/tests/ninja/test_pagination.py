@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import uuid
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -8,14 +7,12 @@ import pytest
 
 from apps.users.models import User
 from config.api import api as project_api
-from core.api.cursor import LimitCursorPagination
 from core.api.pagination import MAX_PAGE
 from core.cache import invalidate
 from core.tests.ninja.pagination_views import _alist
 from core.tests.ninja.pagination_views import _create_users
 from core.tests.ninja.pagination_views import _list
 from core.tests.ninja.pagination_views import cached_count_api
-from core.tests.ninja.pagination_views import cursor_api
 from core.tests.ninja.pagination_views import default_api
 from core.tests.ninja.pagination_views import page_number_api
 
@@ -123,58 +120,6 @@ def test_every_page_number_list_answers_one_items_and_count_envelope() -> None:
         item = component(page["properties"]["items"]["items"])
         # No paginated page inside a page: @paginate applied once.
         assert not {"items", "count"} <= set(item["properties"])
-
-
-def test_cursor_pagination_follows_next_links_without_a_count() -> None:
-    _create_users(3)
-    newest_first = list(
-        User.objects.order_by("-public_id").values_list("email", flat=True)
-    )
-    api = cursor_api()
-
-    first = _list(api, "?page_size=2").json()
-    cursor = first["next"].split("?", 1)[1]
-    second = _list(api, f"?{cursor}").json()
-
-    assert "count" not in first
-    assert first["previous"] is None
-    emails = [row["email"] for row in first["results"] + second["results"]]
-    assert emails == newest_first
-    assert second["next"] is None
-
-
-def test_cursor_pagination_orders_by_public_id_not_by_pk() -> None:
-    # public_id is a uuid7 and grows with the pk, so give the rows public_ids in
-    # the opposite order: only -public_id, not Ninja's default -pk, lists them
-    # by ascending pk.
-    _create_users(3)
-    by_pk = list(User.objects.order_by("pk").values_list("pk", "email"))
-    for position, (pk, _email) in enumerate(by_pk):
-        reversed_id = uuid.UUID(int=len(by_pk) - position)
-        User.objects.filter(pk=pk).update(public_id=reversed_id)
-    api = cursor_api()
-
-    first = _list(api, "?page_size=2").json()
-    second = _list(api, f"?{first['next'].split('?', 1)[1]}").json()
-
-    emails = [row["email"] for row in first["results"] + second["results"]]
-    assert emails == [email for _pk, email in by_pk]
-
-
-def test_cursor_parameter_is_documented_in_the_schema() -> None:
-    fields = set(LimitCursorPagination.Input.model_fields)
-    assert {"cursor", "page_size"} <= fields
-    assert LimitCursorPagination.Input.__name__ == "CursorIn"
-
-
-@pytest.mark.parametrize("page_size", ["0", "-1", "abc"])
-def test_a_cursor_page_size_below_1_is_a_400(page_size: str) -> None:
-    # Ninja's own cursor input would clamp it to 1.
-    response = _list(cursor_api(), f"?page_size={page_size}")
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["code"] == "validation_error"
-    assert list(response.json()["fields"]) == ["page_size"]
 
 
 def _counts(queries: list[dict[str, str]]) -> int:
