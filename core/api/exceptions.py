@@ -227,18 +227,15 @@ class _ErrorHandlers:
             HTTPStatus.BAD_REQUEST,
         )
 
-    def on_404(self, request: HttpRequest, exc: Http404) -> HttpResponse:
-        # Ninja's default 404 text. Like Ninja outside DEBUG, the handler never
-        # repeats the exception's message, which may name a model.
+    def on_404(
+        self, request: HttpRequest, exc: Http404 | ObjectDoesNotExist
+    ) -> HttpResponse:
+        # Also Model.DoesNotExist from a selector or service: 404, never 500
+        # (ADR 0005). Ninja's default 404 text. Like Ninja outside DEBUG, the
+        # handler never repeats the exception's message, which may name a model.
         return self._json(
             request, error_body(NOT_FOUND_CODE, NOT_FOUND_DETAIL), HTTPStatus.NOT_FOUND
         )
-
-    def on_does_not_exist(
-        self, request: HttpRequest, exc: ObjectDoesNotExist
-    ) -> HttpResponse:
-        # Model.DoesNotExist from a selector or service: 404, never 500 (ADR 0005).
-        return self.on_404(request, Http404())
 
     def on_auth(self, request: HttpRequest, exc: AuthenticationError) -> HttpResponse:
         return self._not_authenticated(request, str(exc))
@@ -326,7 +323,7 @@ def register_exception_handlers(api: NinjaAPI) -> None:
     api.exception_handler(DjangoValidationError)(handlers.on_django_validation)
     api.exception_handler(NinjaValidationError)(handlers.on_ninja_validation)
     api.exception_handler(Http404)(handlers.on_404)
-    api.exception_handler(ObjectDoesNotExist)(handlers.on_does_not_exist)
+    api.exception_handler(ObjectDoesNotExist)(handlers.on_404)
     api.exception_handler(AuthenticationError)(handlers.on_auth)
     api.exception_handler(AuthorizationError)(handlers.on_forbidden)
     api.exception_handler(PermissionDenied)(handlers.on_django_permission_denied)
