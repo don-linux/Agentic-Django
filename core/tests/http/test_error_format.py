@@ -51,7 +51,11 @@ class TestErrorCodesThroughTheApi:
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json()["code"] == "parse_error"
+        # Ninja's message, not the JSON decoder's (docs/api.md#examples-by-status).
+        assert response.json() == {
+            "code": "parse_error",
+            "detail": "Cannot parse request body",
+        }
 
     def test_unsupported_media_type_is_415(
         self, user: User, user_client: Client
@@ -63,7 +67,11 @@ class TestErrorCodesThroughTheApi:
         )
 
         assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-        assert response.json()["code"] == "unsupported_media_type"
+        # The parser's message, not that of the 400 Ninja raises from it (ADR 0012).
+        assert response.json() == {
+            "code": "unsupported_media_type",
+            "detail": 'Unsupported media type "text/plain" in request.',
+        }
 
     def test_the_json_media_type_matches_in_any_case(
         self, user: User, user_client: Client
