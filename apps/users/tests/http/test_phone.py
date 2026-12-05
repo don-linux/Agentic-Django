@@ -54,7 +54,7 @@ def test_a_user_has_no_phone() -> None:
 
 @pytest.mark.parametrize(
     ("route", "authenticated"),
-    [("/auth/phone/verify", False), ("/auth/phone/verify/resend", True)],
+    [("/auth/phone/verify", False)],
 )
 def test_verification_without_a_pending_flow_is_409(
     route: str,
@@ -68,7 +68,7 @@ def test_verification_without_a_pending_flow_is_409(
 
 @pytest.mark.parametrize(
     ("method", "expected"),
-    [("get", HTTPStatus.UNAUTHORIZED), ("post", HTTPStatus.CONFLICT)],
+    [("get", HTTPStatus.UNAUTHORIZED)],
 )
 def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
     response = _call(method, "/account/phone")

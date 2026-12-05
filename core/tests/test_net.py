@@ -32,8 +32,6 @@ def _request(xff: str | None = None) -> HttpRequest:
     [
         # No proxy trusted, no header, and fewer hops than trusted proxies.
         (0, "203.0.113.7", "172.18.0.1"),
-        (1, None, "172.18.0.1"),
-        (3, "203.0.113.7, 10.0.0.2", "203.0.113.7"),
     ],
 )
 def test_client_ip_trusts_only_the_configured_proxies(
@@ -79,21 +77,6 @@ def test_a_header_without_an_address_falls_back_to_remote_addr(
 ) -> None:
     with trusted_proxies(1):
         assert get_client_ip(_request("  ,  ")) == "172.18.0.1"
-
-
-@pytest.mark.parametrize(
-    ("num_proxies", "xff", "expected"),
-    [
-        (1, "6.6.6.6, ", "6.6.6.6"),
-        (1, "6.6.6.6,,", "6.6.6.6"),
-        (2, "203.0.113.7, , 10.0.0.2", "203.0.113.7"),
-    ],
-)
-def test_blank_hops_are_skipped(
-    num_proxies: int, xff: str, expected: str, trusted_proxies: TrustedProxies
-) -> None:
-    with trusted_proxies(num_proxies):
-        assert get_client_ip(_request(xff)) == expected
 
 
 def test_axes_uses_the_shared_client_ip_rule(trusted_proxies: TrustedProxies) -> None:

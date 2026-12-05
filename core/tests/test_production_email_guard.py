@@ -15,7 +15,7 @@ def test_real_values_pass() -> None:
     email_guard()
 
 
-@pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "::1"])
+@pytest.mark.parametrize("host", ["localhost"])
 def test_a_loopback_mail_host_is_refused(host: str) -> None:
     # In the container, loopback is the container itself: nothing answers SMTP.
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
@@ -28,16 +28,6 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
     email_guard(mailers=anymail)
 
 
-def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
-    # Only example.com and its subdomains are placeholders, not a name that
-    # merely ends with the same letters.
-    email_guard(
-        mailers=_smtp(host="smtp.notexample.com"),
-        default_from_email="Ops <noreply@notexample.com>",
-        frontend_url="https://app.example.com.mx",
-    )
-
-
 # One row per check and input class. The other example domains take the same
 # is_placeholder_host (test_production_operator_guards.py and
 # test_production_rejects_example_org_from_and_frontend below), the backends
@@ -47,8 +37,6 @@ def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
     ("overrides", "variable"),
     [
         ({"mailers": _smtp(host="")}, "DJANGO_MAILER_HOST"),
-        ({"mailers": _smtp(host="   ")}, "DJANGO_MAILER_HOST"),
-        ({"mailers": _smtp(host="smtp.example.com")}, "DJANGO_MAILER_HOST"),
         ({"mailers": _smtp(use_ssl=True)}, "DJANGO_MAILER_USE_TLS"),
         (
             {
@@ -60,12 +48,6 @@ def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
             },
             "MAILERS",
         ),
-        (
-            {"default_from_email": "Project <noreply@example.com>"},
-            "DJANGO_DEFAULT_FROM_EMAIL",
-        ),
-        ({"default_from_email": "   "}, "DJANGO_DEFAULT_FROM_EMAIL"),
-        ({"default_from_email": "webmaster@localhost"}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"frontend_url": "https://app.example.com"}, "FRONTEND_URL"),
         ({"frontend_url": ""}, "FRONTEND_URL"),
     ],

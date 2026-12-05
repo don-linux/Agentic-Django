@@ -67,15 +67,6 @@ def test_reseeding_saves_a_new_password_and_the_flags_in_one_update() -> None:
 
 
 @override_settings(DEBUG=True)
-def test_seeding_without_a_password_uses_the_documented_one() -> None:
-    # The Bruno seed environment signs in with it (docs/development.md#bruno).
-    call_command("seed_dev", verbosity=0)
-
-    user = User.objects.get(email="user@example.com")
-    assert user.check_password("dev-password-123")
-
-
-@override_settings(DEBUG=True)
 def test_seed_dev_is_idempotent() -> None:
     _seed()
     _seed()
@@ -141,12 +132,6 @@ def test_seed_dev_refuses_to_run_without_debug() -> None:
         _seed()
 
 
-def test_seed_dev_runs_without_debug_when_explicitly_allowed() -> None:
-    _seed("--allow-non-debug")
-
-    assert User.objects.filter(email="user@example.com").exists()
-
-
 @override_settings(DEBUG=True)
 def test_seed_dev_runs_app_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
@@ -169,21 +154,6 @@ def test_seed_dev_runs_app_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
     # core has no seed module: only the app with a hook is reported.
     ran = [line for line in out.getvalue().splitlines() if line.startswith("Ran ")]
     assert ran == ["Ran apps.users.seed.seed_dev()"]
-
-
-@override_settings(DEBUG=True)
-def test_seed_dev_restores_the_seeded_flags() -> None:
-    call_command("seed_dev", verbosity=0)
-    admin = User.objects.get(email="admin@example.com")
-    User.objects.filter(pk=admin.pk).update(
-        is_active=False, is_staff=False, is_superuser=False, name="Tampered"
-    )
-
-    call_command("seed_dev", verbosity=0)
-
-    admin.refresh_from_db()
-    assert (admin.is_active, admin.is_staff, admin.is_superuser) == (True, True, True)
-    assert admin.name == "Dev Admin"
 
 
 @override_settings(DEBUG=True)

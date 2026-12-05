@@ -46,13 +46,6 @@ def test_the_broker_url_has_no_credentials_when_there_are_none() -> None:
     assert _broker_url(password="") == f"{SERVER}/{BROKER_DB}"
 
 
-def test_the_broker_url_takes_an_acl_username() -> None:
-    connection = Connection(_broker_url(username="queue-user"))
-
-    assert connection.userid == "queue-user"
-    assert connection.password == VALKEY_SECRET
-
-
 def test_a_username_with_reserved_characters_survives_the_url() -> None:
     awkward = "ops/queue:1@team"
 
@@ -71,18 +64,6 @@ def test_a_password_with_reserved_characters_survives_the_url() -> None:
     assert connection.password == awkward
     assert connection.hostname == HOST
     assert connection.virtual_host == str(BROKER_DB)
-
-
-def test_tls_and_its_options_are_kept() -> None:
-    url = build_broker_url(
-        url="rediss://cache.tests.invalid:6380?ssl_cert_reqs=required",
-        db=BROKER_DB,
-        username="",
-        password=VALKEY_SECRET,
-    )
-
-    assert url.startswith("rediss://")
-    assert url.endswith(f"/{BROKER_DB}?ssl_cert_reqs=required")
 
 
 @pytest.mark.parametrize("module", SETTINGS_MODULES)

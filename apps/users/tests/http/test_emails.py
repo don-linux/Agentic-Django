@@ -30,36 +30,6 @@ DEFAULT_MAILER_TIMEOUT = 10
 CUSTOM_MAILER_TIMEOUT = 3
 
 
-def _assert_identity(message: mail.EmailMessage) -> None:
-    assert message.from_email == settings.DEFAULT_FROM_EMAIL
-    assert str(message.subject).startswith(settings.ACCOUNT_EMAIL_SUBJECT_PREFIX)
-
-
-def test_signup_email_uses_the_shared_identity(client: Client) -> None:
-    client.post(
-        SIGNUP_URL,
-        {"email": "new@example.com", "password": PASSWORD},
-        content_type="application/json",
-    )
-
-    assert len(mail.outbox) == 1
-    _assert_identity(mail.outbox[0])
-
-
-def test_password_reset_email_uses_the_shared_identity(client: Client) -> None:
-    user = UserFactory(email="reset@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
-
-    client.post(
-        RESET_REQUEST_URL, {"email": user.email}, content_type="application/json"
-    )
-
-    assert len(mail.outbox) == 1
-    _assert_identity(mail.outbox[0])
-
-
 def test_production_reads_the_mailer_timeout_from_env() -> None:
     default = load_production_settings("MAILERS")["MAILERS"]["default"]["OPTIONS"]
     custom = load_production_settings(

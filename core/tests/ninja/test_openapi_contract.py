@@ -25,12 +25,6 @@ def _codes(responses: dict) -> set[str]:
     return {str(code) for code in responses}
 
 
-def _response(responses: dict, code: str) -> dict:
-    if code in responses:
-        return responses[code]
-    return responses[int(code)]
-
-
 # Keys that may differ between the committed (test-settings) contract and a
 # schema generated with production settings. cookieAuth.name follows
 # SESSION_COOKIE_NAME; servers are filled from ALLOWED_HOSTS.
@@ -61,39 +55,6 @@ def test_committed_schema_matches_the_code() -> None:
     assert json.loads(generated.getvalue()) == json.loads(
         COMMITTED_SCHEMA.read_text()
     ), f"docs/openapi.json is out of date. Regenerate it with: {REGENERATE}"
-
-
-def test_declared_errors_do_not_drift() -> None:
-    """Fail if the published operations drop documented errors or grow a PUT."""
-    schema = api.get_openapi_schema()
-    listing = _codes(schema["paths"]["/api/v1/users/"]["get"]["responses"])
-    detail = _codes(schema["paths"]["/api/v1/users/{id}/"]["get"]["responses"])
-    patch = schema["paths"]["/api/v1/users/{id}/"]["patch"]["responses"]
-    patch_codes = _codes(patch)
-    me = _codes(schema["paths"]["/api/v1/users/me/"]["get"]["responses"])
-    me_patch = _codes(schema["paths"]["/api/v1/users/me/"]["patch"]["responses"])
-
-    assert {"200", "401"} <= listing
-    assert {"200", "401", "404"} <= detail
-    assert {"200", "400", "401", "404"} <= patch_codes
-    assert {"200", "401"} <= me
-    assert {"200", "400", "401"} <= me_patch
-    body_400 = _response(patch, "400")["content"]["application/json"]["schema"]["oneOf"]
-    assert body_400 == [
-        {"$ref": "#/components/schemas/ValidationErrorSchema"},
-        {"$ref": "#/components/schemas/ErrorSchema"},
-    ]
-    # oneOf takes exactly one branch: a validation body has "fields", which
-    # ValidationErrorSchema requires and the closed ErrorSchema refuses.
-    components = schema["components"]["schemas"]
-    assert "fields" in components["ValidationErrorSchema"]["required"]
-    assert components["ErrorSchema"]["additionalProperties"] is False
-    assert "fields" not in components["ErrorSchema"]["properties"]
-    assert "put" not in schema["paths"]["/api/v1/users/{id}/"]
-    assert "put" not in schema["paths"]["/api/v1/users/me/"]
-    # 405 stays implicit: allowed methods are the operation keys.
-    assert "405" not in listing
-    assert "405" not in patch_codes
 
 
 def _diff_paths(

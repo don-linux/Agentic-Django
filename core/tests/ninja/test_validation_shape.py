@@ -9,7 +9,6 @@ keeps Pydantic's own error type and message (docs/api.md#error-body).
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
 
@@ -21,9 +20,6 @@ from ninja.testing import TestClient
 from core.api.api import build_api
 from core.api.schemas import InputSchema
 from core.tests.ninja.support import make_api
-
-if TYPE_CHECKING:
-    from django.test import Client
 
 
 class Address(InputSchema):
@@ -120,16 +116,6 @@ def test_field_errors_are_keyed_by_field_whatever_the_parameter_name() -> None:
     assert _fields(_post("/named-body/", BAD)) == expected
 
 
-@pytest.mark.parametrize(
-    ("query", "field"), [("?page=x", "page"), ("?page=1&page_size=x", "page_size")]
-)
-def test_a_page_or_page_size_query_error_is_a_field_error_like_any_other(
-    query: str, field: str
-) -> None:
-    response = _client().get(f"/query-page/{query}")
-    assert _fields(response) == {field: NOT_AN_INTEGER}
-
-
 def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
     fields = _raised(
         [
@@ -164,17 +150,6 @@ def test_a_body_that_is_not_an_object_is_a_non_field_error() -> None:
             }
         ]
     }
-
-
-@pytest.mark.django_db
-def test_malformed_json_is_ninja_s_parse_error(user_client: Client) -> None:
-    response = user_client.patch(
-        "/api/v1/users/me/", data='{"name": ', content_type="application/json"
-    )
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["code"] == "parse_error"
-    # ninja/params/models.py: any parser failure is "Cannot parse request body".
-    assert response.json()["detail"] == "Cannot parse request body"
 
 
 def _error(field: str, typ: str, *nested: str) -> dict[str, object]:

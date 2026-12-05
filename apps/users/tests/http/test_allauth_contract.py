@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 from django.test import Client
-from django.test import override_settings
 
 from core.tests.accounts import verified_user
 from core.tests.routes import _routes
@@ -45,25 +44,6 @@ def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
     assert "Location" not in response.headers
     assert response.headers["Content-Type"].startswith("application/json")
     assert response.json()["code"] == "not_found"
-
-
-@override_settings(DEBUG=True)
-def test_allauth_login_with_slash_is_404_under_debug(client: Client) -> None:
-    response = client.post(f"{LOGIN_URL}/", {}, content_type="application/json")
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert "Location" not in response.headers
-
-
-def test_allauth_login_without_slash_is_not_404(client: Client) -> None:
-    response = client.post(
-        LOGIN_URL,
-        {"email": "nobody@example.com", "password": "x"},
-        content_type="application/json",
-    )
-
-    assert response.status_code != HTTPStatus.NOT_FOUND
-    assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
 def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(

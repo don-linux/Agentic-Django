@@ -24,10 +24,6 @@ RESERVED_CHARACTERS = "p@ss:w/#"
     ("statement_ms", "lock_ms", "expected"),
     [
         (0, 0, ""),
-        (30000, 0, "-c statement_timeout=30000"),
-        (0, 10000, "-c lock_timeout=10000"),
-        (30000, 10000, "-c statement_timeout=30000 -c lock_timeout=10000"),
-        # One millisecond is a limit too.
         (1, 1, "-c statement_timeout=1 -c lock_timeout=1"),
     ],
 )

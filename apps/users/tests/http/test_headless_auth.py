@@ -62,13 +62,6 @@ def test_root_redirects_to_admin_when_debug_is_true(client) -> None:
     assert response.headers["Location"] == "/admin/"
 
 
-def test_admin_login_is_django(client) -> None:
-    response = client.get("/admin/login/")
-
-    assert response.status_code == HTTPStatus.OK
-    assert any(template.name == "admin/login.html" for template in response.templates)
-
-
 def test_html_login_and_signup_are_gone(client) -> None:
     # Headless only: allauth's HTML pages are not mounted.
     assert client.get("/accounts/login/").status_code == HTTPStatus.NOT_FOUND

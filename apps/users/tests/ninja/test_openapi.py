@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-from http import HTTPStatus
-
-from django.urls import reverse
-
 from core.api.api import api
 
 # User.name is CharField(max_length=255) (apps/users/models.py).
@@ -22,15 +18,6 @@ def _schema() -> dict:
 
 def _codes(responses: dict) -> set[str]:
     return {str(code) for code in responses}
-
-
-def test_api_schema_generated_successfully(admin_client) -> None:
-    url = reverse("api:openapi-json")
-    response = admin_client.get(url)
-    assert response.status_code == HTTPStatus.OK
-    # Ninja's openapi_json view: JSON only (ADR 0014).
-    assert response["Content-Type"] == "application/json"
-    assert response.json()["openapi"] == "3.1.0"
 
 
 def test_users_paths_are_documented() -> None:

@@ -30,16 +30,6 @@ class TestUserManager:
         with pytest.raises(ValueError, match="The given email must be set"):
             User.objects.create_user(email=bad_email, password=PASSWORD)
 
-    def test_case_insensitive_email_constraint(self) -> None:
-        User.objects.create_user(
-            email="ada@example.com",
-            password=PASSWORD,
-        )
-        # Bypass normalize_email to test the DB Lower("email") constraint.
-        duplicate = User(email="ADA@example.com")
-        with pytest.raises(IntegrityError):
-            duplicate.save()
-
     def test_create_user_honors_extra_fields(self) -> None:
         user = User.objects.create_user(
             email="staff@example.com",

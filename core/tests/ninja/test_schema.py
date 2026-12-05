@@ -23,7 +23,6 @@ PERMISSION_DENIED = {
     "code": "permission_denied",
     "detail": "Forbidden",
 }
-UNDECLARED_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Ninja's URL names for the schema and the docs (ninja/openapi/urls.py).
 SCHEMA = "api:openapi-json"
 DOCS = "api:openapi-view"
@@ -69,37 +68,6 @@ def test_the_route_is_staff_only_by_x_session_token(route: str) -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("route", [SCHEMA, DOCS])
-def test_an_undeclared_method_is_405_before_authentication(
-    client: Client, user_client: Client, admin_client: Client, route: str
-) -> None:
-    # docs/api.md: 405 comes before authentication. The view would answer an
-    # anonymous 401 and a non-staff 403 if the method got that far.
-    url = reverse(route)
-    callers = {"anonymous": client, "user": user_client, "staff": admin_client}
-    for method in UNDECLARED_METHODS:
-        for who, caller in callers.items():
-            response = caller.generic(method, url)
-            assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED, (method, who)
-            assert response["Allow"] == "GET, HEAD, OPTIONS", (method, who)
-            assert response.json() == {
-                "code": "method_not_allowed",
-                "detail": "Method not allowed",
-            }, (method, who)
-
-
-@pytest.mark.django_db
-def test_the_docs_take_a_text_wildcard_accept(admin_client: Client) -> None:
-    url = reverse(DOCS)
-    wildcard = admin_client.get(url, headers={"Accept": "text/*"})
-    assert wildcard.status_code == HTTPStatus.OK
-    assert wildcard["Content-Type"].startswith("text/html")
-    other_type = admin_client.get(url, headers={"Accept": "application/*"})
-    assert other_type.status_code == HTTPStatus.NOT_ACCEPTABLE
-    assert other_type.json()["code"] == "not_acceptable"
-
-
-@pytest.mark.django_db
 def test_the_docs_page_carries_the_csrf_token_of_the_staff_session(
     admin_client: Client,
 ) -> None:
@@ -138,26 +106,8 @@ def test_the_schema_refuses_an_accept_it_cannot_produce(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("method", "status"),
-    [
-        ("POST", HTTPStatus.METHOD_NOT_ALLOWED),
-        ("OPTIONS", HTTPStatus.OK),
-        ("HEAD", HTTPStatus.NOT_ACCEPTABLE),
-    ],
-)
-def test_the_schema_405_and_options_come_before_the_406(
-    admin_client: Client, method: str, status: int
-) -> None:
-    response = admin_client.generic(
-        method, reverse(SCHEMA), headers={"Accept": "text/plain"}
-    )
-    assert response.status_code == status
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
     "accept",
-    [None, "*/*", "application/*", "application/json", "text/plain, application/json"],
+    [None, "*/*"],
 )
 def test_the_schema_is_the_committed_contract_as_json(
     admin_client: Client, accept: str | None

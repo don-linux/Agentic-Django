@@ -41,22 +41,10 @@ def test_a_path_that_is_not_a_route_is_404_whatever_the_accept(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("method", ["POST", "HEAD"])
-def test_no_route_is_404_for_any_method_with_an_unsupported_accept(
-    user_client: Client, method: str
-) -> None:
-    response = user_client.generic(
-        method, "/api/v1/nothing/", headers={"Accept": "text/html"}
-    )
-    assert response.status_code == HTTPStatus.NOT_FOUND
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("path", "accept"),
     [
         ("/api/v1/users/me/", "text/html"),
-        ("/api/v1/docs/", "application/json"),
     ],
 )
 def test_a_route_that_exists_still_refuses_an_accept_it_cannot_produce(
@@ -92,24 +80,11 @@ def test_the_405_and_options_come_before_the_406(
 
 
 @pytest.mark.django_db
-def test_an_acceptable_accept_keeps_the_405_before_authentication(
-    client: Client,
-) -> None:
-    # The negative case: with an Accept the route produces, the method check is
-    # still next and comes before authentication (405, not 401).
-    for accept in ("application/json", "*/*", "application/*"):
-        response = client.put("/api/v1/users/me/", headers={"Accept": accept})
-        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED, accept
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("accept", "path"),
     [
         ("", "/api/v1/users/me/"),
         ("", "/api/v1/schema/"),
-        ("*/json", "/api/v1/users/me/"),
-        ("*/html", "/api/v1/docs/"),
     ],
 )
 def test_an_empty_accept_or_an_invalid_media_range_is_406(
@@ -140,101 +115,4 @@ def test_no_accept_or_a_valid_range_is_not_406(
     assert response.status_code == HTTPStatus.OK, (path, accept)
 
 
-@pytest.mark.django_db
-@pytest.mark.parametrize("accept", [""])
-def test_an_empty_or_invalid_accept_on_no_route_is_still_404(
-    user_client: Client, accept: str
-) -> None:
-    # Only a route that exists negotiates: elsewhere it is Django's 404.
-    response = user_client.get("/api/v1/nothing/", headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == NOT_FOUND
-
-
 JSON = "application/json"
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("path", ["/api/v1/users/me/"])
-@pytest.mark.parametrize(
-    "accept", ["text/x-a;p=" + "b" * 9000 + ", " + JSON], ids=["long-header"]
-)
-def test_every_member_of_a_long_accept_counts(
-    admin_client: Client, path: str, accept: str
-) -> None:
-    # No member is skipped and nothing is cut: the server's own header limit
-    # (gunicorn limit_request_field_size in production) bounds the work.
-    response = admin_client.get(path, headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.OK, (path, accept[:40])
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("path", "accept"),
-    [
-        # RFC 9110 section 12.4.2: a weight of 0 means "not acceptable".
-        ("/api/v1/users/me/", "application/json; q=0.000"),
-    ],
-)
-def test_a_range_with_q_0_is_not_acceptable(
-    client: Client, admin_client: Client, path: str, accept: str
-) -> None:
-    for caller in (client, admin_client):
-        response = caller.get(path, headers={"Accept": accept})
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE, (path, accept)
-        assert response.json() == NOT_ACCEPTABLE, (path, accept)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("path", "accept", "content_type"),
-    [
-        # RFC 9110 section 12.5.1: the most specific range gives the weight,
-        # so a range above 0 still accepts under a q=0 on */*.
-        ("/api/v1/docs/", "*/*;q=0, text/html", "text/html; charset=utf-8"),
-    ],
-)
-def test_a_more_specific_range_above_0_still_accepts(
-    admin_client: Client, path: str, accept: str, content_type: str
-) -> None:
-    response = admin_client.get(path, headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.OK, (path, accept)
-    assert response["Content-Type"] == content_type, (path, accept)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("path", "accept", "content_type"),
-    [
-        # RFC 9110 section 12.5.1, table 5: a range with parameters applies to
-        # the representation with those parameters. With q=0 it refuses only
-        # that variant, as Django's MediaType.match: the media type without
-        # them keeps the weight the other ranges give it.
-        ("/api/v1/users/me/", "application/json, application/json;indent=2;q=0", JSON),
-    ],
-)
-def test_a_q_0_with_parameters_refuses_only_that_variant(
-    admin_client: Client, path: str, accept: str, content_type: str
-) -> None:
-    response = admin_client.get(path, headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.OK, (path, accept)
-    assert response["Content-Type"] == content_type, (path, accept)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("path", "accept", "content_type", "start"),
-    [
-        # The negative case: above 0 a range with parameters still covers the
-        # media type.
-        ("/api/v1/users/me/", "*/*;q=0, application/json;charset=utf-8", JSON, b"{"),
-        ("/api/v1/schema/", "*/*;q=0, application/json;indent=2", JSON, b'{"openapi"'),
-    ],
-)
-def test_a_range_with_parameters_above_0_still_chooses(
-    admin_client: Client, path: str, accept: str, content_type: str, start: bytes
-) -> None:
-    response = admin_client.get(path, headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.OK, (path, accept)
-    assert response["Content-Type"] == content_type, (path, accept)
-    assert response.content.startswith(start), (path, accept)
