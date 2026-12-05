@@ -141,7 +141,8 @@ def test_example_password_is_rejected(password: str) -> None:
     _assert_rejected("VALKEY_PASSWORD still contains", password=password)
 
 
-def test_short_password_is_rejected() -> None:
+def test_the_password_must_reach_the_minimum_length() -> None:
+    valkey_guard(password="s" * MIN_VALKEY_PASSWORD_LENGTH)
     _assert_rejected(
         "VALKEY_PASSWORD must have at least",
         password="s" * (MIN_VALKEY_PASSWORD_LENGTH - 1),

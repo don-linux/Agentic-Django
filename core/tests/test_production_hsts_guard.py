@@ -48,6 +48,12 @@ def test_both_flags_on_silences_nothing() -> None:
     assert silenced_hsts_system_checks(include_subdomains=True, preload=True) == []
 
 
+def test_one_second_of_hsts_passes_and_zero_is_rejected() -> None:
+    assert_production_hsts(seconds=1, include_subdomains=False, preload=False)
+    with pytest.raises(ImproperlyConfigured, match="must be a positive number"):
+        assert_production_hsts(seconds=0, include_subdomains=False, preload=False)
+
+
 def test_preload_without_one_year_is_rejected() -> None:
     with pytest.raises(ImproperlyConfigured, match="DJANGO_SECURE_HSTS_SECONDS"):
         assert_production_hsts(

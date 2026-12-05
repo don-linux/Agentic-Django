@@ -13,6 +13,9 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings.guards import MIN_SECRET_KEY_LENGTH
 from config.settings.guards import MIN_SECRET_KEY_UNIQUE_CHARACTERS
 from config.settings.guards import assert_production_hosts
+from config.settings.guards import hosts_in_value
+from config.settings.guards import is_placeholder_host
+from config.settings.guards import normalize_host
 from core.tests.guard_values import STRONG_KEY
 from core.tests.guard_values import secrets_guard
 from core.tests.production_settings import BASE_DIR
@@ -159,6 +162,52 @@ def test_real_or_reserved_test_hosts_pass(allowed_hosts: list[str]) -> None:
 
 
 @pytest.mark.parametrize(
+    ("value", "host"),
+    [
+        ("Example.COM.", "example.com"),
+        (".example.com", "example.com"),
+        ("api.example.com:443", "api.example.com"),
+        ("[::1]:8000", "::1"),
+        # No closing bracket, or more than one colon outside brackets: not a
+        # host with a port, so nothing is cut.
+        ("[::1", "[::1"),
+        ("fe80::1", "fe80::1"),
+    ],
+)
+def test_normalize_host_keeps_only_the_hostname(value: str, host: str) -> None:
+    assert normalize_host(value) == host
+
+
+@pytest.mark.parametrize(
+    ("value", "placeholder"),
+    [
+        # Nothing left to compare once the dots go.
+        ("", False),
+        (".", False),
+        ("localhost", True),
+        ("app.example.com", True),
+    ],
+)
+def test_an_empty_host_is_not_a_placeholder(value: str, *, placeholder: bool) -> None:
+    assert is_placeholder_host(value) is placeholder
+
+
+@pytest.mark.parametrize(
+    ("value", "hosts"),
+    [
+        ("api.example.com", ["api.example.com"]),
+        ("https://App.Example.com:8443/x", ["app.example.com"]),
+        # The domain is after the last @: a quoted display name may hold one.
+        ('"Ops@Team" <alerts@mail.example.com>', ["mail.example.com"]),
+        ("http://", []),
+        ("ops@", []),
+    ],
+)
+def test_hosts_in_value_extracts_one_hostname(value: str, hosts: list[str]) -> None:
+    assert hosts_in_value(value) == hosts
+
+
+@pytest.mark.parametrize(
     "csrf_trusted_origins",
     [
         ["https://example.com"],
@@ -173,6 +222,18 @@ def test_example_csrf_origins_are_rejected(
     _assert_hosts_rejected(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
         csrf_trusted_origins=csrf_trusted_origins,
+    )
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://app.tests.invalid?x=1", "https://app.tests.invalid#x"],
+)
+def test_an_origin_with_a_query_or_a_fragment_is_refused(origin: str) -> None:
+    # A browser's Origin header never carries either, so it would never match.
+    hosts_guard(csrf_trusted_origins=["https://app.tests.invalid"])
+    _assert_hosts_rejected(
+        "with no trailing slash or path", csrf_trusted_origins=[origin]
     )
 
 
