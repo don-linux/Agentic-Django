@@ -61,14 +61,14 @@ class User(AbstractBaseUser, PermissionsMixin):
         DateTimeField("date joined", default=timezone.now)
     )
     # One name field: first and last name do not cover name patterns around the
-    # globe. Annotated for ty and pyright, as in core/models.py (docs/typing.md).
+    # globe. Annotated for ty and pyright (docs/typing.md).
     name: CharField[str | int | Combinable, str] = CharField(
         "Name", blank=True, max_length=255
     )
     email: EmailField[str | Combinable, str] = EmailField("email address", unique=True)
     # The API identifier (docs/decisions/0003); the integer pk stays internal.
-    # Declared here rather than inherited from core.models.PublicIdModel, which
-    # would add a third Meta parent for one field (docs/decisions/0010).
+    # Declared here rather than inherited from a base model, which would add a
+    # third Meta parent for one field (docs/decisions/0010).
     public_id: UUIDField[str | uuid.UUID, uuid.UUID] = UUIDField(
         default=uuid.uuid7, unique=True, editable=False
     )

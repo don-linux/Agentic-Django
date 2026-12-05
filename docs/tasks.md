@@ -48,7 +48,7 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 
-from core.models import BaseModel
+from core.models import BaseModel  # docs/cookbook/base-model.md
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -415,7 +415,7 @@ from typing import override
 
 from django.db import models
 
-from core.models import BaseModel
+from core.models import BaseModel  # docs/cookbook/base-model.md
 
 if TYPE_CHECKING:
     from django.db.models.expressions import Combinable

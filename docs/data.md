@@ -24,7 +24,7 @@ class AppendOnlyError(ApplicationError):
 ### Model and queryset
 
 ```python
-# core/models.py, next to BaseModel: add Collection and Mapping to its
+# core/models.py (docs/cookbook/base-model.md), next to BaseModel: add Collection and Mapping to its
 # TYPE_CHECKING imports from collections.abc, and import the error.
 from core.exceptions import AppendOnlyError
 

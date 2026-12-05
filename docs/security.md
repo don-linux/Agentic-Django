@@ -246,7 +246,7 @@ from typing import TYPE_CHECKING
 from django.db import models
 
 from core.fields import EncryptedTextField
-from core.models import BaseModel
+from core.models import BaseModel  # docs/cookbook/base-model.md
 
 if TYPE_CHECKING:
     from django.db.models.expressions import Combinable

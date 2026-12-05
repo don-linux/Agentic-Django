@@ -1,3 +1,18 @@
+# Recipe: the base for domain models
+
+The template has no domain model besides `User`, which declares its own fields ([ADR 0010](../decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md)), so it ships no base class ([ADR 0022](../decisions/0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)). The first domain model of a project adds this file as `core/models.py`, and every later model inherits `BaseModel`. Add `"core.models"` back to the strict mypy modules and to the domain layer of the import contract in `pyproject.toml` in the same pull request.
+
+## What it gives
+
+- `public_id`, a UUIDv7 for the API; the integer pk never leaves the server ([ADR 0003](../decisions/0003-public-uuidv7-ids.md)).
+- `created_at` and `updated_at` from the database clock (`Now()`), not the app server's.
+- `save(update_fields=[...])` also writes `updated_at`; `save(update_fields=[])` writes nothing, as in Django.
+- `QuerySet.update()` bumps `updated_at` unless it is given; `bulk_update()` does not, so list `"updated_at"` in its fields.
+- No index on `created_at`: add one per model when a list orders or filters by it.
+
+## Code
+
+```python
 from __future__ import annotations
 
 import uuid
@@ -106,3 +121,13 @@ class BaseModel(PublicIdModel):
             using=using,
             update_fields=update_fields,
         )
+```
+
+## Tests to write with it
+
+Against the first real model (no throwaway model):
+
+- Create: `created_at` and `updated_at` come from the database (equal to `SELECT now()` in the same transaction).
+- `save()` moves `updated_at` past `created_at`; `save(update_fields=["title"])` writes only `title` and `updated_at`; `save(update_fields=[])` writes nothing.
+- `Model.objects.filter(...).update(title=...)` bumps `updated_at`; `update(updated_at=x)` keeps `x`.
+- `full_clean()` accepts an unsaved instance (the `db_default` fields are not required).

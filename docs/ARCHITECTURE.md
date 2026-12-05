@@ -49,7 +49,7 @@ ty and mypy check every module, and pyright the API layer in strict mode ([typin
 `lint-imports` (import-linter, in `scripts/check.sh lint`) enforces the layers above with the contracts in `[tool.importlinter]` of `pyproject.toml`:
 
 - Only the API layer imports Django Ninja: `apps/<app>/api/` and `core/api/`, plus the tests under `tests/ninja/`. Routers are mounted in `config/api.py`. Everything else, including `core.net` and the error handlers, works without Ninja, so another API framework replaces the API layer and nothing else.
-- Domain code (`models`, `managers`, `services`, `selectors`, `signals`, `tasks`, and `core.models`, `core.exceptions`, `core.errors`, `core.tasks`) never imports the API layer or `config`.
+- Domain code (`models`, `managers`, `services`, `selectors`, `signals`, `tasks`, and `core.models` once a project adds it, `core.exceptions`, `core.errors`, `core.tasks`) never imports the API layer or `config`.
 - `core` never imports an app, so shared code stays reusable when apps change. A command that writes app data lives in that app (`seed_dev` is in `apps/users/management/commands/` and uses `user_update` and `user_primary_email_sync`). Only `core/tests/` and the `config` it loads are exempt.
 - Inside an app, imports go down `api` → `admin` | `management` | `views` | `adapters` → `services` : `tasks` → `signals` → `selectors` → `models` → `managers`. Modules on one line with `|` never import each other; `services` and `tasks` may (docs/tasks.md). Every layer is optional, and modules outside the list (`apps.py`, `forms.py`, `tests/`) are not checked.
 
@@ -57,7 +57,7 @@ A broken contract names the import and its line. Fix the import; do not add an `
 
 Model details that the code relies on:
 
-- `public_id` is a UUIDv7: time-ordered, and a client can generate one. `User` builds on `AbstractBaseUser` and `PermissionsMixin` and declares `public_id` itself; it does not inherit `core.models.PublicIdModel`.
+- `public_id` is a UUIDv7: time-ordered, and a client can generate one. `User` builds on `AbstractBaseUser` and `PermissionsMixin` and declares `public_id` itself; the other models inherit `core.models.BaseModel`, which the first one adds ([cookbook/base-model.md](cookbook/base-model.md)).
 - `Now()` is PostgreSQL's statement timestamp. `save()` reads `updated_at` back through `RETURNING`; `save(update_fields=[])` leaves it untouched. Pass `updated_at` to `QuerySet.update()` when it needs a value other than now.
 - `User` has a single `name` field, because first and last names do not cover names worldwide. `UserManager.normalize_email` NFKC-normalizes, strips and lowercases the whole address, not only the domain. `UserManager` extends `BaseUserManager`; its creators `create_user` and `create_superuser` take the email first, then the password.
 
@@ -75,7 +75,7 @@ Model details that the code relies on:
 
 - Default list ordering is the primary key (`"id"`/`"-id"`, or `"-public_id"`). Any other default ordering, every ordering a client may choose, and every filter used on a list must be backed by an index. `core/tests/ninja/test_list_indexes.py` enforces it for ordering.
 - Composite indexes follow the query: equality filters first, then the ordering columns in the same direction, then `id` as tie-breaker, e.g. `models.Index(fields=["owner", "-created_at", "-id"], name="inventory_item_owner_crt_idx")`. Name indexes `<app>_<model>_<cols>_idx`, abbreviating columns to stay within Django's 30-character limit.
-- `BaseModel` does not index `created_at`; add an index per model only when a list orders or filters by it.
+- `BaseModel` ([cookbook/base-model.md](cookbook/base-model.md)) does not index `created_at`; add an index per model only when a list orders or filters by it.
 - On large tables, add indexes with `AddIndexConcurrently` in a migration with `atomic = False`, so the table is not locked while the index builds.
 - Case-insensitive search on large tables needs a functional (`Lower(...)`) or trigram index; a plain `icontains` is a sequential scan.
 

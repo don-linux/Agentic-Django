@@ -306,7 +306,6 @@ module = [
   "apps.*.managers",
   "core.exceptions",
   "core.errors",
-  "core.models",
   "core.tasks",
   "core.sentry",
 ]
@@ -360,7 +359,6 @@ source_modules = [
   "apps.*.selectors",
   "apps.*.signals",
   "apps.*.tasks",
-  "core.models",
   "core.exceptions",
   "core.errors",
   "core.tasks",
