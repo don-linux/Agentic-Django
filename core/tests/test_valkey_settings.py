@@ -22,7 +22,6 @@ ONE_SECOND = 1.0
 QUARTER_SECOND = 0.25
 TWO_SECONDS = 2.0
 HEALTH_CHECK_SECONDS = 30
-ONE_MINUTE = 60
 
 
 def _cache(*, username: str = "", password: str = VALKEY_SECRET) -> dict[str, object]:
@@ -134,8 +133,8 @@ def test_positive_seconds_refuses_zero_or_less(value: int) -> None:
         positive_seconds("DJANGO_CACHE_TIMEOUT", value)
 
 
-def test_positive_seconds_returns_a_positive_value() -> None:
-    assert positive_seconds("VALKEY_MAX_TTL", ONE_MINUTE) == ONE_MINUTE
+def test_positive_seconds_accepts_one_second() -> None:
+    assert positive_seconds("VALKEY_MAX_TTL", 1) == 1
 
 
 @pytest.mark.parametrize(

@@ -70,6 +70,16 @@ def test_the_broker_url_takes_an_acl_username() -> None:
     assert connection.password == VALKEY_SECRET
 
 
+def test_a_username_with_reserved_characters_survives_the_url() -> None:
+    awkward = "ops/queue:1@team"
+
+    connection = Connection(_broker_url(username=awkward))
+
+    assert connection.userid == awkward
+    assert connection.password == VALKEY_SECRET
+    assert connection.hostname == HOST
+
+
 def test_a_password_with_reserved_characters_survives_the_url() -> None:
     awkward = "p@ss:w/rd?#%&+ and spaces"
 
@@ -170,6 +180,12 @@ def test_limits_that_would_redeliver_a_running_task_are_refused(
 ) -> None:
     with pytest.raises(ImproperlyConfigured, match="CELERY_TASK_TIME_LIMIT"):
         check_task_time_limits(soft=soft, hard=hard, visibility_timeout=ONE_HOUR)
+
+
+def test_the_smallest_limits_in_order_pass() -> None:
+    check_task_time_limits(soft=1, hard=2, visibility_timeout=3)
+    with pytest.raises(ImproperlyConfigured, match="CELERY_TASK_TIME_LIMIT"):
+        check_task_time_limits(soft=0, hard=2, visibility_timeout=3)
 
 
 def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
