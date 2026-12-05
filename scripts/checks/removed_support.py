@@ -1,4 +1,4 @@
-"""What the template removed stays removed (docs/decisions/0022-ship-only-what-runs.md).
+"""What the template removed stays removed (ADR 0022, docs/cookbook/README.md).
 
 Each entry is support that once shipped without a caller. Its recipe, when it has
 one, is in docs/cookbook/.
