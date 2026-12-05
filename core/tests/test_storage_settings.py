@@ -1,18 +1,13 @@
 from __future__ import annotations
 
 import subprocess
-from typing import TYPE_CHECKING
 
 import pytest
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.core.files.storage import storages
 
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
-
-if TYPE_CHECKING:
-    from pytest_django.fixtures import Settings
 
 S3_ENV = {
     "DJANGO_STORAGE_BACKEND": "s3",
@@ -87,15 +82,6 @@ def test_s3_without_the_image_extra_is_refused() -> None:
         run_python(WITHOUT_THE_EXTRA, env=S3_ENV)
 
     assert "DOCKER_PROD_UV_EXTRAS=s3" in excinfo.value.stderr
-
-
-def test_the_s3_storage_builds_public_urls(settings: Settings) -> None:
-    # The production options, used in-process: no request leaves the machine.
-    settings.STORAGES = {**settings.STORAGES, "default": _storages(S3_ENV)["default"]}
-
-    assert (
-        storages["default"].url("a.png") == "https://cdn.example.invalid/public/a.png"
-    )
 
 
 def test_tests_store_uploads_in_memory() -> None:

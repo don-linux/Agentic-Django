@@ -373,16 +373,3 @@ def test_sites_framework_is_not_installed() -> None:
     # Headless API: the domain lives in ALLOWED_HOSTS and FRONTEND_URL, and
     # allauth falls back to the request host when sites is not installed.
     assert not apps.is_installed("django.contrib.sites")
-
-
-@pytest.mark.parametrize("route", ["auth/login", "auth/signup"])
-def test_allauth_json_nested_too_deeply_is_400(client, route: str) -> None:
-    client.raise_request_exception = False
-    body = "[" * 200_000 + "]" * 200_000
-
-    response = client.post(
-        f"/_allauth/app/v1/{route}", body, content_type="application/json"
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.content == b""

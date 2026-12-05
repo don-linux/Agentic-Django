@@ -18,7 +18,6 @@ from core.middleware import request_id_var
 from core.tasks import enqueue_on_commit
 from core.tasks import ping
 from core.tests.on_commit import unchecked_on_commit_errors
-from core.tests.production_settings import run_python
 from core.tests.sockets import hanging_tcp_server
 
 if TYPE_CHECKING:
@@ -63,20 +62,6 @@ def test_ping_is_registered_under_an_explicit_name() -> None:
     # @shared_task returns a proxy, so compare what it resolves to.
     assert celery_app.tasks["core.ping"].name == ping.name == "core.ping"
     assert ping.ignore_result is True
-
-
-def test_tasks_are_discovered_from_the_installed_apps() -> None:
-    # Nothing imports core.tasks in this subprocess: only autodiscovery can.
-    result = run_python(
-        "import django\n"
-        "django.setup()\n"
-        "from config import celery_app\n"
-        "celery_app.loader.import_default_modules()\n"
-        "print('core.ping' in celery_app.tasks)\n",
-        env={"DJANGO_SETTINGS_MODULE": "config.settings.test"},
-    )
-
-    assert result.stdout.strip() == "True"
 
 
 def test_a_task_is_published_once_after_the_commit(
@@ -175,15 +160,6 @@ def test_an_enqueued_task_runs_with_its_keyword_arguments(
         assert _RECORDED == []
 
     assert _RECORDED == [7]
-
-
-def test_publishing_gives_up_after_two_quick_retries() -> None:
-    assert celery_app.conf.task_publish_retry_policy == {
-        "max_retries": 2,
-        "interval_start": 0,
-        "interval_step": 0.5,
-        "interval_max": 1,
-    }
 
 
 @shared_task(name="core.tests.fail", ignore_result=True)

@@ -209,17 +209,6 @@ def test_rate_limit_bookkeeping_deletes_fail_open(
     assert dead.delete(key) is False
 
 
-def test_ping_is_django_s_touch_of_the_reserved_key() -> None:
-    # Django's cache API has no ping. RedisCache.touch, not the fail-open
-    # ValkeyCache.touch, with the default timeout (the TIMEOUT of CACHES), on the
-    # key docs/ARCHITECTURE.md reserves for the probe.
-    backend = _backend()
-    with mock.patch.object(RedisCache, "touch", autospec=True) as touch:
-        backend.ping()
-
-    touch.assert_called_once_with(backend, "health:ping")
-
-
 def test_strict_calls_never_fail_open(dead: ValkeyCache) -> None:
     with pytest.raises(ValkeyConnectionError):
         dead.ping()

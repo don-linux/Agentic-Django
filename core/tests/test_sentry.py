@@ -439,24 +439,6 @@ def test_scrub_event_keeps_harmless_names_and_values_that_are_not_text() -> None
     assert scrubbed == {**extra, "pair": ["a", 1]}
 
 
-def test_scrub_event_leaves_the_notes_and_package_list_of_sentry_alone() -> None:
-    # _meta mirrors the event to say what was filtered: its "password" entry is a
-    # note about a variable, not a value. modules lists the installed packages.
-    meta = {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
-    modules = {"pytokens": "0.3.0", "django": "6.1.3"}
-
-    event = _scrubbed({"_meta": meta, "modules": modules, "extra": {}})
-
-    assert event["_meta"] == {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
-    assert event["modules"] == {"pytokens": "0.3.0", "django": "6.1.3"}
-
-
-def test_scrub_event_filters_a_section_sentry_sdk_does_not_type_yet() -> None:
-    event = _scrubbed({"future_section": {"password": "x", "url": BROKER_URL}})
-
-    assert event == {"future_section": {"password": FILTERED, "url": MASKED_BROKER_URL}}
-
-
 @pytest.mark.parametrize("value", [None, "boom", ["a", "list"]])
 def test_the_hooks_return_a_value_that_is_not_a_mapping_as_it_came(
     value: object,

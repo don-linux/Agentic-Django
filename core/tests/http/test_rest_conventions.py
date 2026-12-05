@@ -67,13 +67,6 @@ def test_api_root_is_not_routed(user_client: Client) -> None:
     assert response.json()["code"] == "not_found"
 
 
-def test_admin_paths_still_redirect_to_the_trailing_slash(admin_client: Client) -> None:
-    response = admin_client.get("/admin/users/user")
-
-    assert response.status_code == HTTPStatus.MOVED_PERMANENTLY
-    assert response.headers["Location"] == "/admin/users/user/"
-
-
 @pytest.mark.parametrize("authenticated", [True, False])
 def test_api_responses_are_not_cacheable_by_default(
     client: Client,

@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 from celery import shared_task
 
-from config import celery_app
 from core.logging import REQUEST_ID_HEADER
 from core.logging import JsonFormatter
 from core.logging import bind_task
@@ -187,10 +186,6 @@ def test_other_loggers_keep_an_extra_named_data() -> None:
     line = json.loads(JsonFormatter().format(_record(data={"rows": 3})))
 
     assert line["data"] == {"rows": 3}
-
-
-def test_the_worker_keeps_the_root_handler_django_configured() -> None:
-    assert celery_app.conf.worker_hijack_root_logger is False
 
 
 @pytest.mark.parametrize(

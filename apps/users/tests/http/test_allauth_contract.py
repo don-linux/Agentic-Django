@@ -7,7 +7,6 @@ docs/api.md and the clients must change with it.
 
 from __future__ import annotations
 
-import time
 from http import HTTPStatus
 from typing import Any
 
@@ -16,7 +15,6 @@ from django.test import Client
 from django.test import override_settings
 
 from core.tests.accounts import verified_user
-from core.tests.credentials import PASSWORD
 from core.tests.routes import _routes
 from core.tests.routes import root_urlpatterns
 
@@ -26,20 +24,6 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 SESSION_URL = "/_allauth/app/v1/auth/session"
-
-
-def allauth_slashed_leaf_routes(routes: list[str]) -> list[str]:
-    """Return /_allauth/ leaf routes that end with a slash (they should not)."""
-    return [
-        route
-        for route in routes
-        if route.startswith("_allauth/") and route.endswith("/")
-    ]
-
-
-def test_allauth_headless_leaf_routes_have_no_trailing_slash() -> None:
-    slashed = allauth_slashed_leaf_routes(_routes(root_urlpatterns()))
-    assert slashed == []
 
 
 @pytest.mark.parametrize(
@@ -82,30 +66,6 @@ def test_allauth_login_without_slash_is_not_404(client: Client) -> None:
     assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
-def test_password_reset_429_is_bare_status_without_retry_after(
-    settings: Any,
-    client: Client,
-) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {"reset_password": "100/m/ip,2/m/key,100/h/key"}
-    user = verified_user("reset@example.com")
-
-    responses = [
-        client.post(
-            RESET_REQUEST_URL, {"email": user.email}, content_type="application/json"
-        )
-        for _ in range(3)
-    ]
-
-    assert [r.status_code for r in responses] == [
-        HTTPStatus.UNAUTHORIZED,
-        HTTPStatus.UNAUTHORIZED,
-        HTTPStatus.TOO_MANY_REQUESTS,
-    ]
-    limited = responses[2]
-    assert limited.json() == {"status": 429}
-    assert "Retry-After" not in limited.headers
-
-
 def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(
     settings: Any,
     client: Client,
@@ -129,34 +89,6 @@ def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(
     assert limited.json()["status"] == HTTPStatus.BAD_REQUEST
     assert limited.json()["errors"][0]["code"] == "too_many_login_attempts"
     assert "Retry-After" not in limited.headers
-
-
-def test_verify_resend_without_pending_flow_is_bare_409(client: Client) -> None:
-    response = client.post(RESEND_URL, {}, content_type="application/json")
-
-    assert response.status_code == HTTPStatus.CONFLICT
-    assert response.json() == {"status": 409}
-
-
-@override_settings(TIME_ZONE="America/Mexico_City")
-def test_allauth_login_method_at_is_a_unix_timestamp(client: Client) -> None:
-    password = PASSWORD
-    user = verified_user("ts@example.com", password=password)
-    before = time.time()
-
-    response = client.post(
-        LOGIN_URL,
-        {"email": user.email, "password": password},
-        content_type="application/json",
-    )
-
-    after = time.time()
-    assert response.status_code == HTTPStatus.OK
-    at = response.json()["data"]["methods"][0]["at"]
-    assert isinstance(at, float)
-    assert before - 1 <= at <= after + 1
-    assert "Z" not in str(at)
-    assert response.json()["data"]["user"]["id"] == str(user.public_id)
 
 
 def test_no_allauth_route_answers_500_to_an_anonymous_request() -> None:

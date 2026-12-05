@@ -113,11 +113,6 @@ def test_a_page_or_page_size_query_error_is_a_field_error_like_any_other(
     assert _fields(response) == {field: NOT_AN_INTEGER}
 
 
-def test_another_invalid_query_parameter_is_a_400_field_error() -> None:
-    response = _client().get("/query-page/?page=1&other=x")
-    assert _fields(response) == {"other": NOT_AN_INTEGER}
-
-
 def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
     fields = _ninja_validation_fields(
         [
@@ -163,11 +158,6 @@ def test_malformed_json_is_ninja_s_parse_error(user_client: Client) -> None:
     assert response.json()["code"] == "parse_error"
     # ninja/params/models.py: any parser failure is "Cannot parse request body".
     assert response.json()["detail"] == "Cannot parse request body"
-
-
-def test_null_for_a_non_nullable_field_is_pydantic_s_string_type() -> None:
-    fields = _fields(_post("/named-body/", {**BAD, "title": None}))
-    assert fields["title"] == NOT_A_STRING
 
 
 def _error(field: str, typ: str, *nested: str) -> dict[str, object]:

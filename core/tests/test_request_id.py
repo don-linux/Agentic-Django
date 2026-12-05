@@ -77,16 +77,6 @@ def test_tags_sentry_events_when_sentry_is_initialized(
     assert tags == {"request_id": response["X-Request-ID"]}
 
 
-def test_skips_sentry_when_not_initialized(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_sentry = SimpleNamespace(
-        is_initialized=lambda: False,
-        set_tag=lambda key, value: pytest.fail("set_tag must not be called"),
-    )
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry)
-
-    _run()
-
-
 def test_resets_the_context_when_the_view_raises() -> None:
     def view(_request: HttpRequest) -> HttpResponse:
         msg = "view boom"

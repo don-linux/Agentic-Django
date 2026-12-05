@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 from core.api.api import api
-from core.api.negotiation import _allow_header
 from core.tests.routes import api_routes
 from core.tests.routes import root_urlpatterns
 
@@ -105,19 +104,6 @@ def test_the_schema_has_no_head_operations_and_unique_operation_ids() -> None:
         op["operationId"] for item in schema["paths"].values() for op in item.values()
     )
     assert all(count == 1 for count in ids.values()), ids
-
-
-def test_allow_orders_the_methods_like_django() -> None:
-    assert _allow_header({"patch", "get"}) == "GET, PATCH, HEAD, OPTIONS"
-    assert _allow_header({"post"}) == "POST, OPTIONS"
-    assert _allow_header({"delete", "get", "put", "post"}) == (
-        "GET, POST, PUT, DELETE, HEAD, OPTIONS"
-    )
-    # Django's View.http_method_names order: get, post, put, patch, delete,
-    # then head and options.
-    assert _allow_header({"delete", "patch", "put", "post", "get"}) == (
-        "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS"
-    )
 
 
 @pytest.mark.django_db

@@ -33,7 +33,7 @@ def _client(exc: HttpError) -> TestClient:
 
 # (status, message) -> the code it answers, with the message as the detail.
 TABLE = {
-    # Ninja's own raise sites (test_ninja_http_errors.py) and messages.
+    # Ninja's own raise sites and messages.
     (HTTPStatus.BAD_REQUEST, "Cannot parse request body"): "parse_error",
     (HTTPStatus.FORBIDDEN, "CSRF check Failed"): "permission_denied",
     # Any message: the code follows the status alone.
