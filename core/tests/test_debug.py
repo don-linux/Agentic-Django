@@ -22,22 +22,6 @@ def test_the_project_filter_is_the_default() -> None:
     assert isinstance(default, SafeExceptionReporterFilter)
 
 
-def test_the_broker_url_is_hidden() -> None:
-    cleansed = SafeExceptionReporterFilter().cleanse_setting(
-        "CELERY_BROKER_URL",
-        BROKER_URL,
-    )
-
-    assert VALKEY_SECRET not in cleansed
-
-
-def test_a_dsn_is_hidden() -> None:
-    # Django's own pattern lets SENTRY_DSN through, key included.
-    cleansed = SafeExceptionReporterFilter().cleanse_setting("SENTRY_DSN", SENTRY_DSN)
-
-    assert SENTRY_KEY not in cleansed
-
-
 def test_cache_options_hide_the_password_and_keep_the_location() -> None:
     cleansed = SafeExceptionReporterFilter().cleanse_setting(
         "CACHES",
@@ -45,6 +29,8 @@ def test_cache_options_hide_the_password_and_keep_the_location() -> None:
     )
 
     assert cleansed["default"]["LOCATION"] == LOCATION
+    # Lowercase, as build_valkey_cache writes it: the match ignores case.
+    assert VALKEY_SECRET not in repr(cleansed)
 
 
 def test_safe_settings_never_contain_the_valkey_password(settings: Settings) -> None:

@@ -155,6 +155,38 @@ def test_strict_set_stores_the_given_value(
     assert _close_to(_ttl(valkey_client, valkey, "ns:users.user"), ONE_MINUTE)
 
 
+def test_an_explicit_version_reaches_valkey(
+    valkey: ValkeyCache, valkey_client: Redis
+) -> None:
+    # Django's cache API takes version= on each call; the wrapper passes it on.
+    valkey.strict_set("strict", "v2", ONE_MINUTE, version=2)
+    valkey.set("counter", COUNTER_START, None, version=2)
+    assert valkey.touch("counter", ONE_MINUTE, version=2) is True
+    assert valkey.incr("counter", version=2) == COUNTER_START + 1
+    assert valkey.add("added", "v2", ONE_MINUTE, version=2) is True
+    valkey.set_many({"many": "v2"}, ONE_MINUTE, version=2)
+    valkey.set("plain", "v1", ONE_MINUTE)
+    valkey.set("gone", "v1", ONE_MINUTE)
+    valkey.set("gone", "v2", ONE_MINUTE, version=2)
+    assert valkey.delete("gone", version=2) is True
+
+    assert valkey.get("strict", version=2) == "v2"
+    assert valkey.get_many(["counter", "added", "many", "gone"], version=2) == {
+        "counter": COUNTER_START + 1,
+        "added": "v2",
+        "many": "v2",
+    }
+    assert valkey.has_key("added", version=2) is True
+    ttl = valkey_client.ttl(valkey.make_key("counter", version=2))
+    assert _close_to(ttl, ONE_MINUTE)
+    # Each version is a key of its own.
+    assert valkey.get_many(["strict", "counter", "added", "many"]) == {}
+    assert valkey.has_key("added") is False
+    assert valkey.get("gone") == "v1"
+    assert valkey.get("plain") == "v1"
+    assert valkey.get("plain", version=2) is None
+
+
 def test_two_workers_share_one_cache(
     valkey: ValkeyCache,
     second_worker: Callable[[], ValkeyCache],

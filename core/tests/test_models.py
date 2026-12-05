@@ -79,6 +79,23 @@ def _create_sample_table() -> Any:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("update_fields", [None, []], ids=["every-field", "no-field"])
+def test_save_hands_the_forcing_flags_to_django(
+    update_fields: list[str] | None,
+) -> None:
+    # Django refuses to force an insert and an update at once (Model.save in
+    # django/db/models/base.py): both flags must reach it, on either branch.
+    sample_model = _create_sample_table()
+    item = sample_model(title="Draft")
+
+    with pytest.raises(ValueError, match="Cannot force both insert and updating"):
+        item.save(force_insert=True, force_update=True, update_fields=update_fields)
+
+    # One flag alone is a plain save.
+    item.save(force_insert=True, update_fields=update_fields)
+
+
+@pytest.mark.django_db
 def test_timestamps_come_from_the_database_on_create() -> None:
     sample_model = _create_sample_table()
 

@@ -11,6 +11,8 @@ from http import HTTPStatus
 
 import pytest
 from ninja import Router
+from ninja.errors import AuthenticationError
+from ninja.errors import AuthorizationError
 from ninja.errors import HttpError
 from ninja.testing import TestClient
 
@@ -76,3 +78,23 @@ def test_a_401_http_error_asks_for_the_session_token() -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers.get("WWW-Authenticate") == "X-Session-Token"
     assert response.json() == {"code": "not_authenticated", "detail": "nope"}
+
+
+@pytest.mark.parametrize(
+    ("exc", "status", "code"),
+    [
+        (AuthorizationError(message="nope"), HTTPStatus.FORBIDDEN, "permission_denied"),
+        (
+            AuthenticationError(message="nope"),
+            HTTPStatus.UNAUTHORIZED,
+            "not_authenticated",
+        ),
+    ],
+)
+def test_ninja_s_auth_errors_answer_their_own_code(
+    exc: HttpError, status: HTTPStatus, code: str
+) -> None:
+    response = _client(exc).get("/err/")
+
+    assert response.status_code == status
+    assert response.json() == {"code": code, "detail": "nope"}

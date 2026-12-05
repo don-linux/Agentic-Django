@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from io import BytesIO
 from typing import TYPE_CHECKING
+from typing import Any
 
 import pytest
 
@@ -71,6 +73,26 @@ class TestErrorCodesThroughTheApi:
         assert response.json() == {
             "code": "unsupported_media_type",
             "detail": 'Unsupported media type "text/plain" in request.',
+        }
+
+    def test_a_body_without_a_content_type_is_415(
+        self, user: User, user_client: Client
+    ) -> None:
+        body = b'{"name": "Ada"}'
+        # With no data, the test client sets no Content-Type; the body goes in
+        # through the WSGI environ instead.
+        environ: dict[str, Any] = {
+            "CONTENT_LENGTH": str(len(body)),
+            "wsgi.input": BytesIO(body),
+        }
+        response = user_client.generic(
+            "PATCH", f"/api/v1/users/{user.public_id}/", **environ
+        )
+
+        assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
+        assert response.json() == {
+            "code": "unsupported_media_type",
+            "detail": 'Unsupported media type "" in request.',
         }
 
     def test_the_json_media_type_matches_in_any_case(

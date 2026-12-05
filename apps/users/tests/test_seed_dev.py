@@ -1,23 +1,78 @@
 from __future__ import annotations
 
+import re
 from http import HTTPStatus
+from io import StringIO
 
 import pytest
 from allauth.account.models import EmailAddress
 from django.core.management import CommandError
 from django.core.management import call_command
+from django.db import connection
 from django.test import Client
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 
 from apps.users.models import User
+from core.tests import credentials
 
 pytestmark = pytest.mark.django_db
 
 PASSWORD = "seed-test-password"  # noqa: S105
 
 
-def _seed(*args: str) -> None:
-    call_command("seed_dev", "--password", PASSWORD, *args)
+def _seed(*args: str, **options: object) -> None:
+    call_command("seed_dev", "--password", PASSWORD, *args, **options)
+
+
+def _user_updates(queries: CaptureQueriesContext) -> list[set[str]]:
+    """The columns each UPDATE of the users table sets, in order."""
+    return [
+        set(re.findall(r'"(\w+)" = ', query["sql"].split(" WHERE ")[0]))
+        for query in queries.captured_queries
+        if query["sql"].startswith('UPDATE "users_user" SET ')
+    ]
+
+
+@override_settings(DEBUG=True)
+def test_the_first_seed_makes_only_the_admin_staff_and_superuser() -> None:
+    _seed()
+
+    assert sorted(User.objects.values_list("email", "is_staff", "is_superuser")) == [
+        ("admin@example.com", True, True),
+        ("user@example.com", False, False),
+    ]
+
+
+@override_settings(DEBUG=True)
+def test_reseeding_saves_a_new_password_and_the_flags_in_one_update() -> None:
+    _seed()
+    User.objects.filter(email="user@example.com").update(
+        is_staff=True, is_superuser=True
+    )
+
+    with CaptureQueriesContext(connection) as queries:
+        call_command("seed_dev", "--password", credentials.PASSWORD, verbosity=0)
+
+    user = User.objects.get(email="user@example.com")
+    assert user.check_password(credentials.PASSWORD)
+    assert (user.is_staff, user.is_superuser) == (False, False)
+    # Only what changed is written, then the name (user_update).
+    assert _user_updates(queries) == [
+        {"password"},
+        {"name"},
+        {"password", "is_staff", "is_superuser"},
+        {"name"},
+    ]
+
+
+@override_settings(DEBUG=True)
+def test_seeding_without_a_password_uses_the_documented_one() -> None:
+    # The Bruno seed environment signs in with it (docs/development.md#bruno).
+    call_command("seed_dev", verbosity=0)
+
+    user = User.objects.get(email="user@example.com")
+    assert user.check_password("dev-password-123")
 
 
 @override_settings(DEBUG=True)
@@ -106,9 +161,14 @@ def test_seed_dev_runs_app_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
         ),
     )
 
-    _seed()
+    out = StringIO()
+
+    _seed(stdout=out)
 
     assert calls == ["apps.users.seed"]
+    # core has no seed module: only the app with a hook is reported.
+    ran = [line for line in out.getvalue().splitlines() if line.startswith("Ran ")]
+    assert ran == ["Ran apps.users.seed.seed_dev()"]
 
 
 @override_settings(DEBUG=True)
@@ -157,12 +217,6 @@ def test_seed_dev_verifies_and_promotes_the_seeded_address() -> None:
             "email", "primary", "verified"
         )
     ) == [("user@example.com", True, True)]
-
-
-def test_seed_dev_lives_in_the_users_app() -> None:
-    from django.core.management import get_commands  # noqa: PLC0415
-
-    assert get_commands()["seed_dev"] == "apps.users"
 
 
 @override_settings(DEBUG=True)

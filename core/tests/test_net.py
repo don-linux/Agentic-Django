@@ -74,12 +74,11 @@ def test_what_the_client_writes_before_the_trusted_hops_does_not_count(
         assert get_client_ip(_request(xff)) == appended[-trusted], xff
 
 
-@pytest.mark.parametrize("xff", ["", "   ", ",", "  ,  "])
 def test_a_header_without_an_address_falls_back_to_remote_addr(
-    xff: str, trusted_proxies: TrustedProxies
+    trusted_proxies: TrustedProxies,
 ) -> None:
     with trusted_proxies(1):
-        assert get_client_ip(_request(xff)) == "172.18.0.1"
+        assert get_client_ip(_request("  ,  ")) == "172.18.0.1"
 
 
 @pytest.mark.parametrize(

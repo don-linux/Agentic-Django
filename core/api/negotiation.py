@@ -200,7 +200,9 @@ def _produces(operations: dict[str, Any], method: str) -> list[str]:
 
     They are the content of its 2xx responses in the OpenAPI document: JSON for
     every operation the template ships, HTML for the docs page. HEAD is the GET
-    operation.
+    operation, and every other method reads its own. In the template that makes
+    no difference yet: each route with a PATCH also has a GET, and all of them
+    answer JSON.
     """
     operation = operations.get("GET" if method == "HEAD" else method, {})
     return [

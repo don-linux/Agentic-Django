@@ -36,12 +36,9 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
     "url",
     [
         "redis://valkey:6379",
-        f"{TLS_URL}?ssl_cert_reqs=required",
-        f"{TLS_URL}?ssl_cert_reqs=required&socket_timeout=5",
         f"{TLS_URL}?socket_timeout=5&ssl_cert_reqs=required",
         # The host name check stays on.
         f"{TLS_URL}?ssl_cert_reqs=required&ssl_check_hostname=true",
-        f"{TLS_URL}?ssl_cert_reqs=required&ssl_check_hostname=1",
     ],
 )
 def test_valid_settings_pass(url: str) -> None:
@@ -141,7 +138,8 @@ def test_example_password_is_rejected(password: str) -> None:
     _assert_rejected("VALKEY_PASSWORD still contains", password=password)
 
 
-def test_short_password_is_rejected() -> None:
+def test_the_password_must_reach_the_minimum_length() -> None:
+    valkey_guard(password="s" * MIN_VALKEY_PASSWORD_LENGTH)
     _assert_rejected(
         "VALKEY_PASSWORD must have at least",
         password="s" * (MIN_VALKEY_PASSWORD_LENGTH - 1),

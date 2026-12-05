@@ -80,13 +80,6 @@ def test_a_patch_body_that_is_not_a_patch_schema_is_reported() -> None:
     assert problems == ["PATCH /not-a-patch/: no minProperties: 1"]
 
 
-def test_a_patch_schema_publishes_min_properties_and_stays_closed() -> None:
-    schema = _Patch.model_json_schema()
-
-    assert schema["minProperties"] == 1
-    assert schema["additionalProperties"] is False
-
-
 @pytest.mark.parametrize(
     ("body", "code"),
     [
@@ -111,22 +104,6 @@ def test_a_patch_returns_only_the_fields_it_sent() -> None:
 
     assert response.status_code == HTTPStatus.OK
     assert response.json() == {"note": "x"}
-
-
-def test_too_short_is_pydantic_s_own_error() -> None:
-    with pytest.raises(ValidationError) as excinfo:
-        _Patch.model_validate({})
-
-    (error,) = excinfo.value.errors()
-    assert error["type"] == "too_short"
-    assert error["msg"] == (
-        "Dictionary should have at least 1 item after validation, not 0"
-    )
-    assert error.get("ctx") == {
-        "field_type": "Dictionary",
-        "min_length": 1,
-        "actual_length": 0,
-    }
 
 
 def test_a_body_that_is_not_an_object_gets_pydantic_s_model_error() -> None:

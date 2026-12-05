@@ -19,7 +19,7 @@
 The server accepts exactly what `docs/openapi.json` declares, and the schema declares everything the server requires:
 
 - **List parameters.** `page` and `page_size` are whole numbers of at least 1, as in Ninja's `PageNumberPagination`, and `page` is at most 1000 ([0016](0016-contract-details-the-template-keeps.md)). Anything else is a 400 `validation_error`, which list operations declare. A `page_size` above 100 is cut to 100, and a page past the last one is a 200 with no items, as Ninja does.
-- **Request bodies.** A value of another JSON type is a 400 ([0023](0023-request-fields-validate-strictly.md)). A read-only key such as `id` is `unknown_field` like any other key. Strings are stored as sent, so `maxLength` counts every character.
+- **Request bodies.** A value of another JSON type is a 400 ([0017](0017-request-fields-validate-strictly.md)). A read-only key such as `id` is `unknown_field` like any other key. Strings are stored as sent, so `maxLength` counts every character.
 - **Validation order.** Ninja validates the path, the query and the body before the view looks anything up, so an invalid request is a 400 whether or not the object exists.
 - **The conformance test.** `core/tests/test_openapi_conformance.py` runs every schemathesis check with no `filter_failure`. Its generation settings are:
   - `allow-x00` off. PostgreSQL text cannot store NUL, so every input schema refuses `\x00` with `null_characters_not_allowed`. schemathesis documents this setting for servers and drivers that reject NUL bytes, and a `pattern` in the schema would be a breaking change (oasdiff `request-property-pattern-added`).

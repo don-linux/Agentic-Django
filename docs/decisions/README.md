@@ -20,15 +20,12 @@ Short records of why the template is the way it is, one decision per file (a lig
 | [0014](0014-the-schema-and-docs-are-ninja-s-own-views.md) | The schema and docs are Ninja's own views | Accepted |
 | [0015](0015-options-allow-and-406-follow-django-and-rfc-9110.md) | OPTIONS, Allow and 406 follow Django and RFC 9110 | Accepted |
 | [0016](0016-contract-details-the-template-keeps.md) | Contract details the template keeps, and why | Accepted |
-| [0017](0017-request-fields-validate-strictly.md) | Request fields validate strictly | Superseded by [0023](0023-request-fields-validate-strictly.md) |
-| [0018](0018-a-business-rule-never-answers-400.md) | A business rule answers 409, 403 or 404, never 400 | Superseded by [0024](0024-a-business-rule-never-answers-400.md) |
-| [0019](0019-one-api-on-api-v1.md) | One API, on `/api/v1/`, with its contract as native OpenAPI 3.1.0 JSON | Superseded by [0025](0025-one-api-on-api-v1.md) |
+| [0017](0017-request-fields-validate-strictly.md) | Request fields validate strictly | Accepted |
+| [0018](0018-a-business-rule-never-answers-400.md) | A business rule answers 409, 403 or 404, never 400 | Accepted |
+| [0019](0019-one-api-on-api-v1.md) | One API, on `/api/v1/`, with its contract as native OpenAPI 3.1.0 JSON | Accepted |
 | [0020](0020-preconditions-and-removed-operations.md) | A precondition is a required `If-Match`; a stale one is a 412, a removed operation a 410 | Superseded by [0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md) |
 | [0021](0021-three-type-checkers-each-for-what-only-it-checks.md) | Three type checkers, each for what only it checks: ty, mypy with the django-stubs plugin, and pyright | Accepted |
 | [0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md) | The template ships no helper that its own endpoints do not use | Accepted |
-| [0023](0023-request-fields-validate-strictly.md) | Request fields validate strictly | Accepted |
-| [0024](0024-a-business-rule-never-answers-400.md) | A business rule answers 409, 403 or 404, never 400 | Accepted |
-| [0025](0025-one-api-on-api-v1.md) | One API, on `/api/v1/`, with its contract as native OpenAPI 3.1.0 JSON | Accepted |
 
 ## Writing one
 

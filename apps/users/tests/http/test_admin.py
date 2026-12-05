@@ -2,10 +2,13 @@ from http import HTTPStatus
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.contrib import admin
 from django.contrib.auth.models import Permission
 from django.test import Client
+from django.test import RequestFactory
 from django.urls import reverse
 
+from apps.users.admin import UserAdmin
 from apps.users.models import User
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
@@ -297,8 +300,30 @@ def _change_data(user: User, **overrides: str) -> dict[str, str]:
     return data
 
 
+class _AdminWithReadOnlyLastLogin(UserAdmin):
+    readonly_fields = ("last_login",)
+
+
 class TestStaffWithoutSuperuser:
     """Staff with change_user cannot grant privileges or touch privileged users."""
+
+    def test_a_staff_member_keeps_the_base_read_only_fields(
+        self, rf: RequestFactory
+    ) -> None:
+        # A project admin that declares its own read-only fields keeps them:
+        # the privilege fields are added to them, never put in their place.
+        model_admin = _AdminWithReadOnlyLastLogin(User, admin.site)
+        request = rf.get("/")
+        request.user = _staff_with_change_user("staff-base-ro@example.com")
+        assert list(model_admin.get_readonly_fields(request)) == [
+            "last_login",
+            "is_staff",
+            "is_superuser",
+            "groups",
+            "user_permissions",
+        ]
+        request.user = UserFactory(is_staff=True, is_superuser=True)
+        assert list(model_admin.get_readonly_fields(request)) == ["last_login"]
 
     def test_privilege_fields_are_read_only(self, client) -> None:
         staff = _staff_with_change_user("staff-ro@example.com")
@@ -416,6 +441,7 @@ class TestStaffWithoutSuperuser:
         assert regular.is_active is True
         messages = [str(m) for m in response.context["messages"]]
         assert any("only a superuser can reactivate staff" in m for m in messages)
+        assert "Reactivated 1 user(s)." in messages
 
     def test_a_superuser_keeps_every_field(self, admin_client) -> None:
         target = UserFactory(email="target-super@example.com")

@@ -200,5 +200,7 @@ def test_health_rejects_non_get_as_plain_text(client: Client) -> None:
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
     assert response.headers["Allow"] == "GET"
     assert response.headers["Content-Type"].startswith("text/plain")
+    assert response.content == b""
     assert live.status_code == HTTPStatus.METHOD_NOT_ALLOWED
     assert live.headers["Content-Type"].startswith("text/plain")
+    assert live.content == b""

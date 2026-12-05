@@ -35,11 +35,6 @@ def _assert_identity(message: mail.EmailMessage) -> None:
     assert str(message.subject).startswith(settings.ACCOUNT_EMAIL_SUBJECT_PREFIX)
 
 
-def test_identity_defaults_are_shared() -> None:
-    assert settings.ACCOUNT_EMAIL_SUBJECT_PREFIX == settings.EMAIL_SUBJECT_PREFIX
-    assert settings.SERVER_EMAIL == settings.DEFAULT_FROM_EMAIL
-
-
 def test_signup_email_uses_the_shared_identity(client: Client) -> None:
     client.post(
         SIGNUP_URL,

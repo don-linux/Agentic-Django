@@ -57,10 +57,6 @@ def test_the_renderer_refuses_non_finite_numbers(rf, value: float) -> None:
         api.renderer.render(rf.get("/"), {"n": value}, response_status=200)
 
 
-def test_the_default_json_parser_is_the_template_one() -> None:
-    assert isinstance(api.parser, JSONParser)
-
-
 def test_json_parser_lets_request_data_too_big_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

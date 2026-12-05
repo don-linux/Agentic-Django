@@ -59,6 +59,8 @@ dev = [
   "hypothesis==6.170.28",
   "import-linter==2.17",
   "mypy==2.4.1",
+  # Mutation testing, run by hand or by the manual workflow: [tool.mutmut] below.
+  "mutmut==3.10.0",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-sugar==1.1.1",
@@ -437,3 +439,53 @@ strict = [
     "core/api/throttling.py",
     "core/sentry.py",
 ]
+
+# Mutation testing: scripts/check.sh mutmut, docs/development.md#mutation-testing.
+# mutmut copies the source and these files into mutants/ and runs the tests there.
+[tool.mutmut]
+source_paths = [ "core", "apps", "config" ]
+do_not_mutate = [ "**/tests/**", "**/migrations/**" ]
+also_copy = [
+  ".agents",
+  ".devcontainer",
+  ".env.example",
+  ".github",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".vscode",
+  "AGENTS.md",
+  "README.md",
+  "bruno",
+  "conftest.py",
+  "docker",
+  "docs",
+  "lychee.toml",
+  "manage.py",
+  "scripts",
+  "templates",
+]
+# A fork server imports pytest and Django once and forks a clean worker per
+# mutant; a plain fork would hand every worker the stats run's open PostgreSQL
+# connections.
+process_isolation = "forkserver"
+pytest_add_cli_args = [
+  # A test database per mutant worker (core/tests/mutmut_databases.py).
+  "-p",
+  "core.tests.mutmut_databases",
+  # The workers run at the same time: none writes .pytest_cache.
+  "-p",
+  "no:cacheprovider",
+  # The xdist stats run imports mutmut's own worker plugin before pytest can
+  # rewrite its asserts. Only that warning, and only in mutmut's runs: the
+  # suite keeps filterwarnings = ["error"].
+  "-W",
+  "ignore:Module already imported so cannot be rewritten; mutmut:pytest.PytestAssertRewriteWarning",
+]
+pytest_add_cli_args_test_selection = [
+  # It lists the files git tracks, and mutants/ is not a git checkout.
+  "--ignore=core/tests/test_docs_anchors.py",
+  # The mutated code imports mutmut, a dev dependency, when it loads.
+  "--deselect=core/tests/test_production_dependencies.py::test_load_time_imports_are_production_dependencies",
+]
+pytest_add_cli_args_clean_run = [ "-n", "auto" ]
+pytest_add_cli_args_stats_run = [ "-n", "auto" ]

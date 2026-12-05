@@ -16,7 +16,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 
 A new push to a pull request cancels the run still in progress for it. On `main`, a run in progress always finishes, and of the pushes waiting behind it only the newest runs. Every checkout drops the GitHub token after cloning (`persist-credentials: false`), and multi-line steps run under `set -euo pipefail`.
 
-[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)).
+[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)). [`.github/workflows/mutmut.yml`](../.github/workflows/mutmut.yml) runs mutation testing, only when started by hand ([Mutation testing](#mutation-testing)).
 
 ### Lint
 
@@ -61,6 +61,10 @@ markdownlint-cli2 runs as a pre-commit hook, so the lint job's pre-commit step c
 ### Bruno smoke
 
 The `bruno` job migrates a fresh database, runs `seed_dev` with the local settings (no `.env` file; the workflow env holds every value), starts `runserver`, and runs the requests tagged `smoke` with the `seed` environment ([development.md#bruno](development.md#bruno)). None of them sends email, so the job has no Mailpit.
+
+## Mutation testing
+
+`mutmut.yml` runs only on `workflow_dispatch` (Actions > Mutmut > Run workflow), never on a push, a pull request or a schedule, and gates nothing: it runs `scripts/check.sh mutmut` over the whole template and lists the surviving mutants in the log. The job has the PostgreSQL and Valkey services, images and environment of the `test` job, and a 60-minute limit; a full run took 13 minutes on 12 local cores, and the runner has 4. How to read the results: [development.md#mutation-testing](development.md#mutation-testing).
 
 ## Required checks
 

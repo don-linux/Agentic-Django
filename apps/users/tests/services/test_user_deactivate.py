@@ -53,7 +53,8 @@ def test_deactivate_sets_the_flag_and_signs_the_user_out() -> None:
     user = verified_user("leaving@example.com")
     key = _session_for(user)
 
-    user_deactivate(user=user)
+    # A service returns the instance it wrote (docs/ARCHITECTURE.md).
+    assert user_deactivate(user=user) is user
 
     user.refresh_from_db()
     assert user.is_active is False
@@ -138,7 +139,7 @@ def test_reactivate_rolls_back_when_full_clean_fails(user: User) -> None:
 def test_reactivate_restores_login(user: User) -> None:
     user_deactivate(user=user)
 
-    user_reactivate(user=user)
+    assert user_reactivate(user=user) is user
 
     user.refresh_from_db()
     assert user.is_active is True

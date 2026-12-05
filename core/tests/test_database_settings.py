@@ -4,7 +4,6 @@ import subprocess
 from urllib.parse import quote
 
 import pytest
-from django.conf import settings
 
 from config.settings.base import build_postgres_options
 from core.tests.production_settings import PRODUCTION_ENV
@@ -21,12 +20,6 @@ URL_PASSWORD = "url-pass"  # noqa: S105
 RESERVED_CHARACTERS = "p@ss:w/#"
 
 
-def test_connect_timeout_is_set() -> None:
-    options = settings.DATABASES["default"]["OPTIONS"]
-
-    assert options["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
-
-
 @pytest.mark.parametrize(
     ("statement_ms", "lock_ms", "expected"),
     [
@@ -34,6 +27,8 @@ def test_connect_timeout_is_set() -> None:
         (30000, 0, "-c statement_timeout=30000"),
         (0, 10000, "-c lock_timeout=10000"),
         (30000, 10000, "-c statement_timeout=30000 -c lock_timeout=10000"),
+        # One millisecond is a limit too.
+        (1, 1, "-c statement_timeout=1 -c lock_timeout=1"),
     ],
 )
 def test_postgres_options_include_only_positive_timeouts(

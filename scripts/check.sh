@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The lint and test gate for local runs and CI: `lint`, `test`, `reversible`,
 # `openapi` (the docs/openapi.json drift check that ends `lint`), or lint then
-# test with no argument. See docs/development.md#checks.
+# test with no argument. `mutmut [pattern]` runs mutation testing, never by
+# default. See docs/development.md#checks.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -98,17 +99,31 @@ print(settings.DATABASES['default']['NAME'])
     done
 }
 
+run_mutmut() {
+    echo "== mutmut"
+    # [tool.mutmut] in pyproject.toml. It needs the same PostgreSQL and Valkey as
+    # the tests. A pattern such as "core.errors*" runs only the mutants whose
+    # names match, and leaves the rest "not checked": list only those it ran.
+    # See docs/development.md#mutation-testing.
+    mutmut run "$@"
+    mutmut results | awk '!/: not checked$/'
+}
+
 case "${1:-all}" in
     lint) run_lint ;;
     test) run_test ;;
     reversible) run_reversible ;;
     openapi) run_openapi ;;
+    mutmut)
+        shift
+        run_mutmut "$@"
+        ;;
     all)
         run_lint
         run_test
         ;;
     *)
-        echo "usage: $0 [lint|test|reversible|openapi]" >&2
+        echo "usage: $0 [lint|test|reversible|openapi|mutmut [pattern]]" >&2
         exit 2
         ;;
 esac

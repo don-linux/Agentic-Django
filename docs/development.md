@@ -69,7 +69,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 
 ## Checks
 
-`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest in parallel with coverage ([#parallel-runs](#parallel-runs)); with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
+`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest in parallel with coverage ([#parallel-runs](#parallel-runs)); with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). `scripts/check.sh mutmut` runs mutation testing, never by default ([#mutation-testing](#mutation-testing)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
 
 ## Type checking
 
@@ -138,6 +138,28 @@ Tests are grouped by what they depend on, so the API framework can change withou
 A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `core/tests/test_test_layout.py` enforces it, and also fails when a module outside `tests/ninja/` imports from one. The `api-framework-in-api-layer` import contract keeps `ninja` out of every test package outside `tests/ninja/`; the root `conftest.py` belongs to no package, so `test_test_layout.py` checks it.
 
 The root `conftest.py` marks every test under `tests/http/` with `http` and every test under `tests/ninja/` with `ninja`, by path: `pytest -m http` runs the HTTP contract alone and `pytest -m ninja` the Ninja tests.
+
+## Mutation testing
+
+[mutmut](https://mutmut.readthedocs.io/) changes the code one small edit at a time (`<` for `<=`, a value for `None`, a call left out) and runs the tests that reach it. An edit no test notices is a surviving mutant: a line the suite runs but does not check. `scripts/check.sh mutmut` mutates `core`, `apps` and `config`, never tests or migrations, then lists the survivors; `scripts/check.sh mutmut "core.errors*"` runs only the mutants whose names match. It needs the PostgreSQL and Valkey of the tests, with the same variables (`DJANGO_SETTINGS_MODULE=config.settings.test`, `POSTGRES_*`, `VALKEY_URL`). A full run (2,245 mutants) took 13 minutes on 12 cores. `mutmut show <name>` prints one mutant as a diff and `mutmut browse` explores the results; `mutmut apply` writes a mutant into the working tree, so never run it on uncommitted work. In CI it runs only when started by hand ([ci.md#mutation-testing](ci.md#mutation-testing)).
+
+`[tool.mutmut]` in `pyproject.toml` sets it up:
+
+- mutmut copies the source and the `also_copy` files into `mutants/`, which git ignores, and runs the tests there.
+- `process_isolation = "forkserver"`: a fork server imports pytest and Django once and forks a clean worker per mutant. With plain `fork`, the workers would inherit the stats run's PostgreSQL connections.
+- `-p core.tests.mutmut_databases`: the mutant workers run at the same time and are not pytest-xdist workers, so each claims a free slot under a file lock and uses its own test database, `test_<name>_m<slot>`. The clean and stats runs use pytest-xdist and its `test_<name>_gwN` databases. Only mutmut loads this plugin.
+- `-W ignore:…`: the stats run imports mutmut's own pytest-xdist worker plugin before pytest can rewrite its asserts. Only that warning is ignored, and only in mutmut's runs; the suite keeps `filterwarnings = ["error"]`.
+- Two exclusions, in mutmut's runs only (`pytest_add_cli_args_test_selection`): `core/tests/test_docs_anchors.py` lists the files git tracks, and `mutants/` is not a git checkout; `test_load_time_imports_are_production_dependencies` fails because the mutated code imports mutmut, a dev dependency, when it loads.
+
+Two limits of mutmut 3.10.0 matter when reading the results. It mutates no function under a decorator other than `@staticmethod` or `@classmethod`: `@override` methods, Celery tasks and signal receivers, Pydantic validators, `@transaction.atomic` services and the Ninja views; check those with hand-made mutants. And the fork server imports the application before a mutant is active, so code that runs at import, such as the settings and `response_docs`, never sees the mutant, and a function called only at import shows "no tests". Check such a survivor with the whole suite in a new process, from `mutants/`:
+
+```bash
+MUTANT_UNDER_TEST=<name> python -m pytest -x -p core.tests.mutmut_databases -p no:cacheprovider \
+    --ignore=core/tests/test_docs_anchors.py \
+    --deselect=core/tests/test_production_dependencies.py::test_load_time_imports_are_production_dependencies
+```
+
+The run also prints `--- Logging error ---` tracebacks for mutmut's own log lines. They change no result: the fork server collects the tests in its own process, Django's console handler keeps the stream pytest captured stderr with, and pytest closes that stream when the collection ends.
 
 ## Test fixtures
 

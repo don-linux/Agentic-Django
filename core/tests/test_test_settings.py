@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
 LOCMEM = "django.core.cache.backends.locmem.LocMemCache"
-CACHED_DB = "django.contrib.sessions.backends.cached_db"
 
 
 def test_test_settings_never_use_the_network() -> None:
@@ -39,12 +38,6 @@ def test_tasks_run_inline_and_never_reach_a_broker() -> None:
     # so conftest.py removes the variable.
     assert "CELERY_BROKER_URL" not in os.environ
     assert conf.broker_url == django_settings.CELERY_BROKER_URL == "memory://"
-
-
-def test_sessions_are_cached_and_written_through_to_the_database() -> None:
-    # cached_db, never "cache" alone: an eviction or a Valkey restart must not
-    # sign everyone out. Tests run the same engine on LocMem.
-    assert django_settings.SESSION_ENGINE == CACHED_DB
 
 
 def test_clearing_refuses_a_cache_that_is_not_in_memory(

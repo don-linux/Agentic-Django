@@ -4,6 +4,7 @@ X-Session-Token through NinjaAPI(docs_decorator=...) (ADR 0014)."""
 from __future__ import annotations
 
 import json
+import re
 from http import HTTPStatus
 from pathlib import Path
 
@@ -96,6 +97,23 @@ def test_the_docs_take_a_text_wildcard_accept(admin_client: Client) -> None:
     other_type = admin_client.get(url, headers={"Accept": "application/*"})
     assert other_type.status_code == HTTPStatus.NOT_ACCEPTABLE
     assert other_type.json()["code"] == "not_acceptable"
+
+
+@pytest.mark.django_db
+def test_the_docs_page_carries_the_csrf_token_of_the_staff_session(
+    admin_client: Client,
+) -> None:
+    # Swagger's "Try it out" sends the session's CSRF token from the page
+    # (ninja/swagger.html), which only a page rendered with the request has.
+    page = admin_client.get(reverse(DOCS))
+    token = re.search(r'data-csrf-token="([^"]*)"', page.content.decode())
+    assert token is not None
+    assert token.group(1)
+    assert settings.CSRF_COOKIE_NAME in page.cookies
+    # The schema is JSON: it asks for no token.
+    schema = admin_client.get(reverse(SCHEMA))
+    assert schema.status_code == HTTPStatus.OK
+    assert settings.CSRF_COOKIE_NAME not in schema.cookies
 
 
 NOT_ACCEPTABLE = {

@@ -170,6 +170,44 @@ def test_null_for_a_non_nullable_field_is_pydantic_s_string_type() -> None:
     assert fields["title"] == NOT_A_STRING
 
 
+def _error(field: str, typ: str, *nested: str) -> dict[str, object]:
+    return {"loc": ("body", "body", field, *nested), "type": typ, "msg": typ}
+
+
+def test_several_errors_on_one_field_all_survive_in_order() -> None:
+    errors = [
+        _error("title", "string_too_short"),
+        _error("body", "missing"),
+        _error("title", "string_pattern_mismatch"),
+    ]
+
+    assert _ninja_validation_fields(errors) == {
+        "title": [
+            {"code": "string_too_short", "detail": "string_too_short"},
+            {"code": "string_pattern_mismatch", "detail": "string_pattern_mismatch"},
+        ],
+        "body": [{"code": "missing", "detail": "missing"}],
+    }
+
+
+def test_errors_on_a_field_with_nested_errors_go_to_its_non_field_errors() -> None:
+    errors = [
+        _error("address", "missing", "city"),
+        _error("address", "first"),
+        _error("address", "second"),
+    ]
+
+    assert _ninja_validation_fields(errors) == {
+        "address": {
+            "city": [{"code": "missing", "detail": "missing"}],
+            "non_field_errors": [
+                {"code": "first", "detail": "first"},
+                {"code": "second", "detail": "second"},
+            ],
+        }
+    }
+
+
 @pytest.mark.parametrize("key_first", [True, False])
 def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> None:
     # Pydantic reports a dict key it rejects at (field, key, "[key]") and the

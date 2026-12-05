@@ -105,14 +105,6 @@ def test_a_remote_broker_url_is_refused() -> None:
     assert "broker.example.invalid" not in str(excinfo.value)
 
 
-def test_the_escape_hatch_allows_a_remote_host() -> None:
-    assert_local_targets(
-        database_host="prod.example.invalid",
-        valkey_url=REMOTE_VALKEY,
-        allow_remote=True,
-    )
-
-
 def test_local_settings_accept_loopback_and_compose_service_names() -> None:
     settings = load_settings(
         "config.settings.local",

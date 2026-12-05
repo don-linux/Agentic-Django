@@ -1,7 +1,7 @@
 """docs/api.md#representation on Ninja: field types, UTC datetimes, 201 and 204.
 
 UTCDateTime accepts RFC 3339 only, the strict types of a body take no other
-JSON type (ADR 0023), decimals are strings, a 201 has its Location from the
+JSON type (ADR 0017), decimals are strings, a 201 has its Location from the
 url field, and a 204 is empty.
 """
 
@@ -91,6 +91,11 @@ def _client() -> TestClient:
             "url": "",
         }
 
+    @router.get("/naive/", auth=None, response=_Out)
+    def naive(request: HttpRequest) -> dict[str, object]:
+        # Server code can build a naive datetime: it is UTC whatever TIME_ZONE is.
+        return {"at": SIX_PM_UTC.replace(tzinfo=None), "price": Decimal(0), "url": ""}
+
     @router.post("/items/", auth=None, response={201: _Out})
     def create(request: HttpRequest, response: HttpResponse) -> Status[_Out]:
         item = _Out(at=SIX_PM_UTC, price=Decimal(1), url=ITEM_URL)
@@ -125,7 +130,7 @@ def _field_code(response, field: str) -> str:
 
 
 def test_a_datetime_without_a_time_zone_is_400(settings: Settings) -> None:
-    # RFC 3339 requires the offset; the server does not guess one (ADR 0023).
+    # RFC 3339 requires the offset; the server does not guess one (ADR 0017).
     settings.TIME_ZONE = "America/Mexico_City"
     response = _post(_client(), "/echo/", {"at": "2026-11-13T18:00:00.123456"})
     assert _field_code(response, "at") == "datetime_parsing"
@@ -156,7 +161,7 @@ def test_strict_types_accept_their_own_json_type() -> None:
 def test_a_body_value_of_another_json_type_is_400(
     field: str, value: object, code: str
 ) -> None:
-    # What Pydantic's lax mode would take, and the schema forbids (ADR 0023):
+    # What Pydantic's lax mode would take, and the schema forbids (ADR 0017):
     # one row per format our types refuse. StrictFloat and StrictBool are
     # Pydantic's own, tested there.
     response = _post(_client(), "/typed/", {**VALID, field: value})
@@ -195,6 +200,12 @@ def test_output_datetimes_render_in_utc_with_z(settings: Settings) -> None:
     settings.TIME_ZONE = "America/Mexico_City"
     response = _client().get("/local/")
     # Microseconds kept (ADR 0016); DjangoJSONEncoder would cut them to ms.
+    assert response.json()["at"] == "2026-11-13T18:00:00.123456Z"
+
+
+def test_a_naive_server_datetime_renders_as_utc_with_z(settings: Settings) -> None:
+    settings.TIME_ZONE = "America/Mexico_City"
+    response = _client().get("/naive/")
     assert response.json()["at"] == "2026-11-13T18:00:00.123456Z"
 
 

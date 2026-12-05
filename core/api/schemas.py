@@ -51,7 +51,7 @@ _TOO_SHORT: Final = "too_short"
 def _rfc3339_date_time(value: object) -> object:
     # Pydantic would also take a number or a numeric string (a Unix time), a
     # date alone, or a value without a time zone: none is a date-time, which
-    # the schema publishes (ADR 0023). A datetime comes from server code (a
+    # the schema publishes (ADR 0017). A datetime comes from server code (a
     # model, a response), never from JSON.
     if isinstance(value, dt.datetime):
         return value

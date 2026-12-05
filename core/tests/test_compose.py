@@ -75,13 +75,15 @@ def test_the_valkey_password_never_goes_in_the_arguments(
 
 @pytest.mark.parametrize(
     ("password", "maxmemory"),
+    # One row per alternative of the two case guards in the command: drop an
+    # alternative, and only its row gets its value into valkey.conf.
     [
-        ("line\nfeed" + "x" * 40, "256mb"),
-        ('quote"' + "x" * 40, "256mb"),
-        ("back\\slash" + "x" * 40, "256mb"),
-        ("carriage\rreturn" + "x" * 40, "256mb"),
-        ("x" * 43, "256mb\nbind 0.0.0.0"),
-        ("x" * 43, ""),
+        ("line\nfeed" + "x" * 40, "256mb"),  # *"${nl}"*
+        ('quote"' + "x" * 40, "256mb"),  # *'"'*
+        ("back\\slash" + "x" * 40, "256mb"),  # *'\'*
+        ("carriage\rreturn" + "x" * 40, "256mb"),  # *"${cr}"*
+        ("x" * 43, "256mb\nbind 0.0.0.0"),  # *[!0-9A-Za-z]*
+        ("x" * 43, ""),  # ""
     ],
 )
 def test_valkey_refuses_values_that_would_rewrite_its_config(
@@ -464,17 +466,25 @@ def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"
 
 
+def _workflow_service_images(service: str) -> set[str]:
+    """The image of `service` in every job of every workflow that runs one."""
+    images = set()
+    for path in sorted((BASE_DIR / ".github/workflows").glob("*.yml")):
+        workflow = _load(str(path.relative_to(BASE_DIR)))
+        for job in workflow["jobs"].values():
+            container = job.get("services", {}).get(service)
+            if container is not None:
+                images.add(container["image"])
+    return images
+
+
 def test_the_valkey_image_is_the_same_everywhere(
     production: dict[str, Any],
     development: dict[str, Any],
 ) -> None:
     # Dependabot updates the compose files but not service images in workflows.
     images = {production["valkey"]["image"], development["valkey"]["image"]}
-    workflow = _load(".github/workflows/ci.yml")
-    for job in workflow["jobs"].values():
-        valkey = job.get("services", {}).get("valkey")
-        if valkey is not None:
-            images.add(valkey["image"])
+    images |= _workflow_service_images("valkey")
 
     assert len(images) == 1
     assert "@sha256:" in images.pop()
@@ -508,11 +518,7 @@ def test_the_postgres_image_is_the_same_everywhere(
 ) -> None:
     # Dependabot updates the compose files but not service images in workflows.
     images = {production["postgres_db"]["image"], development["postgres_db"]["image"]}
-    workflow = _load(".github/workflows/ci.yml")
-    for job in workflow["jobs"].values():
-        postgres = job.get("services", {}).get("postgres")
-        if postgres is not None:
-            images.add(postgres["image"])
+    images |= _workflow_service_images("postgres")
 
     assert len(images) == 1
     assert "@sha256:" in images.pop()
