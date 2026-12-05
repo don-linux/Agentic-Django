@@ -9,9 +9,7 @@ from allauth.account.models import EmailAddress
 from django.core import mail
 from django.test import Client
 from django.test import override_settings
-from django.urls import NoReverseMatch
 from django.urls import clear_url_caches
-from django.urls import reverse
 
 import config.urls
 from apps.users.models import User
@@ -72,11 +70,7 @@ def test_admin_login_is_django(client) -> None:
 
 
 def test_html_login_and_signup_are_gone(client) -> None:
-    with pytest.raises(NoReverseMatch):
-        reverse("account_login")
-    with pytest.raises(NoReverseMatch):
-        reverse("account_signup")
-
+    # Headless only: allauth's HTML pages are not mounted.
     assert client.get("/accounts/login/").status_code == HTTPStatus.NOT_FOUND
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 

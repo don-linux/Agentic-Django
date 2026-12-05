@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import re
-import sys
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
+from typing import Any
+from typing import override
 
 import pytest
+import sentry_sdk
 from django.http import HttpResponse
 from django.test import RequestFactory
+from sentry_sdk.transport import Transport
 
 from core.middleware import NO_REQUEST_ID
 from core.middleware import RequestIdMiddleware
@@ -16,6 +18,7 @@ from core.middleware import request_id_var
 if TYPE_CHECKING:
     from django.http import HttpRequest
     from django.http import HttpResponseBase
+    from sentry_sdk.envelope import Envelope
 
 GENERATED = re.compile(r"[0-9a-f]{32}")
 
@@ -62,19 +65,40 @@ def test_resets_the_context_after_the_request() -> None:
     assert request_id_var.get() == "-"
 
 
-def test_tags_sentry_events_when_sentry_is_initialized(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    tags: dict[str, str] = {}
-    fake_sentry = SimpleNamespace(
-        is_initialized=lambda: True,
-        set_tag=lambda key, value: tags.update({key: value}),
-    )
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry)
+class _Capture(Transport):
+    """Keeps the events instead of sending them."""
 
-    _, response, _ = _run()
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[dict[str, Any]] = []
 
-    assert tags == {"request_id": response["X-Request-ID"]}
+    @override
+    def capture_envelope(self, envelope: Envelope) -> None:
+        event = envelope.get_event()
+        if event is not None:
+            self.events.append(dict(event))
+
+
+def test_an_event_sent_during_the_request_carries_its_id() -> None:
+    capture = _Capture()
+
+    def view(_request: HttpRequest) -> HttpResponse:
+        sentry_sdk.capture_message("inside the view")
+        return HttpResponse("ok")
+
+    # A client on an isolation scope only: no integration, nothing global.
+    with sentry_sdk.isolation_scope() as scope:
+        scope.set_client(
+            sentry_sdk.Client(
+                dsn="https://public@sentry.tests.invalid/1",
+                transport=capture,
+                default_integrations=False,
+            )
+        )
+        response = RequestIdMiddleware(view)(RequestFactory().get("/"))
+
+    [event] = capture.events
+    assert event["tags"] == {"request_id": response["X-Request-ID"]}
 
 
 def test_resets_the_context_when_the_view_raises() -> None:
