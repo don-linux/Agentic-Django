@@ -14,7 +14,6 @@ from ninja.testing import TestClient
 
 from apps.users.models import User
 from core.exceptions import ApplicationError
-from core.exceptions import ConflictError
 from core.tests.ninja.support import make_api
 
 
@@ -41,10 +40,10 @@ def test_application_error_maps_to_its_status_and_code() -> None:
     assert response.json() == {"code": "gone", "detail": "Gone."}
 
 
-def test_conflict_error_defaults_to_409_and_includes_extra() -> None:
+def test_an_application_error_defaults_to_409_and_includes_extra() -> None:
     def raises() -> None:
         msg = "Taken."
-        raise ConflictError(msg, code="taken", extra={"field": "email"})
+        raise ApplicationError(msg, code="taken", extra={"field": "email"})
 
     response = _client(raises).get("/err/")
     assert response.status_code == HTTPStatus.CONFLICT

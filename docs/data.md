@@ -12,7 +12,7 @@ Four layers, because each one alone leaves a gap: the model and its queryset sto
 
 ```python
 # core/exceptions.py
-class AppendOnlyError(ConflictError):
+class AppendOnlyError(ApplicationError):
     """An update or delete on an append-only table (409 append_only)."""
 
     def __init__(self, message: str = "This record is append-only.") -> None:

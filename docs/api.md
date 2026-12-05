@@ -155,7 +155,7 @@ A mobile client retries a `POST` when the response is lost, so a create endpoint
 - The client sends an `Idempotency-Key` header, a UUID it generates once per logical operation. Alternatively the resource has a natural unique key, such as an external reference.
 - The service stores the key on the resource under a `UniqueConstraint` scoped to the caller (for example `fields=["owner", "idempotency_key"]`), inside `transaction.atomic()`.
 - The first call returns `201 Created`. A retry with the same key and the same payload returns the existing resource with `200 OK`.
-- The same key with a different payload raises `ConflictError(..., code="idempotency_key_reused")` (409).
+- The same key with a different payload raises `ApplicationError(..., code="idempotency_key_reused")` (409).
 - Browsers send a custom header cross-origin only when the server allows it: add `idempotency-key` to `CORS_ALLOW_HEADERS` when the first endpoint uses it.
 
 ## Error body
@@ -195,47 +195,47 @@ An item from request validation carries Pydantic's error type as `code` and its 
 | 403 | `{"code": "permission_denied", "detail": "Forbidden"}` | Authenticated but not allowed; a CSRF failure says `CSRF check Failed` |
 | 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else |
 | 405 | `{"code": "method_not_allowed", "detail": "Method not allowed"}` | Sent with `Allow` |
-| 409 | `{"code": "protected", "detail": "This resource has dependent records and cannot be deleted."}` | Also domain conflicts raised with `ConflictError` |
+| 409 | `{"code": "protected", "detail": "This resource has dependent records and cannot be deleted."}` | Also domain conflicts raised with `ApplicationError` |
 | 429 | `{"code": "throttled", "detail": "Too many requests."}` | Sent with `Retry-After`, the wait in whole seconds rounded up |
 
 ## Domain errors
 
-Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError` or its subclass `ConflictError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)):
+Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)):
 
-- **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped. `ConflictError` is always 409.
+- **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped.
 - **403** for a caller who may see the object but not change it ([Permissions](#permissions-and-public-endpoints)), **404** to hide one.
 
 `ApplicationError(..., status_code=400)` raises `ValueError`. The class does not import Django Ninja; `core.api.exceptions` is the only place that turns it into HTTP, with the body that `core.errors.application_error_body` builds:
 
 ```python
-from core.exceptions import ConflictError
+from core.exceptions import ApplicationError
 
-raise ConflictError(
+raise ApplicationError(
     "Stock is not enough.", code="insufficient_stock", extra={"available": 2}
 )
 ```
 
-The operation declares the status with `CONFLICT_ERRORS`, and the conformance test accepts a 409 for a valid request to any operation: the generator cannot know the stored data ([Contract conformance](#contract-conformance)).
+The operation declares the status with `409: ErrorSchema` in its responses, and the conformance test accepts a 409 for a valid request to any operation: the generator cannot know the stored data ([Contract conformance](#contract-conformance)).
 
-The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as a `ConflictError` ([duplicates](#duplicates)).
+The handler also maps Django `ValidationError` (including `full_clean()`) to `400 validation_error`, `ObjectDoesNotExist` to `404 not_found`, and `ProtectedError`/`RestrictedError` to `409 protected`. `full_clean()` is the backstop: an input schema states every rule it checks that a schema can express ([Field types](#field-types)), and the service checks the others first. `IntegrityError` is not mapped: a constraint that can fail on user input is checked in the service and raised as an `ApplicationError` ([duplicates](#duplicates)).
 
 ### Duplicates
 
 A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`:
 
 ```python
-from core.exceptions import ConflictError
+from core.exceptions import ApplicationError
 
 DUPLICATE = "A thing with this code already exists."
 
 if Thing.objects.filter(code=code).exists():
-    raise ConflictError(DUPLICATE, code="already_exists", extra={"field": "code"})
+    raise ApplicationError(DUPLICATE, code="already_exists", extra={"field": "code"})
 thing = Thing(code=code)
 thing.full_clean()
 thing.save()
 ```
 
-Declare the rule as a named `UniqueConstraint` in `Meta.constraints`; a case-insensitive rule is an expression constraint anyway, like the users' email. The constraint stays the guarantee: when two requests pass the check at the same moment, it refuses the second write with an `IntegrityError`, which is a 500, and `full_clean()` gives a 400 to a duplicate committed in the instant between the check and its unique query. The template ships no helper that turns either into the 409; a service where that race matters catches the violation of its own constraint in a savepoint and raises the same `ConflictError`. An operation that can create a duplicate declares `CONFLICT_ERRORS` from `core.api.responses`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
+Declare the rule as a named `UniqueConstraint` in `Meta.constraints`; a case-insensitive rule is an expression constraint anyway, like the users' email. The constraint stays the guarantee: when two requests pass the check at the same moment, it refuses the second write with an `IntegrityError`, which is a 500, and `full_clean()` gives a 400 to a duplicate committed in the instant between the check and its unique query. The template ships no helper that turns either into the 409; a service where that race matters catches the violation of its own constraint in a savepoint and raises the same `ApplicationError`. An operation that can create a duplicate declares `409: ErrorSchema` in its responses, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`).
 
 ## Error codes
 
@@ -290,9 +290,8 @@ Nothing adds them automatically: each operation spreads the error map that fits 
 | `PAGE_ERRORS` | 400 | A page-number list; a public list spreads `{**PUBLIC_ERRORS, **PAGE_ERRORS}` |
 | `LIST_ERRORS` | `READ_ERRORS` and `PAGE_ERRORS` | An authenticated page-number list |
 | `WRITE_ERRORS` | 400, 415, plus `READ_ERRORS` | `POST`, `PUT` and `PATCH` |
-| `CONFLICT_ERRORS` | 409 | A business rule, a duplicate, or a delete that `PROTECT` refuses |
 
-`response_docs` gives a list's 400 its own description. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
+An operation that can answer 409 (a business rule, a duplicate, or a delete that `PROTECT` refuses) adds `409: ErrorSchema` to these; `response_docs` describes it. `response_docs` gives a list's 400 its own description. `core/tests/ninja/test_openapi_responses.py` fails when an operation leaves out the common ones; it knows a paginated list by its `page` parameter. Request and response bodies are separate components: `UserUpdateIn` carries only writable fields, while `UserOut` also has the read-only `id` and `url`. The Swagger UI at `/api/v1/docs/` is staff-only and is not itself an entry in the committed contract.
 
 Every operation sets `operation_id` explicitly to its function's name ([Ninja: operation_id](https://django-ninja.dev/guide/operations/#operation_id)): `<app>_<action>` for the app's own resource (`users_list`, `users_get`, `users_update`), and `<app>_<resource>_<action>` for another one (`users_me_get`, `projects_members_list`), under the app's tag. The action is `list`, `get`, `create`, `update` (a `PATCH`), `delete`, or a verb for an extra action. No operation sets `url_name`, so Ninja names the URL after the function too: `reverse("api:users_get", kwargs={"id": ...})`. A path with several operations has one URL name per operation, and `resolve()` gives the first one registered, so register the `GET` first. `core/tests/ninja/test_api_conventions.py` checks the names.
 
