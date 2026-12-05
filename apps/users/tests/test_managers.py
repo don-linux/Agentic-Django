@@ -237,3 +237,17 @@ class TestEmailNormalizedOnEveryWrite:
         raw = f"  {_fullwidth('M')}ixed@Example.COM "
 
         assert AccountAdapter().clean_email(raw) == "mixed@example.com"
+
+
+@pytest.mark.django_db
+def test_save_hands_the_forcing_flags_to_django() -> None:
+    # Django refuses to force an insert and an update at once (Model.save in
+    # django/db/models/base.py): both flags must reach it.
+    user = User(email="forced@example.com")
+
+    with pytest.raises(ValueError, match="Cannot force both insert and updating"):
+        user.save(force_insert=True, force_update=True)
+
+    # One flag alone is a plain save.
+    user.save(force_insert=True)
+    assert User.objects.filter(email="forced@example.com").exists()
