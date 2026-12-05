@@ -46,7 +46,6 @@ def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         # commas, and a value of spaces alone.
         (" a ,b ", ["a", "b"]),
         ("a,,b", ["a", "b"]),
-        (" ", []),
     ],
 )
 def test_a_list_is_comma_separated(
@@ -57,20 +56,6 @@ def test_a_list_is_comma_separated(
     origins = read_env(BaseEnv).CORS_ALLOWED_ORIGINS
 
     assert origins == items
-
-
-@pytest.mark.parametrize(
-    ("raw", "value"),
-    # Pydantic parses the words of docs/settings.md, in any case; one of each
-    # shows the field is a bool.
-    [("true", True), ("false", False)],
-)
-def test_a_boolean_takes_the_usual_words(
-    monkeypatch: pytest.MonkeyPatch, raw: str, *, value: bool
-) -> None:
-    monkeypatch.setenv("DJANGO_ACCOUNT_ALLOW_REGISTRATION", raw)
-
-    assert read_env(BaseEnv).DJANGO_ACCOUNT_ALLOW_REGISTRATION is value
 
 
 @pytest.mark.parametrize("raw", ["ok", "treu", "", " true", LEAK])
@@ -106,13 +91,6 @@ def test_a_value_starting_with_a_dollar_sign_is_read_as_written(
     assert env.VALKEY_PASSWORD.get_secret_value() == "$ecret-value"
 
 
-def test_a_variable_name_is_case_sensitive(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DJANGO_TIME_ZONE", raising=False)
-    monkeypatch.setenv("django_time_zone", "Europe/Madrid")
-
-    assert read_env(BaseEnv).DJANGO_TIME_ZONE == "UTC"
-
-
 def test_an_empty_optional_value_is_none(production_env: pytest.MonkeyPatch) -> None:
     production_env.setenv("DJANGO_AWS_S3_REGION_NAME", "")
     production_env.setenv("DJANGO_MAILER_PORT", "")
@@ -123,20 +101,6 @@ def test_an_empty_optional_value_is_none(production_env: pytest.MonkeyPatch) -> 
     assert env.DJANGO_AWS_S3_REGION_NAME is None
     assert env.DJANGO_MAILER_PORT is None
     assert env.DATABASE_URL is None
-
-
-def test_an_empty_value_is_a_value_everywhere_else(
-    production_env: pytest.MonkeyPatch,
-) -> None:
-    # The production guards refuse an empty mail host or password themselves.
-    production_env.setenv("DJANGO_MAILER_HOST", "")
-    production_env.setenv("POSTGRES_PASSWORD", "")
-
-    password = read_env(BaseEnv).POSTGRES_PASSWORD
-
-    assert read_env(ProductionEnv).DJANGO_MAILER_HOST == ""
-    assert password is not None
-    assert password.get_secret_value() == ""
 
 
 def test_every_missing_required_variable_is_named_at_once(

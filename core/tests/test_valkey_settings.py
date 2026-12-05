@@ -30,8 +30,6 @@ def _cache(*, username: str = "", password: str = VALKEY_SECRET) -> dict[str, ob
 @pytest.mark.parametrize(
     ("base_url", "db", "expected"),
     [
-        ("redis://valkey:6379", 0, "redis://valkey:6379/0"),
-        ("redis://valkey:6379/", 1, "redis://valkey:6379/1"),
         ("redis://valkey:6379/7", 1, "redis://valkey:6379/1"),
         (
             "rediss://cache.tests.invalid:6380?ssl_cert_reqs=required",

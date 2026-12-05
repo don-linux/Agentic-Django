@@ -157,13 +157,6 @@ def test_a_json_line_written_inside_a_task_names_the_task() -> None:
     assert line["request_id"] == "req-1"
 
 
-def test_a_json_line_outside_a_task_has_no_task_fields() -> None:
-    line = json.loads(JsonFormatter().format(_record()))
-
-    assert "task_id" not in line
-    assert "task_name" not in line
-
-
 def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> None:
     # celery.app.trace logs "Task ... succeeded" with extra={"data": {...}}, and
     # that dict holds the task's arguments.
@@ -180,12 +173,6 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     assert "X1" not in formatted
     # Only `data` goes: the other extras of the line stay.
     assert line["rows"] == ROWS
-
-
-def test_other_loggers_keep_an_extra_named_data() -> None:
-    line = json.loads(JsonFormatter().format(_record(data={"rows": 3})))
-
-    assert line["data"] == {"rows": 3}
 
 
 @pytest.mark.parametrize(

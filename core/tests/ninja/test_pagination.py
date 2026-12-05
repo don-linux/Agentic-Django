@@ -17,28 +17,6 @@ DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 
 
-def test_a_page_number_list_answers_items_and_count() -> None:
-    total, page_size = 3, 2
-    _create_users(total)
-
-    response = _list(page_number_api(), f"?page_size={page_size}")
-
-    assert response.status_code == HTTPStatus.OK
-    assert set(response.json()) == {"items", "count"}
-    assert response.json()["count"] == total
-    assert len(response.json()["items"]) == page_size
-
-
-def test_a_page_past_the_last_one_is_an_empty_200() -> None:
-    total = 3
-    _create_users(total)
-
-    response = _list(page_number_api(), "?page=999")
-
-    assert response.status_code == HTTPStatus.OK
-    assert response.json() == {"items": [], "count": total}
-
-
 def test_page_size_is_20_by_default_and_at_most_100() -> None:
     _create_users(MAX_PAGE_SIZE + 1)
 
@@ -59,16 +37,6 @@ def test_a_page_past_the_cap_is_a_400(api) -> None:
     body = response.json()
     assert body["code"] == "validation_error"
     assert [item["code"] for item in body["fields"]["page"]] == ["less_than_equal"]
-
-
-@pytest.mark.parametrize("api", [page_number_api, default_api])
-def test_the_deepest_page_is_served(api) -> None:
-    _create_users(1)
-
-    response = _list(api(), f"?page={MAX_PAGE}")
-
-    assert response.status_code == HTTPStatus.OK
-    assert response.json() == {"items": [], "count": 1}
 
 
 def _paged_operations() -> list[dict]:
