@@ -155,6 +155,27 @@ def test_strict_set_stores_the_given_value(
     assert _close_to(_ttl(valkey_client, valkey, "ns:users.user"), ONE_MINUTE)
 
 
+def test_an_explicit_version_reaches_valkey(
+    valkey: ValkeyCache, valkey_client: Redis
+) -> None:
+    # Django's cache API takes version= on each call; the wrapper passes it on.
+    valkey.strict_set("strict", "v2", ONE_MINUTE, version=2)
+    valkey.set("counter", COUNTER_START, None, version=2)
+    assert valkey.touch("counter", ONE_MINUTE, version=2) is True
+    assert valkey.incr("counter", version=2) == COUNTER_START + 1
+    valkey.set("plain", "v1", ONE_MINUTE)
+
+    assert valkey.get("strict", version=2) == "v2"
+    assert valkey.get("counter", version=2) == COUNTER_START + 1
+    ttl = valkey_client.ttl(valkey.make_key("counter", version=2))
+    assert _close_to(ttl, ONE_MINUTE)
+    # Each version is a key of its own.
+    assert valkey.get("strict") is None
+    assert valkey.get("counter") is None
+    assert valkey.get("plain") == "v1"
+    assert valkey.get("plain", version=2) is None
+
+
 def test_two_workers_share_one_cache(
     valkey: ValkeyCache,
     second_worker: Callable[[], ValkeyCache],
