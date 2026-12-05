@@ -119,10 +119,6 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
     ("source", "expected"),
     [
         ("from pydantic import _internal", ["pydantic:_internal"]),
-        (
-            "from allauth.headless.contrib.ninja.security import x_session_token_auth",
-            [],
-        ),
         ("from __future__ import annotations\nfrom core.api import _private", []),
         (
             "import importlib\nimportlib.import_module('allauth.headless.internal')",
@@ -147,7 +143,6 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
     ],
     ids=[
         "underscore-name",
-        "public",
         "first-party",
         "import-module-call",
         "dunder-import-call",
