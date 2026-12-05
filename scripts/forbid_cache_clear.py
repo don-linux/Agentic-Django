@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """
 Fail on a real `cache.clear()` call outside conftest.py.
 

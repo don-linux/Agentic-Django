@@ -14,7 +14,7 @@ uv run pyright                                             # pyright alone, on t
 ```
 
 - `ty` reads `[tool.ty]`: Python 3.14, the rules below at `error`, and only its own suppressions. It finds the project environment through `VIRTUAL_ENV`, which `uv run` sets and the dev image names ([with-docker.md#running-as-root](development/with-docker.md#running-as-root)). It writes no cache. It reads django-stubs as plain stubs, without a plugin, so it sees a model field through its annotation ([below](#model-field-annotations)). It is also the editor's language server: the Dev Container installs the `astral-sh.ty` extension, which runs the ty pinned in `/opt/venv` (`ty.importStrategy`, `core/tests/test_compose.py`). The mypy extension runs beside it; pyright's strict check shows only in `scripts/check.sh lint` and CI.
-- `pyright` is installed as `pyright[nodejs]`. The `nodejs` extra pulls `nodejs-wheel-binaries`, pinned in `uv.lock`, and pyright-python uses it before anything else, so Node.js is never downloaded at run time. `[tool.pyright]` in `pyproject.toml` includes `apps/**/api`, `core/api` and `core/sentry.py` only, and checks them in `strict` mode ([below](#strict-api)), except two modules in `standard` mode. Write `apps/**/api`, not `apps/*/api`: in `include`, pyright matches no directory through a single `*`, and says nothing (`core/tests/test_type_checker_scopes.py` refuses one).
+- `pyright` is installed as `pyright[nodejs]`. The `nodejs` extra pulls `nodejs-wheel-binaries`, pinned in `uv.lock`, and pyright-python uses it before anything else, so Node.js is never downloaded at run time. `[tool.pyright]` in `pyproject.toml` includes `apps/**/api`, `core/api` and `core/sentry.py` only, and checks them in `strict` mode ([below](#strict-api)), except two modules in `standard` mode. Write `apps/**/api`, not `apps/*/api`: in `include`, pyright matches no directory through a single `*`, and says nothing (`scripts/checks/type_checker_scopes.py` refuses one).
 - `mypy` reads `[tool.mypy]`. Every module needs annotations (`disallow_untyped_defs`), and `enable_error_code` adds `possibly-undefined`, `truthy-bool`, `ignore-without-code`, `exhaustive-match`, `unimported-reveal`, `explicit-override` ([Overrides](#overrides)) and `deprecated` ([Deprecated APIs](#deprecated-apis)). The domain layer also gets the rest of `--strict`: services, selectors, models and managers, and `core.models`, `core.exceptions`, `core.errors` and `core.tasks` ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)), and so do the Sentry hooks in `core.sentry`.
 - ruff's `ANN` rules fail on a public function without annotations, also in pre-commit, before any checker runs.
 
@@ -44,9 +44,9 @@ Only mypy with the plugin sees the settings and the ORM. Only pyright refuses an
 
 ## Strict API
 
-pyright checks `apps/*/api/`, `core/api/` and `core/sentry.py` in `strict` mode (`strict` in `[tool.pyright]`, which lists `core/api/` module by module; `core/tests/test_strict_modules.py` fails when a module is missing). Every endpoint and schema an app adds lives under `apps/<app>/api/`, so new API code gets it without any change. In strict mode an `Unknown` type is an error: a value whose type pyright cannot work out, such as a `dict` taken from an `Any`, or a generic class used without its type arguments.
+pyright checks `apps/*/api/`, `core/api/` and `core/sentry.py` in `strict` mode (`strict` in `[tool.pyright]`, which lists `core/api/` module by module; `scripts/checks/type_checker_scopes.py` fails when a module is missing). Every endpoint and schema an app adds lives under `apps/<app>/api/`, so new API code gets it without any change. In strict mode an `Unknown` type is an error: a value whose type pyright cannot work out, such as a `dict` taken from an `Any`, or a generic class used without its type arguments.
 
-Strict mode reports `Unknown`, not an explicit `Any`. On the same paths ty adds `unsound-return`, an `Any` returned where the signature promises a type, and `missing-type-argument` (`[[tool.ty.overrides]]`; `core/tests/test_type_checker_scopes.py` fails when a glob matches no file or a strict module falls outside it). Neither rule runs on the domain: ty sees a model's `objects` as `Manager[Unknown]`, and there mypy's `warn_return_any` with the plugin already checks what a function returns.
+Strict mode reports `Unknown`, not an explicit `Any`. On the same paths ty adds `unsound-return`, an `Any` returned where the signature promises a type, and `missing-type-argument` (`[[tool.ty.overrides]]`; `scripts/checks/type_checker_scopes.py` fails when a glob matches no file or a strict module falls outside it). Neither rule runs on the domain: ty sees a model's `objects` as `Manager[Unknown]`, and there mypy's `warn_return_any` with the plugin already checks what a function returns.
 
 The raw input of a Pydantic validator is `Any`, so it needs a real type before you use it:
 
@@ -79,7 +79,7 @@ Each checker has its own suppression comment, scoped to one rule, and fails on o
 
 - ty reads only `# ty: ignore[rule]` (`respect-type-ignore-comments = false`), refuses one without a rule (`blanket-ignore-comment`) and reports an unused one (`unused-ignore-comment`).
 - mypy reads only `# type: ignore[code]`, and fails on an unused one (`warn_unused_ignores`).
-- pyright reads only `# pyright: ignore[rule]` (`enableTypeIgnoreComments = false`) and fails on an unused one (`reportUnnecessaryTypeIgnoreComment`), in the files it checks. Anywhere else it would never be read, so `core/tests/test_type_checker_scopes.py` refuses a `# pyright:` comment outside them.
+- pyright reads only `# pyright: ignore[rule]` (`enableTypeIgnoreComments = false`) and fails on an unused one (`reportUnnecessaryTypeIgnoreComment`), in the files it checks. Anywhere else it would never be read, so `scripts/checks/type_checker_scopes.py` refuses a `# pyright:` comment outside them.
 - A line that several checkers flag carries one comment for each, mypy's first: mypy reads `# type: ignore` only at the start of the comment. `# type: ignore[code, ty:rule]` does not work, because mypy reports the `ty:` code as unused.
 
 Before you add a comment, try a real type:
@@ -105,7 +105,7 @@ Without the annotation ty and pyright see the field as `Unknown` and let any use
 
 - The two type arguments are the set and get types, the `_pyi_private_set_type` and `_pyi_private_get_type` of the field class in django-stubs.
 - A nullable field adds `| None` to both. mypy's plugin fails when the annotation and `null=` disagree, so ty and pyright trust the annotation and mypy checks it.
-- `core/tests/test_model_field_annotations.py` fails on an unannotated field in `apps/*/models.py` or `core/models.py`.
+- `scripts/checks/field_annotations.py` fails on an unannotated field in `apps/*/models.py`.
 - A field that redeclares an attribute a base class already annotates takes its own field type too. django-stubs 6.1.2 annotates `AbstractBaseUser.is_active` as `bool | BooleanField[bool | Combinable, bool]`, and ty refuses an assignment such as `user.is_active = False` through that union, so `User.is_active` is `BooleanField[bool | Combinable, bool]`.
 - With `from __future__ import annotations` the annotation has no effect at run time, and `makemigrations` ignores it.
 
@@ -121,7 +121,7 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 
 | Workaround | Where | Waits for | Check | When it ships |
 | --- | --- | --- | --- | --- |
-| Explicit generic annotations on every model field, and `core/tests/test_model_field_annotations.py` | `apps/*/models.py`, `core/models.py` | [typeddjango/django-stubs#3763](https://github.com/typeddjango/django-stubs/pull/3763), in a django-stubs release | `gh pr view 3763 -R typeddjango/django-stubs --json state,mergedAt`, then the release notes (`gh release list -R typeddjango/django-stubs --limit 3`) | Follow [Tracked: model field annotations](#tracked-model-field-annotations). |
+| Explicit generic annotations on every model field, and `scripts/checks/field_annotations.py` | `apps/*/models.py` | [typeddjango/django-stubs#3763](https://github.com/typeddjango/django-stubs/pull/3763), in a django-stubs release | `gh pr view 3763 -R typeddjango/django-stubs --json state,mergedAt`, then the release notes (`gh release list -R typeddjango/django-stubs --limit 3`) | Follow [Tracked: model field annotations](#tracked-model-field-annotations). |
 | `core.api.auth.cookieAuth` overrides `__call__`, not `authenticate`, so a request without a staff session gets no user before Ninja's CSRF check: a write without valid credentials is a 401, not a CSRF 403 ([Django Ninja mechanisms](#django-ninja-mechanisms)) | `core/api/auth.py` | [vitalik/django-ninja#1464](https://github.com/vitalik/django-ninja/issues/1464), fixed by the open pull request [#1852](https://github.com/vitalik/django-ninja/pull/1852) | `gh pr view 1852 -R vitalik/django-ninja --json state,mergedAt`, then the release notes (`gh release list -R vitalik/django-ninja --limit 3`) | Bump django-ninja, override `authenticate` as the [Ninja guide](https://django-ninja.dev/guide/authentication/#multiple-authenticators) shows, keep `core/tests/http/test_csrf_and_credentials.py` passing, and drop the row in [Django Ninja mechanisms](#django-ninja-mechanisms). |
 | `UserUpdateIn.name` is `str \| None` with `WithJsonSchema` and the `reject_null` validator: optional but not nullable. The published schema offers no `null`, and a `null` gets Pydantic's own `string_type` | `apps/users/api/views.py` | [vitalik/django-ninja#1655](https://github.com/vitalik/django-ninja/issues/1655): Ninja's `NinjaGenerateJsonSchema.default_schema` cannot encode Pydantic's `MISSING` default; open | `gh issue view 1655 -R vitalik/django-ninja --json state,closedAt` | Declare `name: str \| MISSING = Field(default=MISSING, max_length=255)`, delete `WithJsonSchema` and `reject_null`, and keep `apps/users/tests/http/test_views.py` passing |
 
@@ -133,7 +133,7 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 - **When it ships:** check each django-stubs release for #3763. Once it is released:
   1. Bump django-stubs and django-stubs-ext.
   2. In a scratch copy, delete one field's annotation and confirm that all three checkers still infer its type: `reveal_type(user.public_id)` is `UUID` for ty, pyright and mypy, and `user.public_id.upper()` is an error.
-  3. Delete every field annotation, `core/tests/test_model_field_annotations.py` and this section, and the rule in AGENTS.md.
+  3. Delete every field annotation, `scripts/checks/field_annotations.py` and this section, and the rule in AGENTS.md.
 
 ### Permanent
 

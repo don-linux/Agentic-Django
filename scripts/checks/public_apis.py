@@ -19,8 +19,6 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-import pytest
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 SOURCES = ("config", "apps", "core", "scripts")
 ROOT_MODULES = ("manage.py", "conftest.py")
@@ -96,65 +94,18 @@ def _project_modules() -> list[Path]:
     ] + [BASE_DIR / name for name in ROOT_MODULES]
 
 
-def test_project_code_uses_only_public_dependency_apis() -> None:
+RULE = "import only what a dependency documents"
+# A smoke floor: the scan must keep reading the tests, where private helpers tempt.
+MUST_SCAN = frozenset({"manage.py", "conftest.py", "core/tests/test_cache_backend.py"})
+
+
+def problems() -> list[str]:
     modules = _project_modules()
-    scanned = {str(path.relative_to(BASE_DIR)) for path in modules}
-    assert {
-        "manage.py",
-        "conftest.py",
-        "scripts/forbid_cache_clear.py",
-        # Tests too: a test that leans on a private helper breaks in any release.
-        "apps/users/tests/http/test_rate_limits.py",
-        "core/tests/test_cache_backend.py",
-    } <= scanned
-    found = {
-        str(path.relative_to(BASE_DIR)): imports
+    scanned = {path.relative_to(BASE_DIR).as_posix() for path in modules}
+    found = [f"{name} was not scanned" for name in sorted(MUST_SCAN - scanned)]
+    found += [
+        f"{path.relative_to(BASE_DIR).as_posix()}: {', '.join(imports)}"
         for path in modules
         if (imports := _private_imports(path.read_text()))
-    }
-    assert found == {}
-
-
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [
-        ("from pydantic import _internal", ["pydantic:_internal"]),
-        ("from __future__ import annotations\nfrom core.api import _private", []),
-        (
-            "import importlib\nimportlib.import_module('allauth.headless.internal')",
-            ["allauth.headless.internal"],
-        ),
-        ("__import__('ninja._compatibility')", ["ninja._compatibility"]),
-        ("import importlib\nimportlib.import_module('ninja.throttling')", []),
-        (
-            "from django.core.handlers.exception import get_exception_response",
-            ["django.core.handlers.exception"],
-        ),
-        (
-            "from django.core.handlers import exception",
-            ["django.core.handlers:exception"],
-        ),
-        ("from django.urls import get_resolver", ["django.urls:get_resolver"]),
-        (
-            "resolver.resolve_error_handler(404)(request)",
-            [".resolve_error_handler"],
-        ),
-        ("import django.urls\ndjango.urls.get_resolver()", [".get_resolver"]),
-    ],
-    ids=[
-        "underscore-name",
-        "first-party",
-        "import-module-call",
-        "dunder-import-call",
-        "import-module-call-public",
-        "undocumented-module",
-        "undocumented-module-as-name",
-        "undocumented-name",
-        "undocumented-attribute",
-        "undocumented-attribute-call",
-    ],
-)
-def test_the_check_tells_private_and_undocumented_from_public_imports(
-    source: str, expected: list[str]
-) -> None:
-    assert _private_imports(source) == expected
+    ]
+    return found

@@ -260,7 +260,7 @@ unused-ignore-comment = "error"
 # promises a type (pyright's strict mode reports Unknown, not an explicit Any),
 # and a generic without its type arguments. Not on the domain: a model's
 # `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
-# plugin already checks returns. core/tests/test_type_checker_scopes.py keeps
+# plugin already checks returns. scripts/checks/type_checker_scopes.py keeps
 # every glob matching a file. See docs/typing.md#what-each-one-catches.
 include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
 
@@ -286,7 +286,7 @@ plugins = [
 
 [[tool.mypy.overrides]]
 # Third-party packages that ship no type information (no stubs, no py.typed).
-module = [ "allauth.*", "zeal", "zeal.*" ]
+module = [ "allauth.*" ]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -400,7 +400,7 @@ ignore_imports = [
 # no Unknown type (strict, below). ty and mypy check the whole repository
 # (ADR 0021). `apps/**/api`, not `apps/*/api`: in include, pyright matches no
 # directory through a single `*`, and says nothing.
-# core/tests/test_type_checker_scopes.py keeps this list covering every strict
+# scripts/checks/type_checker_scopes.py keeps this list covering every strict
 # module. Errors get a real type; a suppression is a rule-scoped
 # `# pyright: ignore[rule]` that pyright reports once it is no longer needed.
 # `# type: ignore[code]` belongs to mypy (warn_unused_ignores) and pyright does
@@ -421,7 +421,7 @@ reportDeprecated = "error"
 # mode: no Unknown types, no missing type arguments. One core/api module stays
 # in standard mode, with its row in docs/typing.md#permanent: auth.py (allauth
 # ships no types).
-# core/tests/test_strict_modules.py keeps this list complete. See
+# scripts/checks/type_checker_scopes.py keeps this list complete. See
 # docs/typing.md#strict-api.
 strict = [
     "apps/*/api",
@@ -477,12 +477,6 @@ pytest_add_cli_args = [
   # suite keeps filterwarnings = ["error"].
   "-W",
   "ignore:Module already imported so cannot be rewritten; mutmut:pytest.PytestAssertRewriteWarning",
-]
-pytest_add_cli_args_test_selection = [
-  # It lists the files git tracks, and mutants/ is not a git checkout.
-  "--ignore=core/tests/test_docs_anchors.py",
-  # The mutated code imports mutmut, a dev dependency, when it loads.
-  "--deselect=core/tests/test_production_dependencies.py::test_load_time_imports_are_production_dependencies",
 ]
 pytest_add_cli_args_clean_run = [ "-n", "auto" ]
 pytest_add_cli_args_stats_run = [ "-n", "auto" ]

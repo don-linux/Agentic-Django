@@ -19,7 +19,7 @@ exclude = [
 ]
 
 # Local, untracked trees: './**/*.md' is expanded without .gitignore, and
-# hidden = true would reach uv's .venv (core/tests/test_lychee_config.py).
+# hidden = true would reach uv's .venv.
 # .claude/skills links to .agents/skills, which is scanned once already; through
 # the link, a skill's relative links would resolve from the wrong folder.
 exclude_path = [

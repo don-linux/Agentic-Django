@@ -101,7 +101,7 @@ The template sends through SMTP, which every provider offers. Switch to the prov
    ```
 
    Keep the `MAILERS["admin-logging"]` block below it. It copies the default backend and adds `fail_silently`, so a provider outage during an error report never turns a 500 into a dropped connection.
-4. Remove the SMTP settings production no longer reads: the `DJANGO_MAILER_*` fields of `ProductionEnv` (`DJANGO_MAILER_HOST` has no default there, so production would refuse to start without it), their lines in `docker/prod/.env.example` and their rows in `docs/environment/production.md`. Add the new variable to the example and to the table. `core/tests/test_env_reference.py` fails while the class, the example and the table disagree. The production guard (`config/settings/guards.py`) already accepts `anymail.*` backends; it still requires a real From address and `FRONTEND_URL`.
+4. Remove the SMTP settings production no longer reads: the `DJANGO_MAILER_*` fields of `ProductionEnv` (`DJANGO_MAILER_HOST` has no default there, so production would refuse to start without it), their lines in `docker/prod/.env.example` and their rows in `docs/environment/production.md`. Add the new variable to the example and to the table. `scripts/checks/env_reference.py` fails while the class, the example and the table disagree. The production guard (`config/settings/guards.py`) already accepts `anymail.*` backends; it still requires a real From address and `FRONTEND_URL`.
 5. Optionally, mount `anymail.urls` for the provider's tracking webhooks (with the webhook secret the provider page describes), and stop sending to addresses that bounced or complained.
 
 ## Optional: sending email through Celery

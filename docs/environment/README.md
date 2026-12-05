@@ -5,7 +5,7 @@ Which file each environment reads and how to change a value. The full lists are 
 - [development.md](development.md): the root `.env` and `docker/dev/.env`.
 - [production.md](production.md): `docker/prod/.env`.
 
-No file is shared between environments. Development keeps Django's values in the root `.env` and the Compose values (project name, published ports, the container UID) in `docker/dev/.env`. Production keeps everything in `docker/prod/.env`. Each file starts as a copy of its `.env.example`, which is tracked; the copies are ignored by Git and never committed. `core/tests/test_env_reference.py` fails when an example and these pages disagree, or when the code reads a variable that no page lists.
+No file is shared between environments. Development keeps Django's values in the root `.env` and the Compose values (project name, published ports, the container UID) in `docker/dev/.env`. Production keeps everything in `docker/prod/.env`. Each file starts as a copy of its `.env.example`, which is tracked; the copies are ignored by Git and never committed. `scripts/checks/env_reference.py` fails when an example and these pages disagree, or when the code reads a variable that no page lists.
 
 To change a value, edit the file and recreate the containers: [NEXT-STEPS.md#environment-variables](../NEXT-STEPS.md#environment-variables).
 

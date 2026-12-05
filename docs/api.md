@@ -6,7 +6,7 @@ Rules every endpoint under `/api/v1/` follows. Clients branch on `code`, never o
 
 ### Paths
 
-- Plural nouns, lowercase, with kebab-case static segments: an extra action is a path segment such as `"/{public_id:id}/change-password/"`, never `change_password`. At most one level of nesting (`/projects/{id}/members/`), and `/users/me/` for the current user. Query parameters and JSON keys are `snake_case`. `core/tests/http/test_rest_conventions.py` fails on a route that breaks the naming.
+- Plural nouns, lowercase, with kebab-case static segments: an extra action is a path segment such as `"/{public_id:id}/change-password/"`, never `change_password`. At most one level of nesting (`/projects/{id}/members/`), and `/users/me/` for the current user. Query parameters and JSON keys are `snake_case`. `scripts/checks/route_names.py` fails on a route that breaks the naming.
 - A detail path is `"/{public_id:id}/"`. The view takes it as `<model>_id: PublicIdPath` (`core.api.schemas`): the alias inside it keeps the contract's `id` without an argument that shadows the builtin `id` ([Ninja: path parameters](https://django-ninja.dev/guide/path-params/)), and the schema publishes the pattern the `public_id` converter matches (`apps/users/api/views.py`).
 - Paths always end with `/`. A path without the trailing slash returns 404; it is never redirected. A 301 would make most HTTP clients repeat a `POST` as a `GET` and report success without creating anything (`core.middleware.ApiCommonMiddleware`). Other paths, such as the admin, keep Django's slash redirect.
 
@@ -145,7 +145,7 @@ def things_list(
 - The view passes the selector a Django `Q` from `get_filter_expression()`, never the `FilterSchema`: only `api/` imports Ninja (the `api-framework-in-api-layer` import contract). The selector scopes the queryset to the caller first, so a filter can only narrow it, then applies `where` and `order_by(ordering, "-id")`. The primary key breaks ties, so pages stay stable.
 - Never pass a client's string to `order_by()`. The `Literal` lets through only the listed fields, and anything else is a 400 `literal_error` under `fields.ordering`.
 - The field types are those of a query parameter ([Field types](#field-types)): free text, in a filter or not, goes through `storable_text`, as `InputSchema` does for a body, or a NUL is a 500 from PostgreSQL.
-- Every filter and every ordering a client may choose needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)). Add the list operation's selector to `LIST_SELECTORS` in `core/tests/ninja/test_list_indexes.py`, once per ordering: that test checks the ordering, and the review checks the filters.
+- Every filter and every ordering a client may choose needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)). Add the list operation's selector to `LIST_SELECTORS` in `scripts/checks/list_indexes.py`, once per ordering: that check covers the ordering, and the review checks the filters.
 - An unknown query parameter is still ignored ([ADR 0016](decisions/0016-contract-details-the-template-keeps.md)): a misspelled filter filters nothing.
 
 ## Idempotent retries

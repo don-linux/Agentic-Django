@@ -9,7 +9,7 @@ A test either checks what a client sees over HTTP, or checks a piece of Django N
 
 ## Decision
 
-`tests/http/` holds the HTTP contract: literal paths through `django.test.Client`, no Ninja import. `tests/ninja/` holds tests of Django Ninja itself. Everything else is framework-neutral. The `api-framework-in-api-layer` import contract and `core/tests/test_test_layout.py` enforce it, and `conftest.py` marks tests `http` or `ninja` by path. See [development.md#test-layout](../development.md#test-layout).
+`tests/http/` holds the HTTP contract: literal paths through `django.test.Client`, no Ninja import. `tests/ninja/` holds tests of Django Ninja itself. Everything else is framework-neutral. The `api-framework-in-api-layer` import contract and `scripts/checks/test_imports.py` enforce it, and `conftest.py` marks tests `http` or `ninja` by path. See [development.md#test-layout](../development.md#test-layout).
 
 ## Consequences
 

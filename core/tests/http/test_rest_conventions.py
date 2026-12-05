@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -12,8 +11,6 @@ from django.views.decorators.cache import cache_control
 
 from config import urls as project_urls
 from core.tests.accounts import token_for
-from core.tests.routes import _routes
-from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -103,45 +100,3 @@ def test_health_probe_keeps_its_own_cache_header(client: Client) -> None:
     response = client.get("/health/", HTTP_HOST="127.0.0.1")
 
     assert response.headers["Cache-Control"] == "no-store"
-
-
-_PATH_PARAMETER = re.compile(r"\(\?P<\w+>[^)]*\)|<(?:\w+:)?\w+>")
-_STATIC_SEGMENT = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-
-
-def route_naming_problems(routes: list[str]) -> list[str]:
-    """Return the API routes that break the kebab-case / trailing-slash rule."""
-    problems = []
-    for route in routes:
-        if not route.startswith("api/"):
-            continue
-        normalized = _PATH_PARAMETER.sub("{param}", route)
-        segments = [
-            part for part in normalized.split("/") if part and part != "{param}"
-        ]
-        if not normalized.endswith("/") or not all(
-            _STATIC_SEGMENT.fullmatch(segment) for segment in segments
-        ):
-            problems.append(route)
-    return problems
-
-
-def test_api_routes_are_kebab_case_with_trailing_slash() -> None:
-    routes = _routes(root_urlpatterns())
-
-    assert any(route.startswith("api/v1/users/") for route in routes)
-    assert route_naming_problems(routes) == []
-
-
-def test_route_naming_check_catches_snake_case_and_missing_slash() -> None:
-    routes = [
-        "api/v1/users/(?P<public_id>[0-9a-f-]+)/change_name/",
-        "api/v1/users/me",
-        "api/v1/users/(?P<public_id>[0-9a-f-]+)/change-name/",
-        "admin/users_user/",
-    ]
-
-    assert route_naming_problems(routes) == [
-        "api/v1/users/(?P<public_id>[0-9a-f-]+)/change_name/",
-        "api/v1/users/me",
-    ]

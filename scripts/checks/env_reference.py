@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import ast
 import re
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pytest
 from pydantic_settings import BaseSettings
 
 from config.settings import env as env_classes
+from scripts.checks import BASE_DIR
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+if TYPE_CHECKING:
+    from pathlib import Path
+
 DOCS = BASE_DIR / "docs/environment"
 # A key line in an example, set or commented out: KEY=value or # KEY=value.
 EXAMPLE_KEY = re.compile(r"^(?:# ?)?([A-Z][A-Z0-9_]*)=", re.MULTILINE)
@@ -40,24 +42,6 @@ def _documented() -> set[str]:
     for doc in ("development.md", "production.md"):
         names |= set(TABLE_NAME.findall((DOCS / doc).read_text()))
     return names
-
-
-@pytest.mark.parametrize(
-    ("doc", "heading", "example"),
-    [
-        ("development.md", "Root `.env`", ".env.example"),
-        ("development.md", "`docker/dev/.env`", "docker/dev/.env.example"),
-        ("production.md", "`docker/prod/.env`", "docker/prod/.env.example"),
-    ],
-)
-def test_each_example_matches_its_reference(
-    doc: str, heading: str, example: str
-) -> None:
-    documented = _section_names(doc, heading)
-    keys = _example_keys(example)
-
-    assert keys - documented == set(), f"in {example}, missing from {doc}"
-    assert documented - keys == set(), f"in {doc} under {heading}, not in {example}"
 
 
 def _environment_reads(path: Path) -> set[str]:
@@ -107,15 +91,33 @@ def _read_by_compose_and_scripts() -> set[str]:
     return names
 
 
-def test_every_variable_the_stack_reads_is_documented() -> None:
+RULE = "docs/environment/: every variable the examples hold and the stack reads"
+EXAMPLES = (
+    ("development.md", "Root `.env`", ".env.example"),
+    ("development.md", "`docker/dev/.env`", "docker/dev/.env.example"),
+    ("production.md", "`docker/prod/.env`", "docker/prod/.env.example"),
+)
+# The scan must see the code, or the check proves nothing.
+MUST_READ = frozenset({"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "HOST_UID"})
+
+
+def problems() -> list[str]:
+    found = []
+    for doc, heading, example in EXAMPLES:
+        documented = _section_names(doc, heading)
+        keys = _example_keys(example)
+        found += [
+            f"{example}: {key} missing from {doc}" for key in sorted(keys - documented)
+        ]
+        found += [
+            f"{doc} {heading}: {key} not in {example}"
+            for key in sorted(documented - keys)
+        ]
     read = _read_by_python() | _read_by_compose_and_scripts()
-
-    # The scan must see the code, or the check proves nothing.
-    assert {"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "HOST_UID"} <= read
-    assert read - _documented() == set()
-
-
-def test_settings_read_the_environment_only_through_the_env_classes() -> None:
+    found += [f"the scan no longer sees {name}" for name in sorted(MUST_READ - read)]
+    found += [
+        f"{name} is read but not documented" for name in sorted(read - _documented())
+    ]
     # A variable is a typed field in config/settings/env.py. Only _env_file.py
     # reads one directly: DJANGO_ENV_FILE says which .env to load.
     reads = {
@@ -123,5 +125,6 @@ def test_settings_read_the_environment_only_through_the_env_classes() -> None:
         for path in SETTINGS.glob("*.py")
         if _environment_reads(path)
     }
-
-    assert reads == {"_env_file.py": {"DJANGO_ENV_FILE"}}
+    if reads != {"_env_file.py": {"DJANGO_ENV_FILE"}}:
+        found.append(f"settings read the environment outside env.py: {reads}")
+    return found

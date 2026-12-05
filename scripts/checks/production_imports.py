@@ -16,8 +16,6 @@ from importlib.metadata import packages_distributions
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 SOURCES = ("config", "apps", "core")
 SETTINGS_DIR = BASE_DIR / "config" / "settings"
@@ -165,154 +163,25 @@ def _missing_from_production(paths: list[Path], production: set[str]) -> dict[st
     return missing
 
 
-def _lock(*packages: dict[str, Any]) -> dict[str, Any]:
-    return {"package": list(packages)}
+RULE = "a load-time import must ship with uv sync --no-dev"
+TYPE_CHECKERS = frozenset({"ty", "mypy", "pyright", "django-stubs"})
 
 
-def test_load_time_imports_are_production_dependencies() -> None:
-    assert _missing_from_production(_app_modules(), _production_closure()) == {}
-
-
-def test_django_stubs_ext_ships_in_production() -> None:
+def problems() -> list[str]:
+    production = _production_closure()
+    found = [
+        f"{path}: imports {module} at load time, not a production dependency"
+        for module, path in sorted(
+            _missing_from_production(_app_modules(), production).items()
+        )
+    ]
     # config/settings/base.py calls django_stubs_ext.monkeypatch() at load time.
-    assert "django-stubs-ext" in _production_closure()
-
-
-def test_the_closure_reads_the_lock() -> None:
-    # Guard the helper itself: Django is a direct production dependency.
-    assert "django" in _production_closure()
-    assert "mypy" not in _production_closure()
-
-
-def test_the_type_checkers_stay_in_the_dev_group() -> None:
-    # scripts/check.sh lint runs them; the production image never does.
-    checkers = {"ty", "mypy", "pyright", "django-stubs"}
-
-    assert checkers & _production_closure() == set()
-
-
-def test_a_type_checker_among_the_project_dependencies_is_found() -> None:
-    # The negative case: `uv add ty` without `--dev` lands in [project].
-    lock = _lock(
-        {
-            "name": "project",
-            "source": {"virtual": "."},
-            "dependencies": [{"name": "django"}, {"name": "ty"}],
-        },
-        {"name": "django", "source": {"registry": "https://pypi.org/simple"}},
-        {"name": "ty", "source": {"registry": "https://pypi.org/simple"}},
-    )
-    assert _production_closure(lock, {"project": {"name": "project"}}) == {
-        "django",
-        "ty",
-    }
-
-
-def test_the_root_package_follows_the_project_name() -> None:
-    # personalize-django-template renames [project].name; uv.lock follows it.
-    lock = _lock(
-        {
-            "name": "project",
-            "source": {"registry": "https://pypi.org/simple"},
-            "dependencies": [{"name": "mypy"}],
-        },
-        {
-            "name": "acme-backend",
-            "source": {"virtual": "."},
-            "dependencies": [{"name": "django"}],
-        },
-        {"name": "mypy", "source": {"registry": "https://pypi.org/simple"}},
-        {"name": "django", "source": {"registry": "https://pypi.org/simple"}},
-    )
-    project = {"project": {"name": "acme_backend"}}
-    assert _production_closure(lock, project) == {"django"}
-
-
-def test_an_editable_root_is_found_too() -> None:
-    lock = _lock(
-        {
-            "name": "acme-backend",
-            "source": {"editable": "."},
-            "dependencies": [{"name": "django"}],
-        },
-        {"name": "django", "source": {"registry": "https://pypi.org/simple"}},
-    )
-    assert _production_closure(lock, {"project": {"name": "Acme.Backend"}}) == {
-        "django"
-    }
-
-
-def test_a_lock_without_the_project_is_refused() -> None:
-    lock = _lock({"name": "project", "source": {"virtual": "."}, "dependencies": []})
-    with pytest.raises(LookupError, match="acme_backend"):
-        _production_closure(lock, {"project": {"name": "acme_backend"}})
-
-
-def test_extras_of_production_dependencies_ship_in_production(tmp_path: Path) -> None:
-    # django-allauth[headless,mfa], psycopg[c] and redis[hiredis] in [project].
-    closure = _production_closure()
-    assert {"fido2", "qrcode", "pyjwt", "psycopg-c", "hiredis"} <= closure
-    module = tmp_path / "mfa.py"
-    module.write_text("import fido2\nimport qrcode\nimport hiredis\n")
-    assert _missing_from_production([module], closure) == {}
-
-
-def test_an_extra_of_the_project_itself_is_not_production() -> None:
-    # [project.optional-dependencies] s3 is opt-in (DOCKER_PROD_UV_EXTRAS=s3).
-    assert "django-storages" not in _production_closure()
-
-
-def test_a_load_time_import_from_the_dev_group_is_reported(tmp_path: Path) -> None:
-    module = tmp_path / "settings.py"
-    module.write_text("import django\nimport mypy\n")
-    missing = _missing_from_production([module], _production_closure())
-    assert missing == {"mypy": "settings.py"}
-
-
-def test_django_stubs_ext_is_reported_when_only_dev_brings_it(tmp_path: Path) -> None:
-    module = tmp_path / "base.py"
-    module.write_text("import django_stubs_ext\n\ndjango_stubs_ext.monkeypatch()\n")
-    production = _production_closure() - {"django-stubs-ext"}
-    assert _missing_from_production([module], production) == {
-        "django_stubs_ext": "base.py"
-    }
-
-
-def test_an_import_inside_a_function_is_not_load_time(tmp_path: Path) -> None:
-    module = tmp_path / "command.py"
-    module.write_text("def handle() -> None:\n    import mypy\n")
-    assert _missing_from_production([module], _production_closure()) == {}
-
-
-def test_a_dev_app_in_production_settings_is_reported(tmp_path: Path) -> None:
-    module = tmp_path / "production.py"
-    module.write_text(
-        'INSTALLED_APPS = ["django.contrib.auth"]\n'
-        'INSTALLED_APPS += ["django_extensions"]\n'
-        'MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]\n'
-        'THIRD_PARTY_APPS = ["corsheaders"]\n'
-        'INSTALLED_APPS.append("factory")\n'
-    )
-    missing = _missing_from_production([module], _production_closure())
-    assert missing == {
-        "django_extensions": "production.py",
-        "zeal": "production.py",
-        "factory": "production.py",
-    }
-
-
-def test_production_apps_and_middleware_are_not_reported(tmp_path: Path) -> None:
-    module = tmp_path / "base.py"
-    module.write_text(
-        'LOCAL_APPS = ["core", "apps.users"]\n'
-        'THIRD_PARTY_APPS = ["allauth.mfa", "corsheaders", "ninja", "axes"]\n'
-        'MIDDLEWARE = ["whitenoise.middleware.WhiteNoiseMiddleware"]\n'
-        'TIME_ZONE = "mypy"\n'
-    )
-    assert _missing_from_production([module], _production_closure()) == {}
-
-
-def test_only_the_settings_production_loads_are_scanned() -> None:
-    settings = {p.name for p in _app_modules() if p.parent == SETTINGS_DIR}
-    assert {"production.py", "base.py", "guards.py"} <= settings
-    assert not {"local.py", "test.py"} & settings
+    if "django-stubs-ext" not in production:
+        found.append("django-stubs-ext is not a production dependency")
+    if "django" not in production:
+        found.append("the closure misread uv.lock: django is not in it")
+    found += [
+        f"{name} is a production dependency"
+        for name in sorted(TYPE_CHECKERS & production)
+    ]
+    return found

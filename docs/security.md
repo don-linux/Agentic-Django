@@ -133,7 +133,7 @@ Opt-in, for a project that stores national IDs, tax IDs, TOTP secrets, or third-
 
 ### Option A: a small helper (recommended)
 
-Add `cryptography` as a direct dependency, pinned to the version already in `uv.lock` (`uv add --no-sync "cryptography==50.0.2"` on the host), and two settings read from the environment. List both in the tables of `docs/environment/` and, commented out, in `.env.example` and `docker/prod/.env.example`: `core/tests/test_env_reference.py` fails while a variable the code reads is undocumented.
+Add `cryptography` as a direct dependency, pinned to the version already in `uv.lock` (`uv add --no-sync "cryptography==50.0.2"` on the host), and two settings read from the environment. List both in the tables of `docs/environment/` and, commented out, in `.env.example` and `docker/prod/.env.example`: `scripts/checks/env_reference.py` fails while a variable the code reads is undocumented.
 
 ```python
 # config/settings/env.py, in BaseEnv

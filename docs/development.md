@@ -63,13 +63,37 @@ cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 
 Logout must find a session token (it fails otherwise, since allauth answers 401 even without one), and the next request proves the old token no longer works. The CLI may print a `toBrunoAuth` warning; it comes from Bruno itself and is harmless.
 
-The environment files hold only fixed values: the URLs, and the email and password to log in with. What a script captures (the session token, the user id, the reset session) goes into runtime variables (`bru.setVar`): Bruno keeps them in memory until it closes, or until the CLI run ends, and never writes them to disk, so a run leaves `bruno/` unchanged. They belong to the collection, not to an environment: after reopening Bruno or switching between `seed` and `local`, run "Iniciar sesión" again. Never call `bru.setEnvVar` in a script: since Bruno 4 it saves the value into the environment file, where a commit would publish it, and `core/tests/test_bruno_scripts.py` fails. CI runs the same smoke requests in the `bruno` job ([ci.md#bruno-smoke](ci.md#bruno-smoke)).
+The environment files hold only fixed values: the URLs, and the email and password to log in with. What a script captures (the session token, the user id, the reset session) goes into runtime variables (`bru.setVar`): Bruno keeps them in memory until it closes, or until the CLI run ends, and never writes them to disk, so a run leaves `bruno/` unchanged. They belong to the collection, not to an environment: after reopening Bruno or switching between `seed` and `local`, run "Iniciar sesión" again. Never call `bru.setEnvVar` in a script: since Bruno 4 it saves the value into the environment file, where a commit would publish it, and `scripts/checks/bruno.py` fails. CI runs the same smoke requests in the `bruno` job ([ci.md#bruno-smoke](ci.md#bruno-smoke)).
 
 Signup, verification and password reset stay manual, because their codes arrive in Mailpit. "Verificar correo" and "Confirmar restablecimiento" ask for the code when you send them (a prompt variable, never saved), so the CLI and the Collection Runner skip them. With code-based password reset, requesting a reset answers 401 with a pending `password_reset_by_code` flow and keeps its session token; then send "Confirmar restablecimiento" with the code, which answers 401 too (the new password is set, and the user is not logged in).
 
 ## Checks
 
 `scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest in parallel with coverage ([#parallel-runs](#parallel-runs)); with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). `scripts/check.sh mutmut` runs mutation testing, never by default ([#mutation-testing](#mutation-testing)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
+
+## Repository checks
+
+`scripts/check.sh lint` runs `python -m scripts.checks`: rules about the repository itself, which no linter knows and which test no product behavior, so they live beside the linters and not in the suite. Each module in `scripts/checks/` has a `problems()` that names every file and line that breaks its rule:
+
+| Check | Fails when |
+| --- | --- |
+| `artifacts` | Work notes (`FASE0-*`, `ronda*/`, audit or prompt files), logs, patches, editor state (`.vscode/`, `.idea/`), coverage data or `mutants/` are tracked |
+| `suppressions` | A file holds more `noqa`, type-checker ignores, `skip`, `xfail` or `--deselect` than `scripts/checks/suppressions-allowed.txt` lists, or fewer: lower the count when you remove one |
+| `removed_support` | Code brings back what the template removed (the script prefix, the async user creators, `ConflictError`, `CONFLICT_ERRORS`, `UTCDateTime`, `PublicId`); copy the recipe from `docs/cookbook/` instead |
+| `public_apis` | Project code, tests included, imports a dependency's private or undocumented API |
+| `production_imports` | A module imported at load time, or an app or middleware production loads, comes only from the dev group |
+| `layers` | A public service or selector takes a positional argument or a transport object, or imports HTTP code |
+| `on_delete` | A foreign key cascades without an entry in `CASCADE_ALLOWED` |
+| `field_annotations` | A model field has no generic annotation ([typing.md](typing.md#model-field-annotations)) |
+| `test_imports` | A test module imports another, a module outside `tests/ninja/` imports from one, or the root `conftest.py` imports `ninja` |
+| `type_checker_scopes` | A ty or pyright glob matches no file, the two scopes differ, a `core/api/` module is not strict, or a `# pyright:` comment sits where pyright never reads it |
+| `bruno` | A Bruno script writes a variable to a file (`bru.setEnvVar` and friends) |
+| `docs_anchors` | A `docs/<file>.md#<anchor>` pointer outside Markdown names a missing heading |
+| `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
+| `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
+| `route_names` | An API route is not kebab-case with a trailing slash |
+
+Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.
 
 ## Type checking
 
@@ -133,7 +157,7 @@ Tests are grouped by what they depend on, so the API framework can change withou
 - `apps/<app>/tests/services/`, `apps/<app>/tests/selectors/` and the rest of `apps/<app>/tests/` and `core/tests/`: framework-neutral tests of models, services, selectors, settings, the cache, tasks and tooling.
 - `core/tests/test_openapi_conformance.py`: the API against its OpenAPI contract, with requests schemathesis generates and sends through the WSGI application ([api.md#contract-conformance](api.md#contract-conformance)). It is not under `http/`: the client is schemathesis's, not `django.test.Client`, and the test commits to the database (`transactional_db`), since the WSGI handler closes the connection of a test transaction.
 
-A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `core/tests/test_test_layout.py` enforces it, and also fails when a module outside `tests/ninja/` imports from one. The `api-framework-in-api-layer` import contract keeps `ninja` out of every test package outside `tests/ninja/`; the root `conftest.py` belongs to no package, so `test_test_layout.py` checks it.
+A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `scripts/checks/test_imports.py` enforces it, and also fails when a module outside `tests/ninja/` imports from one. The `api-framework-in-api-layer` import contract keeps `ninja` out of every test package outside `tests/ninja/`; the root `conftest.py` belongs to no package, so `scripts/checks/test_imports.py` checks it.
 
 The root `conftest.py` marks every test under `tests/http/` with `http` and every test under `tests/ninja/` with `ninja`, by path: `pytest -m http` runs the HTTP contract alone and `pytest -m ninja` the Ninja tests.
 
@@ -147,14 +171,11 @@ The root `conftest.py` marks every test under `tests/http/` with `http` and ever
 - `process_isolation = "forkserver"`: a fork server imports pytest and Django once and forks a clean worker per mutant. With plain `fork`, the workers would inherit the stats run's PostgreSQL connections.
 - `-p core.tests.mutmut_databases`: the mutant workers run at the same time and are not pytest-xdist workers, so each claims a free slot under a file lock and uses its own test database, `test_<name>_m<slot>`. The clean and stats runs use pytest-xdist and its `test_<name>_gwN` databases. Only mutmut loads this plugin.
 - `-W ignore:…`: the stats run imports mutmut's own pytest-xdist worker plugin before pytest can rewrite its asserts. Only that warning is ignored, and only in mutmut's runs; the suite keeps `filterwarnings = ["error"]`.
-- Two exclusions, in mutmut's runs only (`pytest_add_cli_args_test_selection`): `core/tests/test_docs_anchors.py` lists the files git tracks, and `mutants/` is not a git checkout; `test_load_time_imports_are_production_dependencies` fails because the mutated code imports mutmut, a dev dependency, when it loads.
 
 Two limits of mutmut 3.10.0 matter when reading the results. It mutates no function under a decorator other than `@staticmethod` or `@classmethod`: `@override` methods, Celery tasks and signal receivers, Pydantic validators, `@transaction.atomic` services and the Ninja views; check those with hand-made mutants. And the fork server imports the application before a mutant is active, so code that runs at import, such as the settings and `response_docs`, never sees the mutant, and a function called only at import shows "no tests". Check such a survivor with the whole suite in a new process, from `mutants/`:
 
 ```bash
-MUTANT_UNDER_TEST=<name> python -m pytest -x -p core.tests.mutmut_databases -p no:cacheprovider \
-    --ignore=core/tests/test_docs_anchors.py \
-    --deselect=core/tests/test_production_dependencies.py::test_load_time_imports_are_production_dependencies
+MUTANT_UNDER_TEST=<name> python -m pytest -x -p core.tests.mutmut_databases -p no:cacheprovider
 ```
 
 The run also prints `--- Logging error ---` tracebacks for mutmut's own log lines. They change no result: the fork server collects the tests in its own process, Django's console handler keeps the stream pytest captured stderr with, and pytest closes that stream when the collection ends.
