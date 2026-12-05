@@ -608,11 +608,7 @@ def test_the_editor_leaves_the_checks_to_the_project_config() -> None:
     # [tool.ty] and [tool.pyright] in pyproject.toml decide the checks, in the
     # editor too.
     data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-    settings = [
-        *data["customizations"]["vscode"]["settings"],
-        *_load_jsonc(BASE_DIR / ".vscode/settings.json"),
-    ]
-    assert _check_overrides(settings) == []
+    assert _check_overrides(data["customizations"]["vscode"]["settings"]) == []
 
 
 def test_an_editor_setting_that_overrides_the_checks_is_found() -> None:
@@ -632,10 +628,7 @@ def test_the_editor_runs_the_pinned_ty() -> None:
     # the lint reports.
     data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
     vscode = data["customizations"]["vscode"]
-    recommended = _load_jsonc(BASE_DIR / ".vscode/extensions.json")
     assert "astral-sh.ty" in vscode["extensions"]
-    assert "astral-sh.ty" in recommended["recommendations"]
     assert not [name for name in vscode["extensions"] if "pyright" in name.lower()]
     assert vscode["settings"]["python.defaultInterpreterPath"] == "/opt/venv/bin/python"
-    workspace = _load_jsonc(BASE_DIR / ".vscode/settings.json")
-    assert workspace["ty.importStrategy"] == "fromEnvironment"
+    assert vscode["settings"]["ty.importStrategy"] == "fromEnvironment"

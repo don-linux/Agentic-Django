@@ -450,7 +450,6 @@ also_copy = [
   ".github",
   ".gitignore",
   ".pre-commit-config.yaml",
-  ".vscode",
   "AGENTS.md",
   "README.md",
   "bruno",

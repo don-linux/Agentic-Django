@@ -2,13 +2,13 @@
 
 - Status: Accepted
 - Date: 2026-12-04
-- Supersedes: [0020](0020-preconditions-and-removed-operations.md)
+- Supersedes: 0020 (preconditions and removed operations; deleted, in the git history)
 
 ## Context
 
 A project copies the template and keeps its code. Every module the template ships is code the project reads, type-checks, upgrades and keeps covered, and its tests run in every build. A helper for a case that no endpoint, setting or check of the template has is tested only against itself: its tests prove the helper, not the template, and they never meet the endpoint that will call it. It also decides ahead of time what a project should decide with its own data: where the version behind an ETag comes from, which reads to cache and how to drop them, how private files are stored and served.
 
-[0020](0020-preconditions-and-removed-operations.md) shipped preconditions and deprecation in core because every project would write them. The same argument covers other cases: cursor pagination, upload helpers and a private storage, a helper that turns a duplicate's `IntegrityError` into a 409, a cache for selectors, cached page counts, and request types for integers, dates, decimals, integer choices and free-text query parameters. None of them has an endpoint in the template.
+0020 shipped preconditions and deprecation in core because every project would write them. The same argument covers other cases: cursor pagination, upload helpers and a private storage, a helper that turns a duplicate's `IntegrityError` into a 409, a cache for selectors, cached page counts, and request types for integers, dates, decimals, integer choices and free-text query parameters. None of them has an endpoint in the template.
 
 ## Decision
 
@@ -34,6 +34,6 @@ A project copies the template and keeps its code. Every module the template ship
 
 ## Alternatives
 
-- **Keep the helpers, as [0020](0020-preconditions-and-removed-operations.md) did for preconditions and deprecation.** Rejected: no endpoint calls them, so their tests prove only themselves, and every project carries their code, docs, CORS headers and conformance exceptions.
+- **Keep the helpers, as 0020 did for preconditions and deprecation.** Rejected: no endpoint calls them, so their tests prove only themselves, and every project carries their code, docs, CORS headers and conformance exceptions.
 - **Ship them as an optional module that no setting loads.** Rejected: code that nothing calls drifts from the dependencies it uses, and a project still has to read it to know whether it fits.
 - **Drop the codes `gone` and `precondition_failed` too.** Rejected: the error table is part of the contract, and a project that answers 410 or 412 needs a registered code for it.
