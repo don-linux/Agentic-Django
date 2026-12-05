@@ -120,3 +120,4 @@ Through a real endpoint, at the HTTP level:
 - Years 1000 and 9998 pass; 0001 and 9999 are a 400.
 - A UUID without hyphens, in braces or as a URN is a 400 `uuid_parsing`; the hyphenated form passes in either case.
 - The published schema has the `pattern` on the request field and not on the response field.
+- Each 400 pins its `detail` too (`expected RFC 3339 with a time zone, in years 1000 to 9998`, `expected the hyphenated form`): the text is part of the contract a client reads, and a test of the code alone lets it change unnoticed.
