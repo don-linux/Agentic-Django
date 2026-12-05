@@ -91,6 +91,11 @@ def _client() -> TestClient:
             "url": "",
         }
 
+    @router.get("/naive/", auth=None, response=_Out)
+    def naive(request: HttpRequest) -> dict[str, object]:
+        # Server code can build a naive datetime: it is UTC whatever TIME_ZONE is.
+        return {"at": SIX_PM_UTC.replace(tzinfo=None), "price": Decimal(0), "url": ""}
+
     @router.post("/items/", auth=None, response={201: _Out})
     def create(request: HttpRequest, response: HttpResponse) -> Status[_Out]:
         item = _Out(at=SIX_PM_UTC, price=Decimal(1), url=ITEM_URL)
@@ -195,6 +200,12 @@ def test_output_datetimes_render_in_utc_with_z(settings: Settings) -> None:
     settings.TIME_ZONE = "America/Mexico_City"
     response = _client().get("/local/")
     # Microseconds kept (ADR 0016); DjangoJSONEncoder would cut them to ms.
+    assert response.json()["at"] == "2026-11-13T18:00:00.123456Z"
+
+
+def test_a_naive_server_datetime_renders_as_utc_with_z(settings: Settings) -> None:
+    settings.TIME_ZONE = "America/Mexico_City"
+    response = _client().get("/naive/")
     assert response.json()["at"] == "2026-11-13T18:00:00.123456Z"
 
 
