@@ -211,6 +211,12 @@ def test_scrub_event_filters_a_raw_form_body_and_query_string() -> None:
     assert parse_qsl(request["query_string"]) == [("token", FILTERED), ("page", "2")]
 
 
+def test_scrub_event_keeps_blank_form_fields_and_brackets_as_written() -> None:
+    request = _scrubbed({"request": {"data": "a=&password=hunter-two"}})["request"]
+
+    assert request["data"] == "a=&password=[Filtered]"
+
+
 @pytest.mark.parametrize("raw", ["hunter-two", "a=b&c"])
 def test_scrub_event_filters_a_raw_body_it_cannot_read(raw: str) -> None:
     # Neither JSON nor a form: nothing shows that it holds no secret.
@@ -535,16 +541,24 @@ def test_init_sentry_keeps_pii_and_task_arguments_out_of_what_the_sdk_collects(
 ) -> None:
     collected = _init_kwargs(monkeypatch)["data_collection"]
 
-    assert collected["user_info"] is False
-    assert collected["cookies"] == {"mode": "off"}
-    # The body of a request is scrubbed by scrub_event. Never the body of what
-    # the app sends or receives, or the arguments of a task.
-    assert collected["http_bodies"] == ["incoming_request"]
-    assert collected["queues"] is False
-    assert collected["database_query_data"] is False
-    assert collected["stack_frame_variables"] == {"mode": "denylist"}
-    assert collected["http_headers"]["request"]["mode"] == "denylist"
-    assert collected["url_query_params"]["mode"] == "denylist"
+    # Every category, so a default of sentry-sdk never decides one. A missing
+    # "terms" falls back to the SDK's own denylist, without the client address.
+    client_address = ["forwarded", "-ip", "remote-", "via", "-user"]
+    assert collected == {
+        "user_info": False,
+        "cookies": {"mode": "off"},
+        "http_headers": {"request": {"mode": "denylist", "terms": client_address}},
+        # The body of a request is scrubbed by scrub_event. Never the body of
+        # what the app sends or receives, or the arguments of a task.
+        "http_bodies": ["incoming_request"],
+        "url_query_params": {"mode": "denylist", "terms": client_address},
+        "graphql": {"document": False, "variables": False},
+        "gen_ai": {"inputs": False, "outputs": False},
+        "mcp": {"inputs": False, "outputs": False},
+        "database_query_data": False,
+        "queues": False,
+        "stack_frame_variables": {"mode": "denylist"},
+    }
 
 
 def test_init_sentry_keeps_log_records_out_of_sentry_logs(
@@ -601,6 +615,17 @@ def test_scrub_span_filters_credentials_in_the_name_and_attributes() -> None:
         "sentry.op": "http.server",
     }
     assert [secret for secret in SECRETS if secret in json.dumps(span)] == []
+
+
+def test_scrub_span_reads_an_attribute_name_without_a_dot_whole() -> None:
+    span = _scrubbed_span(
+        {"attributes": {"x-session-token": "abc", "accept": "application/json"}}
+    )
+
+    assert span["attributes"] == {
+        "x-session-token": FILTERED,
+        "accept": "application/json",
+    }
 
 
 def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
