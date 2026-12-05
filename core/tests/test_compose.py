@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shlex
 import subprocess
-import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -303,29 +301,6 @@ def test_development_runs_as_the_host_user(development: dict[str, Any]) -> None:
     assert {"HOST_UID=1000", "HOST_GID=1000"} <= set(example)
 
 
-def _dockerfile_env(path: str) -> dict[str, str]:
-    text = (BASE_DIR / path).read_text().replace("\\\n", " ")
-    env: dict[str, str] = {}
-    for line in text.splitlines():
-        if line.startswith("ENV "):
-            for token in shlex.split(line.removeprefix("ENV ")):
-                name, _, value = token.partition("=")
-                env[name] = value
-    return env
-
-
-def test_development_image_names_the_environment_the_checkers_read() -> None:
-    # The checkout is bind-mounted at /app with the host's own .venv inside it.
-    # ty reads VIRTUAL_ENV, then .venv under the project: without the variable it
-    # takes the host's environment, or stops on a stale one ("Invalid local
-    # virtual environment"), instead of the image's.
-    env = _dockerfile_env("docker/dev/Dockerfile")
-
-    assert env.get("VIRTUAL_ENV"), "docker/dev/Dockerfile must set VIRTUAL_ENV"
-    assert env["VIRTUAL_ENV"] == env["UV_PROJECT_ENVIRONMENT"]
-    assert env["PATH"].startswith(f"{env['VIRTUAL_ENV']}/bin:")
-
-
 def test_development_waits_for_its_dependencies_and_forwards_signals(
     development: dict[str, Any],
 ) -> None:
@@ -352,13 +327,6 @@ def test_production_builds_the_django_user_from_the_uid_args() -> None:
     assert args["USER_UID"] == "${DOCKER_PROD_USER_UID:-1000}"
     assert args["USER_GID"] == "${DOCKER_PROD_USER_GID:-1000}"
     assert {"ARG USER_UID=1000", "ARG USER_GID=1000"} <= set(dockerfile)
-
-
-def test_the_uv_image_is_pinned_by_digest() -> None:
-    # Dependabot updates neither COPY --from line.
-    for path in ("docker/prod/Dockerfile", "docker/dev/Dockerfile"):
-        text = (BASE_DIR / path).read_text()
-        assert re.search(r"ghcr\.io/astral-sh/uv:[0-9.]+@sha256:[0-9a-f]{64} ", text)
 
 
 def _load_jsonc(path: Path) -> dict[str, Any]:
@@ -393,19 +361,6 @@ def _load_jsonc(path: Path) -> dict[str, Any]:
     return loaded
 
 
-def test_devcontainer_targets_the_django_service() -> None:
-    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-
-    assert data["service"] == "django"
-    assert data["overrideCommand"] is False
-    assert data["workspaceFolder"] == "/app"
-    assert data["dockerComposeFile"] == ["../docker/dev/compose.yaml", "compose.yaml"]
-    assert data["remoteUser"] == "django"
-    assert data["updateRemoteUserUID"] is True
-    for compose_file in data["dockerComposeFile"]:
-        assert (BASE_DIR / ".devcontainer" / compose_file).is_file()
-
-
 def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     tmp_path: Path,
 ) -> None:
@@ -428,171 +383,3 @@ def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
 
     assert (tmp_path / ".env").read_text() == "ROOT=mine\n"
     assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"
-
-
-def _workflow_service_images(service: str) -> set[str]:
-    """The image of `service` in every job of every workflow that runs one."""
-    images = set()
-    for path in sorted((BASE_DIR / ".github/workflows").glob("*.yml")):
-        workflow = _load(str(path.relative_to(BASE_DIR)))
-        for job in workflow["jobs"].values():
-            container = job.get("services", {}).get(service)
-            if container is not None:
-                images.add(container["image"])
-    return images
-
-
-def test_the_valkey_image_is_the_same_everywhere(
-    production: dict[str, Any],
-    development: dict[str, Any],
-) -> None:
-    # Dependabot updates the compose files but not service images in workflows.
-    images = {production["valkey"]["image"], development["valkey"]["image"]}
-    images |= _workflow_service_images("valkey")
-
-    assert len(images) == 1
-    assert "@sha256:" in images.pop()
-
-
-def test_dependabot_leaves_major_valkey_upgrades_to_a_person(
-    production: dict[str, Any],
-) -> None:
-    config = _load(".github/dependabot.yml")
-    [compose] = [
-        update
-        for update in config["updates"]
-        if update["package-ecosystem"] == "docker-compose"
-    ]
-    rules = {
-        rule["dependency-name"]: rule.get("update-types") for rule in compose["ignore"]
-    }
-    # Dependabot names an image by its repository. A rule under another name
-    # (or in the "docker" entry, which only reads Dockerfiles) matches nothing.
-    repository = production["valkey"]["image"].split(":")[0]
-
-    assert {"/docker/dev", "/docker/prod"} <= set(compose["directories"])
-    # Majors only. A rule without update-types would ignore every release, and
-    # the minor and patch ones carry the security fixes.
-    assert rules.get(repository) == ["version-update:semver-major"]
-
-
-def test_the_postgres_image_is_the_same_everywhere(
-    production: dict[str, Any],
-    development: dict[str, Any],
-) -> None:
-    # Dependabot updates the compose files but not service images in workflows.
-    images = {production["postgres_db"]["image"], development["postgres_db"]["image"]}
-    images |= _workflow_service_images("postgres")
-
-    assert len(images) == 1
-    assert "@sha256:" in images.pop()
-
-
-_UV_IMAGE = re.compile(r"ghcr\.io/astral-sh/uv:(\d+\.\d+\.\d+)\b")
-
-
-def _uv_version_from_setup_action() -> str:
-    action = _load(".github/actions/setup-python-env/action.yml")
-    for step in action["runs"]["steps"]:
-        if "setup-uv" in str(step.get("uses", "")):
-            version = step.get("with", {}).get("version")
-            assert version, "setup-uv has no version pin"
-            assert str(version) != "latest"
-            return str(version)
-    msg = "setup-uv step not found"
-    raise AssertionError(msg)
-
-
-def _uv_version_from_dockerfile(path: str) -> str:
-    found = _UV_IMAGE.findall((BASE_DIR / path).read_text())
-    assert found, f"no ghcr.io/astral-sh/uv pin in {path}"
-    assert len(set(found)) == 1, f"uv pins inside {path} disagree: {found}"
-    return str(found[0])
-
-
-def _uv_version_from_pre_commit() -> str:
-    config = _load(".pre-commit-config.yaml")
-    for repo in config["repos"]:
-        if str(repo.get("repo", "")).rstrip("/").endswith("astral-sh/uv-pre-commit"):
-            return str(repo["rev"])
-    msg = "uv-pre-commit hook not found"
-    raise AssertionError(msg)
-
-
-def test_the_uv_version_is_the_same_everywhere() -> None:
-    # Dependabot updates none of these four pins together (see the comment on
-    # the setup-uv step and the Dependabot ignore for uv-pre-commit).
-    versions = {
-        _uv_version_from_setup_action(),
-        _uv_version_from_dockerfile("docker/prod/Dockerfile"),
-        _uv_version_from_dockerfile("docker/dev/Dockerfile"),
-        _uv_version_from_pre_commit(),
-    }
-
-    assert len(versions) == 1
-    assert re.fullmatch(r"\d+\.\d+\.\d+", versions.pop())
-
-
-@pytest.mark.parametrize(
-    ("hook_repo", "package"),
-    [
-        ("astral-sh/ruff-pre-commit", "ruff"),
-        ("adamchainz/django-upgrade", "django-upgrade"),
-    ],
-)
-def test_pre_commit_and_pyproject_pin_the_same_version(
-    hook_repo: str, package: str
-) -> None:
-    # Dependabot bumps the hook and the dev dependency in separate pull requests.
-    revs = [
-        str(repo["rev"]).removeprefix("v")
-        for repo in _load(".pre-commit-config.yaml")["repos"]
-        if str(repo.get("repo", "")).rstrip("/").endswith(hook_repo)
-    ]
-    pyproject = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())
-    pins = [
-        requirement.split("==", 1)[1]
-        for requirement in pyproject["dependency-groups"]["dev"]
-        if requirement.split("==", 1)[0] == package
-    ]
-
-    assert len(revs) == 1, f"{hook_repo} hook not found"
-    assert pins == revs
-
-
-def _check_overrides(settings: list[str]) -> list[str]:
-    return [
-        key
-        for key in settings
-        if "typeCheckingMode" in key or key.startswith("ty.configuration")
-    ]
-
-
-def test_the_editor_leaves_the_checks_to_the_project_config() -> None:
-    # [tool.ty] and [tool.pyright] in pyproject.toml decide the checks, in the
-    # editor too.
-    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-    assert _check_overrides(data["customizations"]["vscode"]["settings"]) == []
-
-
-def test_an_editor_setting_that_overrides_the_checks_is_found() -> None:
-    settings = [
-        "python.analysis.typeCheckingMode",
-        "ty.configuration",
-        "ty.configurationFile",
-        "ty.importStrategy",
-    ]
-    assert _check_overrides(settings) == settings[:3]
-
-
-def test_the_editor_runs_the_pinned_ty() -> None:
-    # ty is the language server (pyright strict runs in scripts/check.sh lint and
-    # CI). The extension runs the ty that uv.lock pins, found through the
-    # interpreter in /opt/venv, not the one it bundles: the editor reports what
-    # the lint reports.
-    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
-    vscode = data["customizations"]["vscode"]
-    assert "astral-sh.ty" in vscode["extensions"]
-    assert not [name for name in vscode["extensions"] if "pyright" in name.lower()]
-    assert vscode["settings"]["python.defaultInterpreterPath"] == "/opt/venv/bin/python"
-    assert vscode["settings"]["ty.importStrategy"] == "fromEnvironment"

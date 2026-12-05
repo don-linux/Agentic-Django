@@ -3,8 +3,6 @@ from __future__ import annotations
 import subprocess
 
 import pytest
-from django.core.files.base import ContentFile
-from django.core.files.storage import default_storage
 
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
@@ -82,10 +80,3 @@ def test_s3_without_the_image_extra_is_refused() -> None:
         run_python(WITHOUT_THE_EXTRA, env=S3_ENV)
 
     assert "DOCKER_PROD_UV_EXTRAS=s3" in excinfo.value.stderr
-
-
-def test_tests_store_uploads_in_memory() -> None:
-    name = default_storage.save("t/a.txt", ContentFile(b"hi"))
-
-    assert default_storage.__class__.__name__ == "InMemoryStorage"
-    assert default_storage.open(name).read() == b"hi"

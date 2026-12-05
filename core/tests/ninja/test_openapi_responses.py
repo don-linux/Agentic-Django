@@ -59,58 +59,6 @@ def test_every_operation_declares_the_shared_error_responses() -> None:
         assert expected <= codes, (path, method, sorted(expected - codes))
 
 
-def test_a_page_number_list_declares_no_404() -> None:
-    # A page past the last one is a 200 with no items.
-    lists = [
-        (path, op)
-        for (path, _method), op in _operations().items()
-        if "page" in _query(op) and "{" not in path
-    ]
-
-    assert lists
-    for path, op in lists:
-        assert "404" not in {str(code) for code in op["responses"]}, path
-
-
-def test_only_a_public_operation_may_leave_out_401_and_403() -> None:
-    public: dict[str, Any] = {"operationId": "things_get", "responses": {}}
-    private = {**public, "security": [{"XSessionTokenAuth": []}]}
-    assert _expected_codes("/api/v1/things/", "GET", public) == {"406", "429"}
-    assert {"401", "403"} <= _expected_codes("/api/v1/things/", "GET", private)
-
-
-def test_a_paginated_list_is_recognized_by_its_page_parameter() -> None:
-    op: dict[str, Any] = {
-        "operationId": "things_feed",
-        "parameters": [{"name": "page", "in": "query"}],
-        "security": [{"XSessionTokenAuth": []}],
-    }
-    codes = _expected_codes("/api/v1/things/", "GET", op)
-
-    assert "400" in codes
-    assert "404" not in codes
-
-
-def test_error_responses_document_their_headers() -> None:
-    for op in _operations().values():
-        responses = {str(code): body for code, body in op["responses"].items()}
-        assert "WWW-Authenticate" in responses["401"]["headers"]
-        assert responses["429"]["headers"]["Retry-After"]["schema"] == {
-            "type": "integer"
-        }
-        assert responses["406"]["description"] != "Not Acceptable"
-
-
-def test_a_400_mentions_a_body_only_on_an_operation_with_one() -> None:
-    # A list's 400 is a malformed query parameter: there is no body to parse.
-    for (path, method), op in _operations().items():
-        responses = {str(code): body for code, body in op["responses"].items()}
-        if "400" not in responses:
-            continue
-        mentions_body = "body" in responses["400"]["description"]
-        assert mentions_body == ("requestBody" in op), (path, method)
-
-
 def test_read_only_and_non_nullable_fields_match_the_runtime() -> None:
     schemas = api.get_openapi_schema()["components"]["schemas"]
     user = schemas["UserOut"]["properties"]

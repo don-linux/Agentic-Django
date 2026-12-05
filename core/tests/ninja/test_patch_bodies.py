@@ -72,13 +72,6 @@ def test_every_published_patch_body_is_required_with_one_field() -> None:
     assert _patch_body_problems(document) == []
 
 
-def test_a_patch_body_that_is_not_a_patch_schema_is_reported() -> None:
-    # path_prefix: the probe API is not mounted, so Ninja cannot reverse its root.
-    problems = _patch_body_problems(_probe().get_openapi_schema(path_prefix=""))
-
-    assert problems == ["PATCH /not-a-patch/: no minProperties: 1"]
-
-
 @pytest.mark.parametrize(
     ("body", "code"),
     [

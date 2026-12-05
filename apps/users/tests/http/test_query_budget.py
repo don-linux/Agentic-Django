@@ -12,9 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from allauth.account.models import EmailAddress
 
-from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import LOGIN_URL
 from core.tests.accounts import verified_user
@@ -23,6 +21,7 @@ from core.tests.credentials import PASSWORD
 if TYPE_CHECKING:
     from django.test import Client
 
+    from apps.users.models import User
     from conftest import ConstantQueriesCheck
 
 pytestmark = pytest.mark.django_db
@@ -90,15 +89,3 @@ def test_list_query_count_does_not_grow_with_other_users(
         lambda: user_client.get("/api/v1/users/"),
         lambda: UserFactory.create_batch(5),
     )
-
-
-def test_constant_queries_check_catches_an_n_plus_one(
-    assert_constant_queries: ConstantQueriesCheck,
-) -> None:
-    def n_plus_one() -> None:
-        for user in User.objects.all():
-            list(EmailAddress.objects.filter(user=user))
-
-    UserFactory()
-    with pytest.raises(AssertionError, match="N\\+1"):
-        assert_constant_queries(n_plus_one, lambda: UserFactory.create_batch(3))

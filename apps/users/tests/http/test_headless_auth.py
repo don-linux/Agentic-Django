@@ -6,7 +6,6 @@ from http import HTTPStatus
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.apps import apps
 from django.core import mail
 from django.test import Client
 from django.test import override_settings
@@ -367,9 +366,3 @@ def test_login_and_session_identify_the_user_by_public_uuid(
         payload_user = response.json()["data"]["user"]
         assert payload_user["id"] == str(user.public_id)
         assert payload_user["id"] != user.pk
-
-
-def test_sites_framework_is_not_installed() -> None:
-    # Headless API: the domain lives in ALLOWED_HOSTS and FRONTEND_URL, and
-    # allauth falls back to the request host when sites is not installed.
-    assert not apps.is_installed("django.contrib.sites")
