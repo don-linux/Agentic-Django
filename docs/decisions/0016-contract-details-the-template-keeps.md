@@ -42,7 +42,7 @@ Each is kept for the reason given:
   - `ScopedThrottle` counts per user, or per client IP when anonymous.
   - The client IP follows the Django setting `TRUSTED_PROXY_COUNT`, shared with django-axes.
 - **Representation.**
-  - `url` uses `reverse()`, which keeps the script prefix.
+  - `url` is built with `reverse()` and `build_absolute_uri()`.
   - Unknown query parameters are ignored: OpenAPI does not forbid them, and Ninja ignores them too.
 
 ## Consequences

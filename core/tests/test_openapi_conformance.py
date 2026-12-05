@@ -58,8 +58,7 @@ EXAMPLES_PER_OPERATION = 50
 @pytest.fixture
 def caller_token(transactional_db: None) -> str:
     # transactional_db: the WSGI handler sends request_started, which closes the
-    # connection of a test that runs inside a transaction
-    # (apps/users/tests/ninja/test_url_script_prefix.py does the same).
+    # connection of a test that runs inside a transaction.
     return session_token(CALLER)
 
 

@@ -303,7 +303,7 @@ class ReportRunOut(BaseSchema):
 
 
 def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
-    # reverse() keeps the script prefix; build_absolute_uri() adds the host.
+    # build_absolute_uri() adds the host.
     path = reverse("api:reports_get", kwargs={"id": report.public_id})
     return request.build_absolute_uri(path) if request is not None else path
 

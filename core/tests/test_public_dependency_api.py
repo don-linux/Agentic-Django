@@ -27,7 +27,7 @@ ROOT_MODULES = ("manage.py", "conftest.py")
 FIRST_PARTY = {*SOURCES, "conftest", "manage", "__future__"}
 IMPORT_CALLS = {"import_module", "__import__"}
 # Not in Django's reference (docs/ref/): the reference of django.urls documents
-# reverse, reverse_lazy, resolve and get_script_prefix, not these. The admin's
+# reverse, reverse_lazy and resolve, not these. The admin's
 # delete confirmation builds on django.db.models.deletion.Collector, which is
 # not documented either.
 UNDOCUMENTED_MODULES = frozenset(

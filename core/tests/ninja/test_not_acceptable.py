@@ -186,38 +186,6 @@ def test_a_range_with_q_0_is_not_acceptable(
 
 
 @pytest.mark.django_db
-def test_the_route_is_request_path_info_not_request_path(client: Client) -> None:
-    # Served under a prefix (SCRIPT_NAME, or FORCE_SCRIPT_NAME behind a proxy),
-    # request.path starts with it; the route is request.path_info, which URL
-    # resolution uses too. The test Client sets no script prefix; the prefix a
-    # server sets is test_script_prefix_negotiation.py.
-    refused = client.get(
-        "/api/v1/users/me/", headers={"Accept": "text/html"}, SCRIPT_NAME="/app"
-    )
-    assert refused.status_code == HTTPStatus.NOT_ACCEPTABLE
-    assert refused.json() == NOT_ACCEPTABLE
-    not_allowed = client.put("/api/v1/users/me/", SCRIPT_NAME="/app")
-    assert not_allowed.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert not_allowed.json() == {
-        "code": "method_not_allowed",
-        "detail": "Method not allowed",
-    }
-    assert not_allowed["Allow"] == "GET, PATCH, HEAD, OPTIONS"
-
-
-@pytest.mark.django_db
-def test_a_path_that_is_not_a_route_under_a_script_prefix_is_404(
-    client: Client,
-) -> None:
-    # The negative case: under the prefix too, only a route negotiates.
-    response = client.get(
-        "/api/v1/nothing/", headers={"Accept": "text/html"}, SCRIPT_NAME="/app"
-    )
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == NOT_FOUND
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize(
     ("path", "accept", "content_type"),
     [

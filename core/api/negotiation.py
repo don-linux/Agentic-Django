@@ -20,7 +20,6 @@ from django.http import HttpResponse
 from django.http import HttpResponseBase
 from django.http import JsonResponse
 from django.urls import Resolver404
-from django.urls import get_script_prefix
 from django.urls import resolve
 
 from core.api.api import api
@@ -52,8 +51,6 @@ _ROUTE_PARAM = re.compile(r"<(?:[^>:]+:)?([^>]+)>")
 
 
 def _is_api_path(request: HttpRequest) -> bool:
-    # path_info, as URL resolution: under a script prefix (SCRIPT_NAME, or
-    # FORCE_SCRIPT_NAME behind a proxy) request.path starts with the prefix.
     return request.path_info.startswith("/api/v1/")
 
 
@@ -76,13 +73,9 @@ def _openapi_schema(path_prefix: str) -> dict[str, Any]:
 def _operations_by_route() -> dict[str, dict[str, Any]]:
     """OpenAPI path ("/api/v1/users/{id}/") -> {method: operation}.
 
-    Built once per process, on the first request. Under a script prefix
-    (SCRIPT_NAME, or FORCE_SCRIPT_NAME behind a proxy) WSGIHandler sets it for
-    that request, and Ninja's paths start with it, since they come from
-    reverse(). The keys are routes as URL resolution sees them, without the
-    prefix, so the prefix is taken off the API root first.
+    Built once per process, on the first request.
     """
-    root = api.get_root_path({}).removeprefix(get_script_prefix().rstrip("/"))
+    root = api.get_root_path({})
     paths: dict[str, dict[str, Any]] = _openapi_schema(root).get("paths", {})
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
