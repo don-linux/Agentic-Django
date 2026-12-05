@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-22
+- Amended: 2026-12-05 (the async creators were removed: nothing in the template calls them)
 
 ## Context
 
@@ -15,13 +16,13 @@ Django's guide covers this case. Its `UserManager` is meant for models whose fie
 
 ## Decision
 
-`User` extends `AbstractBaseUser` and `PermissionsMixin`, and declares `is_staff`, `is_active` and `date_joined` itself, with `AbstractUser`'s exact options. `UserManager` extends `BaseUserManager` and implements `create_user`, `create_superuser`, `acreate_user` and `acreate_superuser`, all taking the email first. The rule is in [AGENTS.md](../../AGENTS.md#data) and [ARCHITECTURE.md](../ARCHITECTURE.md#layers).
+`User` extends `AbstractBaseUser` and `PermissionsMixin`, and declares `is_staff`, `is_active` and `date_joined` itself, with `AbstractUser`'s exact options. `UserManager` extends `BaseUserManager` and implements `create_user` and `create_superuser`, both taking the email first. It has no async creators: the template has no async code that would call them, and `BaseUserManager` brings none, so a project that needs them writes them on top of `_build_user`. The rule is in [AGENTS.md](../../AGENTS.md#data) and [ARCHITECTURE.md](../ARCHITECTURE.md#layers).
 
 ## Consequences
 
 **What it gives:**
 
-- `create_user`, `create_superuser`, `acreate_user` and `acreate_superuser` all work, with the email first.
+- `create_user` and `create_superuser` work, with the email first.
 - No type-checker suppression on the model or the manager.
 - The manager uses only `BaseUserManager`'s documented API.
 
@@ -32,9 +33,9 @@ Django's guide covers this case. Its `UserManager` is meant for models whose fie
 
 **What to keep in mind:**
 
-- The async creators hash the password on the event loop, as Django's own `UserManager` does. `_build_user` must stay free of queries.
+- An async creator added later hashes the password on the event loop, as Django's own `UserManager` does, so `_build_user` stays free of queries.
 - `is_active` is annotated with its own field type, as the other fields, not with the union django-stubs gives `AbstractBaseUser.is_active` ([typing.md](../typing.md#model-field-annotations)).
-- Do not switch `User` to `AbstractUser` without a new record: the async creators would break.
+- Do not switch `User` to `AbstractUser` without a new record: Django's `username`-shaped creators would come back.
 
 ## Alternatives
 

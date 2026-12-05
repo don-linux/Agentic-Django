@@ -41,8 +41,8 @@ class UserManager(BaseUserManager["User"]):
     """
     The email-login manager that Django's guide writes for a model without username.
 
-    Django's own UserManager expects a `username` field, so its creators, async
-    ones included, cannot build this User (docs/decisions/0010).
+    Django's own UserManager expects a `username` field, so its creators cannot
+    build this User (docs/decisions/0010).
     """
 
     use_in_migrations = True
@@ -70,13 +70,6 @@ class UserManager(BaseUserManager["User"]):
         user.save(using=self._db)
         return user
 
-    async def acreate_user(
-        self, email: str, password: str | None = None, **extra_fields: object
-    ) -> User:
-        user = self._build_user(email, password, **_regular_flags(extra_fields))
-        await user.asave(using=self._db)
-        return user
-
     def create_superuser(
         self, email: str, password: str | None = None, **extra_fields: object
     ) -> User:
@@ -84,21 +77,11 @@ class UserManager(BaseUserManager["User"]):
         user.save(using=self._db)
         return user
 
-    async def acreate_superuser(
-        self, email: str, password: str | None = None, **extra_fields: object
-    ) -> User:
-        user = self._build_user(email, password, **_superuser_flags(extra_fields))
-        await user.asave(using=self._db)
-        return user
-
     def _build_user(
         self, email: str, password: str | None, **extra_fields: object
     ) -> User:
         """
         Return an unsaved user with a normalized email and a hashed password.
-
-        No query here: the async creators run it on the event loop. Hashing blocks
-        the loop for a moment, as it does in Django's own UserManager.
         """
         email = self.normalize_email(email)
         if not email:

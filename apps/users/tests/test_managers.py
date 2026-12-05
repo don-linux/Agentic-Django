@@ -3,7 +3,6 @@ from __future__ import annotations
 from io import StringIO
 
 import pytest
-from asgiref.sync import async_to_sync
 from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.db import IntegrityError
@@ -98,87 +97,6 @@ class TestUserManager:
         assert named.get_short_name() == "Ada Lovelace"
         assert unnamed.get_full_name() == ""
         assert unnamed.get_short_name() == ""
-
-
-@pytest.mark.django_db
-class TestAsyncUserManager:
-    """
-    The async creators, called the way Django's TestCase runs an async test.
-
-    pytest-django runs no `async def` test, and `asyncio.run` would save on another
-    thread and connection, outside the test transaction. See
-    docs/development.md#async-code.
-    """
-
-    def test_acreate_user_normalizes_email_and_stores_password(self) -> None:
-        user = async_to_sync(User.objects.acreate_user)(
-            email="  John.Doe@Example.COM  ",
-            password=PASSWORD,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.email == "john.doe@example.com"
-        assert not stored.is_staff
-        assert not stored.is_superuser
-        assert stored.check_password(PASSWORD)
-
-    @pytest.mark.parametrize("bad_email", ["", "   "])
-    def test_acreate_user_rejects_empty_email(self, bad_email: str) -> None:
-        with pytest.raises(ValueError, match="The given email must be set"):
-            async_to_sync(User.objects.acreate_user)(
-                email=bad_email,
-                password=PASSWORD,
-            )
-
-        assert not User.objects.exists()
-
-    def test_acreate_user_honors_extra_fields(self) -> None:
-        user = async_to_sync(User.objects.acreate_user)(
-            email="staff@example.com",
-            password=PASSWORD,
-            name="Ada",
-            is_staff=True,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.name == "Ada"
-        assert stored.is_staff is True
-        assert stored.is_superuser is False
-
-    def test_acreate_superuser_sets_flags_and_password(self) -> None:
-        user = async_to_sync(User.objects.acreate_superuser)(
-            email="Admin@Example.com",
-            password=PASSWORD,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.email == "admin@example.com"
-        assert stored.is_staff
-        assert stored.is_superuser
-        assert stored.check_password(PASSWORD)
-
-    def test_acreate_superuser_validates_flags_and_rejects_username(self) -> None:
-        acreate_superuser = async_to_sync(User.objects.acreate_superuser)
-        with pytest.raises(ValueError, match="is_staff=True"):
-            acreate_superuser(
-                email="nostaff@example.com",
-                password=PASSWORD,
-                is_staff=False,
-            )
-        with pytest.raises(ValueError, match="is_superuser=True"):
-            acreate_superuser(
-                email="nosuper@example.com",
-                password=PASSWORD,
-                is_superuser=False,
-            )
-        with pytest.raises(TypeError):
-            acreate_superuser(
-                email="extra@example.com",
-                password=PASSWORD,
-                username="ignored",
-            )
-
-        assert not User.objects.exists()
 
 
 @pytest.mark.django_db

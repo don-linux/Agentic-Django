@@ -59,7 +59,7 @@ Model details that the code relies on:
 
 - `public_id` is a UUIDv7: time-ordered, and a client can generate one. `User` builds on `AbstractBaseUser` and `PermissionsMixin` and declares `public_id` itself; it does not inherit `core.models.PublicIdModel`.
 - `Now()` is PostgreSQL's statement timestamp. `save()` reads `updated_at` back through `RETURNING`; `save(update_fields=[])` leaves it untouched. Pass `updated_at` to `QuerySet.update()` when it needs a value other than now.
-- `User` has a single `name` field, because first and last names do not cover names worldwide. `UserManager.normalize_email` NFKC-normalizes, strips and lowercases the whole address, not only the domain. `UserManager` extends `BaseUserManager`; its creators `create_user`, `create_superuser`, `acreate_user` and `acreate_superuser` take the email first, then the password.
+- `User` has a single `name` field, because first and last names do not cover names worldwide. `UserManager.normalize_email` NFKC-normalizes, strips and lowercases the whole address, not only the domain. `UserManager` extends `BaseUserManager`; its creators `create_user` and `create_superuser` take the email first, then the password.
 
 ## Performance
 

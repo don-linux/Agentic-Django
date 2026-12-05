@@ -119,12 +119,10 @@ Query budgets (`django_assert_num_queries`) are measured with the test cache (Lo
 pytest-django runs no `async def` test, and no async pytest plugin is installed. Test async code from a sync test through `asgiref.sync.async_to_sync`, the wrapper Django's own `TestCase` puts around an `async def` test ([Testing asynchronous code](https://docs.djangoproject.com/en/6.1/topics/testing/tools/#testing-asynchronous-code)):
 
 ```python
-user = async_to_sync(User.objects.acreate_user)(
-    email="ada@example.com", password=PASSWORD
-)
+user = async_to_sync(User.objects.aget)(email="ada@example.com")
 ```
 
-Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db` and query budgets behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database. Example: `apps/users/tests/test_managers.py` (`TestAsyncUserManager`).
+Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db` and query budgets behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database.
 
 ### Test layout
 
