@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import subprocess
 from functools import partial
 from typing import Any
 
@@ -10,6 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings.guards import MIN_VALKEY_PASSWORD_LENGTH
 from config.settings.guards import assert_production_valkey
 from core.tests.production_settings import PRODUCTION_ENV
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
 STRONG = "tests-only-valkey-guard-" + "Kq8vN2xR7mPz4wLs9TjB6yHc"
@@ -156,7 +156,7 @@ def test_password_that_would_break_valkey_conf_is_rejected(char: str) -> None:
 
 
 def test_production_refuses_a_quote_in_the_valkey_password() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CACHES",
             env={"VALKEY_PASSWORD": "q" * MIN_VALKEY_PASSWORD_LENGTH + '"x'},
@@ -187,7 +187,7 @@ def test_all_problems_are_reported_together() -> None:
 @pytest.mark.parametrize("variable", ["VALKEY_URL", "VALKEY_PASSWORD"])
 def test_production_does_not_start_without_valkey_settings(variable: str) -> None:
     # No silent fallback to localhost or to an empty password.
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("CACHES", env={variable: None})
 
     assert "ImproperlyConfigured" in excinfo.value.stderr
@@ -197,7 +197,7 @@ def test_production_does_not_start_without_valkey_settings(variable: str) -> Non
 def test_production_module_calls_the_valkey_guard() -> None:
     weak = "weak-valkey-password"
 
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("CACHES", env={"VALKEY_PASSWORD": weak})
 
     assert "ImproperlyConfigured" in excinfo.value.stderr
@@ -206,14 +206,14 @@ def test_production_module_calls_the_valkey_guard() -> None:
 
 
 def test_production_refuses_a_shared_database() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("CACHES", env={"VALKEY_BROKER_DB": "0"})
 
     assert "VALKEY_CACHE_DB and VALKEY_BROKER_DB" in excinfo.value.stderr
 
 
 def test_production_refuses_tls_to_valkey_without_certificate_verification() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CACHES",
             env={"VALKEY_URL": "rediss://valkey.tests.invalid:6380"},
@@ -249,7 +249,7 @@ def test_production_refuses_tls_to_valkey_that_skips_the_host_name_check() -> No
         "?ssl_cert_reqs=required&ssl_check_hostname=False"
     )
 
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("CACHES", env={"VALKEY_URL": url})
 
     stderr = excinfo.value.stderr

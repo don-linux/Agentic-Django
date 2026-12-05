@@ -194,7 +194,9 @@ A test that signs up, logs in or sets a password uses `PASSWORD` from `core/test
 
 ### Production settings loader
 
-Tests that need `config.settings.production` import it in a subprocess (`core/tests/production_settings.py`): `production.py` mutates dicts it shares with `base.py` (for example `DATABASES` and `CACHES`), so importing it in the test process would change the settings the run is using. The subprocess starts without any `DJANGO_*`, `POSTGRES_*`, `ALLAUTH_*`, `SENTRY_*`, `VALKEY_*`, `CELERY_*` or `CORS_*` variable, `FRONTEND_URL` or `DATABASE_URL`, so nothing inherited leaks in.
+Tests that need `config.settings.production` (or another settings module) call `load_settings` in `core/tests/production_settings.py`. It imports a fresh copy of the `config.settings` modules in the test process and puts the old ones back afterwards: `production.py` mutates dicts it shares with `base.py` (for example `DATABASES` and `CACHES`), and a fresh `base.py` gives it new dicts, so the settings the run uses never change. During the import the environment has no `DJANGO_*`, `POSTGRES_*`, `ALLAUTH_*`, `SENTRY_*`, `VALKEY_*`, `CELERY_*` or `CORS_*` variable, `FRONTEND_URL` or `DATABASE_URL`, so nothing inherited leaks in; the old environment comes back afterwards. A refusal raises `SettingsRefusedError`, whose `stderr` is the traceback Python would print.
+
+`run_python` and `load_settings_in_a_new_process` start a new interpreter. Use them only for what changes the whole process: a `SENTRY_DSN` (it initializes the Sentry SDK), `django.setup()` or a management command, a patched import system, or the defaults `manage.py` and `config/__init__.py` write to `os.environ`.
 
 ## Graphify
 

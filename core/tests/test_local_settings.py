@@ -9,6 +9,7 @@ import pytest
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.guards import assert_local_targets
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
@@ -142,7 +143,7 @@ def test_local_settings_accept_loopback_and_compose_service_names() -> None:
 
 
 def test_local_settings_refuse_an_inherited_remote_database_url() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.local",
             "DEBUG",
@@ -162,7 +163,7 @@ def test_local_settings_refuse_an_inherited_remote_database_url() -> None:
 
 
 def test_local_settings_refuse_an_inherited_remote_valkey_url() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.local",
             "DEBUG",
@@ -223,7 +224,7 @@ def test_a_remote_database_from_the_env_file_is_refused(tmp_path: Path) -> None:
         "DATABASE_URL=postgres://ops:secret@db.prod.internal:5432/app\n"
     )
 
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.local",
             "DATABASES",

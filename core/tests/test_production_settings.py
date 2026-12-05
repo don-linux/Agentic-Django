@@ -19,6 +19,7 @@ from config.settings.guards import normalize_host
 from core.tests.guard_values import STRONG_KEY
 from core.tests.guard_values import secrets_guard
 from core.tests.production_settings import BASE_DIR
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
 
@@ -251,7 +252,7 @@ def test_all_problems_are_reported_together() -> None:
 
 
 def test_production_module_calls_the_guard() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("SECRET_KEY", env={"DJANGO_SECRET_KEY": "change-me"})
 
     assert "ImproperlyConfigured" in excinfo.value.stderr
@@ -277,7 +278,7 @@ def test_development_keys_are_marked_insecure(module: str) -> None:
 
 
 def test_production_rejects_shipped_example_hosts() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "ALLOWED_HOSTS",
             env={"DJANGO_ALLOWED_HOSTS": "example.com"},
@@ -286,7 +287,7 @@ def test_production_rejects_shipped_example_hosts() -> None:
 
 
 def test_production_rejects_unset_allowed_hosts() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "ALLOWED_HOSTS",
             env={"DJANGO_ALLOWED_HOSTS": None},
@@ -296,7 +297,7 @@ def test_production_rejects_unset_allowed_hosts() -> None:
 
 
 def test_production_rejects_shipped_csrf_origin() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CSRF_TRUSTED_ORIGINS",
             env={"DJANGO_CSRF_TRUSTED_ORIGINS": "https://example.com"},
@@ -351,7 +352,7 @@ def test_the_image_build_env_passes_the_production_guards() -> None:
 
 
 def test_production_rejects_uppercase_placeholder_secret() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "SECRET_KEY",
             env={"DJANGO_SECRET_KEY": "CHANGE-ME-" * 5},
@@ -360,7 +361,7 @@ def test_production_rejects_uppercase_placeholder_secret() -> None:
 
 
 def test_database_url_placeholder_password_is_rejected() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "DATABASES",
             env={
@@ -383,7 +384,7 @@ def test_database_url_without_a_password_is_allowed() -> None:
 
 
 def test_empty_postgres_password_without_database_url_is_refused() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "DATABASES",
             env={"DATABASE_URL": None, "POSTGRES_PASSWORD": ""},

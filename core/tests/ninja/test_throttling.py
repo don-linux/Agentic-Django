@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
@@ -29,6 +28,7 @@ from core.api.throttling import ScopedThrottle
 from core.api.throttling import UserThrottle
 from core.tests.ninja.support import client_get
 from core.tests.ninja.support import make_api
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
 
@@ -235,7 +235,7 @@ def test_a_zero_rate_or_window_is_refused(rate: str) -> None:
 
 
 def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.base",
             "NINJA_DEFAULT_THROTTLE_RATES",

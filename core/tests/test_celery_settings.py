@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import subprocess
-
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
@@ -9,6 +7,7 @@ from kombu import Connection
 from config import celery_app
 from config.settings.base import build_broker_url
 from config.settings.base import check_task_time_limits
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
@@ -148,7 +147,7 @@ def test_the_smallest_limits_in_order_pass() -> None:
 
 
 def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.base",
             "CELERY_TASK_TIME_LIMIT",

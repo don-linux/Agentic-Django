@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
 from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import run_python
+from core.tests.production_settings import SettingsRefusedError
+from core.tests.production_settings import load_production_settings
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROD_EXAMPLE = BASE_DIR / "docker" / "prod" / ".env.example"
@@ -35,8 +35,8 @@ def _production_env(**overrides: str) -> dict[str, str | None]:
 
 
 def _refusal(env: dict[str, str | None]) -> str:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
-        run_python("import config.settings.production\n", env=env)
+    with pytest.raises(SettingsRefusedError) as excinfo:
+        load_production_settings(env=env)
     assert "ImproperlyConfigured" in excinfo.value.stderr
     return excinfo.value.stderr
 

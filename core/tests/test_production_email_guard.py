@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import subprocess
 from typing import Any
 
 import pytest
@@ -8,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
 
@@ -79,14 +79,14 @@ def test_example_or_broken_values_are_rejected(
 
 
 def test_production_module_calls_the_email_guard() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("MAILERS", env={"FRONTEND_URL": None})
 
     assert "FRONTEND_URL" in excinfo.value.stderr
 
 
 def test_production_rejects_empty_from_email() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "DEFAULT_FROM_EMAIL",
             env={"DJANGO_DEFAULT_FROM_EMAIL": ""},
@@ -95,7 +95,7 @@ def test_production_rejects_empty_from_email() -> None:
 
 
 def test_production_rejects_example_org_from_and_frontend() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "DEFAULT_FROM_EMAIL",
             env={

@@ -6,6 +6,7 @@ import pytest
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.guards import assert_production_celery
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
 
@@ -90,7 +91,7 @@ def test_both_problems_are_reported_together() -> None:
 
 
 def test_production_refuses_the_in_memory_broker() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CELERY_BROKER_URL",
             env={"CELERY_BROKER_URL": "memory://"},
@@ -101,7 +102,7 @@ def test_production_refuses_the_in_memory_broker() -> None:
 
 
 def test_production_refuses_another_broker_without_printing_its_url() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CELERY_BROKER_URL",
             env={
@@ -129,7 +130,7 @@ def test_production_refuses_eager_mode_if_a_setting_ever_turns_it_on() -> None:
 def test_production_refuses_an_explicit_tls_broker_that_does_not_verify() -> None:
     # CELERY_BROKER_URL replaces the URL built from VALKEY_URL, so the guard of
     # VALKEY_URL never sees it.
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CELERY_BROKER_URL",
             env={"CELERY_BROKER_URL": TLS_BROKER_URL},
@@ -155,7 +156,7 @@ def test_production_accepts_an_explicit_tls_broker_that_verifies() -> None:
 def test_production_refuses_an_explicit_tls_broker_that_skips_the_host_name() -> None:
     broker_url = f"{TLS_BROKER_URL}?ssl_cert_reqs=required&ssl_check_hostname=false"
 
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "CELERY_BROKER_URL",
             env={"CELERY_BROKER_URL": broker_url},

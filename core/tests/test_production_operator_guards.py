@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import subprocess
 from typing import Any
 
 import pytest
@@ -12,6 +11,7 @@ from config.settings.guards import assert_production_valkey
 from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
 from core.tests.guard_values import secrets_guard
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
 
@@ -147,7 +147,7 @@ def test_production_module_refuses_operator_mistakes(
     env: dict[str, Any],
     variable: str,
 ) -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings("SECRET_KEY", env=env)
     assert "ImproperlyConfigured" in excinfo.value.stderr
     assert variable in excinfo.value.stderr

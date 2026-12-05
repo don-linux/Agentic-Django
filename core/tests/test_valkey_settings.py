@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import subprocess
-
 import pytest
 from axes.checks import axes_cache_check
 from django.core.exceptions import ImproperlyConfigured
@@ -11,6 +9,7 @@ from config.settings.base import CACHE_KEY_PREFIX
 from config.settings.base import build_valkey_cache
 from config.settings.base import positive_seconds
 from config.settings.base import valkey_url
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
@@ -171,7 +170,7 @@ def test_timeouts_and_database_come_from_the_environment() -> None:
 
 
 def test_a_url_with_credentials_stops_the_settings_import() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.base",
             "CACHES",

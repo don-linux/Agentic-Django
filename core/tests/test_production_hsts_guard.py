@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import subprocess
+from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -8,8 +8,12 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings.guards import HSTS_PRELOAD_MIN_SECONDS
 from config.settings.guards import assert_production_hsts
 from config.settings.guards import silenced_hsts_system_checks
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
+
+if TYPE_CHECKING:
+    import subprocess
 
 YEAR = HSTS_PRELOAD_MIN_SECONDS
 DEFAULT_SECONDS = 60
@@ -88,7 +92,7 @@ def test_production_one_year_keeps_flag_checks_silenced() -> None:
 
 
 def test_production_rejects_preload_at_sixty_seconds() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "SECURE_HSTS_PRELOAD",
             env={"DJANGO_SECURE_HSTS_PRELOAD": "true"},

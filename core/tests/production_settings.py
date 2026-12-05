@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
 import sys
+import traceback
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from collections.abc import Mapping
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -43,12 +47,15 @@ _CLEARED_PREFIXES = (
     "CORS_",
 )
 
-_LOADER = (
-    "import importlib, json, sys\n"
-    "settings = importlib.import_module(sys.argv[1])\n"
-    "values = {name: getattr(settings, name) for name in sys.argv[2:]}\n"
-    "print(json.dumps(values, default=str))\n"
-)
+_SETTINGS_PACKAGE = "config.settings"
+
+
+class SettingsRefusedError(Exception):
+    """A settings module refused to load; `stderr` is the traceback Python prints."""
+
+    def __init__(self, error: BaseException) -> None:
+        self.stderr = "".join(traceback.format_exception(error))
+        super().__init__(self.stderr)
 
 
 def load_production_settings(
@@ -64,22 +71,63 @@ def load_settings(
     env: Mapping[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """
-    Import a settings module in a subprocess and return `names`.
+    Import a fresh copy of a settings module in this process and return `names`.
 
-    The subprocess gets a cleared environment plus PRODUCTION_ENV and `env`; a None
-    value in `env` unsets that variable.
+    The import sees a cleared environment plus PRODUCTION_ENV and `env`; a None
+    value in `env` unsets that variable. Raises SettingsRefusedError when the
+    module refuses the environment.
     See docs/development.md#production-settings-loader.
     """
-    result = run_python(_LOADER, module, *names, env=env)
-    return json.loads(result.stdout)
+    child_env = _child_env(env)
+    if child_env.get("SENTRY_DSN"):
+        msg = "A SENTRY_DSN initializes the Sentry SDK for the process: use run_python."
+        raise ValueError(msg)
+    with _environment(child_env), _fresh_settings_modules():
+        try:
+            settings = importlib.import_module(module)
+        except Exception as error:
+            raise SettingsRefusedError(error) from error
+        values = {name: getattr(settings, name) for name in names}
+    # The JSON round trip gives the values the shape the subprocess loader gave.
+    return json.loads(json.dumps(values, default=str))
 
 
-def run_python(
-    code: str,
-    *args: str,
-    env: Mapping[str, str | None] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run `code` in a fresh interpreter with the environment load_settings uses."""
+@contextmanager
+def _environment(child_env: Mapping[str, str]) -> Generator[None]:
+    saved = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(child_env)
+    try:
+        yield
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+@contextmanager
+def _fresh_settings_modules() -> Generator[None]:
+    # production.py mutates dicts it shares with base.py: a fresh base.py gives it
+    # new dicts, so the settings this run uses are never touched.
+    package = importlib.import_module(_SETTINGS_PACKAGE)
+    saved = {
+        name: module
+        for name, module in sys.modules.items()
+        if name.startswith(f"{_SETTINGS_PACKAGE}.")
+    }
+    saved_attributes = dict(vars(package))
+    for name in saved:
+        del sys.modules[name]
+    try:
+        yield
+    finally:
+        for name in [n for n in sys.modules if n.startswith(f"{_SETTINGS_PACKAGE}.")]:
+            del sys.modules[name]
+        sys.modules.update(saved)
+        vars(package).clear()
+        vars(package).update(saved_attributes)
+
+
+def _child_env(env: Mapping[str, str | None] | None) -> dict[str, str]:
     child_env = {
         key: value
         for key, value in os.environ.items()
@@ -88,7 +136,7 @@ def run_python(
     }
     child_env.update(PRODUCTION_ENV)
     # Local settings read the root .env unless this is empty: the developer's file
-    # must never reach a subprocess test.
+    # must never reach a test.
     child_env["DJANGO_ENV_FILE"] = ""
     # local.py refuses remote hosts unless this is set, and PRODUCTION_ENV names
     # reserved .invalid hosts. The tests of that guard unset it.
@@ -98,10 +146,40 @@ def run_python(
             child_env.pop(key, None)
         else:
             child_env[key] = value
+    return child_env
+
+
+_LOADER = (
+    "import importlib, json, sys\n"
+    "settings = importlib.import_module(sys.argv[1])\n"
+    "values = {name: getattr(settings, name) for name in sys.argv[2:]}\n"
+    "print(json.dumps(values, default=str))\n"
+)
+
+
+def load_settings_in_a_new_process(
+    module: str,
+    *names: str,
+    env: Mapping[str, str | None] | None = None,
+) -> dict[str, Any]:
+    """load_settings in a fresh interpreter, for an environment that sets SENTRY_DSN."""
+    return json.loads(run_python(_LOADER, module, *names, env=env).stdout)
+
+
+def run_python(
+    code: str,
+    *args: str,
+    env: Mapping[str, str | None] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """
+    Run `code` in a fresh interpreter with the environment load_settings uses.
+
+    Only for what changes the whole process, such as initializing Sentry.
+    """
     return subprocess.run(  # noqa: S603
         [sys.executable, "-c", code, *args],
         cwd=BASE_DIR,
-        env=child_env,
+        env=_child_env(env),
         capture_output=True,
         text=True,
         check=True,
