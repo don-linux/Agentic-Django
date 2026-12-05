@@ -34,7 +34,15 @@ def test_adding_a_phone_is_refused_with_400() -> None:
     response = _call("post", "/account/phone", _token())
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["errors"][0]["code"] == "phone_not_supported"
+    # The message sends whoever reads the error to the doc that turns phones on.
+    assert response.json()["errors"] == [
+        {
+            "message": "Phone numbers are not enabled in this template; "
+            "see docs/auth/phone.md.",
+            "code": "phone_not_supported",
+            "param": "phone",
+        }
+    ]
 
 
 def test_a_user_has_no_phone() -> None:
