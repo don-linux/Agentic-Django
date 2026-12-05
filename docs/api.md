@@ -41,7 +41,7 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 - One resource is a bare JSON object; a list is Ninja's page, `{"items", "count"}` ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
 - Every resource exposes its public UUID as `id` (a string). Integer primary keys never leave the server, including `/_allauth/` payloads (`apps.users.adapters.HeadlessAdapter`). Detail URLs use the same UUID (`/api/v1/users/{id}/`); an integer in that position is a plain 404.
-- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0023](decisions/0023-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
+- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
 - Decimals are strings, and declared fields are always present (`null`, never omitted).
 - `Content-Type: application/json`, without a charset parameter: JSON is UTF-8 by definition.
 - Request bodies are `application/json` only: `core.api.parsers.JSONParser.parse_body` answers a non-empty body with another `Content-Type` with 415 `unsupported_media_type` (Ninja itself does not inspect it, [Ninja: request parsers](https://django-ninja.dev/guide/parsers/)), and the schema advertises only JSON. An upload operation takes `File`/`Form` parameters instead of a body, so it accepts multipart ([files.md](files.md#endpoint)).
@@ -53,7 +53,7 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 #### Field types
 
-Ninja validates a request with Pydantic in lax mode (`model_validate` on the parsed JSON), which converts between JSON types: `"1"` or `true` for an integer, `0` for a boolean, a Unix time for a datetime. The schema forbids those values and the conformance test sends them, so request fields use these types ([ADR 0023](decisions/0023-request-fields-validate-strictly.md)):
+Ninja validates a request with Pydantic in lax mode (`model_validate` on the parsed JSON), which converts between JSON types: `"1"` or `true` for an integer, `0` for a boolean, a Unix time for a datetime. The schema forbids those values and the conformance test sends them, so request fields use these types ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)):
 
 | Value | In a request body | In a query parameter | In a response |
 | --- | --- | --- | --- |

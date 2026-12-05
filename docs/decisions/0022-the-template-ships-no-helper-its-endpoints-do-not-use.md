@@ -20,7 +20,7 @@ A project copies the template and keeps its code. Every module the template ship
   - **Files:** no upload helpers and no private storage; the `default` storage is public ([files.md#names](../files.md#names)).
   - **Duplicates:** the service checks and raises `ConflictError`; nothing turns the constraint's `IntegrityError` into a 409 ([api.md#duplicates](../api.md#duplicates), [0018](0018-a-business-rule-never-answers-400.md)).
   - **Caching:** no cached reads and no cached page counts; Valkey holds sessions, throttles, rate limits and the broker ([ARCHITECTURE.md#caching](../ARCHITECTURE.md#caching)).
-  - **Request types:** `UTCDateTime`, `PublicId` and `storable_text`; an integer, a date, a decimal or an integer choice in a request body gets its type with its first field ([api.md#field-types](../api.md#field-types), [0023](0023-request-fields-validate-strictly.md)).
+  - **Request types:** `UTCDateTime`, `PublicId` and `storable_text`; an integer, a date, a decimal or an integer choice in a request body gets its type with its first field ([api.md#field-types](../api.md#field-types), [0017](0017-request-fields-validate-strictly.md)).
 - **The error codes stay.** `gone` (410) and `precondition_failed` (412) stay registered in `core/errors.py` and in the status map of `core/api/exceptions.py`, so an `HttpError(410)` or `HttpError(412)` that a project raises gets the documented body ([api.md#error-codes](../api.md#error-codes)).
 - **The conformance test accepts, for a valid request, what schemathesis accepts,** written out in `core/tests/conformance.py`, and nothing per operation. A project whose operation can answer 410 or 412 accepts that status for that operation ([api.md#contract-conformance](../api.md#contract-conformance)).
 
