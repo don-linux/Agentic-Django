@@ -242,8 +242,9 @@ filterwarnings = [ "error" ]
 [tool.coverage.run]
 branch = true
 # Measure the subprocesses too: the pytest-xdist workers of scripts/check.sh
-# and the settings the tests load in a subprocess. It turns on parallel data
-# files, so scripts/check.sh runs coverage combine before the report.
+# and the few tests that need a new interpreter (run_python). It turns on
+# parallel data files, so scripts/check.sh runs coverage combine before the
+# report. The settings modules load in process, so they are measured too.
 patch = [ "subprocess" ]
 source = [ "apps", "config", "core" ]
 omit = [
@@ -251,11 +252,6 @@ omit = [
   "*/tests/*",
   "config/wsgi.py",
   "manage.py",
-  # Never imported by the test settings; covered by the production image checks
-  # and the subprocess tests in core/tests/production_settings.py.
-  "config/settings/_env_file.py",
-  "config/settings/local.py",
-  "config/settings/production.py",
 ]
 
 [tool.coverage.report]
