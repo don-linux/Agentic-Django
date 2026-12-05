@@ -28,7 +28,7 @@ def _run(
 ) -> tuple[HttpRequest, HttpResponseBase, str]:
     seen: dict[str, str] = {}
 
-    def view(request: HttpRequest) -> HttpResponse:
+    def view(_request: HttpRequest) -> HttpResponse:
         seen["during"] = request_id_var.get()
         return HttpResponse("ok")
 

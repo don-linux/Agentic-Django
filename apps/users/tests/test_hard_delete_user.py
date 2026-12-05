@@ -114,7 +114,7 @@ def test_noinput_without_a_matching_email_deletes_nothing(
 def test_rows_added_after_the_preview_stop_the_delete() -> None:
     user = _user_with_history()
 
-    def confirm_after_a_new_row(prompt: str) -> str:
+    def confirm_after_a_new_row(_prompt: str) -> str:
         # A row that cascades from the user appears while the operator reads.
         EmailAddress.objects.create(user=user, email="late@example.com")
         return EMAIL
@@ -188,9 +188,8 @@ def protected_email_addresses(
 
 
 @pytest.mark.parametrize("protected_email_addresses", [ProtectedError], indirect=True)
-def test_protected_rows_stop_the_delete(
-    protected_email_addresses: type[Exception],
-) -> None:
+@pytest.mark.usefixtures("protected_email_addresses")
+def test_protected_rows_stop_the_delete() -> None:
     # PROTECT raises ProtectedError, RESTRICT raises RestrictedError (which
     # is not a subclass of it); both keep the user.
     user = _user_with_history()

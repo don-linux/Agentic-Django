@@ -49,7 +49,7 @@ def _pending(payload: dict[str, Any], flow_id: str) -> bool:
 
 @pytest.fixture
 def smtp_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail(self: EmailBackend, messages: object) -> int:
+    def fail(_backend: EmailBackend, _messages: object) -> int:
         msg = "Connection unexpectedly closed"
         raise smtplib.SMTPServerDisconnected(msg)
 
@@ -71,8 +71,8 @@ def _signup(client: Client, email: str = "smtp@example.com") -> dict:
     return response.json()
 
 
+@pytest.mark.usefixtures("smtp_down")
 def test_signup_survives_an_smtp_failure(
-    smtp_down: None,
     caplog: pytest.LogCaptureFixture,
     client: Client,
 ) -> None:
@@ -85,8 +85,8 @@ def test_signup_survives_an_smtp_failure(
     assert "account/email/" in caplog.text
 
 
+@pytest.mark.usefixtures("smtp_down")
 def test_password_reset_survives_an_smtp_failure(
-    smtp_down: None,
     caplog: pytest.LogCaptureFixture,
     client: Client,
 ) -> None:
@@ -110,7 +110,7 @@ def test_an_smtp_failure_log_leaves_out_the_recipient(
     caplog: pytest.LogCaptureFixture,
     client: Client,
 ) -> None:
-    def refuse(self: EmailBackend, messages: list[mail.EmailMessage]) -> int:
+    def refuse(_backend: EmailBackend, messages: list[mail.EmailMessage]) -> int:
         raise smtplib.SMTPRecipientsRefused(
             dict.fromkeys(messages[0].to, (550, b"mailbox unavailable"))
         )
@@ -126,13 +126,13 @@ def test_an_smtp_failure_log_leaves_out_the_recipient(
     assert all(record.exc_info is None for record in caplog.records)
 
 
+@pytest.mark.usefixtures("no_confirm_email_limit")
 def test_verification_code_can_be_resent(
     monkeypatch: pytest.MonkeyPatch,
-    no_confirm_email_limit: None,
     client: Client,
 ) -> None:
     with monkeypatch.context() as patch:
-        patch.setattr(EmailBackend, "send_messages", lambda self, messages: 0)
+        patch.setattr(EmailBackend, "send_messages", lambda _backend, _messages: 0)
         token = _signup(client)["meta"]["session_token"]
 
     response = client.post(RESEND_URL, HTTP_X_SESSION_TOKEN=token)
@@ -141,9 +141,8 @@ def test_verification_code_can_be_resent(
     assert len(mail.outbox) == 1
 
 
-def test_resends_are_capped_and_login_starts_a_new_flow(
-    no_confirm_email_limit: None,
-) -> None:
+@pytest.mark.usefixtures("no_confirm_email_limit")
+def test_resends_are_capped_and_login_starts_a_new_flow() -> None:
     client = Client()
     token = _signup(client, "capped@example.com")["meta"]["session_token"]
 

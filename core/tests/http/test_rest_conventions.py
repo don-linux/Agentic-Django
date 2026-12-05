@@ -22,7 +22,7 @@ pytestmark = pytest.mark.django_db
 
 
 @cache_control(max_age=60, private=True)
-def _cached(request: HttpRequest) -> HttpResponse:
+def _cached(_request: HttpRequest) -> HttpResponse:
     return HttpResponse("{}", content_type="application/json")
 
 

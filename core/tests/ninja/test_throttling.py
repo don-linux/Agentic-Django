@@ -295,7 +295,8 @@ def _explicit_rate_client(scope: str):
 
 
 @pytest.mark.django_db
-def test_scoped_throttle_is_429_after_the_rate(user: User) -> None:
+@pytest.mark.usefixtures("user")
+def test_scoped_throttle_is_429_after_the_rate() -> None:
     client = _explicit_rate_client("g-scope-ip")
     ip = {"REMOTE_ADDR": "198.51.100.21"}
     for _ in range(2):

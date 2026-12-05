@@ -204,7 +204,7 @@ def test_seed_dev_rolls_back_users_when_an_app_hook_fails(
     )
     monkeypatch.setattr(
         "apps.users.management.commands.seed_dev.importlib.import_module",
-        lambda name: type("Seed", (), {"seed_dev": staticmethod(boom)}),
+        lambda _name: type("Seed", (), {"seed_dev": staticmethod(boom)}),
     )
 
     with pytest.raises(RuntimeError, match="hook failed"):

@@ -56,7 +56,7 @@ def test_the_renderer_refuses_non_finite_numbers(rf, value: float) -> None:
 def test_json_parser_lets_request_data_too_big_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def boom(self):
+    def boom(_request):
         raise RequestDataTooBig
 
     monkeypatch.setattr(HttpRequest, "body", property(boom))

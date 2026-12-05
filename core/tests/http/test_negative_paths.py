@@ -89,8 +89,9 @@ def test_expired_session_token_is_401() -> None:
         ("page=1001", "page", "less_than_equal"),
     ],
 )
+@pytest.mark.usefixtures("user")
 def test_users_list_rejects_a_malformed_page_or_page_size(
-    user: User, user_client: Client, query: str, field: str, code: str
+    user_client: Client, query: str, field: str, code: str
 ) -> None:
     response = user_client.get(f"/api/v1/users/?{query}")
 
@@ -101,8 +102,9 @@ def test_users_list_rejects_a_malformed_page_or_page_size(
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("user")
 def test_users_list_cuts_a_page_size_above_100_and_empties_past_the_last_page(
-    user: User, user_client: Client
+    user_client: Client,
 ) -> None:
     listed = user_client.get("/api/v1/users/?page_size=101")
     past_the_end = user_client.get("/api/v1/users/?page=2")

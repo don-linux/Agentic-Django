@@ -31,11 +31,11 @@ if TYPE_CHECKING:
 INTERNAL_DETAIL = "internal state: replica db-2 unreachable"
 
 
-def _boom(request: HttpRequest) -> HttpResponse:
+def _boom(_request: HttpRequest) -> HttpResponse:
     raise RuntimeError(INTERNAL_DETAIL)
 
 
-def _forbidden(request: HttpRequest) -> HttpResponse:
+def _forbidden(_request: HttpRequest) -> HttpResponse:
     raise PermissionDenied
 
 
