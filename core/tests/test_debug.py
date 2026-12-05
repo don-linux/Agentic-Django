@@ -29,6 +29,8 @@ def test_cache_options_hide_the_password_and_keep_the_location() -> None:
     )
 
     assert cleansed["default"]["LOCATION"] == LOCATION
+    # Lowercase, as build_valkey_cache writes it: the match ignores case.
+    assert VALKEY_SECRET not in repr(cleansed)
 
 
 def test_safe_settings_never_contain_the_valkey_password(settings: Settings) -> None:
