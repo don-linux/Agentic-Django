@@ -464,17 +464,25 @@ def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"
 
 
+def _workflow_service_images(service: str) -> set[str]:
+    """The image of `service` in every job of every workflow that runs one."""
+    images = set()
+    for path in sorted((BASE_DIR / ".github/workflows").glob("*.yml")):
+        workflow = _load(str(path.relative_to(BASE_DIR)))
+        for job in workflow["jobs"].values():
+            container = job.get("services", {}).get(service)
+            if container is not None:
+                images.add(container["image"])
+    return images
+
+
 def test_the_valkey_image_is_the_same_everywhere(
     production: dict[str, Any],
     development: dict[str, Any],
 ) -> None:
     # Dependabot updates the compose files but not service images in workflows.
     images = {production["valkey"]["image"], development["valkey"]["image"]}
-    workflow = _load(".github/workflows/ci.yml")
-    for job in workflow["jobs"].values():
-        valkey = job.get("services", {}).get("valkey")
-        if valkey is not None:
-            images.add(valkey["image"])
+    images |= _workflow_service_images("valkey")
 
     assert len(images) == 1
     assert "@sha256:" in images.pop()
@@ -508,11 +516,7 @@ def test_the_postgres_image_is_the_same_everywhere(
 ) -> None:
     # Dependabot updates the compose files but not service images in workflows.
     images = {production["postgres_db"]["image"], development["postgres_db"]["image"]}
-    workflow = _load(".github/workflows/ci.yml")
-    for job in workflow["jobs"].values():
-        postgres = job.get("services", {}).get("postgres")
-        if postgres is not None:
-            images.add(postgres["image"])
+    images |= _workflow_service_images("postgres")
 
     assert len(images) == 1
     assert "@sha256:" in images.pop()
