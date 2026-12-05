@@ -163,15 +163,26 @@ def test_an_explicit_version_reaches_valkey(
     valkey.set("counter", COUNTER_START, None, version=2)
     assert valkey.touch("counter", ONE_MINUTE, version=2) is True
     assert valkey.incr("counter", version=2) == COUNTER_START + 1
+    assert valkey.add("added", "v2", ONE_MINUTE, version=2) is True
+    valkey.set_many({"many": "v2"}, ONE_MINUTE, version=2)
     valkey.set("plain", "v1", ONE_MINUTE)
+    valkey.set("gone", "v1", ONE_MINUTE)
+    valkey.set("gone", "v2", ONE_MINUTE, version=2)
+    assert valkey.delete("gone", version=2) is True
 
     assert valkey.get("strict", version=2) == "v2"
-    assert valkey.get("counter", version=2) == COUNTER_START + 1
+    assert valkey.get_many(["counter", "added", "many", "gone"], version=2) == {
+        "counter": COUNTER_START + 1,
+        "added": "v2",
+        "many": "v2",
+    }
+    assert valkey.has_key("added", version=2) is True
     ttl = valkey_client.ttl(valkey.make_key("counter", version=2))
     assert _close_to(ttl, ONE_MINUTE)
     # Each version is a key of its own.
-    assert valkey.get("strict") is None
-    assert valkey.get("counter") is None
+    assert valkey.get_many(["strict", "counter", "added", "many"]) == {}
+    assert valkey.has_key("added") is False
+    assert valkey.get("gone") == "v1"
     assert valkey.get("plain") == "v1"
     assert valkey.get("plain", version=2) is None
 
