@@ -67,6 +67,15 @@ def test_reseeding_saves_a_new_password_and_the_flags_in_one_update() -> None:
 
 
 @override_settings(DEBUG=True)
+def test_seeding_without_a_password_uses_the_documented_one() -> None:
+    # The Bruno seed environment signs in with it (docs/development.md#bruno).
+    call_command("seed_dev", verbosity=0)
+
+    user = User.objects.get(email="user@example.com")
+    assert user.check_password("dev-password-123")
+
+
+@override_settings(DEBUG=True)
 def test_seed_dev_is_idempotent() -> None:
     _seed()
     _seed()
