@@ -75,13 +75,15 @@ def test_the_valkey_password_never_goes_in_the_arguments(
 
 @pytest.mark.parametrize(
     ("password", "maxmemory"),
+    # One row per alternative of the two case guards in the command: drop an
+    # alternative, and only its row gets its value into valkey.conf.
     [
-        ("line\nfeed" + "x" * 40, "256mb"),
-        ('quote"' + "x" * 40, "256mb"),
-        ("back\\slash" + "x" * 40, "256mb"),
-        ("carriage\rreturn" + "x" * 40, "256mb"),
-        ("x" * 43, "256mb\nbind 0.0.0.0"),
-        ("x" * 43, ""),
+        ("line\nfeed" + "x" * 40, "256mb"),  # *"${nl}"*
+        ('quote"' + "x" * 40, "256mb"),  # *'"'*
+        ("back\\slash" + "x" * 40, "256mb"),  # *'\'*
+        ("carriage\rreturn" + "x" * 40, "256mb"),  # *"${cr}"*
+        ("x" * 43, "256mb\nbind 0.0.0.0"),  # *[!0-9A-Za-z]*
+        ("x" * 43, ""),  # ""
     ],
 )
 def test_valkey_refuses_values_that_would_rewrite_its_config(
