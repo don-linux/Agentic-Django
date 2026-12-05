@@ -200,7 +200,7 @@ An item from request validation carries Pydantic's error type as `code` and its 
 
 ## Domain errors
 
-Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError` or its subclass `ConflictError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0024](decisions/0024-a-business-rule-never-answers-400.md)):
+Services reject a request that breaks a business rule by raising `core.exceptions.ApplicationError` or its subclass `ConflictError`. A request that reaches a service already matched the schema, so a broken rule is never a 400, which says the request does not match the contract ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)):
 
 - **409** by default: a conflict with the stored data, such as stock that is not enough or an order that already shipped. `ConflictError` is always 409.
 - **403** for a caller who may see the object but not change it ([Permissions](#permissions-and-public-endpoints)), **404** to hide one.
@@ -221,7 +221,7 @@ The handler also maps Django `ValidationError` (including `full_clean()`) to `40
 
 ### Duplicates
 
-A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0024](decisions/0024-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`:
+A unique value that is already used is a conflict with the stored data, not an invalid request: it is a 409, never the 400 that `full_clean()` gives. The schema cannot say that a value must be unused, so a 400 would reject a request the schema allows; the conformance test reports that (ST202), and schemathesis accepts a 409 for it ([ADR 0018](decisions/0018-a-business-rule-never-answers-400.md)). The service checks the value inside its transaction, before `full_clean()`, and raises the registered `already_exists` with the field in `extra`:
 
 ```python
 from core.exceptions import ConflictError
