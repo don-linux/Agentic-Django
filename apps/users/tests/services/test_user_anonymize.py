@@ -36,7 +36,8 @@ def test_anonymize_erases_personal_data_and_keeps_the_row() -> None:
     user.save(update_fields=["last_login"])
     bystander = UserFactory(last_login=user.last_login)
 
-    user_anonymize(user=user)
+    # A service returns the instance it wrote (docs/ARCHITECTURE.md).
+    assert user_anonymize(user=user) is user
 
     user.refresh_from_db()
     assert user.public_id == public_id
