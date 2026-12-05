@@ -64,7 +64,7 @@ The `bruno` job migrates a fresh database, runs `seed_dev` with the local settin
 
 ## Mutation testing
 
-`mutmut.yml` runs only on `workflow_dispatch` (Actions > Mutmut > Run workflow), never on a push, a pull request or a schedule, and gates nothing: it runs `scripts/check.sh mutmut` over the whole template and lists the surviving mutants in the log. The job has the PostgreSQL and Valkey services, images and environment of the `test` job, and a 60-minute limit; a full run took 14 minutes on 12 local cores, and the runner has 4. How to read the results: [development.md#mutation-testing](development.md#mutation-testing).
+`mutmut.yml` runs only on `workflow_dispatch` (Actions > Mutmut > Run workflow), never on a push, a pull request or a schedule, and gates nothing: it runs `scripts/check.sh mutmut` over the whole template and lists the surviving mutants in the log. The job has the PostgreSQL and Valkey services, images and environment of the `test` job, and a 60-minute limit; a full run took 13 minutes on 12 local cores, and the runner has 4. How to read the results: [development.md#mutation-testing](development.md#mutation-testing).
 
 ## Required checks
 
