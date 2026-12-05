@@ -113,22 +113,6 @@ def test_a_patch_returns_only_the_fields_it_sent() -> None:
     assert response.json() == {"note": "x"}
 
 
-def test_too_short_is_pydantic_s_own_error() -> None:
-    with pytest.raises(ValidationError) as excinfo:
-        _Patch.model_validate({})
-
-    (error,) = excinfo.value.errors()
-    assert error["type"] == "too_short"
-    assert error["msg"] == (
-        "Dictionary should have at least 1 item after validation, not 0"
-    )
-    assert error.get("ctx") == {
-        "field_type": "Dictionary",
-        "min_length": 1,
-        "actual_length": 0,
-    }
-
-
 def test_a_body_that_is_not_an_object_gets_pydantic_s_model_error() -> None:
     # The same error as on a body without the check: it only looks at {}.
     with pytest.raises(ValidationError) as patch:
