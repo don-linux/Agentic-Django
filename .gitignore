@@ -188,3 +188,6 @@ credentials.json
 
 # Python sdists and wheels (uv build)
 /dist/
+
+# Node packages from npm install (Bruno and markdownlint skip them too)
+node_modules/

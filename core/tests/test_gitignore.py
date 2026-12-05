@@ -44,6 +44,8 @@ CACHES = (
     ".ruff_cache/0.15.0/state",
     # uv build writes sdists and wheels here.
     "dist/project-0.1.0.tar.gz",
+    # npm install writes packages here.
+    "node_modules/.package-lock.json",
 )
 
 
