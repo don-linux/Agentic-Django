@@ -2,7 +2,14 @@
 
 Irreversible: the personal data is erased and the row stays, so everything that points at the user keeps working. This is the recommended answer to an erasure request.
 
-Code: `apps.users.services.user_anonymize(user=...)`, in one transaction. It:
+An operator runs it with the user's public id, and confirms with the user's email:
+
+```bash
+python manage.py anonymize_user <public_id>                                # prompts for the email
+python manage.py anonymize_user <public_id> --noinput --confirm <email>
+```
+
+The command calls `apps.users.services.user_anonymize(user=...)`, which runs in one transaction. It:
 
 1. Deactivates the user ([deactivate.md](deactivate.md)), which signs them out everywhere.
 2. Replaces the email in the Django admin history (`admin.LogEntry.object_repr`) of the user, its allauth email addresses and its MFA authenticators, with `user_scrub_admin_history`.
