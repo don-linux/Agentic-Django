@@ -46,6 +46,8 @@ CACHES = (
     "dist/project-0.1.0.tar.gz",
     # npm install writes packages here.
     "node_modules/.package-lock.json",
+    # mutmut run copies the source and its results here.
+    "mutants/core/errors.py",
 )
 
 

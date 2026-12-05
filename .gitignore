@@ -191,3 +191,6 @@ credentials.json
 
 # Node packages from npm install (Bruno and markdownlint skip them too)
 node_modules/
+
+# The mutated copy mutmut runs the tests in (scripts/check.sh mutmut)
+mutants/
