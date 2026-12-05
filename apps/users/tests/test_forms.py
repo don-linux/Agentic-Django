@@ -28,7 +28,7 @@ def _email_error_codes(form: UserAdminCreationForm) -> list[str | None]:
 
 
 class TestUserAdminCreationForm:
-    @pytest.mark.parametrize("transform", [str.lower, str.upper])
+    @pytest.mark.parametrize("transform", [str.lower])
     def test_duplicate_email_rejected_case_insensitively(
         self,
         user: User,

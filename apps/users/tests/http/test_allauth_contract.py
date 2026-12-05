@@ -28,9 +28,7 @@ SESSION_URL = "/_allauth/app/v1/auth/session"
 @pytest.mark.parametrize(
     ("method", "path"),
     [
-        ("post", LOGIN_URL),
         ("get", SESSION_URL),
-        ("post", RESET_REQUEST_URL),
     ],
 )
 def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(

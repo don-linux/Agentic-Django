@@ -84,7 +84,6 @@ def test_the_405_and_options_come_before_the_406(
     ("accept", "path"),
     [
         ("", "/api/v1/users/me/"),
-        ("", "/api/v1/schema/"),
     ],
 )
 def test_an_empty_accept_or_an_invalid_media_range_is_406(

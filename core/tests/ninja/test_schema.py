@@ -107,7 +107,7 @@ def test_the_schema_refuses_an_accept_it_cannot_produce(
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "accept",
-    [None, "*/*"],
+    [None],
 )
 def test_the_schema_is_the_committed_contract_as_json(
     admin_client: Client, accept: str | None

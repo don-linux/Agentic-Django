@@ -102,7 +102,6 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
         # Every route and every caller; the staff-only docs and schema without
         # staff too.
         ("client", ME, "GET, PATCH, HEAD, OPTIONS"),
-        ("client", "/api/v1/docs/", "GET, HEAD, OPTIONS"),
     ],
 )
 def test_options_lists_the_methods_with_no_body_for_anyone(

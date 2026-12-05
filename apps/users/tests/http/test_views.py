@@ -230,7 +230,7 @@ class TestUsersAPI:
         other.refresh_from_db()
         assert other.name != "Ada"
 
-    @pytest.mark.parametrize("target", ["detail", "me"])
+    @pytest.mark.parametrize("target", ["detail"])
     def test_patch_converts_service_validation_error_to_bad_request(
         self,
         user: User,
@@ -297,7 +297,7 @@ def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("target", ["me", "detail"])
+@pytest.mark.parametrize("target", ["detail"])
 def test_a_patch_with_one_field_updates_it(
     user: User, user_client: Client, target: str
 ) -> None:

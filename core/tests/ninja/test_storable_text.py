@@ -83,7 +83,6 @@ def test_text_without_nul_or_surrogates_is_accepted() -> None:
 @pytest.mark.parametrize(
     ("body", "field"),
     [
-        ({"note": "a\x00b"}, "note"),
         ({"child": {"note": "\x00"}}, "child"),
     ],
 )

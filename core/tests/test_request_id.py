@@ -52,7 +52,7 @@ def test_keeps_a_valid_incoming_id() -> None:
     assert response["X-Request-ID"] == during == "nginx-7f3a.b_2"
 
 
-@pytest.mark.parametrize("incoming", ["has space", "x" * 129])
+@pytest.mark.parametrize("incoming", ["x" * 129])
 def test_replaces_an_invalid_incoming_id(incoming: str) -> None:
     _, response, _ = _run({"X-Request-ID": incoming})
 

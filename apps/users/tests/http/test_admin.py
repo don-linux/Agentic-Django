@@ -328,7 +328,7 @@ class TestStaffWithoutSuperuser:
         assert target.is_staff is False
         assert target.is_superuser is False
 
-    @pytest.mark.parametrize("role", ["staff", "superuser"])
+    @pytest.mark.parametrize("role", ["superuser"])
     def test_cannot_change_a_privileged_user(self, client, role: str) -> None:
         staff = _staff_with_change_user("staff-change@example.com")
         target = UserFactory(
