@@ -62,6 +62,12 @@ def test_noinput_with_the_email_deletes_the_user_and_its_cascade() -> None:
     assert "admin.LogEntry: 1" in output
 
 
+def test_a_malformed_public_id_is_refused() -> None:
+    # argparse reads it as a UUID, so the lookup never sees a malformed value.
+    with pytest.raises(CommandError, match="invalid UUID value: 'not-a-uuid'"):
+        _run("not-a-uuid", "--noinput")
+
+
 def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     user = _user_with_history()
     staff = UserFactory(is_staff=True)
@@ -85,13 +91,22 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     )
 
 
-@pytest.mark.parametrize("confirm", ["", "someone@example.com"])
-def test_noinput_without_a_matching_email_deletes_nothing(confirm: str) -> None:
+@pytest.mark.parametrize(
+    "args",
+    [
+        # No --confirm at all: its default matches no email.
+        ("--noinput",),
+        ("--no-input", "--confirm", "someone@example.com"),
+    ],
+)
+def test_noinput_without_a_matching_email_deletes_nothing(
+    args: tuple[str, ...],
+) -> None:
     user = _user_with_history()
 
     # The preview deletes in a transaction that rolls back: the rows stay.
     with pytest.raises(CommandError, match="nothing deleted"):
-        _run(str(user.public_id), "--noinput", "--confirm", confirm)
+        _run(str(user.public_id), *args)
 
     assert User.objects.filter(pk=user.pk).exists()
     assert EmailAddress.objects.filter(user=user).count() == 1
