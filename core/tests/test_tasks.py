@@ -236,7 +236,7 @@ def real_broker() -> Iterator[Callable[[str], None]]:
             "socket_keepalive": True,
         }
         # The production publish retry policy stays: it is what bounds the
-        # request (test_publishing_gives_up_after_two_quick_retries).
+        # request.
 
     # Celery keeps its broker pools from the first publish: the test gets fresh
     # ones for its broker, and the suite gets its own back afterwards.

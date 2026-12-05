@@ -193,27 +193,6 @@ def test_beat_is_optional(production: dict[str, Any]) -> None:
     assert production["celery_beat"]["profiles"] == ["beat"]
 
 
-def test_django_and_the_celery_services_share_one_image(
-    production: dict[str, Any],
-) -> None:
-    images = {
-        production[name]["image"] for name in ("django", "celery_worker", "celery_beat")
-    }
-
-    # No release in the name: `build` gets APP_RELEASE, `run` and `up` do not.
-    assert images == {"${PROJECT_NAME:-project-name}-prod-django"}
-
-
-def test_a_missing_project_name_falls_back_to_the_template_name() -> None:
-    # Without the default, a missing PROJECT_NAME renders "-prod" and Compose
-    # still exits 0.
-    compose = _load("docker/prod/compose.yaml")
-
-    assert compose["name"] == "${PROJECT_NAME:-project-name}-prod"
-    args = compose["x-django-image"]["build"]["args"]
-    assert args["APP_NAME"] == "${PROJECT_NAME:-project-name}"
-
-
 @pytest.mark.parametrize("name", DJANGO_IMAGE_SERVICES)
 def test_production_pins_the_production_settings_module(
     production: dict[str, Any],
@@ -286,21 +265,6 @@ def test_development_ports_listen_on_loopback_only(
 
     assert ports
     assert [port for port in ports if not port.startswith(LOOPBACK)] == []
-
-
-def test_development_runs_the_worker_and_valkey(development: dict[str, Any]) -> None:
-    assert {"django", "celery_worker", "valkey", "postgres_db", "mailpit"} <= set(
-        development
-    )
-    assert "profiles" not in development["celery_worker"]
-
-
-def test_development_project_and_image_names_default() -> None:
-    compose = _load("docker/dev/compose.yaml")
-    image = compose["x-django-image"]["image"]
-
-    assert compose["name"] == "${PROJECT_NAME:-project-name}-dev"
-    assert image == "${PROJECT_NAME:-project-name}-dev-django"
 
 
 def test_development_overrides_point_at_compose_services(

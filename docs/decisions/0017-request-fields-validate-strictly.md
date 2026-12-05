@@ -33,7 +33,7 @@ The template ships a type only for a field that one of its endpoints or checks h
 ## Consequences
 
 - A value without a time zone is a 400: the server never guesses a zone.
-- No endpoint the template ships has an integer, number, boolean, decimal, choice, date, datetime or UUID in a request body, so the contract and `tests/http/` do not change. `core/tests/ninja/test_representation.py` sends each shipped type the values lax mode would take.
+- No endpoint the template ships has an integer, number, boolean, decimal, choice, date, datetime or UUID in a request body, so the contract and `tests/http/` do not change. The first field of each type comes with its tests ([cookbook/request-types.md](../cookbook/request-types.md#tests-to-write-with-it)).
 - A new field with a lax type fails the conformance test with ST201. The fix is a strict type, never an exception in the test.
 
 ## Alternatives

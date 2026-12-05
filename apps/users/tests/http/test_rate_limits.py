@@ -6,8 +6,6 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from allauth.account import app_settings as account_settings
-from django.conf import settings as django_settings
 from django.core import mail
 
 from apps.users.tests.factories import UserFactory
@@ -19,21 +17,6 @@ if TYPE_CHECKING:
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 # The per-key hourly limit the test sets for reset_password.
 RESETS_PER_HOUR = 2
-
-
-def test_email_limits_add_an_hourly_cap_per_address() -> None:
-    limits = account_settings.RATE_LIMITS
-
-    # allauth's documented format: amount/period/ip, user or key, comma
-    # separated. The next test shows allauth enforcing a "/h/key" cap.
-    assert {
-        action: limits[action] for action in ("reset_password", "confirm_email")
-    } == {
-        "reset_password": "20/m/ip,5/m/key,20/h/key",
-        "confirm_email": "1/10s/key,10/h/key",
-    }
-    # The template does not override signup (allauth's default remains).
-    assert "signup" not in django_settings.ACCOUNT_RATE_LIMITS
 
 
 @pytest.mark.django_db

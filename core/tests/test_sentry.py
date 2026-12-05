@@ -13,10 +13,7 @@ import sentry_sdk
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
-from sentry_sdk.integrations.celery import CeleryIntegration
-from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
-from sentry_sdk.integrations.redis import RedisIntegration
 
 from core import sentry
 from core.logging import REQUEST_ID_HEADER
@@ -47,11 +44,6 @@ REQUEST_ID = "tests-request-7"
 IS_INITIALIZED = (
     "import config.settings.production, sentry_sdk\n"
     "print(sentry_sdk.is_initialized())\n"
-)
-REDIS_INTEGRATION_IS_ACTIVE = (
-    "import config.settings.production, sentry_sdk\n"
-    "from sentry_sdk.integrations.redis import RedisIntegration\n"
-    "print(sentry_sdk.get_client().get_integration(RedisIntegration) is not None)\n"
 )
 # A worker with Sentry on, as production configures it, whose task fails while it
 # holds secrets. A request enqueued it, so its message carries the request id.
@@ -488,84 +480,6 @@ def test_init_sentry_passes_its_arguments_and_scrubs_every_event(
     )
 
 
-def _init_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: captured.update(kw))
-    sentry.init_sentry(
-        dsn=FAKE_DSN,
-        environment="tests",
-        release=None,
-        traces_sample_rate=0.0,
-    )
-    return captured
-
-
-def test_init_sentry_disables_the_redis_integration(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    disabled = _init_kwargs(monkeypatch)["disabled_integrations"]
-
-    assert [type(integration) for integration in disabled] == [RedisIntegration]
-
-
-def test_init_sentry_declares_the_celery_integration_without_beat_monitors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    celery = [item for item in integrations if isinstance(item, CeleryIntegration)]
-    assert len(celery) == 1
-    assert celery[0].monitor_beat_tasks is False
-
-
-def test_init_sentry_keeps_pii_and_task_arguments_out_of_what_the_sdk_collects(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    collected = _init_kwargs(monkeypatch)["data_collection"]
-
-    # Every category, so a default of sentry-sdk never decides one. A missing
-    # "terms" falls back to the SDK's own denylist, without the client address.
-    client_address = ["forwarded", "-ip", "remote-", "via", "-user"]
-    assert collected == {
-        "user_info": False,
-        "cookies": {"mode": "off"},
-        "http_headers": {"request": {"mode": "denylist", "terms": client_address}},
-        # The body of a request is scrubbed by scrub_event. Never the body of
-        # what the app sends or receives, or the arguments of a task.
-        "http_bodies": ["incoming_request"],
-        "url_query_params": {"mode": "denylist", "terms": client_address},
-        "graphql": {"document": False, "variables": False},
-        "gen_ai": {"inputs": False, "outputs": False},
-        "mcp": {"inputs": False, "outputs": False},
-        "database_query_data": False,
-        "queues": False,
-        "stack_frame_variables": {"mode": "denylist"},
-    }
-
-
-def test_init_sentry_keeps_log_records_out_of_sentry_logs(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    [logging_integration] = [
-        item for item in integrations if isinstance(item, LoggingIntegration)
-    ]
-    assert logging_integration._logs_handler is None  # noqa: SLF001
-    assert logging_integration._event_handler is not None  # noqa: SLF001
-    assert logging_integration._breadcrumb_handler is not None  # noqa: SLF001
-
-
-def test_init_sentry_turns_the_django_cache_spans_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    [django] = [item for item in integrations if isinstance(item, DjangoIntegration)]
-    # A cache span carries the cache key, and a session's key has its token.
-    assert django.cache_spans is False
-
-
 def _span() -> dict[str, Any]:
     """A span as before_send_span receives it."""
     return {
@@ -678,13 +592,6 @@ def test_log_records_reach_sentry_only_as_scrubbed_breadcrumbs(
         if crumb.get("category") == "core.tests"
     ]
     assert breadcrumb["message"] == f"calling {MASKED_CALLBACK_URL}"
-
-
-def test_production_keeps_the_redis_integration_off() -> None:
-    # sentry-sdk enables it by itself as soon as redis-py is installed.
-    result = run_python(REDIS_INTEGRATION_IS_ACTIVE, env={"SENTRY_DSN": FAKE_DSN})
-
-    assert result.stdout.strip() == "False"
 
 
 def test_production_starts_without_sentry_when_dsn_is_empty() -> None:

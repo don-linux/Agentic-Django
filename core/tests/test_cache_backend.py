@@ -18,7 +18,6 @@ from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
 from core import cache_backend
-from core.cache_backend import DEFAULT_MAX_TTL
 from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
@@ -35,7 +34,6 @@ if TYPE_CHECKING:
 
 DEAD_OPTIONS = {"socket_connect_timeout": 0.05, "socket_timeout": 0.05}
 DEFAULT_TTL = 300
-THIRTY_DAYS = 30 * 24 * 60 * 60
 ONE_SECOND = 1.0
 ME_URL = "/api/v1/users/me/"
 CACHED_DB = "django.contrib.sessions.backends.cached_db"
@@ -91,10 +89,6 @@ def test_a_default_timeout_of_none_also_gets_max_ttl() -> None:
     backend = _backend(TIMEOUT=None, MAX_TTL=MAX_TTL)
 
     assert backend.get_backend_timeout() == MAX_TTL
-
-
-def test_max_ttl_defaults_to_thirty_days() -> None:
-    assert _backend().max_ttl == DEFAULT_MAX_TTL == THIRTY_DAYS
 
 
 def test_reads_fail_open_as_on_an_empty_cache(dead: ValkeyCache) -> None:

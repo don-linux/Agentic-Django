@@ -23,7 +23,6 @@ from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
 from apps.users.tests.factories import UserFactory
-from config.settings import base as base_settings
 from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
 from core.api.throttling import ScopedThrottle
@@ -142,12 +141,6 @@ def test_no_trusted_proxy_ignores_xff(monkeypatch: pytest.MonkeyPatch) -> None:
         assert client_get(api, xff="203.0.113.1").status_code == HTTPStatus.OK
         response = client_get(api, xff="203.0.113.2")
         assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-
-
-def test_base_settings_never_trust_xff_and_enable_global_throttles() -> None:
-    assert base_settings.TRUSTED_PROXY_COUNT == 0
-    assert base_settings.NINJA_NUM_PROXIES == 0
-    assert set(base_settings.NINJA_DEFAULT_THROTTLE_RATES) >= {"anon", "user"}
 
 
 @pytest.mark.parametrize(

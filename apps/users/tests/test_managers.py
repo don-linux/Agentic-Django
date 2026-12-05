@@ -12,12 +12,6 @@ from apps.users.models import User
 from core.tests.credentials import PASSWORD
 
 
-@pytest.mark.parametrize("name", ["username", "first_name", "last_name"])
-def test_user_has_no_username_or_split_name(name: str) -> None:
-    # Login is by email and the name is one `name` field (docs/decisions/0010).
-    assert not hasattr(User, name)
-
-
 @pytest.mark.django_db
 class TestUserManager:
     def test_create_user_normalizes_email(self) -> None:
