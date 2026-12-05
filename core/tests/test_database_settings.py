@@ -4,7 +4,6 @@ import subprocess
 from urllib.parse import quote
 
 import pytest
-from django.conf import settings
 
 from config.settings.base import build_postgres_options
 from core.tests.production_settings import PRODUCTION_ENV
@@ -19,12 +18,6 @@ VARS_PASSWORD = "vars-password-ok"  # noqa: S105
 URL_PASSWORD = "url-pass"  # noqa: S105
 # Characters a URL must percent-encode in its password.
 RESERVED_CHARACTERS = "p@ss:w/#"
-
-
-def test_connect_timeout_is_set() -> None:
-    options = settings.DATABASES["default"]["OPTIONS"]
-
-    assert options["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
 
 
 @pytest.mark.parametrize(

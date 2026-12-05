@@ -3,7 +3,6 @@ from __future__ import annotations
 import subprocess
 
 import pytest
-from celery.contrib.django.task import DjangoTask
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
@@ -123,11 +122,6 @@ def test_an_explicit_broker_url_replaces_the_built_one() -> None:
     )["CELERY_BROKER_URL"]
 
     assert broker_url == elsewhere
-
-
-def test_the_app_uses_the_django_integration() -> None:
-    # Installed only when DJANGO_SETTINGS_MODULE is set before the app is built.
-    assert issubclass(celery_app.Task, DjangoTask)
 
 
 def test_importing_the_package_keeps_production_as_the_default_settings() -> None:

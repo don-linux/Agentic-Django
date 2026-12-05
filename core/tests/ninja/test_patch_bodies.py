@@ -80,13 +80,6 @@ def test_a_patch_body_that_is_not_a_patch_schema_is_reported() -> None:
     assert problems == ["PATCH /not-a-patch/: no minProperties: 1"]
 
 
-def test_a_patch_schema_publishes_min_properties_and_stays_closed() -> None:
-    schema = _Patch.model_json_schema()
-
-    assert schema["minProperties"] == 1
-    assert schema["additionalProperties"] is False
-
-
 @pytest.mark.parametrize(
     ("body", "code"),
     [

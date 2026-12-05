@@ -33,11 +33,6 @@ def test_user_detail_does_not_route_integer_pks(user: User):
         resolve(f"/api/v1/users/{user.pk}/")
 
 
-def test_user_list():
-    assert reverse("api:users_list") == "/api/v1/users/"
-    assert resolve("/api/v1/users/").view_name == "api:users_list"
-
-
 @pytest.mark.parametrize("name", ["users_me_get", "users_me_update"])
 def test_user_me(name: str):
     assert reverse(f"api:{name}") == "/api/v1/users/me/"

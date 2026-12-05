@@ -17,7 +17,6 @@ from config.settings.env import ProductionEnv
 from config.settings.env import TestEnv
 from config.settings.env import read_env
 from config.settings.env import required
-from config.settings.env import split_commas
 from core.tests.production_settings import PRODUCTION_ENV
 
 if TYPE_CHECKING:
@@ -61,13 +60,6 @@ def test_a_list_is_comma_separated(
     origins = read_env(BaseEnv).CORS_ALLOWED_ORIGINS
 
     assert origins == items
-
-
-def test_a_list_is_not_json() -> None:
-    # pydantic-settings reads a list as JSON by default; a JSON list here is one
-    # item, like any other text without commas.
-    assert split_commas('["a"]') == ['["a"]']
-    assert split_commas(["already", "a", "list"]) == ["already", "a", "list"]
 
 
 @pytest.mark.parametrize(

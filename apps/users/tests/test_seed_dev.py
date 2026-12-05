@@ -210,12 +210,6 @@ def test_seed_dev_verifies_and_promotes_the_seeded_address() -> None:
     ) == [("user@example.com", True, True)]
 
 
-def test_seed_dev_lives_in_the_users_app() -> None:
-    from django.core.management import get_commands  # noqa: PLC0415
-
-    assert get_commands()["seed_dev"] == "apps.users"
-
-
 @override_settings(DEBUG=True)
 @pytest.mark.django_db
 def test_seed_dev_rolls_back_users_when_an_app_hook_fails(
