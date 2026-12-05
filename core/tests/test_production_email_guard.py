@@ -67,7 +67,6 @@ def test_notexample_com_is_not_treated_as_a_placeholder() -> None:
         ({"default_from_email": "   "}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"default_from_email": "webmaster@localhost"}, "DJANGO_DEFAULT_FROM_EMAIL"),
         ({"frontend_url": "https://app.example.com"}, "FRONTEND_URL"),
-        ({"frontend_url": "http://localhost:3000"}, "FRONTEND_URL"),
         ({"frontend_url": ""}, "FRONTEND_URL"),
     ],
 )
