@@ -264,7 +264,7 @@ from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
 from core.api.schemas import InputSchema
 from core.api.schemas import PublicIdPath
-from core.api.schemas import UTCDateTime
+# UTCDateTime: add it first, from docs/cookbook/request-types.md.
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet

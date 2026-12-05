@@ -11,6 +11,7 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
+from uuid import UUID
 
 import pytest
 from ninja import Router
@@ -20,7 +21,6 @@ from core.api.api import build_api
 from core.api.exceptions import _code_and_detail
 from core.api.exceptions import _ninja_validation_fields
 from core.api.schemas import InputSchema
-from core.api.schemas import PublicId
 from core.tests.ninja.support import make_api
 
 if TYPE_CHECKING:
@@ -235,7 +235,7 @@ def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> 
 
 
 class _Quantities(InputSchema):
-    quantities: dict[PublicId, int]
+    quantities: dict[UUID, int]
 
 
 def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:

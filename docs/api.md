@@ -41,7 +41,7 @@ A request without valid credentials gets 401 with `WWW-Authenticate: X-Session-T
 
 - One resource is a bare JSON object; a list is Ninja's page, `{"items", "count"}` ([Pagination](#pagination)). Why the template keeps these rules: [ADR 0016](decisions/0016-contract-details-the-template-keeps.md).
 - Every resource exposes its public UUID as `id` (a string). Integer primary keys never leave the server, including `/_allauth/` payloads (`apps.users.adapters.HeadlessAdapter`). Detail URLs use the same UUID (`/api/v1/users/{id}/`); an integer in that position is a plain 404.
-- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). Declare datetime fields as `core.api.schemas.UTCDateTime`; a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
+- Datetimes are RFC 3339 in UTC with a `Z` suffix, whatever `TIME_ZONE` is. A request sends RFC 3339 with a time zone (`Z` or `+hh:mm`); a value without one, a date alone or a number is a 400, so the server never guesses a zone ([ADR 0017](decisions/0017-request-fields-validate-strictly.md)). The template ships no datetime field; the first one gets its type from [cookbook/request-types.md](cookbook/request-types.md): a plain `datetime` keeps the offset it was given, loses microseconds in the JSON encoder, and takes a Unix time. Clients convert to local time; `TIME_ZONE` only drives date boundaries and reports.
 - Decimals are strings, and declared fields are always present (`null`, never omitted).
 - `Content-Type: application/json`, without a charset parameter: JSON is UTF-8 by definition.
 - Request bodies are `application/json` only: `core.api.parsers.JSONParser.parse_body` answers a non-empty body with another `Content-Type` with 415 `unsupported_media_type` (Ninja itself does not inspect it, [Ninja: request parsers](https://django-ninja.dev/guide/parsers/)), and the schema advertises only JSON. An upload operation takes `File`/`Form` parameters instead of a body, so it accepts multipart ([files.md](files.md#endpoint)).
@@ -60,10 +60,10 @@ Ninja validates a request with Pydantic in lax mode (`model_validate` on the par
 | Text | `str`, with the model's `max_length`, and `min_length=1` for `blank=False` | `Annotated[str, AfterValidator(storable_text)]` | `str` |
 | Number | `StrictFloat` (takes an integer too) | `FiniteFloat` | `float` |
 | Boolean | `StrictBool` | `bool` | `bool` |
-| Datetime | `UTCDateTime` | `UTCDateTime` | `UTCDateTime` |
-| UUID (a `public_id`) | `PublicId` | `PublicId` | `UUID` |
+| Datetime | `UTCDateTime` (recipe) | `UTCDateTime` (recipe) | `UTCDateTime` (recipe) |
+| UUID (a `public_id`) | `PublicId` (recipe) | `PublicId` (recipe) | `UUID` |
 
-`StrictFloat`, `StrictBool` and `FiniteFloat` are Pydantic's; `UTCDateTime`, `PublicId` and `storable_text` are in `core.api.schemas`. An integer, a date or a decimal in a request body has no type yet ([Not offered yet](#related-objects-enums-and-other-types)). `storable_text` keeps a NUL out of the SQL in a query, as `InputSchema` does for a body. A query parameter is text, so it keeps the types that parse text: `int` takes `"2"`, and `bool` takes `true`, `false` and Pydantic's other spellings (`1`, `yes`, `on`). `UTCDateTime` takes years 1000 to 9998 in a request, and the request schema publishes that as a `pattern`: Python's `datetime` ends at years 1 and 9999, and an offset would push `0001-01-01T00:00:00+00:01` past it in UTC, a 500. A response is any UTC date-time. `PublicId` takes the hyphenated form only, in either case; Pydantic's `UUID` also takes it without hyphens, in braces, or as a URN. `ConfigDict(strict=True)` is not an option: in Python mode it also refuses the strings a datetime or a UUID arrives as.
+`StrictFloat`, `StrictBool` and `FiniteFloat` are Pydantic's; `storable_text` is in `core.api.schemas`. `UTCDateTime` and `PublicId` are not shipped, since no endpoint of the template has such a field: [cookbook/request-types.md](cookbook/request-types.md) has their code, pitfalls and tests. An integer, a date or a decimal in a request body has no type yet ([Not offered yet](#related-objects-enums-and-other-types)). `storable_text` keeps a NUL out of the SQL in a query, as `InputSchema` does for a body. A query parameter is text, so it keeps the types that parse text: `int` takes `"2"`, and `bool` takes `true`, `false` and Pydantic's other spellings (`1`, `yes`, `on`). A request datetime is limited to years 1000 to 9998 and a request UUID to the hyphenated form ([cookbook/request-types.md](cookbook/request-types.md#pitfalls)). `ConfigDict(strict=True)` is not an option: in Python mode it also refuses the strings a datetime or a UUID arrives as.
 
 An input schema states every rule the model's `full_clean()` checks and a schema can express: `max_length` as `maxLength`, `blank=False` as `minLength` 1. Otherwise `full_clean()` answers 400 to a request the schema allows, which the conformance test reports as a schema-valid request rejected (ST202). Every `InputSchema` also refuses, at any depth, the text PostgreSQL cannot store: a NUL (`null_characters_not_allowed`, Django's code and message) and a lone surrogate, which a JSON escape can carry (Pydantic's `string_unicode`). Either one would be a 500 when the row is saved (`core.api.schemas.storable_text`).
 
@@ -110,7 +110,7 @@ from typing import Annotated, Literal
 from ninja import FilterLookup, FilterSchema, Query
 from pydantic import AfterValidator
 
-from core.api.schemas import UTCDateTime, storable_text
+from core.api.schemas import storable_text  # UTCDateTime: cookbook/request-types.md
 
 
 class ThingFilter(FilterSchema):
