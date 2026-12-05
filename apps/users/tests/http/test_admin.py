@@ -441,6 +441,7 @@ class TestStaffWithoutSuperuser:
         assert regular.is_active is True
         messages = [str(m) for m in response.context["messages"]]
         assert any("only a superuser can reactivate staff" in m for m in messages)
+        assert "Reactivated 1 user(s)." in messages
 
     def test_a_superuser_keeps_every_field(self, admin_client) -> None:
         target = UserFactory(email="target-super@example.com")
