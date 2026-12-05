@@ -22,6 +22,7 @@ from ninja.testing import TestClient
 from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
+from apps.users.tests.factories import UserFactory
 from config.settings import base as base_settings
 from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
@@ -364,6 +365,11 @@ def test_scoped_throttle_keys_a_user_by_pk_not_by_ip(user: User) -> None:
         assert client.get("/scoped/", user=user, META=meta).status_code == HTTPStatus.OK
     moved = client.get("/scoped/", user=user, META={"REMOTE_ADDR": "198.51.100.40"})
     assert moved.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    # Another user at that address has a bucket of their own.
+    other = client.get(
+        "/scoped/", user=UserFactory(), META={"REMOTE_ADDR": "198.51.100.40"}
+    )
+    assert other.status_code == HTTPStatus.OK
 
 
 def test_an_explicit_rate_is_not_replaced_by_the_settings_rate(rf) -> None:
