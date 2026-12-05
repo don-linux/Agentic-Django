@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
     from django.test import Client
+    from django.test import RequestFactory
 
 # Any user id: the formatter copies the record's extra as it is.
 USER_ID = 7
@@ -74,6 +75,17 @@ def test_filter_outside_a_request_uses_a_dash() -> None:
 
     # A filter that returns False drops the record; this one only adds the id.
     assert RequestIdFilter().filter(record) is True
+    assert REQUEST_ID_FORMAT.format(record) == "-"
+
+
+def test_a_request_the_middleware_never_saw_logs_a_dash(rf: RequestFactory) -> None:
+    # HealthCheckMiddleware answers before RequestIdMiddleware, and Django logs
+    # a 503 from /health/ with that request: it never got an id.
+    record = _record()
+    record.request = rf.get("/health/")
+
+    RequestIdFilter().filter(record)
+
     assert REQUEST_ID_FORMAT.format(record) == "-"
 
 
