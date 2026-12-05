@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from hypothesis import given
+from hypothesis import strategies as st
 
 from config.settings.guards import MIN_SECRET_KEY_LENGTH
 from config.settings.guards import MIN_SECRET_KEY_UNIQUE_CHARACTERS
@@ -148,9 +150,6 @@ def test_real_or_reserved_test_hosts_pass(allowed_hosts: list[str]) -> None:
 @pytest.mark.parametrize(
     ("value", "host"),
     [
-        ("Example.COM.", "example.com"),
-        (".example.com", "example.com"),
-        ("api.example.com:443", "api.example.com"),
         ("[::1]:8000", "::1"),
         # No closing bracket, or more than one colon outside brackets: not a
         # host with a port, so nothing is cut.
@@ -161,21 +160,14 @@ def test_normalize_host_keeps_only_the_hostname(value: str, host: str) -> None:
     assert normalize_host(value) == host
 
 
-@pytest.mark.parametrize(
-    ("value", "placeholder"),
-    [
-        # Nothing left to compare once the dots go.
-        ("", False),
-    ],
-)
-def test_an_empty_host_is_not_a_placeholder(value: str, *, placeholder: bool) -> None:
-    assert is_placeholder_host(value) is placeholder
+def test_an_empty_host_is_not_a_placeholder() -> None:
+    # Nothing left to compare once the dots go.
+    assert is_placeholder_host("") is False
 
 
 @pytest.mark.parametrize(
     ("value", "hosts"),
     [
-        ("api.example.com", ["api.example.com"]),
         ('"Ops@Team" <alerts@mail.example.com>', ["mail.example.com"]),
         ("http://", []),
         ("ops@", []),
@@ -183,6 +175,42 @@ def test_an_empty_host_is_not_a_placeholder(value: str, *, placeholder: bool) ->
 )
 def test_hosts_in_value_extracts_one_hostname(value: str, hosts: list[str]) -> None:
     assert hosts_in_value(value) == hosts
+
+
+_LABEL = st.from_regex(r"[a-z0-9]([a-z0-9-]{0,14}[a-z0-9])?", fullmatch=True)
+HOSTNAMES = st.lists(_LABEL, min_size=1, max_size=4).map(".".join)
+PORTS = st.integers(min_value=1, max_value=65535)
+
+
+@st.composite
+def _decorated_hosts(draw: st.DrawFn) -> tuple[str, str]:
+    """A hostname, and the way a setting may write it: case, dots, port, spaces."""
+    host = draw(HOSTNAMES)
+    value = draw(st.sampled_from([host, host.upper()]))
+    value = draw(st.sampled_from(["", "."])) + value + draw(st.sampled_from(["", "."]))
+    port = draw(st.none() | PORTS)
+    if port is not None:
+        value += f":{port}"
+    spaces = draw(st.sampled_from(["", " ", "\t"]))
+    return f"{spaces}{value}{spaces}", host
+
+
+@given(_decorated_hosts())
+def test_normalize_host_strips_every_decoration_a_setting_can_carry(
+    decorated: tuple[str, str],
+) -> None:
+    value, host = decorated
+    assert normalize_host(value) == host
+
+
+@given(host=HOSTNAMES, port=PORTS, path=st.sampled_from(["", "/", "/x?q=1"]))
+def test_hosts_in_value_finds_the_host_of_a_host_an_origin_or_an_address(
+    host: str,
+    port: int,
+    path: str,
+) -> None:
+    for value in (host, f"https://{host}:{port}{path}", f"Ops <alerts@{host}>"):
+        assert hosts_in_value(value) == [host]
 
 
 @pytest.mark.parametrize(
