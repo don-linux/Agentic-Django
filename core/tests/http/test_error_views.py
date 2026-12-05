@@ -89,6 +89,32 @@ def test_disallowed_host_is_json_400(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@override_settings(ROOT_URLCONF=__name__)
+def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None:
+    # The detail is the title of Django's own error page (ADR 0012).
+    answers = {
+        "400": client.get("/api/v1/users/me/", HTTP_HOST="attacker.invalid"),
+        "403": client.get("/forbidden/"),
+        "404": client.get("/does-not-exist/"),
+    }
+
+    assert {name: (r.status_code, r.json()) for name, r in answers.items()} == {
+        "400": (
+            HTTPStatus.BAD_REQUEST,
+            errors.error_body(errors.BAD_REQUEST_CODE, errors.BAD_REQUEST_DETAIL),
+        ),
+        "403": (
+            HTTPStatus.FORBIDDEN,
+            errors.error_body(errors.PERMISSION_DENIED_CODE, errors.FORBIDDEN_DETAIL),
+        ),
+        "404": (
+            HTTPStatus.NOT_FOUND,
+            errors.error_body(errors.NOT_FOUND_CODE, errors.NOT_FOUND_DETAIL),
+        ),
+    }
+
+
+@pytest.mark.django_db
 @override_settings(DEBUG=True)
 @pytest.mark.parametrize(
     "url",
