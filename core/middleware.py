@@ -7,7 +7,6 @@ get_host(). See docs/ARCHITECTURE.md#deployment.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import sys
@@ -26,7 +25,6 @@ from django.db import Error
 from django.db import connection
 from django.http import Http404
 from django.http import HttpResponse
-from django.http import HttpResponseBadRequest
 from django.http import HttpResponseNotAllowed
 from django.middleware.common import CommonMiddleware
 from django.utils.cache import add_never_cache_headers
@@ -251,32 +249,3 @@ class ApiNoStoreMiddleware:
         ):
             add_never_cache_headers(response)
         return response
-
-
-class AllauthJsonDepthMiddleware:
-    """
-    Answer 400 to an allauth JSON body nested too deeply to decode.
-
-    allauth parses /_allauth/ bodies itself and catches only malformed JSON;
-    Python's RecursionError would be a 500. The 400 matches allauth's own answer
-    to malformed JSON. See docs/api.md#out-of-scope-_allauth.
-    """
-
-    _PREFIX = "/_allauth/"
-
-    def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
-        self.get_response = get_response
-
-    def __call__(self, request: HttpRequest) -> HttpResponseBase:
-        if (
-            request.path_info.startswith(self._PREFIX)
-            and request.method != "GET"
-            and request.body
-        ):
-            try:
-                json.loads(request.body)
-            except RecursionError:
-                return HttpResponseBadRequest()
-            except ValueError:
-                pass  # Malformed JSON: allauth answers it.
-        return self.get_response(request)

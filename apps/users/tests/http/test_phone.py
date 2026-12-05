@@ -69,7 +69,7 @@ def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
 
 
 # A method with a body, OPTIONS and HEAD. PATCH, DELETE and TRACE take the
-# same path through AllauthJsonDepthMiddleware and allauth as one of them.
+# same path through allauth as one of them.
 UNHANDLED_METHODS = ["put", "options", "head"]
 
 

@@ -347,8 +347,6 @@ MIDDLEWARE = [
     # After the response exists: rewrite HTML technical errors on the API when DEBUG.
     "core.middleware.ApiDebugErrorMiddleware",
     "corsheaders.middleware.CorsMiddleware",
-    # Inside CorsMiddleware, so its 400 still gets the CORS headers.
-    "core.middleware.AllauthJsonDepthMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # CommonMiddleware without trailing-slash redirects under /api/ (they are 404s).

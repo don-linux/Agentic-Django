@@ -379,7 +379,7 @@ Requests that never reach an API view (unknown routes, a disallowed `Host`, unha
 Account endpoints under `/_allauth/` (signup, login, verification, password reset) keep allauth's own format, `{"status": 400, "errors": [{"code": "...", "message": "...", "param": "..."}]}`. Clients handle the two formats separately, and must not expect the `/api/v1/` rules there:
 
 - Some allauth errors are a bare `{"status": 429}` or `{"status": 409}` with no `errors` array (password-reset rate limits, a resend with no pending flow).
-- A malformed body, or JSON nested too deeply to decode, answers a bare `400` with an empty body. That is allauth's answer to malformed JSON; `core.middleware.AllauthJsonDepthMiddleware` gives the same one for the nesting, which Python's decoder raises as `RecursionError`. With `DEBUG=True`, `ApiDebugErrorMiddleware` turns it into the `/api/v1/` envelope.
+- A malformed body, or JSON nested too deeply to decode, answers a bare `400` with an empty body: allauth's answer to a body it cannot decode. With `DEBUG=True`, `ApiDebugErrorMiddleware` turns it into the `/api/v1/` envelope.
 - allauth sends no `Retry-After` header on its 429 responses, and the template adds none. Clients back off on their own.
 - Failed-login rate limits are a `400` with the code `too_many_login_attempts`, not a `429`. That is allauth's contract; do not turn it into a 429.
 - A `X-Session-Token` that allauth no longer knows (expired, logged out, or from another server) answers `410 Gone` on authentication endpoints. The client must drop the token and start again without it.
