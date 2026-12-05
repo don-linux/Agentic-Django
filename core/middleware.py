@@ -84,7 +84,6 @@ class HealthCheckMiddleware:
             # defaults to text/html even with an empty body.
             return HttpResponseNotAllowed(
                 ["GET"],
-                content=b"",
                 content_type="text/plain",
                 headers=_NO_STORE_HEADERS,
             )

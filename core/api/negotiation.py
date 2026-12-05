@@ -289,11 +289,11 @@ class ApiContractMiddleware:
 
         No authentication, as in Django: it only says which methods the route
         has (RFC 9110, section 9.3.7). A CORS preflight never gets here:
-        django-cors-headers answers it first.
+        django-cors-headers answers it first. ApiCommonMiddleware, outside this
+        one, adds Content-Length: 0 as it does to every response without it.
         """
         response = HttpResponse()
         response["Allow"] = allow
-        response["Content-Length"] = "0"
         return response
 
     def _not_allowed(self, method: str, allow: str) -> HttpResponse:
