@@ -10,7 +10,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 - `lint`: pre-commit, then `scripts/check.sh lint`.
 - `links`: internal Markdown links and heading anchors, offline ([Docs lint](#docs-lint)).
 - `api-contract`: pull requests only. oasdiff compares `docs/openapi.json` with the base branch's copy and fails on a breaking change ([api.md#breaking-changes](api.md#breaking-changes)).
-- `test`: `scripts/check.sh test` against PostgreSQL (the tests marked `valkey` also use a Valkey service), then `scripts/check.sh reversible`.
+- `test`: `scripts/check.sh test` against PostgreSQL, on one pytest-xdist worker per CPU core of the runner (the tests marked `valkey` also use a Valkey service), then `scripts/check.sh reversible`.
 - `docker`: validates the production and development Compose files with the example values, builds the production image, scans it with Trivy, runs `manage.py check --deploy`, and smoke-tests it against a password-protected Valkey.
 - `bruno`: the Bruno smoke requests against `runserver` ([Bruno smoke](#bruno-smoke)).
 
@@ -32,7 +32,7 @@ The gitleaks CLI is pinned by version and checksum and scans the full history. `
 
 ### Test
 
-The tests marked `valkey` fail, never skip, when the Valkey service is missing.
+The tests marked `valkey` fail, never skip, when the Valkey service is missing. Each pytest-xdist worker creates its own test database, `test_ci_gw0` and so on, on the PostgreSQL service; the service is discarded with the job ([development.md#parallel-runs](development.md#parallel-runs)).
 
 ### Reversible migrations
 

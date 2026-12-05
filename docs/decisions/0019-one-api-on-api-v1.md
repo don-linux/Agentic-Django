@@ -1,6 +1,6 @@
 # 0019. One API, on /api/v1/, with its contract as native OpenAPI 3.1.0 JSON
 
-- Status: Accepted
+- Status: Superseded by 0025
 - Date: 2026-11-23
 
 ## Context

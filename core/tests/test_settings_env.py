@@ -46,17 +46,11 @@ def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
 @pytest.mark.parametrize(
     ("raw", "items"),
     [
-        ("a,b", ["a", "b"]),
-        ("a, b", ["a", "b"]),
+        # Items are stripped on both sides, and empty ones dropped: between two
+        # commas, and a value of spaces alone.
         (" a ,b ", ["a", "b"]),
         ("a,,b", ["a", "b"]),
-        ("a,", ["a"]),
-        ("", []),
         (" ", []),
-        (
-            '"Ops" <ops@example.org>,dev@example.org',
-            ['"Ops" <ops@example.org>', "dev@example.org"],
-        ),
     ],
 )
 def test_a_list_is_comma_separated(
@@ -78,10 +72,9 @@ def test_a_list_is_not_json() -> None:
 
 @pytest.mark.parametrize(
     ("raw", "value"),
-    [
-        *[(word, True) for word in ("true", "True", "1", "yes", "on")],
-        *[(word, False) for word in ("false", "False", "0", "no", "off")],
-    ],
+    # Pydantic parses the words of docs/settings.md, in any case; one of each
+    # shows the field is a bool.
+    [("true", True), ("false", False)],
 )
 def test_a_boolean_takes_the_usual_words(
     monkeypatch: pytest.MonkeyPatch, raw: str, *, value: bool

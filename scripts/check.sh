@@ -53,7 +53,12 @@ run_test() {
     echo "== migrations"
     python manage.py makemigrations --check --dry-run
     echo "== pytest"
-    coverage run -m pytest
+    # One pytest-xdist worker per CPU core. Coverage follows the workers
+    # (patch = ["subprocess"] in pyproject.toml), each to its own data file,
+    # combined before the report.
+    coverage erase
+    coverage run -m pytest -n auto
+    coverage combine --quiet
     coverage report
 }
 

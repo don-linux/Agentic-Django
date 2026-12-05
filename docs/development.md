@@ -69,7 +69,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 
 ## Checks
 
-`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest with coverage; with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
+`scripts/check.sh` is the one entry point for local runs and CI. `scripts/check.sh lint` runs ruff, the `cache.clear()` guard, ty, mypy, pyright ([#type-checking](#type-checking)), the import contracts (`lint-imports`, [ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the OpenAPI export compared with the committed `docs/openapi.json` (`scripts/check.sh openapi` runs only that comparison); `scripts/check.sh test` checks for missing migrations, then runs pytest in parallel with coverage ([#parallel-runs](#parallel-runs)); with no argument it runs both. `scripts/check.sh reversible` unapplies and reapplies each local app's migrations, as CI does ([ci.md#reversible-migrations](ci.md#reversible-migrations)). It is not everything CI runs ([ci.md#workflows](ci.md#workflows)). It uses `config.settings.test`, unless the shell already exports another `DJANGO_SETTINGS_MODULE`, and `docs/openapi.json` is generated with those settings. The test part needs PostgreSQL. Without Docker, run it as `uv run --env-file .env scripts/check.sh` ([development/without-docker.md#checks](development/without-docker.md#checks)).
 
 ## Type checking
 
@@ -92,6 +92,14 @@ Running the test suite.
 
 The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`) are the only ones that reach a server: the Valkey of the dev stack at `VALKEY_URL`, or the CI service. Without it they fail, never skip, because a skipped integration suite in CI would hide exactly what it is for; run the rest with `pytest -m "not valkey"`. They use databases 14 (broker) and 15 (cache) with a key prefix of their own, and delete only their own keys, one by one: nothing empties a whole database.
 
+### Parallel runs
+
+`scripts/check.sh test` runs pytest with [pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html): `-n auto` starts one worker per CPU core and hands each a share of the tests. pytest-django gives each worker its own test database, `test_<name>_gw0`, `test_<name>_gw1` and so on, for a database named `<name>`. Coverage follows the workers through `patch = ["subprocess"]` in `pyproject.toml`, each into its own data file, and `scripts/check.sh` combines them before `coverage report`.
+
+`pytest` without `-n`, or with `-n 0`, runs in one process: for one file (`pytest core/tests/test_net.py`), for `--pdb`, and to tell whether a failure depends on another test. `pytest -n auto` runs the suite in parallel without coverage.
+
+The Valkey tests run on any worker, at the same time as each other and as another checkout's run against the same server: each module, in each worker, writes under its own `run_prefix`, and deletes only its own keys and ACL users. A new test that writes to Valkey goes through the `valkey` fixture; any other test that shares state outside its own database and `tmp_path` keeps it apart per worker the same way.
+
 ### Coverage
 
 `coverage report` fails below `fail_under = 98` (branch coverage, `pyproject.toml`). The floor stays at 98: never lower it, and do not ratchet it toward 100. New tests target security and data branches, not the percentage.
@@ -104,7 +112,7 @@ The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tes
 
 Set `DJANGO_LOG_SQL=True` to print every query under the local settings. Django's `django.db.backends` logger writes at DEBUG level only while `DEBUG` is true.
 
-Query budgets (`django_assert_num_queries`) are measured with the test cache (LocMem) and `cached_db` sessions; in production Valkey serves throttling, rate limits and sessions, so they add no queries. A cached selector is always measured as a miss, because tests never commit.
+Query budgets (`django_assert_num_queries`) are measured with the test cache (LocMem) and `cached_db` sessions; in production Valkey serves throttling, rate limits and sessions, so they add no queries.
 
 ### Async code
 
@@ -116,7 +124,7 @@ user = async_to_sync(User.objects.acreate_user)(
 )
 ```
 
-Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db`, query budgets and `cache_writes` behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database. Example: `apps/users/tests/test_managers.py` (`TestAsyncUserManager`).
+Called this way, the ORM's `sync_to_async` work runs on the test's own thread and connection, inside the test transaction, so `django_db` and query budgets behave as in a sync test. Never call the ORM under `asyncio.run`: it runs that work on another thread with its own connection, which commits outside the test transaction and leaves rows behind under `--reuse-db`. `asyncio.run` stays fine for async code that touches no database. Example: `apps/users/tests/test_managers.py` (`TestAsyncUserManager`).
 
 ### Test layout
 
@@ -127,7 +135,7 @@ Tests are grouped by what they depend on, so the API framework can change withou
 - `apps/<app>/tests/services/`, `apps/<app>/tests/selectors/` and the rest of `apps/<app>/tests/` and `core/tests/`: framework-neutral tests of models, services, selectors, settings, the cache, tasks and tooling.
 - `core/tests/test_openapi_conformance.py`: the API against its OpenAPI contract, with requests schemathesis generates and sends through the WSGI application ([api.md#contract-conformance](api.md#contract-conformance)). It is not under `http/`: the client is schemathesis's, not `django.test.Client`, and the test commits to the database (`transactional_db`), since the WSGI handler closes the connection of a test transaction.
 
-A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `core/tests/test_test_layout.py` enforces both rules, and also fails when a module outside `tests/ninja/` imports from one.
+A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `core/tests/test_test_layout.py` enforces it, and also fails when a module outside `tests/ninja/` imports from one. The `api-framework-in-api-layer` import contract keeps `ninja` out of every test package outside `tests/ninja/`; the root `conftest.py` belongs to no package, so `test_test_layout.py` checks it.
 
 The root `conftest.py` marks every test under `tests/http/` with `http` and every test under `tests/ninja/` with `ninja`, by path: `pytest -m http` runs the HTTP contract alone and `pytest -m ninja` the Ninja tests.
 
@@ -138,21 +146,10 @@ The shared fixtures live in the root `conftest.py`:
 - `CELERY_BROKER_URL` is removed from the environment first: Celery reads it before the Django setting, so an exported value would point the tests at a real broker.
 - `clear_caches` empties every cache before each test, and refuses any backend that is not in memory: on Valkey, `clear()` is `FLUSHDB`.
 - Uploads go to an in-memory storage, so tests never touch the disk.
-- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks`, `core.cache` and `core.files` register theirs with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
+- `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks` registers its callbacks with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
 - `assert_constant_queries(call, grow)` runs `call()`, adds rows with `grow()`, runs `call()` again and fails when the query count changed: the N+1 guard for list endpoints.
 
 A test that signs up, logs in or sets a password uses `PASSWORD` from `core/tests/credentials.py`. It is defined once, so ruff's hardcoded-password checks (S105, S106) need no `noqa` anywhere else. A test that needs a second password, such as a wrong or a new one, defines it next to the test.
-
-### Cache writes
-
-`core.cache` stores a read and invalidates a namespace only after the transaction commits, and a test never commits, so every read is a miss. Wrap each step in `with cache_writes():` to run those callbacks when the block ends:
-
-```python
-with cache_writes():
-    thing_get(public_id=...)  # stored when the block ends
-with django_assert_num_queries(0):
-    thing_get(public_id=...)  # served from the cache
-```
 
 ### Production settings loader
 

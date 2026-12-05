@@ -50,9 +50,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     DJANGO_SETTINGS_MODULE=config.settings.production \
-    DJANGO_MEDIA_ROOT=/app/uploads/public \
-    DJANGO_PRIVATE_MEDIA_ROOT=/app/uploads/private \
-    DJANGO_PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX=/protected-media/
+    DJANGO_MEDIA_ROOT=/app/uploads/public
 
 COPY --from=builder /app/.venv /app/.venv
 COPY . .
@@ -71,7 +69,7 @@ RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(
     VALKEY_URL=redis://valkey.invalid:6379 \
     VALKEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" \
     python manage.py collectstatic --noinput \
-    && mkdir -p /app/uploads/public /app/uploads/private \
+    && mkdir -p /app/uploads/public \
     && chown -R django:django /app/uploads
 
 # Release metadata, after collectstatic so a new commit keeps the layers above.

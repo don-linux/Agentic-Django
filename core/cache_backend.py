@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import override
 
+from django.core.cache import DEFAULT_CACHE_ALIAS
+from django.core.cache import caches
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.redis import RedisCache
 from redis.exceptions import ConnectionError as ValkeyConnectionError
@@ -21,7 +23,7 @@ from redis.exceptions import TimeoutError as ValkeyTimeoutError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-# The logger of core.cache: one name for everything the cache layer reports.
+# One logger name, core.cache, for everything the cache layer reports.
 logger = logging.getLogger("core.cache")
 
 # Used when the CACHES entry has no MAX_TTL: 30 days, in seconds.
@@ -38,6 +40,8 @@ FAIL_OPEN_DELETE_PREFIXES = ("allauth:rl:", "axes-")
 # The key `ping()` touches. Nothing writes it, and EXPIRE on a missing key
 # changes nothing. See docs/ARCHITECTURE.md#deployment.
 PING_KEY = "health:ping"
+# The key probe() reads when the default cache is not Valkey (the test cache).
+PROBE_KEY = "health:probe"
 
 
 class OutageLog:
@@ -211,3 +215,18 @@ class ValkeyCache(RedisCache):
                 raise
             outage_log.warn("delete", error)
             return False
+
+
+def probe() -> None:
+    """
+    Raise unless the default cache answers; the readiness probe calls it.
+
+    On Valkey this is `ValkeyCache.ping()`, which never fails open. `caches[...]`
+    is the backend itself: `django.core.cache.cache` is a proxy, and no isinstance
+    check matches it.
+    """
+    backend = caches[DEFAULT_CACHE_ALIAS]
+    if isinstance(backend, ValkeyCache):
+        backend.ping()
+    else:
+        backend.get(PROBE_KEY)

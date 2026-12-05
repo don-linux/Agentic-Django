@@ -1,6 +1,6 @@
 # 0020. A precondition is a required If-Match; a stale one is a 412, a removed operation a 410
 
-- Status: Accepted
+- Status: Superseded by 0022
 - Date: 2026-11-23
 
 ## Context
@@ -19,7 +19,7 @@ Every project would write both, and both answer a valid request with a status th
 - **The maps and CORS follow.** `GONE_ERRORS` and `PRECONDITION_ERRORS` declare the statuses, `response_docs(..., etag=True)` the `ETag` header. Browsers may send `If-Match` and read `ETag`, `Deprecation`, `Sunset` and `Link`.
 - **The conformance test accepts 410 and 412 for a valid request where the contract can answer them,** as schemathesis already accepts 409: the generator cannot know a sunset date or the current version. 410 is accepted on a deprecated operation that declares it, and 412 on one that takes `If-Match`; the test reads both from the served schema, so any other operation that answers them fails.
 
-See [api.md#optimistic-concurrency](../api.md#optimistic-concurrency) and [api.md#deprecating-endpoints-and-fields](../api.md#deprecating-endpoints-and-fields).
+See [api.md#deprecating-endpoints-and-fields](../api.md#deprecating-endpoints-and-fields).
 
 ## Consequences
 

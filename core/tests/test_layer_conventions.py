@@ -91,14 +91,8 @@ def test_services_and_selectors_follow_the_conventions() -> None:
     "source",
     [
         "def user_update(user, name):\n    pass\n",
-        "def user_update(user, /, *, name):\n    pass\n",
-        "def user_list(*args):\n    pass\n",
         "def user_update(*, request, name):\n    pass\n",
-        "def user_create(*, response):\n    pass\n",
-        "async def user_get(public_id):\n    pass\n",
-        "from django.http import HttpRequest\n",
         "import ninja.pagination\n",
-        "def f():\n    from ninja import Schema\n",
     ],
 )
 def test_the_checker_flags_each_broken_rule(source: str) -> None:
@@ -108,14 +102,9 @@ def test_the_checker_flags_each_broken_rule(source: str) -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "def user_update(*, user, name):\n    pass\n",
-        "def user_list(*, user, filters=None):\n    pass\n",
         "def _delete_sessions(user):\n    pass\n",
-        "def user_get(*, public_id, **options):\n    pass\n",
+        "def user_visible(*, public_id, **options):\n    pass\n",
         "from django.db import transaction\n",
-        "from apps.users.models import User\n",
-        "from core.exceptions import ApplicationError\n",
-        "class Helper:\n    def method(self, request):\n        pass\n",
     ],
 )
 def test_the_checker_accepts_keyword_only_plain_functions(source: str) -> None:

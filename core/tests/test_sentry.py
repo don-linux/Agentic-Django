@@ -5,9 +5,14 @@ import logging
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
+from urllib.parse import parse_qsl
+from urllib.parse import urlencode
 
 import pytest
 import sentry_sdk
+from hypothesis import given
+from hypothesis import settings
+from hypothesis import strategies as st
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
@@ -22,6 +27,7 @@ from core.tests.guard_values import FAKE_DSN
 from core.tests.production_settings import run_python
 
 if TYPE_CHECKING:
+    from hypothesis.strategies import DrawFn
     from sentry_sdk.types import Event
     from sentry_sdk.types import SpanJSON
 
@@ -147,6 +153,79 @@ def test_scrub_event_drops_cookies_and_tolerates_events_without_them() -> None:
     }
 
 
+def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
+    # The protocol's ordered maps: [name, value] pairs, as lists or as tuples.
+    request = _scrubbed(
+        {
+            "request": {
+                "headers": [
+                    ["X-Session-Token", "session-secret"],
+                    ("authorization", "Bearer token-secret"),
+                    ["X-Api-Token", "api-secret"],
+                    ["Accept", "application/json"],
+                ],
+                "query_string": [["token", "query-secret"], ["page", "2"]],
+            },
+        }
+    )["request"]
+
+    assert request["headers"] == [
+        ["X-Session-Token", FILTERED],
+        ["authorization", FILTERED],
+        ["X-Api-Token", FILTERED],
+        ["Accept", "application/json"],
+    ]
+    assert request["query_string"] == [["token", FILTERED], ["page", "2"]]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            '{"password": "hunter-two", "name": "Ada"}',
+            {"password": FILTERED, "name": "Ada"},
+        ),
+        (
+            '[{"token": "token-secret"}, {"q": "tea"}]',
+            [{"token": FILTERED}, {"q": "tea"}],
+        ),
+    ],
+)
+def test_scrub_event_filters_a_raw_json_body(raw: str, expected: object) -> None:
+    assert (
+        json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
+    )
+
+
+def test_scrub_event_filters_a_raw_form_body_and_query_string() -> None:
+    request = _scrubbed(
+        {
+            "request": {
+                "data": "password=hunter-two&u=ada",
+                "query_string": "token=query-secret&page=2",
+            },
+        }
+    )["request"]
+
+    assert parse_qsl(request["data"]) == [("password", FILTERED), ("u", "ada")]
+    assert parse_qsl(request["query_string"]) == [("token", FILTERED), ("page", "2")]
+
+
+@pytest.mark.parametrize("raw", ["hunter-two", "a=b&c"])
+def test_scrub_event_filters_a_raw_body_it_cannot_read(raw: str) -> None:
+    # Neither JSON nor a form: nothing shows that it holds no secret.
+    assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
+
+
+@pytest.mark.parametrize("raw", ['{"name":"Ada"}', "[1,2]", "page=2&q=tea%20time", ""])
+def test_scrub_event_keeps_a_raw_body_without_secrets_as_it_came(raw: str) -> None:
+    # Byte for byte: json.dumps and urlencode would write these differently.
+    request = _scrubbed({"request": {"data": raw, "query_string": raw}})["request"]
+
+    assert request["data"] == raw
+    assert request["query_string"] == raw
+
+
 def _task_event() -> dict[str, Any]:
     """An error event shaped like the one a failed Celery task sends."""
     return {
@@ -243,27 +322,17 @@ def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        (BROKER_URL, MASKED_BROKER_URL),
-        (repr(BROKER_URL), repr(MASKED_BROKER_URL)),
-        (CALLBACK_URL, MASKED_CALLBACK_URL),
-        (
-            f"rediss://app:{URL_SECRET}@cache.tests.invalid:6380/0?ssl_cert_reqs=required",
-            f"rediss://{FILTERED}@cache.tests.invalid:6380/0?ssl_cert_reqs=required",
-        ),
-        # A token alone in the user part, without a password.
-        (
-            f"https://{TOKEN_SECRET}@git.tests.invalid/repo.git",
-            f"https://{FILTERED}@git.tests.invalid/repo.git",
-        ),
         # A password that contains "@": everything up to the last one goes.
         (
             f"postgres://app:p@ss-{DB_SECRET}@db.tests.invalid:5432/app",
             f"postgres://{FILTERED}@db.tests.invalid:5432/app",
         ),
+        # The scheme in any case.
         (
             f"REDIS://:{URL_SECRET}@{BROKER_HOST}/1",
             f"REDIS://{FILTERED}@{BROKER_HOST}/1",
         ),
+        # Every URL of a text.
         (
             f"primary {BROKER_URL}, replica redis://:{URL_SECRET}@replica.tests.invalid/0",
             f"primary {MASKED_BROKER_URL}, replica redis://{FILTERED}@replica.tests.invalid/0",
@@ -277,37 +346,72 @@ def test_scrub_event_masks_the_credentials_of_a_url(text: str, expected: str) ->
 @pytest.mark.parametrize(
     "text",
     [
-        "redis://valkey.tests.invalid:6379/1",
-        "http://localhost:8000/health/",
-        # An "@" after the host is not a credential.
+        # An "@" after the host is not a credential: in the path, the query or
+        # the fragment, each right after the host.
         "https://app.tests.invalid/users/ada@tests.invalid",
-        "https://app.tests.invalid/search?q=ada@tests.invalid",
-        "https://app.tests.invalid/#ada@tests.invalid",
+        "https://app.tests.invalid?q=ada@tests.invalid",
+        "https://app.tests.invalid#ada@tests.invalid",
+        # Nor is one past the end of the URL, or in prose.
+        "https://app.tests.invalid by ada@tests.invalid",
         "ada@tests.invalid wrote to bob@tests.invalid",
-        "mailto:ada@tests.invalid",
     ],
 )
 def test_scrub_event_keeps_text_without_url_credentials(text: str) -> None:
     assert _scrubbed({"message": text}) == {"message": text}
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "api_token",
-        "DB_PASSWORD",
-        "clientSecret",
-        "refresh_token",
-        "password_hash",
-        "X-Upload-Token",
-    ],
+# The names docs/security.md#error-tracking promises to filter: names that
+# contain a secret word, credentials and client addresses matched whole, and
+# our own header and body field. A literal list, not core.sentry's sets, so a
+# name dropped from them fails here.
+SECRET_NAMES = (
+    *("api_token", "DB_PASSWORD", "clientSecret", "refresh_token", "password_hash"),
+    *("X-Upload-Token", "api_key", "X-Api-Key", "credentials", "private_key"),
+    *("sessionid", "Proxy-Authorization", "X_Forwarded_For", "remote_addr"),
+    *("ip_address", "x-session-token", "code"),
 )
-def test_scrub_event_filters_any_name_that_contains_a_secret_word(name: str) -> None:
-    event = {"extra": {name: "leaked", "steps": [{"options": {name: "leaked"}}]}}
+# Names a secret can sit under, and the sections of an event it can be in. The
+# section itself is never matched by name (its names are the protocol's), and
+# _meta and modules are Sentry's bookkeeping, not data.
+NESTING = ("extra", "data", "steps", "options", "vars", "values")
+SECTIONS = ("extra", "user", "contexts", "breadcrumbs", "exception", "request", "tags")
+LEAK = "tests-only-leak"
 
-    extra = _scrubbed(event)["extra"]
 
-    assert extra == {name: FILTERED, "steps": [{"options": {name: FILTERED}}]}
+def _in_any_case(name: str) -> st.SearchStrategy[str]:
+    return st.lists(st.booleans(), min_size=len(name), max_size=len(name)).map(
+        lambda upper: "".join(
+            char.upper() if up else char.lower()
+            for char, up in zip(name, upper, strict=True)
+        )
+    )
+
+
+@st.composite
+def _events_with_a_secret(draw: DrawFn) -> dict[str, object]:
+    name = draw(st.sampled_from(SECRET_NAMES).flatmap(_in_any_case))
+    held = draw(st.sampled_from([LEAK, [LEAK], {"inner": LEAK}]))
+    # The protocol's two shapes of a map: a dict and a list of [name, value].
+    holder: object = draw(
+        st.sampled_from([{name: held, "retries": 3}, [[name, held], ["retries", 3]]])
+    )
+    for step in draw(st.lists(st.sampled_from([*NESTING, None]), max_size=4)):
+        holder = [holder] if step is None else {step: holder}
+    section = draw(st.sampled_from(SECTIONS))
+    if section == "request" and draw(st.booleans()):
+        # The third shape, for a request's headers, query string and body: a
+        # raw JSON or form string.
+        field = draw(st.sampled_from(["headers", "query_string", "data"]))
+        raw = draw(st.sampled_from([json.dumps(holder), urlencode([(name, LEAK)])]))
+        return {"request": {field: raw}}
+    return {section: holder}
+
+
+# Every run checks the same events, until Hypothesis is upgraded.
+@settings(max_examples=500, deadline=None, derandomize=True, database=None)
+@given(_events_with_a_secret())
+def test_no_value_under_a_secret_name_reaches_sentry(event: dict[str, object]) -> None:
+    assert LEAK not in json.dumps(_scrubbed(event)), event
 
 
 def test_scrub_event_keeps_harmless_names_and_values_that_are_not_text() -> None:
@@ -464,43 +568,6 @@ def test_init_sentry_turns_the_django_cache_spans_off(
     [django] = [item for item in integrations if isinstance(item, DjangoIntegration)]
     # A cache span carries the cache key, and a session's key has its token.
     assert django.cache_spans is False
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "api_key",
-        "X-Api-Key",
-        "credentials",
-        "private_key",
-        "sessionid",
-        "Proxy-Authorization",
-        "X_Forwarded_For",
-        "remote_addr",
-        "ip_address",
-        # The names of our own headers and body fields, anywhere in an event.
-        "x-session-token",
-        "code",
-    ],
-)
-def test_scrub_event_filters_credential_and_client_address_names_in_any_part(
-    name: str,
-) -> None:
-    frame = {"vars": {name: "leaked", "retries": "3"}}
-    event: dict[str, Any] = {
-        "extra": {name: "leaked"},
-        "exception": {"values": [{"stacktrace": {"frames": [frame]}}]},
-        "breadcrumbs": {"values": [{"data": {name: "leaked"}}]},
-        "user": {name: "leaked"},
-    }
-
-    scrubbed = _scrubbed(event)
-
-    assert scrubbed["extra"] == {name: FILTERED}
-    assert scrubbed["user"] == {name: FILTERED}
-    assert scrubbed["breadcrumbs"]["values"][0]["data"] == {name: FILTERED}
-    frame_vars = scrubbed["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"]
-    assert frame_vars == {name: FILTERED, "retries": "3"}
 
 
 def _span() -> dict[str, Any]:

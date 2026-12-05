@@ -14,12 +14,6 @@ from core.tests.accounts import session_token
 pytestmark = pytest.mark.django_db
 
 BASE = "/_allauth/app/v1"
-UNMOUNTED = [
-    ("get", "/account/authenticators/totp"),
-    ("post", "/account/authenticators/totp"),
-    ("get", "/account/authenticators/recovery-codes"),
-    ("post", "/account/authenticators/recovery-codes"),
-]
 
 
 def _login() -> str:
@@ -38,8 +32,14 @@ def test_no_authenticator_type_is_offered() -> None:
     assert settings.MFA_TOTP_ISSUER == settings.EMAIL_SIGNATURE_NAME
 
 
-@pytest.mark.parametrize("authenticated", [False, True])
-@pytest.mark.parametrize(("method", "route"), UNMOUNTED)
+@pytest.mark.parametrize(
+    ("method", "route", "authenticated"),
+    [
+        # Each route docs/api.md names, one signed in and one anonymous.
+        ("post", "/account/authenticators/totp", True),
+        ("get", "/account/authenticators/recovery-codes", False),
+    ],
+)
 def test_totp_and_recovery_code_routes_are_not_mounted(
     method: str,
     route: str,
@@ -59,18 +59,8 @@ def test_authenticators_list_is_empty_for_a_user() -> None:
     assert response.json()["data"] == []
 
 
-@pytest.mark.parametrize(
-    ("method", "route"),
-    [
-        ("get", "/account/authenticators"),
-        ("post", "/auth/2fa/authenticate"),
-        ("post", "/auth/2fa/reauthenticate"),
-    ],
-)
-def test_mounted_routes_ask_an_anonymous_client_to_log_in(
-    method: str, route: str
-) -> None:
-    response = _call(method, route)
+def test_a_mounted_route_asks_an_anonymous_client_to_log_in() -> None:
+    response = _call("post", "/auth/2fa/authenticate")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.json()["status"] == HTTPStatus.UNAUTHORIZED

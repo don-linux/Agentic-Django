@@ -27,7 +27,6 @@ htmlcov/
 bruno/
 docs/
 /media/
-/private_media/
 /staticfiles/
 AGENTS.md
 # Tests, dev tooling and examples never ship in the production image

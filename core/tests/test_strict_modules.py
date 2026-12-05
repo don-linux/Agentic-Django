@@ -3,8 +3,8 @@ pyright checks every module of core/api in strict mode, or the module is a
 documented exception.
 
 A new core/api module that is not in [tool.pyright] strict would get standard
-mode silently, and an Unknown type in it would go unnoticed. The two
-exceptions each have their row in docs/typing.md#permanent.
+mode silently, and an Unknown type in it would go unnoticed. The exception has
+its row in docs/typing.md#permanent.
 """
 
 from __future__ import annotations
@@ -15,9 +15,8 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parents[2]
 TYPING_DOC = BASE_DIR / "docs" / "typing.md"
 AGENTS_DOC = BASE_DIR / "AGENTS.md"
-# Standard mode: allauth ships no types, and Ninja types CursorPagination's
-# queryset as a bare QuerySet.
-STANDARD = {"core/api/auth.py", "core/api/cursor.py"}
+# Standard mode: allauth ships no types.
+STANDARD = {"core/api/auth.py"}
 
 
 def _strict() -> set[str]:

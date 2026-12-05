@@ -20,16 +20,13 @@ if TYPE_CHECKING:
     import logging
     from collections.abc import Callable
     from collections.abc import Iterator
-    from contextlib import AbstractContextManager
 
     from django.test import override_settings
-    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
     from pytest_django.fixtures import Settings
 
     from apps.users.models import User
 
     ConstantQueriesCheck = Callable[[Callable[[], object], Callable[[], object]], None]
-    CacheWrites = Callable[[], AbstractContextManager[list[Callable[[], object]]]]
     TrustedProxies = Callable[[int], override_settings]
 
 # Fixture modules: the adapter between framework-neutral tests and Ninja
@@ -83,7 +80,6 @@ def _media_storage(settings: Settings) -> None:
     settings.STORAGES = {
         **settings.STORAGES,
         "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
-        "private": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
     }
 
 
@@ -112,22 +108,6 @@ def clear_caches() -> Callable[[], None]:
 @pytest.fixture(autouse=True)
 def _clear_cache(clear_caches: Callable[[], None]) -> None:
     clear_caches()
-
-
-@pytest.fixture
-def cache_writes(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> CacheWrites:
-    """
-    Return a context manager that commits, for the cache, what runs inside it.
-
-    See docs/development.md#cache-writes.
-    """
-
-    def committed() -> AbstractContextManager[list[Callable[[], object]]]:
-        return django_capture_on_commit_callbacks(execute=True)
-
-    return committed
 
 
 @pytest.fixture

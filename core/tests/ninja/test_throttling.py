@@ -13,6 +13,10 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest  # runtime: Ninja signature
 from django.test import override_settings
+from hypothesis import example
+from hypothesis import given
+from hypothesis import settings as hypothesis_settings
+from hypothesis import strategies as st
 from ninja import Router
 from ninja.testing import TestClient
 from ninja.throttling import BaseThrottle
@@ -187,37 +191,71 @@ def test_production_shares_one_proxy_count(env: dict[str, str], expected: int) -
     assert production["NINJA_NUM_PROXIES"] == expected
 
 
-# Each valid rate as Ninja 1.8.0 parses it: (requests, seconds).
-PARSED_RATES = {
-    "60/min": (60, 60),
-    "5/s": (5, 1),
-    "1000/hour": (1000, 3600),
-    "1/d": (1, 86400),
-    "1/10s": (1, 10),
-    "100/300": (100, 300),
-    "5/sec": (5, 1),
-}
-VALID_RATES = list(PARSED_RATES)
-MALFORMED_RATES = [
-    "600 per minute",
-    "sixty/min",
-    "60/",
-    "60/week",
-    "/min",
-    "10/minute",
-    "60/hours",
-    "60/days",
-    "100/hr",
-]
+# The alphabet of a rate (docs/api.md#throttling): numbers with and without
+# zeros, the slash, Ninja's units and the typos near them. Outside it the guard
+# is stricter than int(), which Ninja calls: " 5", "+5" and "5_0" parse there
+# and are refused here.
+NUMBERS = ("", "0", "00", "1", "05", "60")
+UNITS = ("", "s", "sec", "m", "min", "h", "hour", "d", "day")
+TYPOS = ("minute", "hours", "hr", "week")
+RATES = st.one_of(
+    # The shape of a rate, <count>/<window><unit>, zeros and typos included.
+    st.tuples(
+        st.sampled_from(NUMBERS),
+        st.sampled_from(NUMBERS),
+        st.sampled_from(UNITS + TYPOS),
+    ).map(lambda parts: f"{parts[0]}/{parts[1]}{parts[2]}"),
+    # Any string of the same tokens: no slash, two slashes, a unit first.
+    st.lists(
+        st.sampled_from([*NUMBERS[1:], "/", *UNITS[1:], *TYPOS]), min_size=1, max_size=6
+    ).map("".join),
+)
 
 
-@pytest.mark.parametrize("rate", VALID_RATES)
-def test_ninja_rate_formats_are_accepted(rate: str) -> None:
-    assert_throttle_rates({"anon": rate, "reports.generate": None})
-    # The guard and Ninja agree: what the guard accepts, Ninja parses to a
-    # positive number of requests per positive number of seconds.
-    throttle = SimpleRateThrottle(rate)
-    assert (throttle.num_requests, throttle.duration) == PARSED_RATES[rate]
+def _guard_accepts(rate: str) -> bool:
+    try:
+        assert_throttle_rates({"user": rate})
+    except ImproperlyConfigured:
+        return False
+    return True
+
+
+def _ninja_parses_a_positive_rate(rate: str) -> bool:
+    # SimpleRateThrottle(rate) parses the rate as AnonRateThrottle("10/s") does
+    # in Ninja's guide; a string it cannot parse raises ValueError.
+    try:
+        throttle = SimpleRateThrottle(rate)
+    except ValueError:
+        return False
+    return all(
+        value is not None and value > 0
+        for value in (throttle.num_requests, throttle.duration)
+    )
+
+
+# Every run checks the same rates, until Hypothesis is upgraded.
+@hypothesis_settings(max_examples=500, deadline=None, derandomize=True, database=None)
+@given(RATES)
+@example("100/5m")
+@example("60/minute")
+def test_the_guard_accepts_exactly_the_rates_ninja_parses_above_zero(
+    rate: str,
+) -> None:
+    assert _guard_accepts(rate) == _ninja_parses_a_positive_rate(rate), rate
+
+
+def test_a_rate_ninja_parses_is_accepted() -> None:
+    # The three spellings of Ninja's guide for 100 requests per 5 minutes; a
+    # scope without a rate is not throttled.
+    for rate in ("100/5m", "100/300s", "100/300"):
+        assert_throttle_rates({"anon": rate, "reports.generate": None})
+        throttle = SimpleRateThrottle(rate)
+        assert (throttle.num_requests, throttle.duration) == (100, 300), rate
+
+
+def test_a_malformed_rate_is_refused_by_its_scope() -> None:
+    with pytest.raises(ImproperlyConfigured, match="'user'"):
+        assert_throttle_rates({"user": "600 per minute"})
 
 
 ZERO_RATES = ["0/min", "00/s", "5/0", "5/0s"]
@@ -230,16 +268,10 @@ def test_a_zero_rate_or_window_is_refused(rate: str) -> None:
         assert_throttle_rates({"anon": rate})
 
 
-@pytest.mark.parametrize("rate", MALFORMED_RATES[5:])
+@pytest.mark.parametrize("rate", ["10/minute", "60/hours", "60/days", "100/hr"])
 def test_rates_ninja_cannot_parse_are_refused(rate: str) -> None:
     with pytest.raises(ValueError, match="Invalid rate format"):
         SimpleRateThrottle(rate)
-
-
-@pytest.mark.parametrize("rate", MALFORMED_RATES)
-def test_malformed_rates_are_refused(rate: str) -> None:
-    with pytest.raises(ImproperlyConfigured, match="'user'"):
-        assert_throttle_rates({"user": rate})
 
 
 def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:

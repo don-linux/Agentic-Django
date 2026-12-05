@@ -48,9 +48,6 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 
-from core.files import MaxFileSizeValidator
-from core.files import UploadTo
-from core.files import private_storage
 from core.models import BaseModel
 
 if TYPE_CHECKING:
@@ -83,10 +80,11 @@ class ReportRun(BaseModel):
     error_code: models.CharField[str | int | Combinable, str] = models.CharField(
         max_length=50, blank=True
     )
+    # The owner's data: "default" is public, so give it a storage nothing serves
+    # publicly before it ships (files.md#names).
     file: models.FileField = models.FileField(
-        storage=private_storage,
-        upload_to=UploadTo("reports/file"),
-        validators=[FileExtensionValidator(["csv"]), MaxFileSizeValidator(50_000_000)],
+        upload_to="reports/",
+        validators=[FileExtensionValidator(["csv"])],
         blank=True,
     )
 
@@ -155,7 +153,10 @@ def report_build(*, report_id: int) -> None:
         report = ReportRun.objects.select_for_update().get(pk=report_id)
         if report.status == ReportRun.Status.DONE:
             return
-        report.file.save("report.csv", ContentFile(_render(report)), save=False)
+        # A generated name, never one a client chose (files.md#names).
+        report.file.save(
+            f"{report.public_id}.csv", ContentFile(_render(report)), save=False
+        )
         report.status = ReportRun.Status.DONE
         report.full_clean()
         report.save(update_fields=["file", "status"])
@@ -237,6 +238,7 @@ The view answers `202` with the address to poll:
 # apps/reports/api/views.py
 from __future__ import annotations
 
+import datetime as dt
 from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
@@ -261,7 +263,6 @@ from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
 from core.api.schemas import InputSchema
-from core.api.schemas import ISODate
 from core.api.schemas import PublicIdPath
 from core.api.schemas import UTCDateTime
 
@@ -272,15 +273,18 @@ if TYPE_CHECKING:
 
 router = Router(tags=["reports"])
 
+# A month, "2026-10", in years 1000 to 9999: its first day is always a date.
+MONTH = r"^[1-9][0-9]{3}-(?:0[1-9]|1[0-2])$"
+
 
 class ReportRunIn(InputSchema):
-    month: ISODate
+    month: str = Field(pattern=MONTH)
 
 
 class ReportRunOut(BaseSchema):
     id: UUID = Field(json_schema_extra={"readOnly": True})
     url: str = Field(json_schema_extra={"format": "uri", "readOnly": True})
-    month: ISODate
+    month: str
     status: str = Field(json_schema_extra={"readOnly": True})
     error_code: str = Field(json_schema_extra={"readOnly": True})
     created_at: UTCDateTime = Field(json_schema_extra={"readOnly": True})
@@ -288,6 +292,10 @@ class ReportRunOut(BaseSchema):
     @staticmethod
     def resolve_id(obj: ReportRun) -> UUID:
         return obj.public_id
+
+    @staticmethod
+    def resolve_month(obj: ReportRun) -> str:
+        return f"{obj.month:%Y-%m}"
 
     @staticmethod
     def resolve_url(obj: ReportRun, context: dict[str, Any] | None = None) -> str:
@@ -320,7 +328,8 @@ def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
 def reports_create(
     request: HttpRequest, response: HttpResponse, body: ReportRunIn
 ) -> Status[ReportRun]:
-    report = report_request(user=request_user(request, User), month=body.month)
+    month = dt.date.fromisoformat(f"{body.month}-01")
+    report = report_request(user=request_user(request, User), month=month)
     # 202: accepted, not done. The client polls Location until the status is
     # "done" or "failed".
     response["Location"] = _report_url(request, report)
@@ -342,9 +351,9 @@ The selectors `report_run_list` and `report_run_visible` scope reports to their 
 What the client sees:
 
 ```text
-POST /api/v1/reports/  {"month": "2026-10-01"}
+POST /api/v1/reports/  {"month": "2026-10"}
   202 Accepted, Location: <absolute URL of /api/v1/reports/<id>/>
-  {"id": "<id>", "month": "2026-10-01", "status": "pending", "error_code": "", ...}
+  {"id": "<id>", "month": "2026-10", "status": "pending", "error_code": "", ...}
 
 GET /api/v1/reports/<id>/
   200, "status": "running"   ...and later "done", or "failed" with an error_code
@@ -353,7 +362,7 @@ GET /api/v1/reports/<id>/
 The rest is the same as for any resource:
 
 - Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
-- The file is private. Serve it from an operation that returns `protected_file_response(report.file, filename="report.csv")` once the status is `done` ([files.md](files.md)).
+- The file is the owner's. Serve it once the status is `done`, from a download operation scoped to the owner and a storage nothing serves publicly ([files.md](files.md#names)).
 - Each request starts minutes of work, so give the endpoint a scoped throttle ([api.md](api.md#throttling)).
 - Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug and the last retry each leave the report `failed`; a failed report can be built again.
 

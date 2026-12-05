@@ -1,10 +1,10 @@
 """
 Fail a test whose robust on_commit callback raised and that never looked.
 
-core.tasks, core.cache and core.files register their callbacks with
-robust=True: Django logs a failure and runs the other callbacks, so the test
-would pass. conftest.py wraps every test in unchecked_on_commit_errors(); a test
-that expects such an error asserts on the records and empties the list.
+core.tasks registers its callbacks with robust=True: Django logs a failure
+and runs the other callbacks, so the test would pass. conftest.py wraps every
+test in unchecked_on_commit_errors(); a test that expects such an error asserts
+on the records and empties the list.
 """
 
 from __future__ import annotations

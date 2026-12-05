@@ -13,9 +13,6 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Now
 
-from apps.users.selectors import USER_NAMESPACE
-from core.cache import invalidate
-
 if TYPE_CHECKING:
     from apps.users.models import User
 
@@ -25,8 +22,6 @@ def user_update(*, user: User, name: str) -> User:
     user.name = name
     user.full_clean()
     user.save(update_fields=["name"])
-    # Cached reads of users are dropped once this transaction commits.
-    invalidate(USER_NAMESPACE)
     return user
 
 
@@ -42,7 +37,6 @@ def user_deactivate(*, user: User) -> User:
     user.full_clean()
     user.save(update_fields=["is_active"])
     _delete_sessions(user=user)
-    invalidate(USER_NAMESPACE)
     return user
 
 
@@ -54,7 +48,6 @@ def user_reactivate(*, user: User) -> User:
     # A login that raced with the deactivation may have left a session behind;
     # reactivating must not bring it back.
     _delete_sessions(user=user)
-    invalidate(USER_NAMESPACE)
     return user
 
 
@@ -113,7 +106,6 @@ def user_anonymize(*, user: User) -> User:
     user.set_unusable_password()
     user.full_clean()
     user.save(update_fields=["email", "name", "last_login", "password"])
-    invalidate(USER_NAMESPACE)
     return user
 
 

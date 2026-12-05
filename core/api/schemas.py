@@ -5,17 +5,12 @@ from __future__ import annotations
 import datetime as dt
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
-from decimal import Decimal
-from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Any
 from typing import Final
 from typing import TypeIs
 from uuid import UUID
 
-from ninja import FilterSchema
-from ninja import HeaderEx
 from ninja import P
 from ninja import PathEx
 from ninja import Schema
@@ -29,20 +24,13 @@ from pydantic import field_validator
 from pydantic import model_validator
 from pydantic_core import PydanticCustomError
 from pydantic_core import PydanticKnownError
-from pydantic_core import core_schema
 
 from core.api.converters import PublicIdConverter
-
-if TYPE_CHECKING:
-    from pydantic import GetCoreSchemaHandler
-    from pydantic import GetJsonSchemaHandler
-    from pydantic.json_schema import JsonSchemaValue
 
 # RFC 3339, section 5.6: full-date "T" full-time, where the time offset ("Z" or
 # +hh:mm) is required; "T" and "Z" may be lowercase. ASCII digits only. A
 # request's year is 1000 to 9998: Python's datetime ends at years 1 and 9999,
 # and an offset would push 0001-01-01T00:00:00+00:01 past it in UTC.
-_FULL_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _YEAR_1000_TO_9998 = r"(?:[1-8][0-9]{3}|9[0-8][0-9]{2}|99[0-8][0-9]|999[0-8])"
 DATE_TIME_PATTERN = (
     _YEAR_1000_TO_9998
@@ -50,26 +38,20 @@ DATE_TIME_PATTERN = (
     + r"(?:[Zz]|[+-][0-9]{2}:[0-9]{2})"
 )
 _DATE_TIME = re.compile(DATE_TIME_PATTERN)
-_DATE = re.compile(_FULL_DATE)
 # RFC 9562's hyphenated form, in either case, as the public_id path converter.
 _UUID = re.compile(PublicIdConverter.regex)
 # Pydantic's own error types, so the fields of a 400 read as for any other type.
 _DATETIME_TYPE: Final = "datetime_type"
 _DATETIME_PARSING: Final = "datetime_parsing"
-_DATE_TYPE: Final = "date_type"
-_DATE_PARSING: Final = "date_parsing"
 _UUID_TYPE: Final = "uuid_type"
 _UUID_PARSING: Final = "uuid_parsing"
-_INT_TYPE: Final = "int_type"
-_STRING_TYPE: Final = "string_type"
-_STRING_PATTERN_MISMATCH: Final = "string_pattern_mismatch"
 _TOO_SHORT: Final = "too_short"
 
 
 def _rfc3339_date_time(value: object) -> object:
     # Pydantic would also take a number or a numeric string (a Unix time), a
     # date alone, or a value without a time zone: none is a date-time, which
-    # the schema publishes (ADR 0017). A datetime comes from server code (a
+    # the schema publishes (ADR 0023). A datetime comes from server code (a
     # model, a response), never from JSON.
     if isinstance(value, dt.datetime):
         return value
@@ -80,18 +62,6 @@ def _rfc3339_date_time(value: object) -> object:
             _DATETIME_PARSING,
             {"error": "expected RFC 3339 with a time zone, in years 1000 to 9998"},
         )
-    return value
-
-
-def _rfc3339_date(value: object) -> object:
-    # The same for a full-date: Pydantic would also take a number, or a
-    # datetime string at midnight.
-    if isinstance(value, dt.date) and not isinstance(value, dt.datetime):
-        return value
-    if not isinstance(value, str):
-        raise PydanticKnownError(_DATE_TYPE)
-    if not _DATE.fullmatch(value):
-        raise PydanticKnownError(_DATE_PARSING, {"error": "expected RFC 3339"})
     return value
 
 
@@ -141,10 +111,6 @@ UTCDateTime = Annotated[
     WithJsonSchema({"type": "string", "format": "date-time"}, mode="serialization"),
 ]
 
-# Use for every date field of /api/v1/ (docs/api.md#representation). Ninja's
-# encoder writes a date as YYYY-MM-DD.
-ISODate = Annotated[dt.date, BeforeValidator(_rfc3339_date)]
-
 # Use for every id a request sends, such as a related object's public_id
 # (docs/api.md#representation). A path id already goes through the converter.
 PublicId = Annotated[UUID, BeforeValidator(_hyphenated_uuid)]
@@ -161,102 +127,6 @@ PublicIdPath = PathEx[
     ],
     P(alias="id"),
 ]
-
-
-# The If-Match header of a write that checks a precondition (core.concurrency).
-# Required in the contract, so a request without it is a 400 like any missing
-# parameter, and a stale one is a 412 (docs/api.md#optimistic-concurrency).
-IfMatch = HeaderEx[
-    str,
-    P(alias="If-Match", description="The ETag of the version the client read."),
-]
-
-
-def _json_integer(value: object) -> object:
-    # JSON Schema's integer is any number with a zero fractional part, so 2.0
-    # is one (JSON Schema 2020-12, section 4.2.1), and Pydantic turns it into 2
-    # and refuses 2.5 (int_from_float). Pydantic would also take true (a bool is
-    # an int in Python) and "2", which the schema does not allow.
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise PydanticKnownError(_INT_TYPE)
-    return value
-
-
-# Annotated metadata for an IntegerChoices or an integer Literal in a request
-# body, `Annotated[Priority, JsonInteger]`: only a JSON number with no
-# fraction passes (docs/api.md#field-types). Text choices need nothing.
-JsonInteger = BeforeValidator(_json_integer)
-
-# Use for every integer field of a request body, with the model field's range
-# as ge and le (docs/api.md#field-types). Pydantic's StrictInt refuses 2.0,
-# which the schema allows.
-JsonInt = Annotated[int, JsonInteger]
-
-
-def _plain_decimal(value: Decimal) -> str:
-    # Positional notation: str() would write 1E+2 for a computed Decimal.
-    return format(value, "f")
-
-
-# Any decimal a response can carry: an optional sign, digits, and an optional
-# fraction, never an exponent.
-_ANY_DECIMAL = r"-?[0-9]+(?:\.[0-9]+)?"
-
-
-@dataclass(frozen=True)
-class DecimalString:
-    """A decimal that travels as a JSON string, at the model field's precision.
-
-    `Annotated[Decimal, DecimalString(max_digits=10, decimal_places=2)]`, with
-    the model's max_digits and decimal_places: a request sends "12.50", never a
-    JSON number, which the parser would read through a float and round. The
-    schema publishes the exact pattern, so full_clean() never refuses a value
-    the schema allows. `negative=True` lets a minus sign through.
-    """
-
-    max_digits: int
-    decimal_places: int
-    negative: bool = False
-
-    @property
-    def pattern(self) -> str:
-        whole_digits = self.max_digits - self.decimal_places
-        whole = f"[0-9]{{1,{whole_digits}}}" if whole_digits else "0"
-        places = self.decimal_places
-        fraction = f"(?:\\.[0-9]{{1,{places}}})?" if places else ""
-        sign = "-?" if self.negative else ""
-        return f"{sign}{whole}{fraction}"
-
-    def _validate(self, value: object) -> object:
-        # A Decimal comes from server code (a model, a response), never from JSON.
-        if isinstance(value, Decimal):
-            return value
-        if not isinstance(value, str):
-            raise PydanticKnownError(_STRING_TYPE)
-        if not re.fullmatch(self.pattern, value):
-            raise PydanticKnownError(
-                _STRING_PATTERN_MISMATCH, {"pattern": self.pattern}
-            )
-        return value
-
-    def __get_pydantic_core_schema__(
-        self, source: type[Any], handler: GetCoreSchemaHandler
-    ) -> core_schema.CoreSchema:
-        return core_schema.no_info_before_validator_function(
-            self._validate,
-            handler(source),
-            serialization=core_schema.plain_serializer_function_ser_schema(
-                _plain_decimal, return_schema=core_schema.str_schema()
-            ),
-        )
-
-    def __get_pydantic_json_schema__(
-        self, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        # Ninja publishes a request in "validation" mode and a response in
-        # "serialization" mode, as for UTCDateTime.
-        pattern = self.pattern if handler.mode == "validation" else _ANY_DECIMAL
-        return {"type": "string", "pattern": f"^{pattern}$"}
 
 
 class BaseSchema(Schema):
@@ -312,25 +182,6 @@ def storable_text[T](value: T) -> T:
         elif _is_collection(item):
             pending.extend(item)
     return value
-
-
-# Use for a free-text query parameter, such as a search box: PostgreSQL
-# cannot take a NUL in the SQL either (docs/api.md#filtering-search-and-ordering).
-QueryText = Annotated[str, AfterValidator(storable_text)]
-
-
-class BaseFilterSchema(FilterSchema):
-    """A list's filters, read from the query string with Query[...].
-
-    Every field goes through storable_text, as in InputSchema. Unknown query
-    parameters stay ignored (ADR 0016). See
-    docs/api.md#filtering-search-and-ordering.
-    """
-
-    @field_validator("*")
-    @classmethod
-    def reject_unstorable_text(cls, value: object) -> object:
-        return storable_text(value)
 
 
 class InputSchema(Schema):

@@ -92,8 +92,6 @@ class BaseEnv(EnvironmentVariables):
     DJANGO_ARGON2_PARALLELISM: int = 8
     DJANGO_MEDIA_ROOT: str = str(BASE_DIR / "media")
     DJANGO_MEDIA_URL: str = "/media/"
-    DJANGO_PRIVATE_MEDIA_ROOT: str = str(BASE_DIR / "private_media")
-    DJANGO_PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX: str = ""
     DJANGO_ADMINS: CommaList = []
     DJANGO_LOG_FORMAT: Literal["text", "json"] = "text"
     AXES_FAILURE_LIMIT: int = 5
@@ -167,7 +165,6 @@ class ProductionEnv(EnvironmentVariables):
     DJANGO_AWS_S3_REGION_NAME: OptionalStr = None
     DJANGO_AWS_S3_ENDPOINT_URL: OptionalStr = None
     DJANGO_AWS_S3_CUSTOM_DOMAIN: OptionalStr = None
-    DJANGO_AWS_QUERYSTRING_EXPIRE: int = 300
     DJANGO_MAILER_HOST: str
     # Unset: the standard port for the protocol, 587 with TLS and 465 with SSL.
     DJANGO_MAILER_PORT: OptionalInt = None

@@ -33,7 +33,7 @@ from django.utils.cache import add_never_cache_headers
 from redis.exceptions import RedisError
 
 from core import errors
-from core.cache import probe
+from core.cache_backend import probe
 
 if TYPE_CHECKING:
     from collections.abc import Callable

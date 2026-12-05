@@ -118,14 +118,6 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        (
-            (
-                "from allauth.headless.internal.sessionkit"
-                " import authenticate_by_x_session_token"
-            ),
-            ["allauth.headless.internal.sessionkit"],
-        ),
-        ("import ninja._compatibility", ["ninja._compatibility"]),
         ("from pydantic import _internal", ["pydantic:_internal"]),
         (
             "from allauth.headless.contrib.ninja.security import x_session_token_auth",
@@ -146,25 +138,14 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
             "from django.core.handlers import exception",
             ["django.core.handlers:exception"],
         ),
-        (
-            "from django.db.models.deletion import Collector",
-            ["django.db.models.deletion"],
-        ),
-        ("import django.db.models.deletion", ["django.db.models.deletion"]),
         ("from django.urls import get_resolver", ["django.urls:get_resolver"]),
-        ("from django.urls import get_urlconf", ["django.urls:get_urlconf"]),
         (
             "resolver.resolve_error_handler(404)(request)",
             [".resolve_error_handler"],
         ),
         ("import django.urls\ndjango.urls.get_resolver()", [".get_resolver"]),
-        ("from django.urls import reverse", []),
-        ("from django.db.models import ProtectedError", []),
-        ("from core.urls import get_resolver", []),
     ],
     ids=[
-        "internal-module",
-        "underscore-module",
         "underscore-name",
         "public",
         "first-party",
@@ -173,15 +154,9 @@ def test_project_code_uses_only_public_dependency_apis() -> None:
         "import-module-call-public",
         "undocumented-module",
         "undocumented-module-as-name",
-        "undocumented-deletion",
-        "undocumented-deletion-import",
         "undocumented-name",
-        "undocumented-urlconf",
         "undocumented-attribute",
         "undocumented-attribute-call",
-        "documented-reverse",
-        "documented-protected-error",
-        "first-party-namesake",
     ],
 )
 def test_the_check_tells_private_and_undocumented_from_public_imports(

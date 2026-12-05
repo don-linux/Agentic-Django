@@ -37,10 +37,6 @@ LOOKUP_ERRORS: dict[int, Any] = {**READ_ERRORS, 404: ErrorSchema}
 # (docs/api.md#pagination). A public list spreads {**PUBLIC_ERRORS, **PAGE_ERRORS}.
 PAGE_ERRORS: dict[int, Any] = {400: ValidationErrorSchema}
 LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **PAGE_ERRORS}
-# A cursor list (core.api.cursor.LimitCursorPagination) also answers 404
-# for a cursor the server did not issue.
-CURSOR_PAGE_ERRORS: dict[int, Any] = {**PAGE_ERRORS, 404: ErrorSchema}
-CURSOR_LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **CURSOR_PAGE_ERRORS}
 
 
 def _one_of(schema: dict[str, Any]) -> None:
@@ -62,13 +58,8 @@ WRITE_ERRORS: dict[int, Any] = {
 # A request that breaks a business rule (ApplicationError, ConflictError), a
 # unique value already used (already_exists), or a delete that PROTECT foreign
 # keys refuse (protected). Add it to the operations that can
-# (docs/api.md#domain-errors, ADR 0018).
+# (docs/api.md#domain-errors, ADR 0024).
 CONFLICT_ERRORS: dict[int, Any] = {409: ErrorSchema}
-# A deprecated operation past its sunset date (core.api.deprecation).
-GONE_ERRORS: dict[int, Any] = {410: ErrorSchema}
-# A write whose If-Match names a version that is no longer current
-# (core.concurrency, core.api.schemas.IfMatch).
-PRECONDITION_ERRORS: dict[int, Any] = {412: ErrorSchema}
 
 RESPONSE_DOCS: dict[str, dict[str, Any]] = {
     "400": {
@@ -100,12 +91,6 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
             "already used, or dependent records that protect the resource."
         )
     },
-    "410": {"description": "Gone: the operation was removed after its sunset date."},
-    "412": {
-        "description": (
-            "Precondition failed: If-Match does not name the current version."
-        )
-    },
     "415": {"description": "The request Content-Type is not accepted."},
     "429": {
         "description": "Throttled.",
@@ -120,30 +105,14 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
 
 
 # A list's 400 has only ValidationErrorSchema (PAGE_ERRORS: query parameters,
-# no request body to parse), and a cursor list's 404 may be the cursor.
+# no request body to parse).
 _LIST_DOCS: dict[int, dict[str, Any]] = {
     400: {"description": "Validation error; `fields` lists each error."},
-    404: {
-        "description": (
-            "Not found or not visible, or a cursor the server did not issue."
-        )
-    },
-}
-_ETAG_HEADER = {
-    "headers": {
-        "ETag": {
-            "schema": {"type": "string"},
-            "description": "The version to send back in If-Match.",
-        }
-    }
 }
 
 
-def response_docs(errors: dict[int, Any], *, etag: bool = False) -> dict[str, Any]:
-    """Operation openapi_extra (guide/operations/#openapi_extra), no schema rewrite.
-
-    etag=True documents the ETag header of the 200 (core.concurrency).
-    """
+def response_docs(errors: dict[int, Any]) -> dict[str, Any]:
+    """Operation openapi_extra (guide/operations/#openapi_extra), no schema rewrite."""
     is_list = errors.get(HTTPStatus.BAD_REQUEST) is ValidationErrorSchema
     responses: dict[int, Any] = {
         code: _LIST_DOCS[code]
@@ -152,32 +121,4 @@ def response_docs(errors: dict[int, Any], *, etag: bool = False) -> dict[str, An
         for code in errors
         if str(code) in RESPONSE_DOCS
     }
-    if etag:
-        # Ninja deep-merges openapi_extra: the 200 keeps its body.
-        responses[HTTPStatus.OK] = _ETAG_HEADER
     return {"responses": responses}
-
-
-def download_docs(media_type: str, errors: dict[int, Any]) -> dict[str, Any]:
-    """openapi_extra for a download operation (docs/files.md#endpoint).
-
-    The 200 is the file in media_type, which ApiContractMiddleware also
-    negotiates Accept against; the 302 is the redirect to a signed URL when
-    the file is on object storage. Declare both: response={200: None,
-    302: None, **errors}.
-    """
-    docs = response_docs(errors)
-    docs["responses"][HTTPStatus.OK] = {
-        "description": "The file.",
-        "content": {media_type: {"schema": {"type": "string", "format": "binary"}}},
-    }
-    docs["responses"][HTTPStatus.FOUND] = {
-        "description": "A redirect to a signed URL of the file, on object storage.",
-        "headers": {
-            "Location": {
-                "schema": {"type": "string", "format": "uri"},
-                "description": "The signed URL.",
-            }
-        },
-    }
-    return docs

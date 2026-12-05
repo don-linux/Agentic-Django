@@ -38,6 +38,9 @@ def test_extra_is_added_only_when_given() -> None:
         "detail": "X.",
         "extra": {"available": 2},
     }
+    # Given means not None: an empty extra is still part of the body.
+    assert error_body("x", "X.", extra={}) == {"code": "x", "detail": "X.", "extra": {}}
+    assert "extra" not in error_body("x", "X.")
 
 
 def test_an_application_error_keeps_its_code_message_and_extra() -> None:
@@ -100,6 +103,6 @@ def test_application_error_keeps_its_message_and_defaults_to_409() -> None:
 
 def test_a_business_rule_never_answers_400() -> None:
     # The request matched the schema: a 400 would refuse what the contract
-    # allows (ADR 0018).
+    # allows (ADR 0024).
     with pytest.raises(ValueError, match="never answers 400"):
         ApplicationError("Message.", code="some_rule", status_code=400)

@@ -62,6 +62,7 @@ dev = [
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-sugar==1.1.1",
+  "pytest-xdist==3.8.0",
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
@@ -168,11 +169,12 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"django.views.decorators.cache.cache_page".msg = "Cache the query in its selector with core.cache.read_through (AGENTS.md, Caching)."
+"django.views.decorators.cache.cache_page".msg = "Responses are never cached on the server: cache the query in its selector (AGENTS.md, Caching)."
 "django.middleware.cache".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.CacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.UpdateCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.middleware.cache.FetchFromCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
+"django.tasks".msg = "Background work goes through Celery: use core.tasks.enqueue_on_commit (AGENTS.md, Background tasks)."
 
 [tool.pytest]
 addopts = [
@@ -202,6 +204,10 @@ filterwarnings = [ "error" ]
 
 [tool.coverage.run]
 branch = true
+# Measure the subprocesses too: the pytest-xdist workers of scripts/check.sh
+# and the settings the tests load in a subprocess. It turns on parallel data
+# files, so scripts/check.sh runs coverage combine before the report.
+patch = [ "subprocess" ]
 source = [ "apps", "config", "core" ]
 omit = [
   "*/migrations/*",
@@ -298,9 +304,7 @@ module = [
   "apps.*.managers",
   "core.exceptions",
   "core.errors",
-  "core.db",
   "core.models",
-  "core.cache",
   "core.tasks",
   "core.sentry",
 ]
@@ -357,8 +361,6 @@ source_modules = [
   "core.models",
   "core.exceptions",
   "core.errors",
-  "core.db",
-  "core.cache",
   "core.tasks",
 ]
 forbidden_modules = [ "apps.*.api", "core.api", "config" ]
@@ -416,9 +418,9 @@ reportImplicitOverride = "error"
 # a test meets the DeprecationWarning. See docs/typing.md#deprecated-apis.
 reportDeprecated = "error"
 # Each app's endpoints and schemas, core/api and the Sentry hooks get strict
-# mode: no Unknown types, no missing type arguments. Two core/api modules stay
-# in standard mode, each with its row in docs/typing.md#permanent: auth.py
-# (allauth ships no types) and cursor.py (Ninja's bare QuerySet).
+# mode: no Unknown types, no missing type arguments. One core/api module stays
+# in standard mode, with its row in docs/typing.md#permanent: auth.py (allauth
+# ships no types).
 # core/tests/test_strict_modules.py keeps this list complete. See
 # docs/typing.md#strict-api.
 strict = [
@@ -426,7 +428,6 @@ strict = [
     "core/api/__init__.py",
     "core/api/api.py",
     "core/api/converters.py",
-    "core/api/deprecation.py",
     "core/api/exceptions.py",
     "core/api/negotiation.py",
     "core/api/pagination.py",

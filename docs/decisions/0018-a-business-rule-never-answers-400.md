@@ -1,6 +1,6 @@
 # 0018. A business rule answers 409, 403 or 404, never 400
 
-- Status: Accepted
+- Status: Superseded by 0024
 - Date: 2026-11-23
 
 ## Context

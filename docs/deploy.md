@@ -8,7 +8,7 @@ The production stack is Django (Gunicorn and WhiteNoise), a Celery worker, Postg
 
 ```bash
 cp docker/prod/.env.example docker/prod/.env   # then fill it (Env)
-sudo mkdir -p /srv/project-name/uploads/{public,private} && sudo chown -R 1000:1000 /srv/project-name/uploads
+sudo mkdir -p /srv/project-name/uploads/public && sudo chown -R 1000:1000 /srv/project-name/uploads
 APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml up -d --build
 docker compose -f docker/prod/compose.yaml exec django python manage.py createsuperuser
 ```
@@ -51,7 +51,7 @@ Drop the lines of the service that stays bundled, and its `depends_on` entry com
 
 ## Uploads
 
-Uploads live outside the repository, in `DOCKER_PROD_DJANGO_UPLOADS_PATH`, which is required (for example `/srv/project-name/uploads`), with `public` and `private` folders owned by uid 1000, the image's user. The `mkdir` and `chown` are in [Start](#start); the host proxy serves `public` ([Proxy](#proxy)), and [NEXT-STEPS.md#the-uploads-folder](NEXT-STEPS.md#the-uploads-folder) has the checklist.
+Uploads live outside the repository, in `DOCKER_PROD_DJANGO_UPLOADS_PATH`, which is required (for example `/srv/project-name/uploads`), with a `public` folder, all owned by uid 1000, the image's user. The `mkdir` and `chown` are in [Start](#start); the host proxy serves `public` ([Proxy](#proxy)), and [NEXT-STEPS.md#the-uploads-folder](NEXT-STEPS.md#the-uploads-folder) has the checklist.
 
 ## Image
 
@@ -133,7 +133,7 @@ The nginx configuration is in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx).
 
 ## TLS
 
-TLS ends at a proxy on the host, in front of `127.0.0.1:8000`; the stack itself serves plain HTTP. [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) has the nginx configuration, which also serves private files through `X-Accel-Redirect` ([files.md](files.md)). With another proxy, such as Caddy, set `DJANGO_PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX=` (empty) in `docker/prod/.env`, since the image sets `/protected-media/`: `X-Accel-Redirect` is nginx's, and with no prefix Django streams private files itself.
+TLS ends at a proxy on the host, in front of `127.0.0.1:8000`; the stack itself serves plain HTTP. [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) has the nginx configuration, which also serves uploads at `/media/` ([files.md](files.md)).
 
 ## Worker
 

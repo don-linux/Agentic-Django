@@ -10,7 +10,7 @@ python manage.py hard_delete_user <public_id>
 
 The command first rehearses the delete: it runs `UserQuerySet.hard_delete()`, which is Django's `QuerySet.delete()`, in a transaction that it rolls back, and lists the rows deleted per model. Then it asks you to type the user's email; in a script, pass `--noinput --confirm <email>`. In one transaction it signs the user out everywhere, scrubs the email from the admin history and deletes the rows. If that delete removes other rows than the ones listed, because a row was added or removed while you read the list, the command stops and nothing is deleted. Any failure leaves the user as they were.
 
-The rehearsal really deletes before it rolls back, so `pre_delete` and `post_delete` receivers run for every row in the list. A receiver that acts outside the database (a cache, a file, a task, an email) must defer that work with `transaction.on_commit`, as `core.cache.invalidate` does: a rollback discards it. A `DB_CASCADE` foreign key sends no signals and its rows are not counted in the list (Django's `QuerySet.delete()`).
+The rehearsal really deletes before it rolls back, so `pre_delete` and `post_delete` receivers run for every row in the list. A receiver that acts outside the database (a cache, a file, a task, an email) must defer that work with `transaction.on_commit`, as `core.tasks.enqueue_on_commit` does: a rollback discards it. A `DB_CASCADE` foreign key sends no signals and its rows are not counted in the list (Django's `QuerySet.delete()`).
 
 What a hard delete loses, beyond the user:
 

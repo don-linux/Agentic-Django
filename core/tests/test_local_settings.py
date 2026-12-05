@@ -74,6 +74,15 @@ def test_a_remote_database_host_is_refused() -> None:
     assert "DJANGO_ALLOW_REMOTE_LOCAL" in str(excinfo.value)
 
 
+@pytest.mark.parametrize("host", ["10.0.0.5", "192.168.1.2", "172.16.0.1", "fd00::1"])
+def test_a_private_address_is_not_local(host: str) -> None:
+    # A private network can be another machine's: only loopback is this one.
+    with pytest.raises(ImproperlyConfigured, match="POSTGRES_HOST"):
+        assert_local_targets(
+            database_host=host, valkey_url=LOCAL_VALKEY, allow_remote=False
+        )
+
+
 def test_a_remote_valkey_host_is_refused() -> None:
     with pytest.raises(ImproperlyConfigured, match="VALKEY_URL") as excinfo:
         assert_local_targets(

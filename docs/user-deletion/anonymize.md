@@ -9,7 +9,6 @@ Code: `apps.users.services.user_anonymize(user=...)`, in one transaction. It:
 3. Deletes the user's allauth email addresses and MFA authenticators.
 4. Replaces the email with `deleted-<public_id>@anonymized.invalid`, which frees the real address for a new signup.
 5. Clears `name` and `last_login`, and sets an unusable password.
-6. Invalidates the cached user.
 
 The `public_id` and the integer pk stay, so foreign keys and API references remain valid. A project that stores more personal data about users (addresses, uploads, free text, rows in other apps) extends this service to erase it too, in the same transaction, and adds a test for each. A model whose admin history shows personal data joins the rows `user_scrub_admin_history` rewrites.
 

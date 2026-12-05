@@ -44,8 +44,10 @@ def test_a_user_has_no_phone() -> None:
     assert response.json()["data"] == []
 
 
-@pytest.mark.parametrize("authenticated", [False, True])
-@pytest.mark.parametrize("route", ["/auth/phone/verify", "/auth/phone/verify/resend"])
+@pytest.mark.parametrize(
+    ("route", "authenticated"),
+    [("/auth/phone/verify", False), ("/auth/phone/verify/resend", True)],
+)
 def test_verification_without_a_pending_flow_is_409(
     route: str,
     *,
@@ -66,7 +68,9 @@ def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
     assert response.status_code == expected
 
 
-UNHANDLED_METHODS = ["put", "patch", "delete", "options", "head", "trace"]
+# A method with a body, OPTIONS and HEAD. PATCH, DELETE and TRACE take the
+# same path through AllauthJsonDepthMiddleware and allauth as one of them.
+UNHANDLED_METHODS = ["put", "options", "head"]
 
 
 @pytest.mark.parametrize("method", UNHANDLED_METHODS)

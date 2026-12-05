@@ -7,7 +7,6 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.users.models import User
-from apps.users.selectors import user_get
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
@@ -145,35 +144,6 @@ class TestUserAdmin:
             primary=True,
             verified=True,
         ).exists()
-
-    def test_a_change_in_the_admin_reaches_the_cached_user(
-        self,
-        admin_client,
-        cache_writes,
-    ) -> None:
-        # The admin saves the model itself, without a service: the post_save
-        # receiver is what invalidates (apps/users/signals.py).
-        target = UserFactory(email="cached@example.com", name="Before")
-        with cache_writes():
-            user_get(public_id=target.public_id)
-        url = reverse("admin:users_user_change", kwargs={"object_id": target.pk})
-
-        with cache_writes():
-            response = admin_client.post(
-                url,
-                data={
-                    "email": "cached@example.com",
-                    "name": "After",
-                    "is_active": "on",
-                    "date_joined_0": "2026-01-01",
-                    "date_joined_1": "00:00:00",
-                    "initial-date_joined_0": "2026-01-01",
-                    "initial-date_joined_1": "00:00:00",
-                },
-            )
-
-        assert response.status_code == HTTPStatus.FOUND
-        assert user_get(public_id=target.public_id).name == "After"
 
     def test_view_user(self, admin_client) -> None:
         user = User.objects.get(email="admin@example.com")

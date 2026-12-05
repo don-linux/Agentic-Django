@@ -150,8 +150,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DJANGO_AWS_STORAGE_BUCKET_NAME` | With `s3` | | The bucket. |
 | `DJANGO_AWS_S3_REGION_NAME` | No | | The bucket's region. |
 | `DJANGO_AWS_S3_ENDPOINT_URL` | No | | Endpoint of a non-AWS provider. |
-| `DJANGO_AWS_S3_CUSTOM_DOMAIN` | No | | CDN or custom domain for public files. |
-| `DJANGO_AWS_QUERYSTRING_EXPIRE` | No | `300` | Seconds a signed URL for a private file stays valid. |
+| `DJANGO_AWS_S3_CUSTOM_DOMAIN` | No | | CDN or custom domain for the files. |
 | `AWS_ACCESS_KEY_ID` | With `s3` | | Read by boto3, never by the settings. |
 | `AWS_SECRET_ACCESS_KEY` | With `s3` | | Read by boto3, never by the settings. |
 
@@ -172,7 +171,5 @@ Never put these in `docker/prod/.env`: the image or the compose file sets them, 
 | `DJANGO_SETTINGS_MODULE` | | `config.settings.production` | Pinned by Compose for django, the worker and beat; `start.sh` and `start-worker.sh` refuse any other module. |
 | `POSTGRES_HOST` | | `postgres_db` | The compose service. |
 | `POSTGRES_PORT` | | `5432` | The compose service's port. |
-| `DJANGO_MEDIA_ROOT` | | `/app/uploads/public` | Public uploads, in the image. |
-| `DJANGO_PRIVATE_MEDIA_ROOT` | | `/app/uploads/private` | Private uploads, in the image. |
-| `DJANGO_PRIVATE_MEDIA_ACCEL_REDIRECT_PREFIX` | | `/protected-media/` | The nginx `internal` location for private files, in the image. |
+| `DJANGO_MEDIA_ROOT` | | `/app/uploads/public` | Uploads, in the image. |
 | `REMAP_SIGTERM` | | `SIGQUIT` | Worker only: `docker stop` returns unfinished tasks to the queue. |

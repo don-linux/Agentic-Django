@@ -23,11 +23,8 @@ from kombu.exceptions import OperationalError
 from redis.exceptions import AuthenticationError
 from redis.exceptions import NoPermissionError
 
-from apps.users.selectors import user_get
-from apps.users.services import user_update
 from config import celery_app
 from config.settings.base import build_broker_url
-from core.cache import NAMESPACE_TTL
 from core.cache_backend import ValkeyCache
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -41,8 +38,6 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
     from redis import Redis
 
-    from apps.users.models import User
-    from conftest import CacheWrites
 
 pytestmark = [pytest.mark.valkey, pytest.mark.django_db]
 
@@ -188,18 +183,15 @@ def test_every_key_the_application_writes_has_a_ttl(
     valkey: ValkeyCache,
     valkey_client: Redis,
     run_prefix: str,
-    cache_writes: CacheWrites,
     user_client: Client,
 ) -> None:
     owner = verified_user("ttl@example.com")
-    # A throttled request, a failed and a successful login (rate limits and a
-    # cached session), and a cached read with its namespace version.
+    # A throttled request, and a failed and a successful login (rate limits and
+    # a cached session).
     assert user_client.get(ME_URL).status_code == HTTPStatus.OK
     wrong = _login(owner.email, "Wrong-H0rse-Battery")
     assert wrong.status_code == HTTPStatus.BAD_REQUEST
     assert _login(owner.email, PASSWORD).status_code == HTTPStatus.OK
-    with cache_writes():
-        user_get(public_id=owner.public_id)
 
     ttls = {key: valkey_client.ttl(key) for key in _run_keys(valkey_client, run_prefix)}
 
@@ -207,35 +199,10 @@ def test_every_key_the_application_writes_has_a_ttl(
         "throttle_user",
         "allauth:rl:",
         "sessions.cached_db",
-        "ns:users.user",
-        "users.user:v",
     ):
         assert any(family in key for key in ttls), f"no {family} key was written"
     # volatile-lru could evict none of them otherwise.
     assert [key for key, ttl in ttls.items() if ttl <= 0] == []
-
-
-def test_a_cached_selector_hits_and_invalidates_on_valkey(
-    valkey: ValkeyCache,
-    valkey_client: Redis,
-    cache_writes: CacheWrites,
-    django_assert_num_queries,
-    user: User,
-) -> None:
-    with cache_writes():
-        user_get(public_id=user.public_id)
-
-    # The pickled user comes back from Valkey, without its password hash.
-    with django_assert_num_queries(0):
-        cached = user_get(public_id=user.public_id)
-    assert cached == user
-    assert "password" in cached.get_deferred_fields()
-    assert 0 < _ttl(valkey_client, valkey, "ns:users.user") <= NAMESPACE_TTL
-
-    with cache_writes():
-        user_update(user=user, name="Ada Lovelace")
-    with django_assert_num_queries(1):
-        assert user_get(public_id=user.public_id).name == "Ada Lovelace"
 
 
 def test_readiness_is_ok_with_valkey_up(valkey: ValkeyCache) -> None:

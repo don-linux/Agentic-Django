@@ -25,14 +25,13 @@ from typing import TYPE_CHECKING
 import pytest
 import schemathesis
 from django.core.wsgi import get_wsgi_application
-from django.test import Client
 from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
 from core.tests.accounts import session_token
+from core.tests.conformance import ACCEPTANCE
 from core.tests.conformance import GENERATION
-from core.tests.conformance import acceptance_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,16 +70,13 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
     owned_ids = [factory(caller) for factory in OWNED_IDS]
     # schemathesis sends its requests with the Host header "localhost".
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
-    served = Client(headers={"X-Session-Token": staff_token}).get(SCHEMA_URL).json()
     config = schemathesis.Config.from_dict(
         {
             "generation": GENERATION,
-            # A valid request may meet state the generator cannot know: a
-            # conflict with stored data (409) on any operation, a sunset (410)
-            # on a deprecated one that declares it, a stale If-Match (412) on
-            # one that takes it. Read from the served schema; 5xx stays a
-            # failure of not_a_server_error (docs/api.md#contract-conformance).
-            **acceptance_config(served),
+            # A valid request may meet state the generator cannot know, such as
+            # a conflict with stored data (409); 5xx stays a failure of
+            # not_a_server_error (docs/api.md#contract-conformance).
+            **ACCEPTANCE,
             # Half of the positive requests to a detail route use an id the caller
             # can see (OWNED_IDS); the rest are unknown ids, which must be 404.
             "dictionaries": {"caller": {"values": owned_ids}},

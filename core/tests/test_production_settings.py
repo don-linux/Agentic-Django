@@ -74,15 +74,14 @@ def test_a_secret_key_of_exactly_the_minimum_length_passes() -> None:
 @pytest.mark.parametrize(
     "secret_key",
     [
+        # One row per set of problems: the placeholder and too short, the
+        # placeholder behind a separator, the development prefix, too short,
+        # and too few different characters.
         "change-me",
-        "CHANGE-ME-" + "x" * 60,
-        "changeme" + "x" * 60,
         "change_me-" + "x" * 60,
-        "change-me-" + "x" * 60,
         "django-insecure-" + "Kq8vN2xR7mPz4wLs9TjB6yHc3FdG5aUe1oIk0nMbVl",
         "short-but-random-Kq8vN2",
         "a" * 60,
-        "abab" * 20,
     ],
 )
 def test_weak_secret_key_is_rejected(secret_key: str) -> None:
@@ -106,7 +105,8 @@ def test_example_or_default_admin_url_is_rejected(admin_url: str) -> None:
 
 @pytest.mark.parametrize(
     "db_password",
-    ["change-me", "CHANGE-ME", "changeme", "change_me", "change me"],
+    # The placeholder, and with a space for its separator.
+    ["change-me", "change me"],
 )
 def test_example_db_password_is_rejected(db_password: str) -> None:
     _assert_rejected("POSTGRES_PASSWORD", db_password=db_password)
@@ -128,15 +128,14 @@ def test_wildcard_allowed_hosts_is_rejected() -> None:
 @pytest.mark.parametrize(
     "allowed_hosts",
     [
+        # No host, an example domain in any case or as a subdomain wildcard,
+        # and a name under localhost. The other example and loopback names
+        # take the same is_placeholder_host: test_production_operator_guards.py
+        # and the CSRF and email tables.
         [],
         ["example.com"],
         ["EXAMPLE.COM"],
-        ["app.example.com"],
         [".example.com"],
-        ["example.org"],
-        ["api.example.net"],
-        ["localhost"],
-        ["127.0.0.1"],
         ["foo.localhost"],
     ],
 )

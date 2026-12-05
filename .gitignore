@@ -164,7 +164,6 @@ Session.vim
 
 # Project
 /media/
-/private_media/
 
 .pytest_cache/
 .ipython/

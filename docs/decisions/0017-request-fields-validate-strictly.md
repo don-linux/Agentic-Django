@@ -1,6 +1,6 @@
 # 0017. Request fields validate strictly
 
-- Status: Accepted
+- Status: Superseded by 0023
 - Date: 2026-11-23
 
 ## Context
