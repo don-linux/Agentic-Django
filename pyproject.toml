@@ -103,6 +103,7 @@ lint.select = [
   "FA",
   "FBT",
   "FLY",
+  "FURB",
   "G",
   "I",
   "ICN",
