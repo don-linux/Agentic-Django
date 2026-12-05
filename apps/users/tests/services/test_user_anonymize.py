@@ -7,6 +7,7 @@ from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry
+from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.backends.cached_db import SessionStore
 from django.contrib.sessions.models import Session
@@ -104,6 +105,40 @@ def test_anonymize_scrubs_the_admin_history_of_the_email_addresses() -> None:
     assert list(LogEntry.objects.values_list("object_repr", flat=True)) == [
         f"deleted-{user.public_id}@anonymized.invalid",
     ]
+
+
+def test_anonymize_scrubs_the_admin_history_of_the_authenticators() -> None:
+    user = _verified_user()
+    mine = Authenticator.objects.create(
+        user=user, type=Authenticator.Type.TOTP, data={}
+    )
+    theirs = Authenticator.objects.create(
+        user=UserFactory(), type=Authenticator.Type.TOTP, data={}
+    )
+    staff = UserFactory(is_staff=True)
+
+    def log(model: type[Authenticator | Group], pk: int, label: str) -> int:
+        entry = LogEntry.objects.create(
+            user=staff,
+            content_type=ContentType.objects.get_for_model(model),
+            object_id=str(pk),
+            object_repr=label,
+            action_flag=CHANGE,
+        )
+        return entry.pk
+
+    about_mine = log(Authenticator, mine.pk, str(mine))
+    # Another user's authenticator, and another model's row with the same key.
+    about_theirs = log(Authenticator, theirs.pk, str(theirs))
+    about_a_group = log(Group, mine.pk, "Support")
+
+    user_anonymize(user=user)
+
+    assert dict(LogEntry.objects.values_list("pk", "object_repr")) == {
+        about_mine: f"deleted-{user.public_id}@anonymized.invalid",
+        about_theirs: str(theirs),
+        about_a_group: "Support",
+    }
 
 
 def test_anonymize_rolls_back_when_full_clean_fails() -> None:
