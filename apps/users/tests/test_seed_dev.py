@@ -14,11 +14,11 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.models import User
+from core.tests import credentials
 
 pytestmark = pytest.mark.django_db
 
 PASSWORD = "seed-test-password"  # noqa: S105
-NEW_PASSWORD = "seed-test-password-2"  # noqa: S105
 
 
 def _seed(*args: str, **options: object) -> None:
@@ -52,10 +52,10 @@ def test_reseeding_saves_a_new_password_and_the_flags_in_one_update() -> None:
     )
 
     with CaptureQueriesContext(connection) as queries:
-        call_command("seed_dev", "--password", NEW_PASSWORD, verbosity=0)
+        call_command("seed_dev", "--password", credentials.PASSWORD, verbosity=0)
 
     user = User.objects.get(email="user@example.com")
-    assert user.check_password(NEW_PASSWORD)
+    assert user.check_password(credentials.PASSWORD)
     assert (user.is_staff, user.is_superuser) == (False, False)
     # Only what changed is written, then the name (user_update).
     assert _user_updates(queries) == [
