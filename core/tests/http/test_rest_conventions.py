@@ -5,18 +5,33 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.http import HttpResponse
 from django.test import override_settings
+from django.urls import path
+from django.views.decorators.cache import cache_control
 
+from config import urls as project_urls
 from core.tests.accounts import token_for
 from core.tests.routes import _routes
 from core.tests.routes import root_urlpatterns
 
 if TYPE_CHECKING:
+    from django.http import HttpRequest
     from django.test import Client
 
     from apps.users.models import User
 
 pytestmark = pytest.mark.django_db
+
+
+@cache_control(max_age=60, private=True)
+def _cached(request: HttpRequest) -> HttpResponse:
+    return HttpResponse("{}", content_type="application/json")
+
+
+# Test-only URLconf: a plain view under /api/ that chooses its own caching, in
+# front of the project routes.
+urlpatterns = [path("api/v1/cached/", _cached), *project_urls.urlpatterns]
 
 
 def test_api_path_without_trailing_slash_is_404_not_a_redirect(
@@ -73,6 +88,22 @@ def test_api_responses_are_not_cacheable_by_default(
     cache_control = response.headers["Cache-Control"]
     assert "no-store" in cache_control
     assert "private" in cache_control
+
+
+def test_no_store_is_only_for_the_api(client: Client) -> None:
+    # Outside /api/ a response keeps the caching its view chose; the JSON 404 of
+    # a path that is not routed chooses none.
+    response = client.get("/not-routed/")
+
+    assert response.status_code == HTTPStatus.NOT_FOUND
+    assert not response.has_header("Cache-Control")
+
+
+@override_settings(ROOT_URLCONF=__name__)
+def test_an_api_view_that_sets_its_own_cache_control_keeps_it(client: Client) -> None:
+    response = client.get("/api/v1/cached/")
+
+    assert response.headers["Cache-Control"] == "max-age=60, private"
 
 
 def test_health_probe_keeps_its_own_cache_header(client: Client) -> None:
