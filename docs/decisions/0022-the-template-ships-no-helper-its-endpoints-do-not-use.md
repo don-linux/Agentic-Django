@@ -15,7 +15,7 @@ A project copies the template and keeps its code. Every module the template ship
 - **The template ships what its own endpoints, settings and checks use.** A helper for a case none of them has is not shipped. The area doc describes the case, the pitfalls it brings and the rule a project's code follows; the project writes the helper, with its tests and a conformance run, in the pull request of the first endpoint that needs it.
 - Today that means:
   - **Preconditions:** no ETag or `If-Match` helper.
-  - **Deprecation:** the schema marks a deprecated operation or field; nothing sets response headers or answers 410 after a sunset date ([api.md#deprecating-endpoints-and-fields](../api.md#deprecating-endpoints-and-fields), [0025](0025-one-api-on-api-v1.md)).
+  - **Deprecation:** the schema marks a deprecated operation or field; nothing sets response headers or answers 410 after a sunset date ([api.md#deprecating-endpoints-and-fields](../api.md#deprecating-endpoints-and-fields), [0019](0019-one-api-on-api-v1.md)).
   - **Pagination:** page numbers only; cursor and limit-offset pagination are Ninja's ([api.md#pagination](../api.md#pagination)).
   - **Files:** no upload helpers and no private storage; the `default` storage is public ([files.md#names](../files.md#names)).
   - **Duplicates:** the service checks and raises `ConflictError`; nothing turns the constraint's `IntegrityError` into a 409 ([api.md#duplicates](../api.md#duplicates), [0024](0024-a-business-rule-never-answers-400.md)).

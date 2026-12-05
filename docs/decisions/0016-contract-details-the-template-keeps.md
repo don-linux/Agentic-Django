@@ -48,7 +48,7 @@ Each is kept for the reason given:
 ## Consequences
 
 - The comments and docs that describe these behaviors give these reasons.
-- Changing one is a contract decision with its own record. A change that breaks the contract goes through deprecation, because the API stays on `/api/v1/` ([0025](0025-one-api-on-api-v1.md)).
+- Changing one is a contract decision with its own record. A change that breaks the contract goes through deprecation, because the API stays on `/api/v1/` ([0019](0019-one-api-on-api-v1.md)).
 
 ## Alternatives
 
