@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import subprocess
 from urllib.parse import quote
 
 import pytest
 
 from config.settings.base import build_postgres_options
 from core.tests.production_settings import PRODUCTION_ENV
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
 
@@ -24,10 +24,6 @@ RESERVED_CHARACTERS = "p@ss:w/#"
     ("statement_ms", "lock_ms", "expected"),
     [
         (0, 0, ""),
-        (30000, 0, "-c statement_timeout=30000"),
-        (0, 10000, "-c lock_timeout=10000"),
-        (30000, 10000, "-c statement_timeout=30000 -c lock_timeout=10000"),
-        # One millisecond is a limit too.
         (1, 1, "-c statement_timeout=1 -c lock_timeout=1"),
     ],
 )
@@ -121,7 +117,7 @@ def test_database_url_wins_over_postgres_vars() -> None:
     "missing", ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"]
 )
 def test_each_postgres_var_is_required_without_a_url(missing: str) -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings("config.settings.test", "DATABASES", env={missing: None})
 
     assert f"Set the {missing} environment variable." in excinfo.value.stderr

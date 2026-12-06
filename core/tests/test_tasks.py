@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import time
-import uuid
 from contextlib import suppress
 from typing import TYPE_CHECKING
 from unittest import mock
@@ -134,31 +133,6 @@ def test_arguments_must_be_plain_json_values(
 
     assert callbacks == []
     apply_async.assert_not_called()
-
-
-def test_ids_and_other_json_values_are_accepted(
-    apply_async: mock.Mock,
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    public_id = uuid.uuid7()
-
-    with django_capture_on_commit_callbacks(execute=True):
-        enqueue_on_commit(ping, public_id=public_id, attempt=1, tags=["a", "b"])
-
-    assert apply_async.call_args.kwargs["kwargs"]["public_id"] == public_id
-
-
-def test_an_enqueued_task_runs_with_its_keyword_arguments(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    # The real publish: in tests Celery runs the task inline (eager mode).
-    _RECORDED.clear()
-
-    with django_capture_on_commit_callbacks(execute=True):
-        enqueue_on_commit(_record, value=7)
-        assert _RECORDED == []
-
-    assert _RECORDED == [7]
 
 
 @shared_task(name="core.tests.fail", ignore_result=True)

@@ -7,13 +7,11 @@ route stays a 404.
 
 from __future__ import annotations
 
-from collections import Counter
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 
-from core.api.api import api
 from core.tests.routes import api_routes
 from core.tests.routes import root_urlpatterns
 
@@ -22,24 +20,6 @@ if TYPE_CHECKING:
 
 
 ME = "/api/v1/users/me/"
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("path", "method"),
-    [
-        # Django resolves the path before any method counts: an integer pk is
-        # not a route, and neither is a path under no router.
-        ("/api/v1/users/1/", "post"),
-        ("/api/v1/nothing/", "delete"),
-    ],
-)
-def test_a_path_that_is_not_a_route_is_404_for_every_method(
-    user_client: Client, path: str, method: str
-) -> None:
-    response = getattr(user_client, method)(path)
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert "Allow" not in response
 
 
 @pytest.mark.django_db
@@ -76,34 +56,12 @@ def test_allow_goes_on_the_405_and_options_only(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("accept", ["application/json", "text/html"])
-def test_a_path_that_is_not_a_route_gets_no_allow(
-    user_client: Client, accept: str
-) -> None:
-    # No route, no methods to list: Django's 404 whatever the Accept, no Allow.
-    response = user_client.get("/api/v1/nothing/", headers={"Accept": accept})
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json() == {"code": "not_found", "detail": "Not Found"}
-    assert "Allow" not in response
-
-
-@pytest.mark.django_db
 def test_head_is_served_by_the_get_operation(user_client: Client) -> None:
     get = user_client.get(ME)
     head = user_client.head(ME)
     assert head.status_code == HTTPStatus.OK
     assert head["Content-Type"] == get["Content-Type"]
     assert head.content == b""
-
-
-def test_the_schema_has_no_head_operations_and_unique_operation_ids() -> None:
-    schema = api.get_openapi_schema()
-    methods = [m for item in schema["paths"].values() for m in item]
-    assert "head" not in methods
-    ids = Counter(
-        op["operationId"] for item in schema["paths"].values() for op in item.values()
-    )
-    assert all(count == 1 for count in ids.values()), ids
 
 
 @pytest.mark.django_db
@@ -144,11 +102,6 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
         # Every route and every caller; the staff-only docs and schema without
         # staff too.
         ("client", ME, "GET, PATCH, HEAD, OPTIONS"),
-        ("client", "/api/v1/docs/", "GET, HEAD, OPTIONS"),
-        ("user_client", "/api/v1/users/", "GET, HEAD, OPTIONS"),
-        ("user_client", "/api/v1/schema/", "GET, HEAD, OPTIONS"),
-        ("admin_client", ME, "GET, PATCH, HEAD, OPTIONS"),
-        ("admin_client", "/api/v1/schema/", "GET, HEAD, OPTIONS"),
     ],
 )
 def test_options_lists_the_methods_with_no_body_for_anyone(

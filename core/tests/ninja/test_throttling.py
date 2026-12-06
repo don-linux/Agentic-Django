@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import subprocess
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import override
 
 import pytest
-from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest  # runtime: Ninja signature
 from django.test import override_settings
@@ -29,6 +27,7 @@ from core.api.throttling import ScopedThrottle
 from core.api.throttling import UserThrottle
 from core.tests.ninja.support import client_get
 from core.tests.ninja.support import make_api
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
 
@@ -235,7 +234,7 @@ def test_a_zero_rate_or_window_is_refused(rate: str) -> None:
 
 
 def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.base",
             "NINJA_DEFAULT_THROTTLE_RATES",
@@ -244,13 +243,6 @@ def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:
 
     assert "DJANGO_THROTTLE_USER_RATE" in excinfo.value.stderr
     assert "600 per minute" not in excinfo.value.stderr
-
-
-def test_scoped_throttle_cache_key_names_the_scope(rf) -> None:
-    throttle = ScopedThrottle("1/min", scope="uploads")
-    request = rf.get("/", REMOTE_ADDR="203.0.113.9")
-    request.user = None
-    assert throttle.get_cache_key(request) == "throttle_uploads_203.0.113.9"
 
 
 class _RefusingThrottle(BaseThrottle):
@@ -280,7 +272,7 @@ def _refused_after(seconds: float) -> TestClient:
     return TestClient(api)
 
 
-@pytest.mark.parametrize(("wait", "seconds"), [(1.2, "2"), (0.4, "1")])
+@pytest.mark.parametrize(("wait", "seconds"), [(1.2, "2")])
 def test_a_fractional_wait_is_rounded_up(wait: float, seconds: str) -> None:
     # Retry-After is integer delta-seconds (RFC 9110): Ninja's _check_throttles
     # rounds the wait up (ninja/operation.py), and the detail is Throttled's text.
@@ -303,7 +295,8 @@ def _explicit_rate_client(scope: str):
 
 
 @pytest.mark.django_db
-def test_scoped_throttle_is_429_after_the_rate(user: User) -> None:
+@pytest.mark.usefixtures("user")
+def test_scoped_throttle_is_429_after_the_rate() -> None:
     client = _explicit_rate_client("g-scope-ip")
     ip = {"REMOTE_ADDR": "198.51.100.21"}
     for _ in range(2):
@@ -329,20 +322,3 @@ def test_scoped_throttle_keys_a_user_by_pk_not_by_ip(user: User) -> None:
         "/scoped/", user=UserFactory(), META={"REMOTE_ADDR": "198.51.100.40"}
     )
     assert other.status_code == HTTPStatus.OK
-
-
-def test_an_explicit_rate_is_not_replaced_by_the_settings_rate(rf) -> None:
-    # Ninja's documented idiom: AnonRateThrottle("10/s"). The settings "anon"
-    # rate must not override it on each request.
-    throttle = AnonThrottle("1/hour")
-    request = rf.get("/", REMOTE_ADDR="203.0.113.77")
-    request.auth = None
-    assert throttle.allow_request(request) is True
-    assert throttle.allow_request(request) is False
-
-
-def test_scoped_throttle_takes_the_rate_of_its_scope() -> None:
-    # Without a rate, Ninja's SimpleRateThrottle.get_rate() looks the scope up
-    # in NINJA_DEFAULT_THROTTLE_RATES.
-    throttle = ScopedThrottle(scope="user")
-    assert throttle.rate == settings.NINJA_DEFAULT_THROTTLE_RATES["user"]

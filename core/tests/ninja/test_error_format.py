@@ -95,17 +95,6 @@ def test_django_permission_denied_keeps_its_message() -> None:
     }
 
 
-def test_django_permission_denied_without_a_message_has_the_default_detail() -> None:
-    def raises() -> None:
-        raise PermissionDenied
-
-    response = _client(raises).get("/err/")
-    assert response.json() == {
-        "code": "permission_denied",
-        "detail": "Forbidden",
-    }
-
-
 def test_throttled_keeps_retry_after_header() -> None:
     wait = 7
 

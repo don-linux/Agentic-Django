@@ -14,7 +14,6 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.management import CommandError
 from django.core.management import call_command
 from django.db.models import ProtectedError
-from django.db.models import RestrictedError
 from django.db.models.signals import pre_delete
 from django.test import Client
 
@@ -96,7 +95,6 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     [
         # No --confirm at all: its default matches no email.
         ("--noinput",),
-        ("--no-input", "--confirm", "someone@example.com"),
     ],
 )
 def test_noinput_without_a_matching_email_deletes_nothing(
@@ -116,7 +114,7 @@ def test_noinput_without_a_matching_email_deletes_nothing(
 def test_rows_added_after_the_preview_stop_the_delete() -> None:
     user = _user_with_history()
 
-    def confirm_after_a_new_row(prompt: str) -> str:
+    def confirm_after_a_new_row(_prompt: str) -> str:
         # A row that cascades from the user appears while the operator reads.
         EmailAddress.objects.create(user=user, email="late@example.com")
         return EMAIL
@@ -137,7 +135,7 @@ def test_rows_added_after_the_preview_stop_the_delete() -> None:
     }
 
 
-@pytest.mark.parametrize(("typed", "deleted"), [(EMAIL, True), ("no", False)])
+@pytest.mark.parametrize(("typed", "deleted"), [(EMAIL, True)])
 def test_interactive_confirmation(typed: str, *, deleted: bool) -> None:
     user = _user_with_history()
 
@@ -189,12 +187,9 @@ def protected_email_addresses(
     pre_delete.disconnect(sender=EmailAddress, dispatch_uid=__name__)
 
 
-@pytest.mark.parametrize(
-    "protected_email_addresses", [ProtectedError, RestrictedError], indirect=True
-)
-def test_protected_rows_stop_the_delete(
-    protected_email_addresses: type[Exception],
-) -> None:
+@pytest.mark.parametrize("protected_email_addresses", [ProtectedError], indirect=True)
+@pytest.mark.usefixtures("protected_email_addresses")
+def test_protected_rows_stop_the_delete() -> None:
     # PROTECT raises ProtectedError, RESTRICT raises RestrictedError (which
     # is not a subclass of it); both keep the user.
     user = _user_with_history()

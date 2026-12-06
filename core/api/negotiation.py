@@ -265,7 +265,7 @@ class ApiContractMiddleware:
             return None
         allow = _allow_header(operations)
         if method not in {m.strip() for m in allow.split(",")}:
-            return self._not_allowed(method, allow)
+            return self._not_allowed(allow)
         if method == "OPTIONS":
             return self._options(allow)
         if not _acceptable(request, _produces(operations, method)):
@@ -296,7 +296,7 @@ class ApiContractMiddleware:
         response["Allow"] = allow
         return response
 
-    def _not_allowed(self, method: str, allow: str) -> HttpResponse:
+    def _not_allowed(self, allow: str) -> HttpResponse:
         response = json_error(
             METHOD_NOT_ALLOWED_CODE,
             METHOD_NOT_ALLOWED_DETAIL,

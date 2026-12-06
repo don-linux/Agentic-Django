@@ -60,15 +60,15 @@ def contains_placeholder(value: str) -> bool:
 
 def normalize_host(value: str) -> str:
     """Return a hostname without a leading dot, trailing dot, brackets, or port."""
-    host = value.strip().rstrip(".").casefold()
+    host = value.strip().casefold()
     if host.startswith("[") and "]" in host:
         # [::1] or [::1]:port — only the address is compared.
         inside, _, _rest = host[1:].partition("]")
         return inside
-    host = host.removeprefix(".")
+    # The port goes first, so a trailing dot before it ("example.com.:443") goes too.
     if host.count(":") == 1:
         host, _, _port = host.partition(":")
-    return host
+    return host.rstrip(".").removeprefix(".")
 
 
 def is_placeholder_host(value: str) -> bool:

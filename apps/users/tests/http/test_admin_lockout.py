@@ -56,7 +56,8 @@ def _fail_admin_logins(client: Client) -> None:
         _admin_login(client, WRONG_PASSWORD)
 
 
-def test_admin_login_locks_after_failure_limit(staff: User) -> None:
+@pytest.mark.usefixtures("staff")
+def test_admin_login_locks_after_failure_limit() -> None:
     client = Client()
     _fail_admin_logins(client)
 
@@ -66,8 +67,8 @@ def test_admin_login_locks_after_failure_limit(staff: User) -> None:
     assert not _logged_in(client)
 
 
+@pytest.mark.usefixtures("staff")
 def test_admin_lockout_ends_when_counters_expire(
-    staff: User,
     clear_caches: Callable[[], None],
 ) -> None:
     client = Client()

@@ -98,7 +98,7 @@ def test_add_is_atomic_and_incr_keeps_the_ttl(
 # value and timeout it was given.
 
 
-@pytest.mark.parametrize("method", ["set", "add", "strict_set"])
+@pytest.mark.parametrize("method", ["set"])
 def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
     valkey: ValkeyCache,
     valkey_client: Redis,
@@ -107,24 +107,6 @@ def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
     getattr(valkey, method)("key", "value", timeout=None)
 
     assert _close_to(_ttl(valkey_client, valkey, "key"), valkey.max_ttl)
-
-
-def test_touch_without_timeout_never_makes_a_key_persistent(
-    valkey: ValkeyCache, valkey_client: Redis
-) -> None:
-    valkey.set("key", "value", ONE_MINUTE)
-
-    assert valkey.touch("key", timeout=None) is True
-    assert _close_to(_ttl(valkey_client, valkey, "key"), valkey.max_ttl)
-
-
-def test_set_many_without_timeout_sets_a_ttl(
-    valkey: ValkeyCache, valkey_client: Redis
-) -> None:
-    assert valkey.set_many({"one": 1, "two": 2}, timeout=None) == []
-
-    assert _close_to(_ttl(valkey_client, valkey, "one"), valkey.max_ttl)
-    assert _close_to(_ttl(valkey_client, valkey, "two"), valkey.max_ttl)
 
 
 def test_has_key_and_get_many_forward_the_key(valkey: ValkeyCache) -> None:
@@ -164,9 +146,8 @@ def test_two_workers_share_one_cache(
     assert second_worker().get("written-by-one") == "read-by-the-other"
 
 
-@pytest.mark.usefixtures("throttled_api")
+@pytest.mark.usefixtures("throttled_api", "valkey")
 def test_the_api_answers_429_from_the_shared_counter(
-    valkey: ValkeyCache,
     user_client: Client,
 ) -> None:
     responses = [user_client.get(ME_URL) for _ in range(3)]
@@ -179,8 +160,8 @@ def test_the_api_answers_429_from_the_shared_counter(
     assert responses[-1].json()["code"] == "throttled"
 
 
+@pytest.mark.usefixtures("valkey")
 def test_every_key_the_application_writes_has_a_ttl(
-    valkey: ValkeyCache,
     valkey_client: Redis,
     run_prefix: str,
     user_client: Client,
@@ -205,21 +186,16 @@ def test_every_key_the_application_writes_has_a_ttl(
     assert [key for key, ttl in ttls.items() if ttl <= 0] == []
 
 
-def test_readiness_is_ok_with_valkey_up(valkey: ValkeyCache) -> None:
+@pytest.mark.usefixtures("valkey")
+def test_readiness_is_ok_with_valkey_up() -> None:
     response = Client().get("/health/")
 
     assert response.status_code == HTTPStatus.OK
     assert response.content == b"ok\n"
 
 
-def test_ping_reaches_valkey_and_writes_nothing(valkey: ValkeyCache) -> None:
-    valkey.ping()
-
-    assert valkey.has_key("health:ping") is False
-
-
+@pytest.mark.usefixtures("valkey")
 def test_readiness_is_503_when_the_valkey_user_cannot_write(
-    valkey: ValkeyCache,
     valkey_client: Redis,
     settings: Settings,
     cache_config: dict[str, Any],

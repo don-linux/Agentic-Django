@@ -87,6 +87,7 @@ extend-exclude = [
 lint.select = [
   "A",
   "ANN",
+  "ARG",
   "ASYNC",
   "B",
   "BLE",
@@ -159,7 +160,6 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
 # Tests may leave annotations to pytest, as in [tool.mypy] (ANN).
-"conftest.py" = [ "S101", "ANN" ]
 "**/tests/**" = [ "S101", "ANN" ]
 # Django Ninja evaluates view signatures and schemas at import time, so an import
 # used only in an annotation is still a runtime import in the API layer and in
@@ -168,6 +168,40 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 "core/api/**" = [ "TC001", "TC002", "TC003" ]
 "apps/*/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
 "core/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
+# Unused arguments (ARG) are allowed only where a framework fixes the signature
+# and passes the argument by name or always passes it. Everywhere else a dead
+# parameter goes, or a positional stub names it _unused.
+# Celery sends signal arguments by keyword; a receiver must take **kwargs.
+"config/celery.py" = [ "ARG001" ]
+# django-axes calls AXES_WHITELIST_CALLABLE(request, credentials).
+"core/admin_lockout.py" = [ "ARG001" ]
+# Ninja calls every exception handler as handler(request, exc).
+"core/api/exceptions.py" = [ "ARG002" ]
+# Django calls handler400/403/404 with exception= and handler500 with request.
+"core/errors.py" = [ "ARG001" ]
+# Django calls a password validator as validate(password, user).
+"core/password_validation.py" = [ "ARG002" ]
+# sentry-sdk calls before_send and before_send_span hooks with (event, hint).
+"core/sentry.py" = [ "ARG001" ]
+# pytest and pytest-django inject fixtures and call hooks by parameter name.
+"conftest.py" = [ "S101", "ANN", "ARG001" ]
+"core/tests/mutmut_databases.py" = [ "ARG001", "ARG003" ]
+"core/tests/test_openapi_conformance.py" = [ "ARG001" ]
+# Ninja finds the request by the name `request` and reads the other parameters
+# of a view as the inputs it declares.
+"core/tests/ninja/pagination_views.py" = [ "ARG001" ]
+"core/tests/ninja/test_conflicts.py" = [ "ARG001" ]
+"core/tests/ninja/test_error_format.py" = [ "ARG001" ]
+"core/tests/ninja/test_error_rollback.py" = [ "ARG001" ]
+"core/tests/ninja/test_http_error_codes.py" = [ "ARG001" ]
+"core/tests/ninja/test_storable_text.py" = [ "ARG001" ]
+"core/tests/ninja/test_throttling.py" = [ "ARG001" ]
+"core/tests/ninja/test_validation_shape.py" = [ "ARG001" ]
+"core/tests/ninja/test_valkey_integration.py" = [ "ARG001" ]
+# Stand-ins called by keyword: user_update(*, user, name) and a Django signal
+# receiver(sender, **kwargs).
+"apps/users/tests/http/test_views.py" = [ "ARG001" ]
+"apps/users/tests/test_hard_delete_user.py" = [ "ARG001" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
@@ -208,8 +242,9 @@ filterwarnings = [ "error" ]
 [tool.coverage.run]
 branch = true
 # Measure the subprocesses too: the pytest-xdist workers of scripts/check.sh
-# and the settings the tests load in a subprocess. It turns on parallel data
-# files, so scripts/check.sh runs coverage combine before the report.
+# and the few tests that need a new interpreter (run_python). It turns on
+# parallel data files, so scripts/check.sh runs coverage combine before the
+# report. The settings modules load in process, so they are measured too.
 patch = [ "subprocess" ]
 source = [ "apps", "config", "core" ]
 omit = [
@@ -217,11 +252,6 @@ omit = [
   "*/tests/*",
   "config/wsgi.py",
   "manage.py",
-  # Never imported by the test settings; covered by the production image checks
-  # and the subprocess tests in core/tests/production_settings.py.
-  "config/settings/_env_file.py",
-  "config/settings/local.py",
-  "config/settings/production.py",
 ]
 
 [tool.coverage.report]

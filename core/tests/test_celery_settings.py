@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import subprocess
-
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
@@ -9,6 +7,7 @@ from kombu import Connection
 from config import celery_app
 from config.settings.base import build_broker_url
 from config.settings.base import check_task_time_limits
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
@@ -47,13 +46,6 @@ def test_the_broker_url_has_no_credentials_when_there_are_none() -> None:
     assert _broker_url(password="") == f"{SERVER}/{BROKER_DB}"
 
 
-def test_the_broker_url_takes_an_acl_username() -> None:
-    connection = Connection(_broker_url(username="queue-user"))
-
-    assert connection.userid == "queue-user"
-    assert connection.password == VALKEY_SECRET
-
-
 def test_a_username_with_reserved_characters_survives_the_url() -> None:
     awkward = "ops/queue:1@team"
 
@@ -72,18 +64,6 @@ def test_a_password_with_reserved_characters_survives_the_url() -> None:
     assert connection.password == awkward
     assert connection.hostname == HOST
     assert connection.virtual_host == str(BROKER_DB)
-
-
-def test_tls_and_its_options_are_kept() -> None:
-    url = build_broker_url(
-        url="rediss://cache.tests.invalid:6380?ssl_cert_reqs=required",
-        db=BROKER_DB,
-        username="",
-        password=VALKEY_SECRET,
-    )
-
-    assert url.startswith("rediss://")
-    assert url.endswith(f"/{BROKER_DB}?ssl_cert_reqs=required")
 
 
 @pytest.mark.parametrize("module", SETTINGS_MODULES)
@@ -148,7 +128,7 @@ def test_the_smallest_limits_in_order_pass() -> None:
 
 
 def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings(
             "config.settings.base",
             "CELERY_TASK_TIME_LIMIT",

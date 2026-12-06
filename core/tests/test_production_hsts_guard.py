@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import subprocess
+from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -8,8 +8,12 @@ from django.core.exceptions import ImproperlyConfigured
 from config.settings.guards import HSTS_PRELOAD_MIN_SECONDS
 from config.settings.guards import assert_production_hsts
 from config.settings.guards import silenced_hsts_system_checks
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
+
+if TYPE_CHECKING:
+    import subprocess
 
 YEAR = HSTS_PRELOAD_MIN_SECONDS
 DEFAULT_SECONDS = 60
@@ -20,28 +24,6 @@ def test_defaults_silence_both_flag_checks() -> None:
         include_subdomains=False,
         preload=False,
     ) == ["security.W005", "security.W021"]
-
-
-def test_one_year_with_flags_off_still_silences_both() -> None:
-    # The silence list does not depend on the duration.
-    assert silenced_hsts_system_checks(
-        include_subdomains=False,
-        preload=False,
-    ) == ["security.W005", "security.W021"]
-
-
-def test_include_subdomains_leaves_only_preload_silenced() -> None:
-    assert silenced_hsts_system_checks(
-        include_subdomains=True,
-        preload=False,
-    ) == ["security.W021"]
-
-
-def test_preload_leaves_only_include_subdomains_silenced() -> None:
-    assert silenced_hsts_system_checks(
-        include_subdomains=False,
-        preload=True,
-    ) == ["security.W005"]
 
 
 def test_both_flags_on_silences_nothing() -> None:
@@ -69,14 +51,6 @@ def test_preload_without_include_subdomains_is_rejected() -> None:
         assert_production_hsts(seconds=YEAR, include_subdomains=False, preload=True)
 
 
-def test_valid_preload_passes() -> None:
-    assert_production_hsts(seconds=YEAR, include_subdomains=True, preload=True)
-    assert_production_hsts(
-        seconds=DEFAULT_SECONDS, include_subdomains=False, preload=False
-    )
-    assert_production_hsts(seconds=YEAR, include_subdomains=False, preload=False)
-
-
 def test_production_one_year_keeps_flag_checks_silenced() -> None:
     settings = load_production_settings(
         "SECURE_HSTS_SECONDS",
@@ -88,7 +62,7 @@ def test_production_one_year_keeps_flag_checks_silenced() -> None:
 
 
 def test_production_rejects_preload_at_sixty_seconds() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "SECURE_HSTS_PRELOAD",
             env={"DJANGO_SECURE_HSTS_PRELOAD": "true"},

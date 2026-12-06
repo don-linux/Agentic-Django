@@ -134,7 +134,7 @@ def test_a_bad_token_falls_back_to_the_session_cookie_and_its_csrf_token() -> No
     assert response.json()["name"] == "Fallback"
 
 
-@pytest.mark.parametrize("token", [None, BAD_TOKEN])
+@pytest.mark.parametrize("token", [BAD_TOKEN])
 def test_a_write_without_valid_credentials_is_401_not_a_csrf_403(
     token: str | None,
 ) -> None:

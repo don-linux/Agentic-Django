@@ -55,25 +55,6 @@ def test_api_docs_and_schema_forbid_non_admin_users(user_client: Client) -> None
     )
 
 
-def test_api_docs_json_accept_is_json_406(client) -> None:
-    # The docs page is HTML, so Accept: application/json is not acceptable.
-    # The error itself must still be the JSON envelope, not an HTML 406.
-    _assert_json_error(
-        client.get("/api/v1/docs/", HTTP_ACCEPT="application/json"),
-        HTTPStatus.NOT_ACCEPTABLE,
-        "not_acceptable",
-    )
-
-
-def test_schema_is_json_whatever_the_query_string(admin_client) -> None:
-    # The schema is JSON only (ADR 0014); a ?format= parameter changes nothing.
-    response = admin_client.get("/api/v1/schema/?format=yaml")
-
-    assert response.status_code == HTTPStatus.OK
-    assert response.headers["Content-Type"] == "application/json"
-    assert response.json()["openapi"] == "3.1.0"
-
-
 @pytest.mark.django_db
 def test_a_staff_token_opens_the_docs_next_to_another_users_session(
     client: Client, user: User

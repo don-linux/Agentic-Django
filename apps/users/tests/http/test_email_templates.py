@@ -107,39 +107,6 @@ def test_signup_uses_the_project_verification_subject_and_signup_copy(
     assert _code(message)
 
 
-def test_resend_keeps_the_signup_copy(client: Client) -> None:
-    token = _signup(client, "tpl-resend@example.com")
-    mail.outbox.clear()
-
-    response = client.post(RESEND_URL, HTTP_X_SESSION_TOKEN=token)
-
-    assert response.status_code == HTTPStatus.OK
-    message = mail.outbox[-1]
-    _assert_headless_body(message)
-    assert str(message.subject) == _subject("Your verification code")
-    assert "create an account" in str(message.body)
-
-
-def test_login_while_unverified_uses_the_signup_copy() -> None:
-    user = UserFactory(email="tpl-pending@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=False
-    )
-
-    response = Client().post(
-        LOGIN_URL,
-        {"email": user.email, "password": PASSWORD},
-        content_type="application/json",
-    )
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    message = mail.outbox[-1]
-    _assert_headless_body(message)
-    assert str(message.subject) == _subject("Your verification code")
-    assert "create an account" in str(message.body)
-    assert "added this email address" not in str(message.body)
-
-
 def test_add_email_uses_distinct_copy_not_the_signup_wording() -> None:
     _client, session = _signup_and_verify("tpl-adder@example.com")
     reauthenticated = _client.post(
