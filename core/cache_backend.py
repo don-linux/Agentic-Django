@@ -10,18 +10,19 @@ import logging
 import threading
 import time
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import override
 
 from django.core.cache import DEFAULT_CACHE_ALIAS
 from django.core.cache import caches
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.redis import RedisCache
+from django.core.exceptions import ImproperlyConfigured
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from collections.abc import Iterable
 
 # One logger name, core.cache, for everything the cache layer reports.
 logger = logging.getLogger("core.cache")
@@ -88,12 +89,16 @@ class ValkeyCache(RedisCache):
     See docs/security.md#valkey-outages and docs/ARCHITECTURE.md#caching.
     """
 
-    def __init__(self, server: str | list[str], params: dict[str, Any]) -> None:
+    def __init__(self, server: str | list[str], params: dict[str, object]) -> None:
         super().__init__(server, params)
-        self.max_ttl = int(params.get("MAX_TTL", DEFAULT_MAX_TTL))
+        max_ttl = params.get("MAX_TTL", DEFAULT_MAX_TTL)
+        if isinstance(max_ttl, bool) or not isinstance(max_ttl, int | float | str):
+            message = f"CACHES MAX_TTL must be a number of seconds, not {max_ttl!r}."
+            raise ImproperlyConfigured(message)
+        self.max_ttl = int(max_ttl)
 
     @override
-    def get_backend_timeout(self, timeout: Any = DEFAULT_TIMEOUT) -> int:
+    def get_backend_timeout(self, timeout: float | None = DEFAULT_TIMEOUT) -> int:
         backend_timeout = super().get_backend_timeout(timeout)
         return self.max_ttl if backend_timeout is None else int(backend_timeout)
 
@@ -107,7 +112,9 @@ class ValkeyCache(RedisCache):
         super().touch(PING_KEY)
 
     @override
-    def get(self, key: Any, default: Any = None, version: int | None = None) -> Any:
+    def get(
+        self, key: str, default: object = None, version: int | None = None
+    ) -> object:
         try:
             return super().get(key, default, version)
         except OUTAGE_ERRORS as error:
@@ -115,7 +122,9 @@ class ValkeyCache(RedisCache):
             return default
 
     @override
-    def get_many(self, keys: Any, version: int | None = None) -> dict[Any, Any]:
+    def get_many(
+        self, keys: Iterable[str], version: int | None = None
+    ) -> dict[str, object]:
         try:
             return super().get_many(keys, version)
         except OUTAGE_ERRORS as error:
@@ -123,7 +132,7 @@ class ValkeyCache(RedisCache):
             return {}
 
     @override
-    def has_key(self, key: Any, version: int | None = None) -> bool:
+    def has_key(self, key: str, version: int | None = None) -> bool:
         try:
             return super().has_key(key, version)
         except OUTAGE_ERRORS as error:
@@ -133,9 +142,9 @@ class ValkeyCache(RedisCache):
     @override
     def set(
         self,
-        key: Any,
-        value: Any,
-        timeout: Any = DEFAULT_TIMEOUT,
+        key: str,
+        value: object,
+        timeout: float | None = DEFAULT_TIMEOUT,
         version: int | None = None,
     ) -> None:
         try:
@@ -146,10 +155,10 @@ class ValkeyCache(RedisCache):
     @override
     def set_many(
         self,
-        data: Any,
-        timeout: Any = DEFAULT_TIMEOUT,
+        data: dict[str, object],
+        timeout: float | None = DEFAULT_TIMEOUT,
         version: int | None = None,
-    ) -> list[Any]:
+    ) -> list[str]:
         try:
             return super().set_many(data, timeout, version)
         except OUTAGE_ERRORS as error:
@@ -160,9 +169,9 @@ class ValkeyCache(RedisCache):
     @override
     def add(
         self,
-        key: Any,
-        value: Any,
-        timeout: Any = DEFAULT_TIMEOUT,
+        key: str,
+        value: object,
+        timeout: float | None = DEFAULT_TIMEOUT,
         version: int | None = None,
     ) -> bool:
         try:
@@ -176,8 +185,8 @@ class ValkeyCache(RedisCache):
     @override
     def touch(
         self,
-        key: Any,
-        timeout: Any = DEFAULT_TIMEOUT,
+        key: str,
+        timeout: float | None = DEFAULT_TIMEOUT,
         version: int | None = None,
     ) -> bool:
         try:
@@ -187,7 +196,7 @@ class ValkeyCache(RedisCache):
             return False
 
     @override
-    def incr(self, key: Any, delta: int = 1, version: int | None = None) -> int:
+    def incr(self, key: str, delta: int = 1, version: int | None = None) -> int:
         try:
             return super().incr(key, delta, version)
         except OUTAGE_ERRORS as error:
@@ -197,11 +206,11 @@ class ValkeyCache(RedisCache):
             raise ValueError(message) from error
 
     @override
-    def delete(self, key: Any, version: int | None = None) -> bool:
+    def delete(self, key: str, version: int | None = None) -> bool:
         try:
             return super().delete(key, version)
         except OUTAGE_ERRORS as error:
-            if not str(key).startswith(FAIL_OPEN_DELETE_PREFIXES):
+            if not key.startswith(FAIL_OPEN_DELETE_PREFIXES):
                 raise
             outage_log.warn("delete", error)
             return False
