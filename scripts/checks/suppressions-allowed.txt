@@ -28,4 +28,3 @@
 1 core/tests/test_valkey_settings.py
 2 docker/prod/gunicorn.conf.py
 1 docker/prod/healthcheck.py
-1 manage.py
