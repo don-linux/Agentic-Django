@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 from urllib.parse import urlsplit
 from urllib.parse import urlunsplit
@@ -8,6 +10,7 @@ from urllib.parse import urlunsplit
 import dj_database_url
 import django_stubs_ext
 from corsheaders.defaults import default_headers
+from dj_database_url import DBConfig
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
@@ -15,6 +18,11 @@ from .env import BaseEnv
 from .env import read_env
 from .env import required
 from .guards import assert_throttle_rates
+
+if TYPE_CHECKING:
+    from .shapes import LoggerConfig
+    from .shapes import LoggingConfig
+    from .shapes import Storage
 
 # Adds __class_getitem__ to Django generics such as QuerySet, so annotations
 # like QuerySet[User] work at run time (django-stubs-ext README).
@@ -38,7 +46,7 @@ USE_I18N = False
 USE_TZ = True
 
 
-default_database: dict[str, Any]
+default_database: DBConfig
 if _env.DATABASE_URL is not None:
     default_database = {**dj_database_url.parse(_env.DATABASE_URL.get_secret_value())}
 else:
@@ -52,7 +60,7 @@ else:
         "HOST": _env.POSTGRES_HOST,
         "PORT": _env.POSTGRES_PORT,
     }
-DATABASES: dict[str, dict[str, Any]] = {"default": default_database}
+DATABASES: dict[str, DBConfig] = {"default": default_database}
 # Give up on an unreachable server instead of hanging the request (and /health/).
 DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = (
     _env.POSTGRES_CONNECT_TIMEOUT
@@ -132,9 +140,9 @@ def build_valkey_cache(
     db: int,
     username: str,
     password: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Return the CACHES entry for database `db` of the Valkey server at `url`."""
-    options: dict[str, Any] = {
+    options: dict[str, object] = {
         "socket_connect_timeout": VALKEY_CONNECT_TIMEOUT,
         "socket_timeout": VALKEY_SOCKET_TIMEOUT,
         "retry_on_timeout": False,
@@ -267,7 +275,7 @@ CELERY_WORKER_MAX_MEMORY_PER_CHILD = _env.CELERY_WORKER_MAX_MEMORY_PER_CHILD
 # to the queue. Keep it below the stop grace period of its container.
 CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT = 20.0
 # Periodic tasks. Nothing runs them unless a beat process is started.
-CELERY_BEAT_SCHEDULE: dict[str, Any] = {}
+CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
 
 # Background work goes through Celery: this backend runs nothing, so a stray
 # django.tasks enqueue() shows. See docs/tasks.md#how-it-is-wired.
@@ -373,7 +381,7 @@ MEDIA_URL = _env.DJANGO_MEDIA_URL
 FILE_UPLOAD_PERMISSIONS = 0o644
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
 # "default" is public: nginx serves MEDIA_ROOT (docs/files.md#names).
-STORAGES: dict[str, dict[str, Any]] = {
+STORAGES: dict[str, Storage] = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
@@ -423,7 +431,7 @@ ADMIN_URL = "admin/"
 ADMINS = _env.DJANGO_ADMINS
 
 # DJANGO_LOG_FORMAT: "text" (default here) or "json" (one object per line).
-LOG_FORMATTERS = {
+LOG_FORMATTERS: dict[str, dict[str, object]] = {
     "text": {
         "format": "%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s",
     },
@@ -431,11 +439,11 @@ LOG_FORMATTERS = {
 }
 # The worker writes through the same handler as the web process: both celery
 # loggers need it. See docs/settings.md#logging.
-LOGGERS_FOR_CELERY: dict[str, Any] = {
+LOGGERS_FOR_CELERY: dict[str, LoggerConfig] = {
     "celery": {"handlers": ["console"], "level": "INFO", "propagate": False},
     "celery.task": {"handlers": ["console"], "level": "INFO", "propagate": False},
 }
-LOGGING: dict[str, Any] = {
+LOGGING: LoggingConfig = {
     "version": 1,
     "disable_existing_loggers": False,
     "filters": {"request_id": {"()": "core.logging.RequestIdFilter"}},

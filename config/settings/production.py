@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 import importlib.util
-from typing import Any
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -27,6 +29,9 @@ from .guards import assert_production_hsts
 from .guards import assert_production_secrets
 from .guards import assert_production_valkey
 from .guards import silenced_hsts_system_checks
+
+if TYPE_CHECKING:
+    from .shapes import Mailer
 
 _env = read_env(ProductionEnv)
 
@@ -122,7 +127,7 @@ if STORAGE_BACKEND == "s3":
 # From and subject prefix are shared with every environment
 # (config/settings/base.py). DJANGO_MAILER_HOST is required: verification is
 # mandatory, so without SMTP nobody can sign up.
-MAILERS: dict[str, dict[str, Any]] = {
+MAILERS: dict[str, Mailer] = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         "OPTIONS": {
@@ -143,7 +148,7 @@ MAILERS: dict[str, dict[str, Any]] = {
 # MAILERS defined, AdminEmailHandler leaves fail_silently to the mailer it uses.
 MAILERS["admin-logging"] = {
     "BACKEND": MAILERS["default"]["BACKEND"],
-    "OPTIONS": {**MAILERS["default"]["OPTIONS"], "fail_silently": True},
+    "OPTIONS": {**MAILERS["default"].get("OPTIONS", {}), "fail_silently": True},
 }
 
 ADMIN_URL = _env.DJANGO_ADMIN_URL

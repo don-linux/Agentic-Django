@@ -10,7 +10,6 @@ from __future__ import annotations
 import ipaddress
 import re
 from typing import TYPE_CHECKING
-from typing import Any
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
 
@@ -19,6 +18,8 @@ from django.core.exceptions import ImproperlyConfigured
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from collections.abc import Mapping
+
+    from .shapes import Mailer
 
 PLACEHOLDER = "change-me"
 PLACEHOLDER_COMPACT = "changeme"
@@ -206,7 +207,7 @@ def _allowed_host_problems(allowed_hosts: Iterable[str]) -> list[str]:
 
 def assert_production_email(
     *,
-    mailers: dict[str, Any],
+    mailers: Mapping[str, Mailer],
     default_from_email: str,
     frontend_url: str,
 ) -> None:
@@ -219,8 +220,8 @@ def assert_production_email(
     host.docker.internal (docs/email.md).
     """
     problems = []
-    default = mailers.get("default", {})
-    backend = default.get("BACKEND", "")
+    default = mailers.get("default", {"BACKEND": ""})
+    backend = default["BACKEND"]
     options = default.get("OPTIONS", {})
     if backend != SMTP_BACKEND and not backend.startswith("anymail."):
         problems.append(

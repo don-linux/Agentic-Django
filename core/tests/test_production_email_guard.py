@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
@@ -9,6 +10,9 @@ from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
+
+if TYPE_CHECKING:
+    from config.settings.shapes import Mailer
 
 
 def test_real_values_pass() -> None:
@@ -24,7 +28,9 @@ def test_a_loopback_mail_host_is_refused(host: str) -> None:
 
 def test_a_relay_on_the_host_and_anymail_pass() -> None:
     email_guard(mailers=_smtp(host="host.docker.internal"))
-    anymail = {"default": {"BACKEND": "anymail.backends.postmark.EmailBackend"}}
+    anymail: dict[str, Mailer] = {
+        "default": {"BACKEND": "anymail.backends.postmark.EmailBackend"}
+    }
     email_guard(mailers=anymail)
 
 
