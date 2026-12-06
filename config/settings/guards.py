@@ -197,7 +197,7 @@ def _allowed_host_problems(allowed_hosts: Iterable[str]) -> list[str]:
             "DJANGO_ALLOWED_HOSTS does not treat '*.domain' as a wildcard: "
             "use '.domain' for subdomains.",
         )
-    if any(host != "*" and is_placeholder_host(host) for host in hosts):
+    if any(is_placeholder_host(host) for host in hosts):
         problems.append(
             "DJANGO_ALLOWED_HOSTS must be the real API host, not an example "
             "or localhost value.",
