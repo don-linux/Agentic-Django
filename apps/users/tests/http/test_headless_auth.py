@@ -191,8 +191,8 @@ def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
 
 
 def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> None:
-    old_password = "Old_Str0ng-P@ssw0rd!"  # noqa: S105
-    new_password = "New_Str0ng-P@ssw0rd!"  # noqa: S105
+    old_password = "Old_Str0ng-P@ssw0rd!"
+    new_password = "New_Str0ng-P@ssw0rd!"
     user = UserFactory.create(email="reset-me@example.com", password=old_password)
     EmailAddress.objects.create(
         user=user,

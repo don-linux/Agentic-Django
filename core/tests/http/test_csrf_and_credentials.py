@@ -27,7 +27,7 @@ pytestmark = pytest.mark.django_db
 ME_URL = "/api/v1/users/me/"
 ADMIN_URL = "/admin/"
 SESSION_URL = "/_allauth/app/v1/auth/session"
-BAD_TOKEN = "bogus"  # noqa: S105
+BAD_TOKEN = "bogus"
 
 
 def _csrf_client() -> Client:

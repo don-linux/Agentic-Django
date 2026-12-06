@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 REMOTE_DB = "postgres://operator:prod-db-secret@prod.example.invalid:5432/proddb"
 REMOTE_VALKEY = "redis://prod-valkey.example.invalid:6379"
-REMOTE_VALKEY_PASSWORD = "super-secret-valkey-password-xxxxxxxx"  # noqa: S105
+REMOTE_VALKEY_PASSWORD = "super-secret-valkey-password-xxxxxxxx"
 LOCAL_DB = "postgres://ci:ci@localhost:54318/af1"
 LOCAL_VALKEY = "redis://localhost:6379"
 

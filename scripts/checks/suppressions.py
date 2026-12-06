@@ -1,14 +1,16 @@
 """No new suppression: fix the cause instead (AGENTS.md, Suppressions).
 
 A suppression is a `noqa`, a type-checker ignore, a skipped, xfailed or
-deselected test. SUPPRESSIONS_ALLOWED lists the ones the template had when this
-check landed, by file and count: the count may only go down, and an entry that
-is no longer needed fails too, so the list shrinks to empty.
+deselected test, or a rule a [tool.ruff.lint.per-file-ignores] entry turns off
+(counted as `pyproject.toml[<glob>]`). SUPPRESSIONS_ALLOWED lists the ones the
+template has, by file and count: the count may only go down, and an entry that
+is no longer needed fails too, so the list shrinks.
 """
 
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import PurePath
 
 from scripts.checks import BASE_DIR
@@ -45,7 +47,14 @@ def counts() -> dict[str, int]:
         )
         if hits:
             found[name] = hits
-    return found
+    return found | per_file_ignores()
+
+
+def per_file_ignores() -> dict[str, int]:
+    """Count the rules each per-file-ignores glob of pyproject.toml turns off."""
+    ruff = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())["tool"]["ruff"]
+    table: dict[str, list[str]] = ruff["lint"]["per-file-ignores"]
+    return {f"pyproject.toml[{glob}]": len(codes) for glob, codes in table.items()}
 
 
 def allowed() -> dict[str, int]:

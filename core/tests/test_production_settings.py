@@ -61,7 +61,7 @@ def test_a_weak_secret_key_is_rejected_even_with_a_valid_fallback() -> None:
     # A good fallback must not hide the problem of a weak primary key.
     _assert_rejected(
         "DJANGO_SECRET_KEY",
-        secret_key="change-me",  # noqa: S106
+        secret_key="change-me",
         secret_key_fallbacks=[STRONG_KEY[::-1]],
     )
 
@@ -242,7 +242,7 @@ def test_an_origin_with_a_query_or_a_fragment_is_refused(origin: str) -> None:
 
 def test_all_problems_are_reported_together() -> None:
     with pytest.raises(ImproperlyConfigured) as excinfo:
-        secrets_guard(secret_key="change-me", admin_url="admin/")  # noqa: S106
+        secrets_guard(secret_key="change-me", admin_url="admin/")
     message = str(excinfo.value)
     assert "DJANGO_SECRET_KEY" in message
     assert "DJANGO_ADMIN_URL" in message
@@ -336,7 +336,7 @@ def test_the_image_build_env_passes_the_production_guards() -> None:
         "DJANGO_SETTINGS_MODULE": "config.settings.production",
     }
 
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         ["/bin/sh", "-c", f"{assignments}{collectstatic} --dry-run --verbosity 0"],
         cwd=BASE_DIR,
         env=env,
@@ -399,7 +399,7 @@ def test_database_url_password_is_used_when_postgres_password_is_empty() -> None
             "POSTGRES_PASSWORD": "",
         },
     )
-    assert settings["DATABASES"]["default"]["PASSWORD"] == "tests-only-db-password"  # noqa: S105
+    assert settings["DATABASES"]["default"]["PASSWORD"] == "tests-only-db-password"
 
 
 def test_production_https_and_cookie_defaults() -> None:

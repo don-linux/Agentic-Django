@@ -14,8 +14,8 @@ from core.tests.production_settings import load_settings
 CONN_MAX_AGE_SECONDS = 60
 CONNECT_TIMEOUT_SECONDS = 5
 URL_PORT = 5433
-VARS_PASSWORD = "vars-password-ok"  # noqa: S105
-URL_PASSWORD = "url-pass"  # noqa: S105
+VARS_PASSWORD = "vars-password-ok"
+URL_PASSWORD = "url-pass"
 # Characters a URL must percent-encode in its password.
 RESERVED_CHARACTERS = "p@ss:w/#"
 

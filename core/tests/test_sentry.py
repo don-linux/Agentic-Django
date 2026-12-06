@@ -25,10 +25,10 @@ if TYPE_CHECKING:
     from sentry_sdk.types import SpanJSON
 
 # Throwaway values that must never reach Sentry.
-URL_SECRET = "tests-only-url-secret"  # noqa: S105
-TOKEN_SECRET = "tests-only-token-secret"  # noqa: S105
-DB_SECRET = "tests-only-db-secret"  # noqa: S105
-HOOK_SECRET = "tests-only-hook-secret"  # noqa: S105
+URL_SECRET = "tests-only-url-secret"
+TOKEN_SECRET = "tests-only-token-secret"
+DB_SECRET = "tests-only-db-secret"
+HOOK_SECRET = "tests-only-hook-secret"
 SECRETS = (URL_SECRET, TOKEN_SECRET, DB_SECRET, HOOK_SECRET)
 BROKER_HOST = "valkey.tests.invalid:6379"
 BROKER_URL = f"redis://:{URL_SECRET}@{BROKER_HOST}/1"

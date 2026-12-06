@@ -8,4 +8,4 @@ imports PASSWORD instead of writing a literal. See docs/development.md#test-fixt
 
 from __future__ import annotations
 
-PASSWORD = "Correct-H0rse-Battery"  # noqa: S105
+PASSWORD = "Correct-H0rse-Battery"

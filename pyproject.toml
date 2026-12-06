@@ -159,7 +159,9 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
 # Tests may leave annotations to pytest, as in [tool.mypy] (ANN).
-"**/tests/**" = [ "S101", "ANN" ]
+# A test's credentials are literals made up for it (S105, S106), and a test that
+# needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
+"**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
 # Django Ninja evaluates view signatures and schemas at import time, so an import
 # used only in an annotation is still a runtime import in the API layer and in
 # the tests of Django Ninja itself, which build views.

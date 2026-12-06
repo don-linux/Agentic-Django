@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.django_db
 
-WRONG_PASSWORD = "Wrong-H0rse-Battery"  # noqa: S105
+WRONG_PASSWORD = "Wrong-H0rse-Battery"
 HEADLESS_LOGIN = "/_allauth/app/v1/auth/login"
 
 

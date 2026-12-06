@@ -18,7 +18,7 @@ from core.tests import credentials
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "seed-test-password"  # noqa: S105
+PASSWORD = "seed-test-password"
 
 
 def _seed(*args: str, **options: object) -> None:

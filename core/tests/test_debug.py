@@ -9,7 +9,7 @@ from core.debug import SafeExceptionReporterFilter
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
-VALKEY_SECRET = "tests-only-valkey-secret"  # noqa: S105
+VALKEY_SECRET = "tests-only-valkey-secret"
 BROKER_URL = f"redis://:{VALKEY_SECRET}@valkey:6379/1"
 LOCATION = "redis://valkey:6379/0"
 SENTRY_KEY = "testsonlysentrypublickey"

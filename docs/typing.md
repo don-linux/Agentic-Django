@@ -94,6 +94,23 @@ A suppression that stays is listed in [Upstream workarounds](#upstream-workaroun
 
 Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: use `object`, a `ParamSpec` for a decorator, or a `TypedDict` with `Unpack` for keyword arguments passed through. A method marked `@override` keeps the signature its base class gives it.
 
+### Suppressions that stay
+
+`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, skip and xfail, and every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. Each one that stays, and why:
+
+| Suppression | Where | Why it stays |
+| --- | --- | --- |
+| `F403` on `from .base import *` | `config/settings/{local,production,test}.py` | Django settings are module globals: an environment module re-exports every base setting and overrides some. |
+| `S104` on `"0.0.0.0"` | `config/settings/local.py` (`ALLOWED_HOSTS`) | A Host header, not a bind address: `runserver 0.0.0.0:8000` in the dev container prints that URL. |
+| `S105` on `DEFAULT_PASSWORD` | `apps/users/management/commands/seed_dev.py` | The documented password of the development seed users; the command refuses to run outside DEBUG unless given `--allow-non-debug`. |
+| `TRY400` on `logger.error` | `apps/users/adapters.py` (`send_mail`) | `logger.exception` would log the traceback of `SMTPRecipientsRefused`, which holds the address ([email.md](email.md#how-it-works)). |
+| `N801` on `class cookieAuth` | `core/api/auth.py` | [Permanent](#permanent): Ninja names the security scheme after the class. |
+| `INP001` | `docker/prod/gunicorn.conf.py`, `docker/prod/healthcheck.py` | Files gunicorn and the healthcheck run by path, not modules of a package. |
+| `S108` on `/dev/shm` | `docker/prod/gunicorn.conf.py` (`worker_tmp_dir`) | gunicorn's documented setting for containers, where `/tmp` may be on disk. |
+| `S101`, `ANN`, `S105`, `S106`, `S603`, `S607` | `**/tests/**`, `conftest.py` | pytest asserts; credentials made up for a test; fixed argv for the tests that need a new interpreter, compose or bash. |
+| `TC001`-`TC003` | `apps/*/api/**`, `core/api/**`, `*/tests/ninja/**` | Ninja and Pydantic read annotations at run time. |
+| `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework fixes the signature: Celery signals, django-axes, Ninja handlers, Django error handlers and validators, sentry-sdk hooks, pytest fixtures and hooks. |
+
 ## Model field annotations
 
 Every model field carries its django-stubs generic type:
