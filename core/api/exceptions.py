@@ -13,8 +13,8 @@ from __future__ import annotations
 import math
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import NoReturn
+from typing import TypeIs
 
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ObjectDoesNotExist
@@ -129,12 +129,20 @@ def _add(tree: FieldTree, key: str, item: FieldError) -> None:
         tree[key] = [item]
 
 
-def _ninja_validation_fields(errors: list[dict[str, Any]]) -> FieldTree:
-    # Ninja's own type for ValidationError.errors (ninja/errors.py).
-    """Turn Ninja/Pydantic error dicts into the nested {code, detail} tree."""
+def _is_location(value: object) -> TypeIs[list[object] | tuple[object, ...]]:
+    return isinstance(value, list | tuple)
+
+
+def _ninja_validation_fields(errors: Sequence[Mapping[str, object]]) -> FieldTree:
+    """Turn Ninja/Pydantic error dicts into the nested {code, detail} tree.
+
+    Ninja types ValidationError.errors as a list of dict[str, Any]
+    (ninja/errors.py); Pydantic's `loc` is a tuple of str and int.
+    """
     fields: FieldTree = {}
     for err in errors:
-        loc = _error_path(err.get("loc", ())) or [NON_FIELD_KEY]
+        location = err.get("loc")
+        loc = _error_path(location if _is_location(location) else ()) or [NON_FIELD_KEY]
         code, msg = _code_and_detail(err)
         tree = fields
         for key in loc[:-1]:
