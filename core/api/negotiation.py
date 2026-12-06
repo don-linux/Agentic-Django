@@ -214,7 +214,7 @@ def _produces(operations: _Operations, method: str) -> list[str]:
     no difference yet: each route with a PATCH also has a GET, and all of them
     answer JSON.
     """
-    operation = operations.get("GET" if method == "HEAD" else method, {})
+    operation = operations["GET" if method == "HEAD" else method]
     return [
         media_type.split(";", 1)[0].strip()
         for status, response in operation.get("responses", {}).items()

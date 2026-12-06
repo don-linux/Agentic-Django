@@ -24,4 +24,4 @@ def is_outside_admin(
         admin_prefix = reverse("admin:index")
     except NoReverseMatch:
         return True
-    return not getattr(request, "path", "").startswith(admin_prefix)
+    return not request.path.startswith(admin_prefix)
