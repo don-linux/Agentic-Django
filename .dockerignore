@@ -1,47 +1,28 @@
-.agents
-.devcontainer
-.editorconfig
-.git
-.gitattributes
-.github
-.gitignore
-.idea
-.vscode
+# Deny by default: the production image (docker/prod/Dockerfile) gets only what
+# it runs. A new top-level file or folder stays out until it is listed here, and
+# the docker job of CI fails if /app holds anything else (docs/deploy.md#image).
+*
+!apps/
+!config/
+!core/
+!templates/
+!docker/prod/
+!manage.py
+!pyproject.toml
+!uv.lock
+
+# Inside those: tests, development settings, build files and caches.
+**/tests/
+**/__pycache__/
+config/settings/local.py
+config/settings/test.py
+docker/prod/Dockerfile
+docker/prod/compose.yaml
+
+# Secrets, wherever they are: never in the build context.
 **/.env
 **/.env.*
-.venv/
-venv
-**/__pycache__/
-.mypy_cache/
-.pytest_cache/
-.hypothesis/
-.ruff_cache/
-.import_linter_cache/
-.lycheecache
-graphify-out/
-.graphify/
-.coverage
-.coverage.*
-coverage.xml
-htmlcov/
-bruno/
-docs/
-/media/
-/staticfiles/
-AGENTS.md
-# Tests, dev tooling and examples never ship in the production image
-**/tests/
-conftest.py
-.pre-commit-config.yaml
-.markdownlint-cli2.yaml
-lychee.toml
-docker/dev/
 **/*.example
-.gitleaks.toml
-scripts/
-/dist/
-.graphify_*.json
-.graphify_python
 **/id_rsa*
 **/id_ed25519*
 **/id_ecdsa*
@@ -52,5 +33,3 @@ scripts/
 **/credentials.json
 **/*.pem
 **/*.key
-**/sftp-config.json
-**/GitHub.sublime-settings
