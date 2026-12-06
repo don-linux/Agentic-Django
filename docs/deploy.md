@@ -79,7 +79,7 @@ Docker reuses a layer while it and every layer before it are unchanged ([Optimiz
 
 - The dependencies install in the `builder` stage from the two manifests with `uv sync --locked --no-dev --no-install-project`, before any application file is copied, with `/root/.cache/uv` as a cache mount ([uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers)). `UV_COMPILE_BYTECODE=1` and `UV_LINK_MODE=copy` are the values that guide gives for an image.
 - The `runtime` stage copies the `.venv`, then the code by folder, then runs `collectstatic`, then copies `docker/prod/`. `COPY . .` would put code and scripts in one layer. `.dockerignore` still decides what is in the context: a new top-level folder has to be listed there and copied in the Dockerfile, and the `docker` job fails when `/app` differs.
-- A cache mount is not part of the layer cache that CI exports, so a CI build that changes `uv.lock` downloads the packages again; one that does not change it never runs the install.
+- A cache mount is not part of the layer cache that CI exports, so a CI build that changes `uv.lock` downloads the packages again; one that does not change it never runs the install. CI exports only the `builder` stage to the GitHub Actions cache ([ci.md#docker-smoke](ci.md#docker-smoke)): the `runtime` stage is rebuilt on every CI run, so exporting it would upload a new copy each time and would not help the next one.
 - `scripts/checks/dockerfile_cache_order.py` fails when this order is lost: a `COPY . .`, application code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic`.
 
 ## Migrate
