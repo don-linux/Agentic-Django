@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import ast
 import re
-import tomllib
 from pathlib import PurePath
 
 from scripts.checks import BASE_DIR
+from scripts.checks import _toml
 from scripts.checks._files import read_text
 from scripts.checks._files import source_files
 
@@ -84,9 +84,13 @@ def explicit_any() -> dict[str, int]:
 
 def per_file_ignores() -> dict[str, int]:
     """Count the rules each per-file-ignores glob of pyproject.toml turns off."""
-    ruff = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())["tool"]["ruff"]
-    table: dict[str, list[str]] = ruff["lint"]["per-file-ignores"]
-    return {f"pyproject.toml[{glob}]": len(codes) for glob, codes in table.items()}
+    tool = _toml.table(_toml.read(BASE_DIR / "pyproject.toml")["tool"])
+    lint = _toml.table(_toml.table(tool["ruff"])["lint"])
+    ignores = _toml.table(lint["per-file-ignores"])
+    return {
+        f"pyproject.toml[{glob}]": len(_toml.strings(codes))
+        for glob, codes in ignores.items()
+    }
 
 
 def allowed() -> dict[str, int]:

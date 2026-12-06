@@ -11,10 +11,14 @@ from __future__ import annotations
 import ast
 import re
 import sys
-import tomllib
 from importlib.metadata import packages_distributions
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+from scripts.checks import _toml
+
+if TYPE_CHECKING:
+    from scripts.checks._toml import Table
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SOURCES = ("config", "apps", "core")
@@ -28,38 +32,44 @@ def _normalize(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _read_toml(name: str) -> dict[str, Any]:
-    return tomllib.loads((BASE_DIR / name).read_text())
+def _read_toml(name: str) -> Table:
+    return _toml.read(BASE_DIR / name)
 
 
-def _root_package(lock: dict[str, Any], project_name: str) -> dict[str, Any]:
+def _root_package(lock: Table, project_name: str) -> Table:
     """The lock entry for [project].name, installed from the repository root."""
-    roots = [p for p in lock["package"] if p.get("source") in ROOT_SOURCES]
-    matching = [p for p in roots if _normalize(p["name"]) == _normalize(project_name)]
+    roots = [
+        p for p in _toml.tables(lock["package"]) if p.get("source") in ROOT_SOURCES
+    ]
+    matching = [
+        p
+        for p in roots
+        if _normalize(_toml.text(p["name"])) == _normalize(project_name)
+    ]
     if len(matching) != 1:
-        found = sorted(p["name"] for p in roots)
+        found = sorted(_toml.text(p["name"]) for p in roots)
         msg = f"uv.lock has no root package {project_name!r}; roots: {found}"
         raise LookupError(msg)
     return matching[0]
 
 
 def _production_closure(
-    lock: dict[str, Any] | None = None, project: dict[str, Any] | None = None
+    lock: Table | None = None, project: Table | None = None
 ) -> set[str]:
     """Names uv installs without the dev group: the root's dependencies, with extras."""
     lock = _read_toml("uv.lock") if lock is None else lock
     project = _read_toml("pyproject.toml") if project is None else project
-    packages: dict[str, list[dict[str, Any]]] = {}
-    for package in lock["package"]:
-        packages.setdefault(_normalize(package["name"]), []).append(package)
-    root = _root_package(lock, project["project"]["name"])
-    pending = list(root.get("dependencies", []))
+    packages: dict[str, list[Table]] = {}
+    for package in _toml.tables(lock["package"]):
+        packages.setdefault(_normalize(_toml.text(package["name"])), []).append(package)
+    root = _root_package(lock, _toml.text(_toml.table(project["project"])["name"]))
+    pending = _toml.tables(root.get("dependencies", []))
     seen: set[tuple[str, str]] = set()
     closure: set[str] = set()
     while pending:
         requirement = pending.pop()
-        name = _normalize(requirement["name"])
-        extras = requirement.get("extra", [])
+        name = _normalize(_toml.text(requirement["name"]))
+        extras = _toml.strings(requirement.get("extra", []))
         for key in [(name, ""), *((name, extra) for extra in extras)]:
             if key in seen:
                 continue
@@ -67,9 +77,10 @@ def _production_closure(
             closure.add(name)
             for package in packages[name]:
                 if key[1]:
-                    pending += package.get("optional-dependencies", {}).get(key[1], [])
+                    optional = _toml.table(package.get("optional-dependencies", {}))
+                    pending += _toml.tables(optional.get(key[1], []))
                 else:
-                    pending += package.get("dependencies", [])
+                    pending += _toml.tables(package.get("dependencies", []))
     return closure
 
 

@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import re
 import tokenize
-import tomllib
-from typing import Any
 
 from scripts.checks import BASE_DIR
+from scripts.checks import _toml
 
 RULE = "docs/typing.md#strict-api"
 SINGLE_STAR = re.compile(r"(?<!\*)\*(?!\*)")
@@ -41,12 +40,15 @@ def _pyright_comments(path: str) -> list[int]:
 
 
 def problems() -> list[str]:
-    tool: dict[str, Any] = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())[
-        "tool"
+    tool = _toml.table(_toml.read(BASE_DIR / "pyproject.toml")["tool"])
+    ty = [
+        glob
+        for override in _toml.tables(_toml.table(tool["ty"])["overrides"])
+        for glob in _toml.strings(override["include"])
     ]
-    ty = [glob for override in tool["ty"]["overrides"] for glob in override["include"]]
-    include: list[str] = tool["pyright"]["include"]
-    strict_globs: list[str] = tool["pyright"]["strict"]
+    pyright = _toml.table(tool["pyright"])
+    include = _toml.strings(pyright["include"])
+    strict_globs = _toml.strings(pyright["strict"])
     strict = _files(strict_globs)
     found = [f"glob matches no module: {g}" for g in ty + include if not _files([g])]
     found += [
