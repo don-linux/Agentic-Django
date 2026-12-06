@@ -27,6 +27,8 @@ TOKEN_SECRET = "tests-only-token-secret"
 DB_SECRET = "tests-only-db-secret"
 HOOK_SECRET = "tests-only-hook-secret"
 SECRETS = (URL_SECRET, TOKEN_SECRET, DB_SECRET, HOOK_SECRET)
+# Under a name only sentry-sdk's own denylist filters, not scrub_event's.
+JWT_SECRET = "tests-only-jwt-secret"
 BROKER_HOST = "valkey.tests.invalid:6379"
 BROKER_URL = f"redis://:{URL_SECRET}@{BROKER_HOST}/1"
 MASKED_BROKER_URL = f"redis://{FILTERED}@{BROKER_HOST}/1"
@@ -73,6 +75,7 @@ FAILED_TASK_EVENTS = (
     "    retries = 3\n"
     f"    api_token = '{TOKEN_SECRET}'\n"
     f"    db_password = '{DB_SECRET}'\n"
+    f"    jwt = '{JWT_SECRET}'\n"
     f"    broker_url = '{BROKER_URL}'\n"
     "    logging.getLogger('core.tests').info('calling %s', callback_url)\n"
     "    logging.getLogger('core.tests').error('report %s failed', report_id)\n"
@@ -659,11 +662,14 @@ def test_a_failed_task_sends_no_secret_to_sentry(
     # Secrets by name, and credentials inside URLs whatever their name.
     assert variables["api_token"] == FILTERED
     assert variables["db_password"] == FILTERED
+    # stack_frame_variables in denylist mode: the SDK filters its own terms too,
+    # before it serializes the variable (hence the quotes).
+    assert variables["jwt"] == repr(FILTERED)
     assert variables["broker_url"] == repr(MASKED_BROKER_URL)
     assert variables["callback_url"] == repr(MASKED_CALLBACK_URL)
     assert exception["value"] == f"cannot reach {MASKED_BROKER_URL}"
     sent = json.dumps(event)
-    assert [secret for secret in SECRETS if secret in sent] == []
+    assert [secret for secret in (*SECRETS, JWT_SECRET) if secret in sent] == []
 
 
 def test_a_failed_task_reports_the_request_id_of_its_caller(
