@@ -27,6 +27,7 @@ CHECKS = (
     "route_names",
     "workflow_refs",
     "nginx_sample",
+    "dockerfile_cache_order",
 )
 
 
