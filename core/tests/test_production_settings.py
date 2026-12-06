@@ -117,7 +117,12 @@ def test_empty_db_password_is_rejected() -> None:
 
 
 def test_wildcard_allowed_hosts_is_rejected() -> None:
-    _assert_hosts_rejected("DJANGO_ALLOWED_HOSTS", allowed_hosts=["*"])
+    # '*' is its own problem, not the '*.domain' one, whose fix ('.domain')
+    # does not apply to it.
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_ALLOWED_HOSTS") as excinfo:
+        hosts_guard(allowed_hosts=["*"])
+    assert "not '*'" in str(excinfo.value)
+    assert "'*.domain'" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
