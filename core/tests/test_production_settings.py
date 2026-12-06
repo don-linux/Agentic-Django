@@ -174,6 +174,8 @@ def test_an_empty_host_is_not_a_placeholder() -> None:
     ("value", "hosts"),
     [
         ('"Ops@Team" <alerts@mail.example.com>', ["mail.example.com"]),
+        # Only the closing bracket goes, not a letter before it.
+        ("Ops <alerts@MAIL.BOX>", ["MAIL.BOX"]),
         ("http://", []),
         ("ops@", []),
     ],
