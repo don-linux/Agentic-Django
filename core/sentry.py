@@ -108,6 +108,14 @@ CLIENT_ADDRESS_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
 # The credentials of a URL (redis://:<password>@host, https://<user>:<password>@host).
 # They end at the last "@" before the path, so an email address in a path stays.
 URL_CREDENTIALS = re.compile(r"\b([a-z][a-z0-9+.-]*://)[^\s/?#]*@", re.IGNORECASE)
+# The query string in the text form of a Django request, "<WSGIRequest: GET
+# '/path/?a=b'>" (HttpRequest.__repr__ quotes get_full_path()), as a local
+# variable holding the request is sent. data_collection filters the request's
+# own query string, not this copy. It ends at the closing quote, or at the end
+# of a value the SDK cut short.
+REQUEST_QUERY = re.compile(
+    r"(<\w*Request: [A-Z]+ (['\"])(?:(?!\2)[^?])*\?).*?(?=\2>|\Z)", re.DOTALL
+)
 # Sentry's own bookkeeping, not data: notes about filtered values, keyed like the
 # event, and the installed packages (pytokens is a package, not a token).
 UNSCRUBBED_SECTIONS = frozenset({"_meta", "modules"})
@@ -196,6 +204,7 @@ def _scrub_named(name: object, value: object) -> object:
 
 
 def _scrub_text(text: str) -> str:
+    text = REQUEST_QUERY.sub(rf"\1{FILTERED}", text)
     return URL_CREDENTIALS.sub(rf"\1{FILTERED}@", text)
 
 

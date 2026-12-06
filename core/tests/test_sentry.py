@@ -144,10 +144,7 @@ CLIENT_HEADERS = {
     "X-Remote-User": CLIENT_EMAIL,
     "Via": f"1.1 {CLIENT_ADDRESS}",
 }
-# Not CLIENT_ADDRESS: the frame variables hold repr(request), whose path keeps
-# the query string as it came.
-QUERY_ADDRESS = "198.51.100.7"
-CLIENT_QUERY = f"client-ip={QUERY_ADDRESS}&page=2"
+CLIENT_QUERY = f"client-ip={CLIENT_ADDRESS}&page=2"
 BODY_PASSWORD = "tests-only-body-password"
 FAILED_REQUEST_EVENTS = (
     "import io, json, sys, types\n"
@@ -494,6 +491,33 @@ def test_scrub_event_filters_secret_named_variables_and_keeps_the_others() -> No
     assert event["exception"]["values"][0]["mechanism"]["type"] == "celery"
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "<ASGIRequest: GET '/api/v1/users/?token=abc'>",
+            f"<ASGIRequest: GET '/api/v1/users/?{FILTERED}'>",
+        ),
+        # Quoted with " when the path holds a ', and cut short by the SDK.
+        (
+            '<WSGIRequest: GET "/it\'s/?q=1&p=2">',
+            f'<WSGIRequest: GET "/it\'s/?{FILTERED}">',
+        ),
+        ("<WSGIRequest: GET '/a/?token=ab", f"<WSGIRequest: GET '/a/?{FILTERED}"),
+        # No query string: the request stays as it is, and so does text after it.
+        (
+            "<WSGIRequest: GET '/health/'> answered? yes",
+            "<WSGIRequest: GET '/health/'> answered? yes",
+        ),
+    ],
+)
+def test_scrub_event_filters_the_query_string_of_a_request_variable(
+    text: str, expected: str
+) -> None:
+    event = _scrubbed({"exception": {"values": [{"vars": {"req": text}}]}})
+    assert event["exception"]["values"][0]["vars"]["req"] == expected
+
+
 def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     raw = json.dumps(_task_event())
     assert all(secret in raw for secret in (URL_SECRET, TOKEN_SECRET, DB_SECRET))
@@ -794,6 +818,13 @@ def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> 
         ("page", "2"),
     ]
     assert event["request"]["data"] == {"name": "Ada", "password": FILTERED}
+    # The frames hold the request too, whose text form carries the query string.
+    frame_requests = {
+        frame["vars"]["request"]
+        for frame in event["exception"]["values"][0]["stacktrace"]["frames"]
+        if "request" in frame.get("vars", {})
+    }
+    assert frame_requests == {f"<WSGIRequest: POST '/fails/?{FILTERED}'>"}
     sent = json.dumps(event)
     assert CLIENT_ADDRESS not in sent
     assert CLIENT_EMAIL not in sent
