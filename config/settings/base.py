@@ -332,7 +332,12 @@ ARGON2_MEMORY_COST_KIB = _env.DJANGO_ARGON2_MEMORY_COST_KIB
 ARGON2_PARALLELISM = _env.DJANGO_ARGON2_PARALLELISM
 _DJANGO_VALIDATORS = "django.contrib.auth.password_validation"
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": f"{_DJANGO_VALIDATORS}.UserAttributeSimilarityValidator"},
+    {
+        "NAME": f"{_DJANGO_VALIDATORS}.UserAttributeSimilarityValidator",
+        # Django's default list (username, first_name, last_name, email) names
+        # fields this User does not have, and not its `name`.
+        "OPTIONS": {"user_attributes": ("email", "name")},
+    },
     {"NAME": f"{_DJANGO_VALIDATORS}.MinimumLengthValidator"},
     {"NAME": f"{_DJANGO_VALIDATORS}.CommonPasswordValidator"},
     {"NAME": f"{_DJANGO_VALIDATORS}.NumericPasswordValidator"},

@@ -36,7 +36,7 @@ After a leak, a fallback also keeps whatever the attacker signed valid until it 
 
 ## Passwords
 
-Passwords are hashed with Argon2 (`core/hashers.py`), and every new password goes through Django's validators plus `core.password_validation.MaximumLengthValidator`, which refuses more than 256 characters (`password_too_long`). The cap applies when a password is set, not inside the hasher, so a login attempt of any length is still hashed; `DATA_UPLOAD_MAX_MEMORY_SIZE` bounds the body. The cap only stops absurd inputs: the cost of a hash comes from `DJANGO_ARGON2_MEMORY_COST_KIB`, whatever the length, and a login for an unknown email still runs one full hash. What limits password guessing and hashing load is allauth's login rate limits and the host sizing in [deploy.md#capacity](deploy.md#capacity).
+Passwords are hashed with Argon2 (`core/hashers.py`), and every new password goes through Django's validators (the similarity validator compares it with the user's `email` and `name`; allauth's headless signup does not pass it a user, so the check applies to a password change and a reset, not to the first password) plus `core.password_validation.MaximumLengthValidator`, which refuses more than 256 characters (`password_too_long`). The cap applies when a password is set, not inside the hasher, so a login attempt of any length is still hashed; `DATA_UPLOAD_MAX_MEMORY_SIZE` bounds the body. The cap only stops absurd inputs: the cost of a hash comes from `DJANGO_ARGON2_MEMORY_COST_KIB`, whatever the length, and a login for an unknown email still runs one full hash. What limits password guessing and hashing load is allauth's login rate limits and the host sizing in [deploy.md#capacity](deploy.md#capacity).
 
 ## Reauthentication
 
