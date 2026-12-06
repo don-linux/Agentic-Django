@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import logging.config
 import sys
 import uuid
 from http import HTTPStatus
@@ -18,6 +19,7 @@ from core.middleware import NO_REQUEST_ID
 from core.middleware import request_id_var
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from types import ModuleType
 
     from django.test import Client
@@ -200,3 +202,129 @@ def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
     (record,) = handler.records
     assert RequestIdFilter().filter(record)
     assert getattr(record, "request_id", None) == request_id
+
+
+@pytest.fixture
+def restore_logging() -> Iterator[None]:
+    # The test configures the process's loggers as gunicorn's master does.
+    loggers = [
+        logging.getLogger(name) for name in ("", "gunicorn.error", "gunicorn.access")
+    ]
+    saved = [
+        (logger, logger.handlers[:], logger.level, logger.propagate, logger.filters[:])
+        for logger in loggers
+    ]
+    yield
+    for logger, handlers, level, propagate, filters in saved:
+        logger.handlers[:] = handlers
+        logger.filters[:] = filters
+        logger.setLevel(level)
+        logger.propagate = propagate
+
+
+def _configure_gunicorn(
+    monkeypatch: pytest.MonkeyPatch, log_format: str | None
+) -> ModuleType:
+    if log_format is None:
+        monkeypatch.delenv("DJANGO_LOG_FORMAT", raising=False)
+    else:
+        monkeypatch.setenv("DJANGO_LOG_FORMAT", log_format)
+    monkeypatch.setenv("APP_RELEASE", "abc1234")
+    conf = _gunicorn_conf()
+    # What gunicorn's Logger.setup does with logconfig_dict: its defaults, then
+    # the file's sections (https://docs.gunicorn.org/en/stable/settings.html#logconfig-dict).
+    logging.config.dictConfig(
+        {"version": 1, "disable_existing_loggers": False}
+        | getattr(conf, "logconfig_dict", {})
+    )
+    conf.on_starting(None)
+    return conf
+
+
+def _access_atoms(path: str, query: str = "") -> dict[str, object]:
+    # gunicorn's atoms for one request (gunicorn.glogging.Logger.atoms), with the
+    # double quotes of text values escaped as its SafeAtoms does.
+    raw_uri = f"{path}?{query}" if query else path
+    return {
+        "h": "172.18.0.1",
+        "l": "-",
+        "u": "-",
+        "t": "[06/Dec/2026:04:09:39 +0000]",
+        "r": f"GET {raw_uri} HTTP/1.0",
+        "s": "200",
+        "m": "GET",
+        "U": path,
+        "q": query,
+        "b": "42",
+        "B": 42,
+        "f": "-",
+        "a": 'agent \\"quoted\\"',
+        "D": 12000,
+        "{x-forwarded-for}i": "203.0.113.7",
+        "{x-request-id}o": "rid-123",
+    }
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_gunicorn_writes_json_lines(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Unset is production's default (ProductionEnv.DJANGO_LOG_FORMAT): json.
+    conf = _configure_gunicorn(monkeypatch, None)
+    access = logging.getLogger("gunicorn.access")
+
+    access.info(conf.access_log_format, _access_atoms("/api/v1/users/me/", "page=2"))
+    access.info(conf.access_log_format, _access_atoms("/health/"))
+    logging.getLogger("gunicorn.error").info("Booting worker with pid: %s", 7)
+
+    out, err = capsys.readouterr()
+    (access_line,) = [json.loads(line) for line in out.splitlines()]
+    (error_line,) = [json.loads(line) for line in err.splitlines()]
+    assert access_line == access_line | {
+        "logger": "gunicorn.access",
+        "message": "GET /api/v1/users/me/ 200",
+        "request_id": "rid-123",
+        "release": "abc1234",
+        "method": "GET",
+        "path": "/api/v1/users/me/",
+        "query": "page=2",
+        "status": "200",
+        "bytes": 42,
+        "duration_us": 12000,
+        "user_agent": 'agent "quoted"',
+        "forwarded_for": "203.0.113.7",
+    }
+    assert error_line == error_line | {
+        "logger": "gunicorn.error",
+        "level": "INFO",
+        "message": "Booting worker with pid: 7",
+        "release": "abc1234",
+    }
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_a_gunicorn_access_line_without_atoms_is_still_json(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configure_gunicorn(monkeypatch, "json")
+
+    logging.getLogger("gunicorn.access").info("Access log reopened")
+
+    (line,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert line == line | {
+        "logger": "gunicorn.access",
+        "message": "Access log reopened",
+        "release": "abc1234",
+    }
+    assert "method" not in line
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_gunicorn_text_format_keeps_its_own_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conf = _configure_gunicorn(monkeypatch, "text")
+
+    assert not hasattr(conf, "logconfig_dict")

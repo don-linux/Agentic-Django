@@ -62,6 +62,7 @@ One image runs the web process and the worker. Its name carries no release tag, 
 - A build that reuses its layer cache keeps the security updates of the build that first ran that `apt-get upgrade`. CI rebuilds the `runtime` stage on every run ([ci.md#docker-smoke](ci.md#docker-smoke)). On a server, `docker compose -f docker/prod/compose.yaml build --no-cache` picks up the updates published since.
 - `collectstatic` runs at build time with throwaway values that never reach the running container; they must still pass the production guards.
 - The release metadata (`APP_RELEASE` and the rest of `APP_*`) is declared after `collectstatic`, so a new value on every commit does not invalidate the cached layers above.
+- `.dockerignore` denies everything and lists what production runs: `apps/`, `config/`, `core/`, `templates/`, `docker/prod/`, `manage.py`, `pyproject.toml` and `uv.lock`, without tests, the local and test settings or the build files. A new top-level file stays out of the image until it is listed there. The `docker` job of CI fails when `/app` holds anything else ([ci.md#docker-smoke](ci.md#docker-smoke)).
 
 Static files are collected when the image is built. `APP_RELEASE` stamps it with the deployed commit ([ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment)); without it the release is `dev`.
 
@@ -116,6 +117,7 @@ Every option is in `docker/prod/gunicorn.conf.py`:
 - A worker is recycled after about 1000 requests, jittered so workers do not restart together: it caps slow memory growth.
 - The heartbeat file goes to `/dev/shm`, a tmpfs, not the image's disk. The control socket is off: nothing uses it, and it needs a writable `$HOME`.
 - The access log shows the client from `X-Forwarded-For` (the whole chain, including entries a client forged), because the peer is always the Docker gateway, plus the response's request id. `forwarded_allow_ips` stays at its default: Django reads `X-Forwarded-Proto` itself.
+- With `DJANGO_LOG_FORMAT=json` (the production default), `logconfig_dict` makes gunicorn's own lines JSON too, so the container writes one format: the error log through Django's `JsonFormatter`, the access log through `core.logging.AccessJsonFormatter`, one field per part of the request (`method`, `path`, `query`, `status`, `bytes`, `duration_us`, `referer`, `user_agent`, `forwarded_for`) and the response's id as `request_id`. With `text`, gunicorn keeps its own lines and `access_log_format`.
 
 ## Proxy
 

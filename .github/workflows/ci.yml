@@ -293,6 +293,22 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      # Only what production runs is in the image (.dockerignore denies the
+      # rest). See docs/deploy.md#image.
+      - name: Check the image holds only runtime files
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh django-prod:ci -c '
+            cd /app
+            ls -A | sort | paste -sd " "
+            ls -A docker | paste -sd " "
+            find . -path ./.venv -prune -o \( -name tests -o -name __pycache__ -o -name local.py -o -name test.py \) -print
+          ' > "$RUNNER_TEMP/image-files.txt"
+          cat "$RUNNER_TEMP/image-files.txt"
+          printf '%s\n' \
+            ".venv apps config core docker manage.py pyproject.toml staticfiles templates uploads uv.lock" \
+            "prod" | diff - "$RUNNER_TEMP/image-files.txt"
+
       - name: Check production settings
         run: |
           set -euo pipefail
@@ -389,6 +405,11 @@ jobs:
           if docker logs django-prod-smoke 2>&1 | grep -F 'Valkey is unreachable'; then
             exit 1
           fi
+          # gunicorn's access line is JSON like Django's, with the request id
+          # Django answered (docker/prod/gunicorn.conf.py, logconfig_dict).
+          line="$(docker logs django-prod-smoke 2>/dev/null | grep -F '"logger": "gunicorn.access"' | grep -F '/_allauth/app/v1/auth/login' | tail -n 1)"
+          echo "gunicorn logged: $line"
+          echo "$line" | python3 -c 'import json, re, sys; line = json.loads(sys.stdin.read()); assert (line["method"], line["path"], line["status"]) == ("POST", "/_allauth/app/v1/auth/login", "400"), line; assert re.fullmatch("[0-9a-f]{32}", line["request_id"]), line'
           trap 'docker rm -f django-prod-smoke' EXIT
 
       # The same image runs the Celery worker. See docs/ci.md#docker-smoke.

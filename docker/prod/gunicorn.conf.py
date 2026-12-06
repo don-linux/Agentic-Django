@@ -67,5 +67,52 @@ class SkipHealthAccessLog(logging.Filter):
         return not any(probe in message for probe in _PROBE_REQUESTS)
 
 
+# DJANGO_LOG_FORMAT=json (production's default, config/settings/env.py) makes
+# gunicorn's own lines JSON too, so the container writes one format: the access
+# log through core.logging.AccessJsonFormatter, the error log through Django's
+# JsonFormatter. text keeps gunicorn's lines and access_log_format above.
+LOG_FORMAT = os.environ.get("DJANGO_LOG_FORMAT") or "json"
+if LOG_FORMAT == "json":
+    _release = os.environ.get("APP_RELEASE") or None
+    logconfig_dict = {
+        "formatters": {
+            "json": {"()": "core.logging.JsonFormatter", "release": _release},
+            "access_json": {
+                "()": "core.logging.AccessJsonFormatter",
+                "release": _release,
+            },
+        },
+        "handlers": {
+            "console": {
+                "class": "logging.StreamHandler",
+                "formatter": "json",
+                "stream": "ext://sys.stdout",
+            },
+            "error_console": {
+                "class": "logging.StreamHandler",
+                "formatter": "json",
+                "stream": "ext://sys.stderr",
+            },
+            "access_console": {
+                "class": "logging.StreamHandler",
+                "formatter": "access_json",
+                "stream": "ext://sys.stdout",
+            },
+        },
+        "loggers": {
+            "gunicorn.error": {
+                "level": "INFO",
+                "handlers": ["error_console"],
+                "propagate": False,
+            },
+            "gunicorn.access": {
+                "level": "INFO",
+                "handlers": ["access_console"],
+                "propagate": False,
+            },
+        },
+    }
+
+
 def on_starting(_server: object) -> None:
     logging.getLogger("gunicorn.access").addFilter(SkipHealthAccessLog())

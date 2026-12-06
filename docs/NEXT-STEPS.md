@@ -44,6 +44,19 @@ Install nginx on the host and point the site at that port. `/media/` is read fro
 Replace `example.com`, the certificate paths and the `alias` path.
 
 ```nginx
+# Per client IP, for the requests proxied to Django (see below the block). In the http
+# context: a file in sites-enabled/ is included there.
+limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=20r/s;
+
+# Any other host name (a scanner that uses the IP, a stale DNS record) ends
+# here: nginx closes the connection, and Django never sees the request.
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+    return 444;
+}
+
 server {
     listen 80;
     server_name example.com;
@@ -65,6 +78,16 @@ server {
     location @request_too_large {
         default_type application/json;
         return 413 '{"code":"request_too_large","detail":"Request body is larger than the server accepts."}';
+    }
+
+    # A burst above 20 requests a second per IP, in the locations that set
+    # limit_req (not /media/), gets the API's own 429 body.
+    limit_req_status 429;
+    error_page 429 = @throttled;
+    location @throttled {
+        default_type application/json;
+        add_header Retry-After 1 always;
+        return 429 '{"code":"throttled","detail":"Too many requests."}';
     }
 
     location /media/ {
@@ -96,6 +119,7 @@ server {
 
     # JSON API responses are compressed here, not by gunicorn's workers.
     location /api/ {
+        limit_req zone=api_per_ip burst=40 nodelay;
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
@@ -112,6 +136,7 @@ server {
     }
 
     location / {
+        limit_req zone=api_per_ip burst=40 nodelay;
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto https;
@@ -124,6 +149,10 @@ server {
     }
 }
 ```
+
+The first `server` block answers every host name other than `example.com`, on both ports, by closing the connection (`return 444`, and `ssl_reject_handshake` refuses the TLS handshake, so no certificate is shown). Without it nginx sends those requests to Django, which refuses them with `400` and logs each one as a `django.security.DisallowedHost` error: an error email or Sentry event per scanner request.
+
+`limit_req` counts every request proxied to Django per client IP, before Django; `/media/` and the local `/health/` are not counted. Ninja's throttles run after authentication ([api.md#throttling](api.md#throttling)), so they never count a request whose credentials fail; this limit does. The rate is per IP, so clients behind one NAT share it: raise it for an API that many users reach from one office network.
 
 `$proxy_add_x_forwarded_for` appends the client IP to whatever `X-Forwarded-For` the client sent, so Django trusts only the last `DJANGO_TRUSTED_PROXY_COUNT` entries (default `1`: this nginx). Raise it if another proxy or load balancer that also appends sits in front; a wrong value lets clients forge their IP or puts every client in one throttle bucket.
 
