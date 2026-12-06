@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
+from typing import Concatenate
 from typing import override
 
 from allauth.headless.contrib.ninja.security import (
@@ -66,7 +66,7 @@ class cookieAuth(SessionAuthIsStaff):  # noqa: N801
     )
 
     @override
-    def __call__(self, request: HttpRequest) -> Any:
+    def __call__(self, request: HttpRequest) -> object:
         # Ninja checks CSRF before authenticate() runs, so a request without a
         # staff session gets no user here first: a write without valid
         # credentials is a 401, not a CSRF 403 (vitalik/django-ninja#1464). With
@@ -82,9 +82,9 @@ django_auth = cookieAuth()
 API_AUTH: list[XSessionTokenAuth | cookieAuth] = [x_session_token_auth, django_auth]
 
 
-def staff_docs_required(
-    view: Callable[..., HttpResponse],
-) -> Callable[..., HttpResponse]:
+def staff_docs_required[**P](
+    view: Callable[Concatenate[HttpRequest, P], HttpResponse],
+) -> Callable[Concatenate[HttpRequest, P], HttpResponse]:
     """
     The NinjaAPI docs_decorator: staff-only schema and docs, with the API's JSON
     401 and 403 (https://django-ninja.dev/guide/openapi/#protecting-the-docs).
@@ -97,7 +97,9 @@ def staff_docs_required(
     staff or superuser.
     """
 
-    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+    def wrapped(
+        request: HttpRequest, /, *args: P.args, **kwargs: P.kwargs
+    ) -> HttpResponse:
         x_session_token_auth(request)
         if not request.user.is_authenticated:
             # The texts of Ninja's own AuthenticationError and AuthorizationError.

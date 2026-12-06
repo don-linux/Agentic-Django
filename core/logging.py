@@ -12,7 +12,6 @@ from contextvars import ContextVar
 from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import override
 
 from django.http import HttpRequest
@@ -82,8 +81,9 @@ class RequestIdFilter(logging.Filter):
 class JsonFormatter(logging.Formatter):
     """One JSON object per line, for log aggregators that filter by field."""
 
-    def __init__(self, *args: Any, release: str | None = None, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
+    def __init__(self, *, release: str | None = None) -> None:
+        # The record's fields are the format: no fmt, datefmt or style.
+        super().__init__()
         # The image's APP_RELEASE (settings.LOG_FORMATTERS passes it).
         self.release = release
 

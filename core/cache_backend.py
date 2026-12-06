@@ -88,7 +88,7 @@ class ValkeyCache(RedisCache):
     See docs/security.md#valkey-outages and docs/ARCHITECTURE.md#caching.
     """
 
-    def __init__(self, server: Any, params: dict[str, Any]) -> None:
+    def __init__(self, server: str | list[str], params: dict[str, Any]) -> None:
         super().__init__(server, params)
         self.max_ttl = int(params.get("MAX_TTL", DEFAULT_MAX_TTL))
 

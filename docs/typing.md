@@ -92,6 +92,8 @@ Before you add a comment, try a real type:
 
 A suppression that stays is listed in [Upstream workarounds](#upstream-workarounds).
 
+Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: use `object`, a `ParamSpec` for a decorator, or a `TypedDict` with `Unpack` for keyword arguments passed through. A method marked `@override` keeps the signature its base class gives it.
+
 ## Model field annotations
 
 Every model field carries its django-stubs generic type:

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Any
+from typing import NotRequired
+from typing import TypedDict
+from typing import Unpack
 from typing import override
 
 from django.conf import settings
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Sequence
 
+    from django.http import HttpRequest
+    from django.http import HttpResponse
     from ninja.throttling import BaseThrottle
 
 # Registered once per process, here, before a router path uses {public_id:...}.
@@ -54,12 +58,26 @@ class ContractAPI(NinjaAPI):
         return self.renderer.media_type or "application/json"
 
 
+class DocsOptions(TypedDict):
+    """The NinjaAPI keyword arguments only the project API sets."""
+
+    title: NotRequired[str]
+    description: NotRequired[str]
+    version: NotRequired[str]
+    openapi_url: NotRequired[str | None]
+    docs_url: NotRequired[str | None]
+    docs_decorator: NotRequired[
+        Callable[[Callable[..., HttpResponse]], Callable[..., HttpResponse]]
+    ]
+    servers: NotRequired[list[dict[str, str]]]
+
+
 def build_api(
     *,
     urls_namespace: str,
-    auth: Sequence[Callable[..., Any]] | Callable[..., Any] | None,
+    auth: Sequence[Callable[[HttpRequest], object]] | None,
     throttle: list[BaseThrottle],
-    **options: Any,
+    **options: Unpack[DocsOptions],
 ) -> ContractAPI:
     """
     A ContractAPI with the project's parser, renderer and exception handlers.

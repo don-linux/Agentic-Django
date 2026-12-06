@@ -140,7 +140,6 @@ lint.select = [
 lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "RUF012", # Mutable class attributes should be annotated with `typing.ClassVar`
-  "ANN401", # Any is allowed outside the strict modules; mypy's disallow_any_explicit guards those
 ]
 lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
