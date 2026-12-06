@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import cast
 from urllib.parse import parse_qsl
 from urllib.parse import urlencode
 
@@ -21,8 +20,6 @@ from core.tests.production_settings import run_python
 
 if TYPE_CHECKING:
     from hypothesis.strategies import DrawFn
-    from sentry_sdk.types import Event
-    from sentry_sdk.types import SpanJSON
 
 # Throwaway values that must never reach Sentry.
 URL_SECRET = "tests-only-url-secret"
@@ -116,14 +113,14 @@ TRACED_SPAN = (
 )
 
 
-def _scrubbed(event: object) -> Any:
+def _scrubbed[E](event: E) -> E:
     """scrub_event on a plain value, as the hook receives sentry-sdk's JSON."""
-    return scrub_event(cast("Event", event), {})
+    return scrub_event(event, {})
 
 
-def _scrubbed_span(span: object) -> Any:
+def _scrubbed_span[S](span: S) -> S:
     """scrub_span on a plain value, as the hook receives sentry-sdk's JSON."""
-    return scrub_span(cast("SpanJSON", span), {})
+    return scrub_span(span, {})
 
 
 def _event() -> dict[str, Any]:

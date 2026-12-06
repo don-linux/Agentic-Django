@@ -50,7 +50,7 @@ Strict mode reports `Unknown`, not an explicit `Any`. On the same paths ty adds 
 
 The raw input of a Pydantic validator is `Any`, so it needs a real type before you use it:
 
-- After `isinstance(data, dict)`, `cast("dict[str, object]", data)`: a JSON object's keys are always strings. `core/sentry.py` walks the JSON sentry-sdk passes its hooks the same way, and types the hooks with `Event`, `Hint` and `SpanJSON` from `sentry_sdk.types`.
+- After `isinstance(data, dict)`, `cast("dict[str, object]", data)`: a JSON object's keys are always strings. `core/sentry.py` walks the JSON sentry-sdk passes its hooks the same way. The hooks are generic, `scrub_event[E](event: E, hint: Hint) -> E` and the same for `scrub_span`: they filter the object they get in place and return it, whatever its shape, and `sentry_sdk.init` checks them as `before_send` and `before_send_span` with `E` bound to sentry-sdk's `Event` and `SpanJSON`. A test passes a plain dict, a list or `None` without a `cast()`.
 - Annotate what you read from a context: `context: dict[str, Any] = info.context or {}`, then `request: HttpRequest | None = context.get("request")`.
 
 - Django Ninja's `get_openapi_schema()` returns a `dict` with no type arguments, so read it through a function with a declared return type, as `core.api.negotiation` does: `def _openapi_schema(path_prefix: str) -> dict[str, Any]`.

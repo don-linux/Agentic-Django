@@ -23,9 +23,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Event
     from sentry_sdk.types import Hint
-    from sentry_sdk.types import SpanJSON
 
 FILTERED = "[Filtered]"
 # Lowercase header names. Add every new custom auth or secret header here.
@@ -118,12 +116,16 @@ UNSCRUBBED_SECTIONS = frozenset({"_meta", "modules"})
 RAW_REQUEST_MAPS = ("headers", "query_string", "data")
 
 
-def scrub_event(event: Event, hint: Hint) -> Event:
+def scrub_event[E](event: E, hint: Hint) -> E:
     """
     before_send hook: the last filter before an event leaves the process.
 
     Every section is walked by name, the ones sentry-sdk's Event type does not
     list yet included. See docs/security.md#error-tracking for what it filters.
+    It takes the serialized JSON sentry-sdk hands it, of whatever shape, and
+    returns that same object, filtered in place: a value that is not a dict
+    comes back untouched. sentry_sdk.init checks it as before_send with E as
+    sentry-sdk's Event.
     """
     sections = _as_dict(event)
     if sections is None:
@@ -224,9 +226,12 @@ def _scrub_raw(text: str) -> str:
     return text if kept == fields else urlencode(kept, safe="[]")
 
 
-def scrub_span(span: SpanJSON, hint: Hint) -> SpanJSON:
+def scrub_span[S](span: S, hint: Hint) -> S:
     """
     before_send_span hook: the last filter before a span leaves the process.
+
+    Like scrub_event, it filters the object it is given in place and returns it;
+    sentry_sdk.init checks it as before_send_span with S as sentry-sdk's SpanJSON.
 
     Tracing is optional (SENTRY_TRACES_SAMPLE_RATE). The SDK keeps only the name and
     the attributes of what this returns; a span cannot be dropped here.
