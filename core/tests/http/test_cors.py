@@ -48,6 +48,7 @@ def test_a_browser_client_may_send_the_headless_headers(
             "Access-Control-Request-Headers": ", ".join(CLIENT_HEADERS),
         },
     )
+    assert response["Access-Control-Allow-Origin"] == ORIGIN
     allowed = response["Access-Control-Allow-Headers"].lower().split(", ")
     assert set(CLIENT_HEADERS) <= set(allowed)
 

@@ -302,20 +302,6 @@ def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
     assert "x-session-token" in allowed_headers
 
 
-def test_api_v1_preflight_allows_configured_origin(client, settings) -> None:
-    settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
-    response = client.options(
-        "/api/v1/users/me/",
-        HTTP_ORIGIN=ORIGIN,
-        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
-        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="x-session-token",
-    )
-
-    assert response.headers["Access-Control-Allow-Origin"] == ORIGIN
-    allowed_headers = response.headers["Access-Control-Allow-Headers"].lower()
-    assert "x-session-token" in allowed_headers
-
-
 def test_allauth_preflight_rejects_unknown_origin(client) -> None:
     response = client.options(
         LOGIN_URL,
