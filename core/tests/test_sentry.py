@@ -485,6 +485,16 @@ def test_scrub_span_reads_an_attribute_name_without_a_dot_whole() -> None:
     }
 
 
+def test_a_key_that_is_not_text_names_no_secret_and_keeps_its_value_scrubbed() -> None:
+    # sentry-sdk sends string keys; a hook that met another key must neither
+    # raise (sentry-sdk drops the event) nor skip the value under it.
+    event = _scrubbed({"extra": {7: f"redis://:{URL_SECRET}@cache", "token": "t"}})
+    span = _scrubbed_span({"attributes": {7: "kept", "db.password": DB_SECRET}})
+
+    assert event["extra"] == {7: f"redis://{FILTERED}@cache", "token": FILTERED}
+    assert span["attributes"] == {7: "kept", "db.password": FILTERED}
+
+
 def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
     assert _scrubbed_span({"status": "ok"}) == {"status": "ok"}
     assert _scrubbed_span({"name": "GET /health/", "attributes": None}) == {
