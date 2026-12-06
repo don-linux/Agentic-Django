@@ -18,6 +18,7 @@ from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
 from core.tests.production_settings import load_production_settings
+from core.tests.production_settings import run_python
 
 pytestmark = pytest.mark.django_db
 
@@ -39,6 +40,32 @@ def test_production_reads_the_mailer_timeout_from_env() -> None:
 
     assert default["timeout"] == DEFAULT_MAILER_TIMEOUT
     assert custom["timeout"] == CUSTOM_MAILER_TIMEOUT
+
+
+@pytest.mark.parametrize(
+    ("env", "prefix"),
+    [
+        ({}, "[Project] "),
+        ({"DJANGO_EMAIL_SUBJECT_PREFIX": "[Acme] "}, "[Acme] "),
+    ],
+    ids=["default", "set by the operator"],
+)
+def test_production_account_emails_carry_the_operators_subject_prefix(
+    env: dict[str, str | None], prefix: str
+) -> None:
+    code = (
+        "import django\n"
+        "django.setup()\n"
+        "from allauth.account.adapter import get_adapter\n"
+        "print(get_adapter().format_email_subject('Your verification code'))\n"
+    )
+
+    result = run_python(
+        code,
+        env={"DJANGO_SETTINGS_MODULE": "config.settings.production", **env},
+    )
+
+    assert result.stdout.splitlines()[-1] == f"{prefix}Your verification code"
 
 
 def _pending(payload: dict[str, Any], flow_id: str) -> bool:
