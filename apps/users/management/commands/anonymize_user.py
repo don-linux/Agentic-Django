@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import uuid
 from typing import TYPE_CHECKING
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 from typing import override
 
 from django.core.management.base import BaseCommand
@@ -21,6 +22,14 @@ from apps.users.services import user_anonymize
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
+
+
+class Options(TypedDict):
+    """What this command's arguments parse to (add_arguments below)."""
+
+    public_id: uuid.UUID
+    confirm: str
+    interactive: bool
 
 
 class Command(BaseCommand):
@@ -47,7 +56,7 @@ class Command(BaseCommand):
         )
 
     @override
-    def handle(self, *args: Any, **options: Any) -> None:
+    def handle(self, *args: object, **options: Unpack[Options]) -> None:
         try:
             user = User.objects.get(public_id=options["public_id"])
         except User.DoesNotExist:

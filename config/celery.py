@@ -4,9 +4,9 @@ each installed app. See docs/tasks.md#how-it-is-wired.
 """
 
 import os
-from typing import Any
 
 from celery import Celery
+from celery import Task
 from celery.signals import task_postrun
 from celery.signals import task_prerun
 
@@ -24,7 +24,7 @@ app.autodiscover_tasks()
 
 
 @task_prerun.connect
-def bind_log_context(task_id: str, task: Any, **kwargs: object) -> None:
+def bind_log_context(task_id: str, task: Task[..., object], **kwargs: object) -> None:
     """Give every log line and Sentry event of a task its ids and its name."""
     headers = task.request.headers or {}
     bind_task(

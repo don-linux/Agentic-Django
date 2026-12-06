@@ -13,9 +13,13 @@ from http import HTTPStatus
 
 import pytest
 from django.http import HttpRequest  # runtime: Ninja signature
+from hypothesis import given
+from hypothesis import settings
+from hypothesis import strategies as st
 from ninja import Router
 from ninja.testing import TestClient
 from pydantic_core import PydanticCustomError
+from pydantic_core import PydanticKnownError
 
 from core.api.schemas import BaseSchema
 from core.api.schemas import InputSchema
@@ -114,3 +118,56 @@ def test_deep_nesting_is_walked_without_recursion() -> None:
         bad = {"k": bad}
     with pytest.raises(PydanticCustomError):
         storable_text(bad)
+
+
+# Every run checks the same values, until Hypothesis is upgraded.
+SAME_EXAMPLES = settings(
+    max_examples=200, deadline=None, derandomize=True, database=None
+)
+# Storable text: no NUL and no surrogate code point.
+_STORABLE = st.text(
+    st.characters(exclude_categories=["Cs"], exclude_characters="\x00"),
+    max_size=6,
+)
+_BAD = st.sampled_from(["\x00", SURROGATE, "\udfff"])
+
+
+def _tree(text: st.SearchStrategy[str]) -> st.SearchStrategy[object]:
+    leaves = st.none() | st.booleans() | st.integers() | text
+    return st.recursive(
+        leaves,
+        lambda children: (
+            st.lists(children, max_size=3)
+            | st.tuples(children, children)
+            | st.frozensets(text, max_size=3)
+            | st.dictionaries(text, children, max_size=3)
+        ),
+        max_leaves=15,
+    )
+
+
+@SAME_EXAMPLES
+@given(value=_tree(_STORABLE))
+def test_storable_text_returns_any_storable_value_as_it_came(value: object) -> None:
+    assert storable_text(value) is value
+
+
+@SAME_EXAMPLES
+@given(
+    value=_tree(_STORABLE),
+    bad=_BAD,
+    where=st.sampled_from(["value", "key", "set"]),
+    before=_STORABLE,
+)
+def test_unstorable_text_is_refused_at_any_depth(
+    value: object, bad: str, where: str, before: str
+) -> None:
+    text = before + bad
+    hidden: object = {
+        "value": {"k": [value, text]},
+        "key": {text: value},
+        "set": [value, frozenset({text})],
+    }[where]
+    expected = PydanticCustomError if bad == "\x00" else PydanticKnownError
+    with pytest.raises(expected):
+        storable_text(hidden)

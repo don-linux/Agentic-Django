@@ -10,7 +10,7 @@ from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
 
-BROKER_SECRET = "tests-only-broker-secret-never-used-anywhere"  # noqa: S105
+BROKER_SECRET = "tests-only-broker-secret-never-used-anywhere"
 BROKER_URL = f"redis://:{BROKER_SECRET}@valkey:6379/1"
 TLS_BROKER_URL = f"rediss://:{BROKER_SECRET}@cache.tests.invalid:6380/1"
 

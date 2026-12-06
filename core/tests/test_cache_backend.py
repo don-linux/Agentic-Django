@@ -11,6 +11,7 @@ from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
+from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
@@ -70,6 +71,12 @@ def test_a_key_without_timeout_gets_max_ttl() -> None:
     backend = _backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
 
     assert backend.get_backend_timeout(None) == MAX_TTL
+
+
+@pytest.mark.parametrize("max_ttl", [None, True, [3600]])
+def test_max_ttl_must_be_a_number_of_seconds(max_ttl: object) -> None:
+    with pytest.raises(ImproperlyConfigured, match="MAX_TTL"):
+        _backend(MAX_TTL=max_ttl)
 
 
 def test_explicit_and_default_timeouts_are_kept() -> None:
@@ -175,11 +182,9 @@ def test_rate_limit_bookkeeping_deletes_fail_open(
     assert dead.delete(key) is False
 
 
-def test_strict_calls_never_fail_open(dead: ValkeyCache) -> None:
+def test_ping_never_fails_open(dead: ValkeyCache) -> None:
     with pytest.raises(ValkeyConnectionError):
         dead.ping()
-    with pytest.raises(ValkeyConnectionError):
-        dead.strict_set("ns:users.user", 1, ONE_MINUTE)
 
 
 @pytest.mark.django_db

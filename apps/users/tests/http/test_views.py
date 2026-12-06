@@ -55,7 +55,7 @@ class TestUsersAPI:
         user: User,
         user_client: Client,
     ) -> None:
-        other = UserFactory()
+        other = UserFactory.create()
 
         response = user_client.get("/api/v1/users/")
 
@@ -91,7 +91,7 @@ class TestUsersAPI:
         assert response.json()["id"] == str(user.public_id)
 
     def test_retrieve_other_user_returns_not_found(self, user_client: Client) -> None:
-        other = UserFactory()
+        other = UserFactory.create()
 
         response = user_client.get(f"/api/v1/users/{other.public_id}/")
 
@@ -111,7 +111,7 @@ class TestUsersAPI:
 
         monkeypatch.setattr("apps.users.api.views.user_update", tracked_user_update)
 
-        other = UserFactory()
+        other = UserFactory.create()
 
         response = user_client.patch(
             f"/api/v1/users/{user.public_id}/",
@@ -209,7 +209,7 @@ class TestUsersAPI:
     def test_an_invalid_body_for_another_user_is_400_before_the_lookup(
         self, user_client: Client
     ) -> None:
-        other = UserFactory()
+        other = UserFactory.create()
 
         invalid = user_client.patch(
             f"/api/v1/users/{other.public_id}/",
@@ -264,12 +264,13 @@ class TestUsersAPI:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("target", ["me", "detail"])
 @pytest.mark.parametrize(
-    ("body", "error"),
+    ("target", "body", "error"),
     [
-        ("", {"code": "missing", "detail": "Field required"}),
+        # Both views share PatchSchema: one empty body on each.
+        ("me", "", {"code": "missing", "detail": "Field required"}),
         (
+            "detail",
             "{}",
             {
                 "code": "too_short",

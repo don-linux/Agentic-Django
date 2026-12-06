@@ -17,8 +17,8 @@ def is_outside_admin(
     """
     AXES_WHITELIST_CALLABLE: axes ignores every login attempt outside the admin.
 
-    Without it, AXES_ONLY_ADMIN_SITE still counts those failures and can lock the
-    admin. See docs/security.md#admin-lockout.
+    Without it, axes counts those failures and can lock the admin. See
+    docs/security.md#admin-lockout.
     """
     try:
         admin_prefix = reverse("admin:index")

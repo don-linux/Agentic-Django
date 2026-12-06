@@ -78,7 +78,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | Check | Fails when |
 | --- | --- |
 | `artifacts` | Work notes (`FASE0-*`, `ronda*/`, audit or prompt files), logs, patches, editor state (`.vscode/`, `.idea/`), coverage data or `mutants/` are tracked |
-| `suppressions` | A file holds more `noqa`, type-checker ignores, `skip`, `xfail` or `--deselect` than `scripts/checks/suppressions-allowed.txt` lists, or fewer: lower the count when you remove one |
+| `suppressions` | A file holds more `noqa`, type-checker ignores, `skip`, `xfail` or `--deselect`, or a `[tool.ruff.lint.per-file-ignores]` glob turns off more rules, than `scripts/checks/suppressions-allowed.txt` lists, or fewer: lower the count when you remove one ([typing.md](typing.md#suppressions-that-stay)) |
 | `removed_support` | Code brings back what the template removed (the script prefix, the async user creators, `ConflictError`, `CONFLICT_ERRORS`, `UTCDateTime`, `PublicId`); copy the recipe from `docs/cookbook/` instead |
 | `public_apis` | Project code, tests included, imports a dependency's private or undocumented API |
 | `production_imports` | A module imported at load time, or an app or middleware production loads, comes only from the dev group |
@@ -92,6 +92,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
+| `workflow_refs` | A workflow checks out `github.base_ref` or `github.head_ref`, a branch that may be gone, instead of the pull request's `base.sha` or `head.sha` |
 
 Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.
 

@@ -65,7 +65,7 @@ PHONE = "+525512345678"
 @pytest.mark.django_db
 def test_the_adapter_stores_and_finds_no_phone() -> None:
     adapter = AccountAdapter()
-    user = UserFactory()
+    user = UserFactory.create()
 
     assert adapter.get_phone(user) is None
     assert adapter.get_user_by_phone(PHONE) is None

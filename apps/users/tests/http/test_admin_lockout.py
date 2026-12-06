@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.conf import settings
 from django.test import Client
 from django.urls import reverse
 
@@ -15,23 +14,23 @@ from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from apps.users.models import User
+    from core.tests.clock import Clock
 
 pytestmark = pytest.mark.django_db
 
-WRONG_PASSWORD = "Wrong-H0rse-Battery"  # noqa: S105
+WRONG_PASSWORD = "Wrong-H0rse-Battery"
 HEADLESS_LOGIN = "/_allauth/app/v1/auth/login"
+# The documented defaults (docs/security.md#admin-lockout): five failures, then
+# 15 minutes locked.
+FAILURE_LIMIT = 5
+COOLOFF_SECONDS = 15 * 60
+OTHER_IP = "198.51.100.9"
 
 
-@pytest.fixture
-def staff() -> User:
-    user = UserFactory(
-        email="staff@example.com",
-        password=PASSWORD,
-        is_staff=True,
-        is_superuser=True,
+def _staff(email: str) -> User:
+    user = UserFactory.create(
+        email=email, password=PASSWORD, is_staff=True, is_superuser=True
     )
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
@@ -39,10 +38,16 @@ def staff() -> User:
     return user
 
 
-def _admin_login(client: Client, password: str) -> int:
+@pytest.fixture
+def staff() -> User:
+    return _staff("staff@example.com")
+
+
+def _admin_login(
+    client: Client, password: str, username: str = "staff@example.com"
+) -> int:
     response = client.post(
-        reverse("admin:login"),
-        {"username": "staff@example.com", "password": password},
+        reverse("admin:login"), {"username": username, "password": password}
     )
     return response.status_code
 
@@ -51,8 +56,8 @@ def _logged_in(client: Client) -> bool:
     return "_auth_user_id" in client.session
 
 
-def _fail_admin_logins(client: Client) -> None:
-    for _ in range(settings.AXES_FAILURE_LIMIT):
+def _fail_admin_logins(client: Client, times: int = FAILURE_LIMIT) -> None:
+    for _ in range(times):
         _admin_login(client, WRONG_PASSWORD)
 
 
@@ -68,19 +73,53 @@ def test_admin_login_locks_after_failure_limit() -> None:
 
 
 @pytest.mark.usefixtures("staff")
-def test_admin_lockout_ends_when_counters_expire(
-    clear_caches: Callable[[], None],
-) -> None:
+def test_failures_below_the_limit_never_lock_and_a_login_clears_them() -> None:
+    for _ in range(2):
+        client = Client()
+        _fail_admin_logins(client, FAILURE_LIMIT - 1)
+
+        status = _admin_login(client, PASSWORD)
+
+        assert status == HTTPStatus.FOUND
+        assert _logged_in(client)
+
+
+@pytest.mark.usefixtures("staff")
+def test_the_lockout_holds_for_the_whole_cooloff(clock: Clock) -> None:
+    _fail_admin_logins(Client())
+    clock.advance(COOLOFF_SECONDS - 1)
+
+    status = _admin_login(Client(), PASSWORD)
+
+    assert status == HTTPStatus.TOO_MANY_REQUESTS
+
+
+@pytest.mark.usefixtures("staff")
+def test_the_lockout_ends_after_the_cooloff(clock: Clock) -> None:
+    # A login during the lockout starts the cooloff again (axes's default), so
+    # the only attempt comes after it.
+    _fail_admin_logins(Client())
+    clock.advance(COOLOFF_SECONDS + 1)
     client = Client()
-    _fail_admin_logins(client)
-    # The cache handler keeps counters in the cache; clearing it stands in for
-    # AXES_COOLOFF_TIME passing.
-    clear_caches()
 
     status = _admin_login(client, PASSWORD)
 
     assert status == HTTPStatus.FOUND
     assert _logged_in(client)
+
+
+@pytest.mark.usefixtures("staff")
+def test_a_lockout_holds_one_username_from_one_ip_only() -> None:
+    _staff("other-staff@example.com")
+    _fail_admin_logins(Client())
+
+    same_ip_other_user = _admin_login(
+        Client(), PASSWORD, username="other-staff@example.com"
+    )
+    other_ip_same_user = _admin_login(Client(REMOTE_ADDR=OTHER_IP), PASSWORD)
+
+    assert same_ip_other_user == HTTPStatus.FOUND
+    assert other_ip_same_user == HTTPStatus.FOUND
 
 
 def test_admin_lockout_does_not_block_headless_login(
@@ -100,7 +139,7 @@ def test_admin_lockout_does_not_block_headless_login(
 def test_failed_headless_logins_do_not_count_toward_admin_lockout(
     staff: User, client: Client
 ) -> None:
-    for _ in range(settings.AXES_FAILURE_LIMIT):
+    for _ in range(FAILURE_LIMIT):
         response = client.post(
             HEADLESS_LOGIN,
             {"email": staff.email, "password": WRONG_PASSWORD},

@@ -9,7 +9,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 - `secrets`: scans the whole Git history with gitleaks ([Secrets](#secrets)).
 - `lint`: pre-commit, then `scripts/check.sh lint`.
 - `links`: internal Markdown links and heading anchors, offline ([Docs lint](#docs-lint)).
-- `api-contract`: pull requests only. oasdiff compares `docs/openapi.json` with the base branch's copy and fails on a breaking change ([api.md#breaking-changes](api.md#breaking-changes)).
+- `api-contract`: pull requests only. oasdiff compares `docs/openapi.json` with the copy at the pull request's base commit (`base.sha`, never the branch name, which a stacked pull request loses) and fails on a breaking change ([api.md#breaking-changes](api.md#breaking-changes)).
 - `test`: `scripts/check.sh test` against PostgreSQL, on one pytest-xdist worker per CPU core of the runner (the tests marked `valkey` also use a Valkey service), then `scripts/check.sh reversible`.
 - `docker`: validates the production and development Compose files with the example values, builds the production image, scans it with Trivy, runs `manage.py check --deploy`, and smoke-tests it against a password-protected Valkey.
 - `compose-smoke`: starts the production stack with `docker compose up --wait`, generated secrets and Mailpit as the relay, then signs up, verifies the emailed code and logs in ([Compose smoke](#compose-smoke)).

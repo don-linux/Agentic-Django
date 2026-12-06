@@ -129,7 +129,7 @@ def _run_valkey_command(
 ) -> subprocess.CompletedProcess[str]:
     script = production["valkey"]["command"][2].replace("$$", "$")
     script = script.replace("/run/valkey/valkey.conf", str(conf))
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         ["/bin/sh", "-c", script],
         env={
             "PATH": os.environ["PATH"],
@@ -216,7 +216,7 @@ def test_start_scripts_refuse_any_other_settings_module(
     env = {"PATH": os.environ["PATH"]}
     if module is not None:
         env["DJANGO_SETTINGS_MODULE"] = module
-    result = subprocess.run(  # noqa: S603
+    result = subprocess.run(
         ["/bin/sh", str(BASE_DIR / "docker/prod" / script)],
         env=env,
         capture_output=True,
@@ -372,14 +372,14 @@ def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     (tmp_path / ".env.example").write_text("ROOT=example\n")
     (tmp_path / "docker/dev/.env.example").write_text("DEV=example\n")
 
-    subprocess.run(command, cwd=tmp_path, check=True)  # noqa: S603
+    subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=example\n"
     assert (tmp_path / "docker/dev/.env").read_text() == "DEV=example\n"
 
     (tmp_path / ".env").write_text("ROOT=mine\n")
     (tmp_path / "docker/dev/.env").write_text("DEV=mine\n")
-    subprocess.run(command, cwd=tmp_path, check=True)  # noqa: S603
+    subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=mine\n"
     assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"

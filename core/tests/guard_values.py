@@ -21,7 +21,7 @@ secrets_guard = partial(
     secret_key=STRONG_KEY,
     secret_key_fallbacks=[],
     admin_url="staff-7f3k/",
-    db_password="a-real-db-password",  # noqa: S106
+    db_password="a-real-db-password",
 )
 
 

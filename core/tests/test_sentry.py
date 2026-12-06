@@ -25,10 +25,10 @@ if TYPE_CHECKING:
     from sentry_sdk.types import SpanJSON
 
 # Throwaway values that must never reach Sentry.
-URL_SECRET = "tests-only-url-secret"  # noqa: S105
-TOKEN_SECRET = "tests-only-token-secret"  # noqa: S105
-DB_SECRET = "tests-only-db-secret"  # noqa: S105
-HOOK_SECRET = "tests-only-hook-secret"  # noqa: S105
+URL_SECRET = "tests-only-url-secret"
+TOKEN_SECRET = "tests-only-token-secret"
+DB_SECRET = "tests-only-db-secret"
+HOOK_SECRET = "tests-only-hook-secret"
 SECRETS = (URL_SECRET, TOKEN_SECRET, DB_SECRET, HOOK_SECRET)
 BROKER_HOST = "valkey.tests.invalid:6379"
 BROKER_URL = f"redis://:{URL_SECRET}@{BROKER_HOST}/1"
@@ -483,6 +483,16 @@ def test_scrub_span_reads_an_attribute_name_without_a_dot_whole() -> None:
         "x-session-token": FILTERED,
         "accept": "application/json",
     }
+
+
+def test_a_key_that_is_not_text_names_no_secret_and_keeps_its_value_scrubbed() -> None:
+    # sentry-sdk sends string keys; a hook that met another key must neither
+    # raise (sentry-sdk drops the event) nor skip the value under it.
+    event = _scrubbed({"extra": {7: f"redis://:{URL_SECRET}@cache", "token": "t"}})
+    span = _scrubbed_span({"attributes": {7: "kept", "db.password": DB_SECRET}})
+
+    assert event["extra"] == {7: f"redis://{FILTERED}@cache", "token": FILTERED}
+    assert span["attributes"] == {7: "kept", "db.password": FILTERED}
 
 
 def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:

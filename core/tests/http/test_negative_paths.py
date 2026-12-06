@@ -120,8 +120,8 @@ def test_users_list_cuts_a_page_size_above_100_and_empties_past_the_last_page(
 
 @pytest.mark.django_db
 def test_staff_and_superuser_still_see_only_themselves() -> None:
-    other = UserFactory()
-    staff = UserFactory(is_staff=True, is_superuser=True)
+    other = UserFactory.create()
+    staff = UserFactory.create(is_staff=True, is_superuser=True)
     client = Client()
     client.force_login(staff)
 

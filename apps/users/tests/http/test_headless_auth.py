@@ -68,6 +68,13 @@ def test_html_login_and_signup_are_gone(client) -> None:
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 
 
+def test_only_the_app_client_is_mounted(client) -> None:
+    # The browser client authenticates by session cookie; the template's
+    # clients send X-Session-Token, so its routes are not served.
+    assert client.get("/_allauth/app/v1/config").status_code == HTTPStatus.OK
+    assert client.get("/_allauth/browser/v1/config").status_code == HTTPStatus.NOT_FOUND
+
+
 def test_signup_returns_json_and_sends_code(client: Client) -> None:
     response = client.post(
         SIGNUP_URL,
@@ -101,7 +108,7 @@ def test_signup_respects_closed_registration(settings, client: Client) -> None:
 
 def test_unverified_login_is_not_authenticated(client: Client) -> None:
     password = PASSWORD
-    user = UserFactory(email="pending@example.com", password=password)
+    user = UserFactory.create(email="pending@example.com", password=password)
     EmailAddress.objects.create(
         user=user,
         email=user.email,
@@ -165,7 +172,7 @@ def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
     settings,
     client: Client,
 ) -> None:
-    existing = UserFactory(email="existing@example.com")
+    existing = UserFactory.create(email="existing@example.com")
     EmailAddress.objects.create(
         user=existing,
         email=existing.email,
@@ -191,9 +198,9 @@ def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
 
 
 def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> None:
-    old_password = "Old_Str0ng-P@ssw0rd!"  # noqa: S105
-    new_password = "New_Str0ng-P@ssw0rd!"  # noqa: S105
-    user = UserFactory(email="reset-me@example.com", password=old_password)
+    old_password = "Old_Str0ng-P@ssw0rd!"
+    new_password = "New_Str0ng-P@ssw0rd!"
+    user = UserFactory.create(email="reset-me@example.com", password=old_password)
     EmailAddress.objects.create(
         user=user,
         email=user.email,
@@ -295,20 +302,6 @@ def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
     assert "x-session-token" in allowed_headers
 
 
-def test_api_v1_preflight_allows_configured_origin(client, settings) -> None:
-    settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
-    response = client.options(
-        "/api/v1/users/me/",
-        HTTP_ORIGIN=ORIGIN,
-        HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
-        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="x-session-token",
-    )
-
-    assert response.headers["Access-Control-Allow-Origin"] == ORIGIN
-    allowed_headers = response.headers["Access-Control-Allow-Headers"].lower()
-    assert "x-session-token" in allowed_headers
-
-
 def test_allauth_preflight_rejects_unknown_origin(client) -> None:
     response = client.options(
         LOGIN_URL,
@@ -333,7 +326,7 @@ def test_admin_preflight_has_no_cors(client, settings) -> None:
 def test_login_and_session_identify_the_user_by_public_uuid(
     client: Client,
 ) -> None:
-    user = UserFactory(email="uuid@example.com", password=PASSWORD)
+    user = UserFactory.create(email="uuid@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )

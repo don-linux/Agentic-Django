@@ -54,8 +54,6 @@ HALF_A_MINUTE = 30
 COUNTER_START = 1
 # Seconds a slow run may take between a write and the TTL read.
 TTL_SLACK = 5
-# Any value: it comes back from the server through pickle.
-NAMESPACE_VERSION = 123
 
 
 def _ttl(client: Redis, backend: ValkeyCache, key: str) -> int:
@@ -126,15 +124,6 @@ def test_set_many_and_touch_keep_an_explicit_timeout(
 
     assert _close_to(_ttl(valkey_client, valkey, "one"), ONE_MINUTE)
     assert _close_to(_ttl(valkey_client, valkey, "two"), ONE_MINUTE)
-
-
-def test_strict_set_stores_the_given_value(
-    valkey: ValkeyCache, valkey_client: Redis
-) -> None:
-    valkey.strict_set("ns:users.user", NAMESPACE_VERSION, ONE_MINUTE)
-
-    assert valkey.get("ns:users.user") == NAMESPACE_VERSION
-    assert _close_to(_ttl(valkey_client, valkey, "ns:users.user"), ONE_MINUTE)
 
 
 def test_two_workers_share_one_cache(

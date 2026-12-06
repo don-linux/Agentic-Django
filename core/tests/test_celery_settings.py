@@ -12,7 +12,7 @@ from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
 # Long enough for the production guard (config/settings/guards.py).
-VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"  # noqa: S105
+VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
 SERVER = "redis://cache.tests.invalid:6379"
 HOST = "cache.tests.invalid"
 BROKER_DB = 1

@@ -30,7 +30,7 @@ EMAIL = "gone-for-good@example.com"
 
 
 def _user_with_history() -> User:
-    user = UserFactory(email=EMAIL, password=PASSWORD)
+    user = UserFactory.create(email=EMAIL, password=PASSWORD)
     EmailAddress.objects.create(user=user, email=EMAIL, primary=True, verified=True)
     LogEntry.objects.create(
         user=user,
@@ -69,7 +69,7 @@ def test_a_malformed_public_id_is_refused() -> None:
 
 def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     user = _user_with_history()
-    staff = UserFactory(is_staff=True)
+    staff = UserFactory.create(is_staff=True)
     for target in (user, EmailAddress.objects.get(user=user)):
         LogEntry.objects.create(
             user=staff,

@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-import pytest
 from axes.helpers import get_client_ip_address
 from django.test import RequestFactory
 from django.test import override_settings
@@ -27,21 +26,10 @@ def _request(xff: str | None = None) -> HttpRequest:
     return RequestFactory().get("/", **extra)
 
 
-@pytest.mark.parametrize(
-    ("num_proxies", "xff", "expected"),
-    [
-        # No proxy trusted, no header, and fewer hops than trusted proxies.
-        (0, "203.0.113.7", "172.18.0.1"),
-    ],
-)
-def test_client_ip_trusts_only_the_configured_proxies(
-    num_proxies: int,
-    xff: str | None,
-    expected: str,
-    trusted_proxies: TrustedProxies,
-) -> None:
-    with trusted_proxies(num_proxies):
-        assert get_client_ip(_request(xff)) == expected
+def test_outside_production_a_forwarded_header_does_not_count() -> None:
+    # Local and test run without a proxy (TRUSTED_PROXY_COUNT = 0 in base.py),
+    # so a client-written X-Forwarded-For must not pick the client IP.
+    assert get_client_ip(_request("203.0.113.7")) == "172.18.0.1"
 
 
 ADDRESSES = st.ip_addresses().map(str)

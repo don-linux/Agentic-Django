@@ -1,6 +1,7 @@
-# ruff: noqa: E501
+from __future__ import annotations
+
 import importlib.util
-from typing import Any
+from typing import TYPE_CHECKING
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -29,6 +30,9 @@ from .guards import assert_production_secrets
 from .guards import assert_production_valkey
 from .guards import silenced_hsts_system_checks
 
+if TYPE_CHECKING:
+    from .shapes import Mailer
+
 _env = read_env(ProductionEnv)
 
 DEBUG = False
@@ -37,7 +41,8 @@ SECRET_KEY = _env.DJANGO_SECRET_KEY.get_secret_value()
 SECRET_KEY_FALLBACKS = [
     key.get_secret_value() for key in _env.DJANGO_SECRET_KEY_FALLBACKS
 ]
-# Required: no example.com default. The startup guard rejects example and localhost hosts.
+# Required: no example.com default. The startup guard rejects example and
+# localhost hosts.
 ALLOWED_HOSTS = _env.DJANGO_ALLOWED_HOSTS
 
 DATABASES["default"]["CONN_MAX_AGE"] = _env.CONN_MAX_AGE
@@ -50,7 +55,7 @@ _postgres_options = build_postgres_options(
     lock_timeout_ms=_env.POSTGRES_LOCK_TIMEOUT_MS,
 )
 if _postgres_options:
-    DATABASES["default"]["OPTIONS"]["options"] = _postgres_options
+    DATABASES["default"].setdefault("OPTIONS", {})["options"] = _postgres_options
 
 # Both are required here. base.py has already built CACHES from them, but with a
 # localhost default and an empty password that production must never fall back to.
@@ -95,7 +100,10 @@ STORAGES["staticfiles"] = {
 STORAGE_BACKEND = _env.DJANGO_STORAGE_BACKEND
 if STORAGE_BACKEND == "s3":
     if importlib.util.find_spec("storages") is None:
-        msg = "DJANGO_STORAGE_BACKEND=s3 requires an image built with DOCKER_PROD_UV_EXTRAS=s3"
+        msg = (
+            "DJANGO_STORAGE_BACKEND=s3 requires an image built with "
+            "DOCKER_PROD_UV_EXTRAS=s3"
+        )
         raise ImproperlyConfigured(msg)
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
@@ -116,9 +124,10 @@ if STORAGE_BACKEND == "s3":
         },
     }
 
-# From and subject prefix are shared with every environment (config/settings/base.py).
-# DJANGO_MAILER_HOST is required: verification is mandatory, so without SMTP nobody can sign up.
-MAILERS: dict[str, dict[str, Any]] = {
+# From and subject prefix are shared with every environment
+# (config/settings/base.py). DJANGO_MAILER_HOST is required: verification is
+# mandatory, so without SMTP nobody can sign up.
+MAILERS: dict[str, Mailer] = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         "OPTIONS": {
@@ -129,7 +138,8 @@ MAILERS: dict[str, dict[str, Any]] = {
             "password": _env.DJANGO_MAILER_PASSWORD.get_secret_value(),
             "use_tls": _env.DJANGO_MAILER_USE_TLS,
             "use_ssl": _env.DJANGO_MAILER_USE_SSL,
-            # Seconds per SMTP operation; the request waits this long if the provider hangs.
+            # Seconds per SMTP operation; the request waits this long if the
+            # provider hangs.
             "timeout": _env.DJANGO_MAILER_TIMEOUT,
         },
     },
@@ -138,7 +148,7 @@ MAILERS: dict[str, dict[str, Any]] = {
 # MAILERS defined, AdminEmailHandler leaves fail_silently to the mailer it uses.
 MAILERS["admin-logging"] = {
     "BACKEND": MAILERS["default"]["BACKEND"],
-    "OPTIONS": {**MAILERS["default"]["OPTIONS"], "fail_silently": True},
+    "OPTIONS": {**MAILERS["default"].get("OPTIONS", {}), "fail_silently": True},
 }
 
 ADMIN_URL = _env.DJANGO_ADMIN_URL

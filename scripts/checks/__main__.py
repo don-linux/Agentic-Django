@@ -25,6 +25,7 @@ CHECKS = (
     "env_reference",
     "list_indexes",
     "route_names",
+    "workflow_refs",
 )
 
 

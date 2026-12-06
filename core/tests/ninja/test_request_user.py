@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 @pytest.mark.django_db
 def test_the_authenticated_caller_is_returned_as_the_model(rf: RequestFactory) -> None:
     request = rf.get("/")
-    user = UserFactory()
+    user = UserFactory.create()
     request.user = user
     assert request_user(request, User) is user
 

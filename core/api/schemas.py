@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Annotated
-from typing import Any
 from typing import Final
 from typing import TypeIs
 from uuid import UUID
@@ -147,4 +146,4 @@ class ErrorSchema(Schema):
 class ValidationErrorSchema(BaseSchema):
     code: str
     detail: str
-    fields: dict[str, Any]
+    fields: dict[str, object]

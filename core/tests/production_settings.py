@@ -176,7 +176,7 @@ def run_python(
 
     Only for what changes the whole process, such as initializing Sentry.
     """
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, "-c", code, *args],
         cwd=BASE_DIR,
         env=_child_env(env),

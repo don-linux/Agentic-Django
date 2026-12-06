@@ -223,7 +223,8 @@ def test_a_malformed_rate_is_refused_by_its_scope() -> None:
         assert_throttle_rates({"user": "600 per minute"})
 
 
-ZERO_RATES = ["0/min", "00/s", "5/0", "5/0s"]
+# A zero count and a zero window.
+ZERO_RATES = ["0/min", "5/0"]
 
 
 @pytest.mark.parametrize("rate", ZERO_RATES)
@@ -319,6 +320,6 @@ def test_scoped_throttle_keys_a_user_by_pk_not_by_ip(user: User) -> None:
     assert moved.status_code == HTTPStatus.TOO_MANY_REQUESTS
     # Another user at that address has a bucket of their own.
     other = client.get(
-        "/scoped/", user=UserFactory(), META={"REMOTE_ADDR": "198.51.100.40"}
+        "/scoped/", user=UserFactory.create(), META={"REMOTE_ADDR": "198.51.100.40"}
     )
     assert other.status_code == HTTPStatus.OK

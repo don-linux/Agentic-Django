@@ -12,7 +12,7 @@ import json
 import logging
 import re
 from typing import TYPE_CHECKING
-from typing import cast
+from typing import TypeIs
 from urllib.parse import parse_qsl
 from urllib.parse import urlencode
 
@@ -140,19 +140,24 @@ def scrub_event(event: Event, hint: Hint) -> Event:
     return event
 
 
-def _as_dict(value: object) -> dict[str, object] | None:
-    # Every key is a string: sentry-sdk serializes an event before before_send
-    # (sentry_sdk/client.py, _prepare_event), and builds a span's JSON from its
-    # string-keyed attributes (sentry_sdk/traces.py, Span._to_json).
-    if isinstance(value, dict):
-        return cast("dict[str, object]", value)
-    return None
+def _is_dict(value: object) -> TypeIs[dict[object, object]]:
+    return isinstance(value, dict)
+
+
+def _is_sequence(value: object) -> TypeIs[list[object] | tuple[object, ...]]:
+    return isinstance(value, list | tuple)
+
+
+def _as_dict(value: object) -> dict[object, object] | None:
+    # The keys are strings in practice: sentry-sdk serializes an event before
+    # before_send (sentry_sdk/client.py, _prepare_event), and builds a span's
+    # JSON from its string-keyed attributes (sentry_sdk/traces.py,
+    # Span._to_json). Only a string key is matched against the secret names.
+    return value if _is_dict(value) else None
 
 
 def _as_items(value: object) -> list[object] | None:
-    if isinstance(value, (list, tuple)):
-        return list(cast("list[object] | tuple[object, ...]", value))
-    return None
+    return list(value) if _is_sequence(value) else None
 
 
 def _as_pairs(items: list[object]) -> list[tuple[str, object]] | None:
@@ -184,7 +189,7 @@ def _scrub_secrets(value: object) -> object:
     return value
 
 
-def _scrub_named(name: str, value: object) -> object:
+def _scrub_named(name: object, value: object) -> object:
     return FILTERED if _names_a_secret(name) else _scrub_secrets(value)
 
 
@@ -243,12 +248,17 @@ def _scrub_attributes(attributes: object) -> object:
         # An attribute is named like http.request.header.x-session-token: its last
         # part is the name that counts.
         for name in mapping:
-            if name.lower().rsplit(".", 1)[-1] in SENSITIVE_NAMES:
+            if (
+                isinstance(name, str)
+                and name.lower().rsplit(".", 1)[-1] in SENSITIVE_NAMES
+            ):
                 mapping[name] = FILTERED
     return scrubbed
 
 
-def _names_a_secret(name: str) -> bool:
+def _names_a_secret(name: object) -> bool:
+    if not isinstance(name, str):
+        return False
     lowered = name.lower()
     return lowered in SENSITIVE_NAMES or any(
         part in lowered for part in SENSITIVE_NAME_PARTS

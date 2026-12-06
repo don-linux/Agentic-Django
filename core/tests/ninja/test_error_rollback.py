@@ -29,7 +29,7 @@ def _client() -> TestClient:
 
     @router.post("/write-then-fail/", auth=None)
     def write_then_fail(request) -> dict[str, str]:
-        UserFactory(email="partial@example.com")
+        UserFactory.create(email="partial@example.com")
         msg = "Rejected after a write."
         raise ApplicationError(msg, code="rejected")
 

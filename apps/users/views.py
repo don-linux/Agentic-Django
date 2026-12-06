@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import override
 
 from allauth.headless.account.views import ManagePhoneView
@@ -25,7 +24,7 @@ class PhoneView(ManagePhoneView):
 
     @override
     def dispatch(
-        self, request: HttpRequest, *args: Any, **kwargs: Any
+        self, request: HttpRequest, *args: object, **kwargs: object
     ) -> HttpResponseBase:
         if request.method in self._METHODS:
             return super().dispatch(request, *args, **kwargs)

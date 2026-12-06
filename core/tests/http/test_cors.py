@@ -31,8 +31,12 @@ def test_a_browser_client_may_read_the_contract_headers(
     assert sorted(exposed) == ["location", "retry-after"]
 
 
+# The allauth headless headers a browser client sends cross-origin.
+CLIENT_HEADERS = ["x-session-token", "x-email-verification-key", "x-password-reset-key"]
+
+
 @pytest.mark.django_db
-def test_a_browser_client_may_send_the_session_token(
+def test_a_browser_client_may_send_the_headless_headers(
     client: Client, settings: Settings
 ) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
@@ -41,11 +45,12 @@ def test_a_browser_client_may_send_the_session_token(
         headers={
             "Origin": ORIGIN,
             "Access-Control-Request-Method": "PATCH",
-            "Access-Control-Request-Headers": "x-session-token",
+            "Access-Control-Request-Headers": ", ".join(CLIENT_HEADERS),
         },
     )
+    assert response["Access-Control-Allow-Origin"] == ORIGIN
     allowed = response["Access-Control-Allow-Headers"].lower().split(", ")
-    assert "x-session-token" in allowed
+    assert set(CLIENT_HEADERS) <= set(allowed)
 
 
 @pytest.mark.django_db

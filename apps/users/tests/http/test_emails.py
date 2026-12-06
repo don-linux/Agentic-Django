@@ -90,7 +90,7 @@ def test_password_reset_survives_an_smtp_failure(
     caplog: pytest.LogCaptureFixture,
     client: Client,
 ) -> None:
-    user = UserFactory(email="reset-smtp@example.com", password=PASSWORD)
+    user = UserFactory.create(email="reset-smtp@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )
@@ -186,7 +186,7 @@ def test_signup_email_is_plain_text_signed_with_the_frontend(
 def test_password_reset_email_is_plain_text_signed_with_the_frontend(
     client: Client,
 ) -> None:
-    user = UserFactory(email="plain-reset@example.com", password=PASSWORD)
+    user = UserFactory.create(email="plain-reset@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )

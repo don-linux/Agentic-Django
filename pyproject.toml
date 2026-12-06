@@ -140,7 +140,6 @@ lint.select = [
 lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "RUF012", # Mutable class attributes should be annotated with `typing.ClassVar`
-  "ANN401", # Any is allowed outside the strict modules; mypy's disallow_any_explicit guards those
 ]
 lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
@@ -160,7 +159,9 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
 # Tests may leave annotations to pytest, as in [tool.mypy] (ANN).
-"**/tests/**" = [ "S101", "ANN" ]
+# A test's credentials are literals made up for it (S105, S106), and a test that
+# needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
+"**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
 # Django Ninja evaluates view signatures and schemas at import time, so an import
 # used only in an annotation is still a runtime import in the API layer and in
 # the tests of Django Ninja itself, which build views.

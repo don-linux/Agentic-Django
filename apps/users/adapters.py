@@ -65,7 +65,7 @@ class AccountAdapter(DefaultAccountAdapter):
 
     @override
     def send_verification_code_sms(
-        self, user: AbstractBaseUser, phone: str, code: str, **kwargs: typing.Any
+        self, user: AbstractBaseUser, phone: str, code: str, **kwargs: object
     ) -> None:
         raise NotImplementedError(_PHONE_DISABLED)
 
@@ -74,7 +74,7 @@ class AccountAdapter(DefaultAccountAdapter):
         self,
         template_prefix: str,
         email: str,
-        context: dict[str, typing.Any],
+        context: dict[str, object],
     ) -> None:
         # A failed send is logged, not raised: the row already exists, so a 500 would
         # claim the action failed. Only transport errors are caught. The log has the
@@ -95,6 +95,12 @@ class AccountAdapter(DefaultAccountAdapter):
             )
 
 
+class HeadlessUser(typing.Protocol):
+    """The part of allauth's runtime-built user dataclass read here."""
+
+    id: str | None
+
+
 class HeadlessAdapter(DefaultHeadlessAdapter):
     """
     allauth headless payloads identify the user by its public UUID, never the pk.
@@ -107,7 +113,7 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
 
     @override
     def get_user_dataclass(self) -> type:
-        fields: list[tuple[str, typing.Any, typing.Any]] = []
+        fields: list[tuple[str, object, object]] = []
         for field in dataclasses.fields(super().get_user_dataclass()):
             if field.name == "id":
                 metadata = {
@@ -126,7 +132,7 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
         return dataclasses.make_dataclass("User", fields)
 
     @override
-    def user_as_dataclass(self, user: AbstractBaseUser) -> typing.Any:
+    def user_as_dataclass(self, user: AbstractBaseUser) -> HeadlessUser:
         # DefaultHeadlessAdapter types `user` as AbstractBaseUser. Narrowing the
         # parameter to User is an incompatible override for ty and pyright.
         data = super().user_as_dataclass(user)

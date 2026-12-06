@@ -103,10 +103,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # By the base commit, not the branch name: a stacked pull request's base
+      # branch is deleted once the one below it merges, and a run for an event
+      # from before the retarget would fetch a branch that no longer exists.
       - name: Check out the base branch schema
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.base_ref }}
+          ref: ${{ github.event.pull_request.base.sha }}
           path: base
           sparse-checkout: |
             docs/openapi.json

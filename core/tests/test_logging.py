@@ -28,12 +28,16 @@ USER_ID = 7
 GUNICORN_CONF = Path(__file__).resolve().parents[2] / "docker/prod/gunicorn.conf.py"
 
 
+def _boom() -> None:
+    msg = "boom"
+    raise ValueError(msg)
+
+
 def _record(*, with_exception: bool = False) -> logging.LogRecord:
     exc_info = None
     if with_exception:
         try:
-            msg = "boom"
-            raise ValueError(msg)  # noqa: TRY301
+            _boom()
         except ValueError:
             exc_info = sys.exc_info()
     record = logging.LogRecord(

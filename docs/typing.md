@@ -92,6 +92,46 @@ Before you add a comment, try a real type:
 
 A suppression that stays is listed in [Upstream workarounds](#upstream-workarounds).
 
+Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: use `object`, a `ParamSpec` for a decorator, or a `TypedDict` with `Unpack` for keyword arguments passed through. A method marked `@override` keeps the signature its base class gives it.
+
+### Suppressions that stay
+
+`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, skip and xfail, and every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. Each one that stays, and why:
+
+| Suppression | Where | Why it stays |
+| --- | --- | --- |
+| `F403` on `from .base import *` | `config/settings/{local,production,test}.py` | Django settings are module globals: an environment module re-exports every base setting and overrides some. |
+| `S104` on `"0.0.0.0"` | `config/settings/local.py` (`ALLOWED_HOSTS`) | A Host header, not a bind address: `runserver 0.0.0.0:8000` in the dev container prints that URL. |
+| `S105` on `DEFAULT_PASSWORD` | `apps/users/management/commands/seed_dev.py` | The documented password of the development seed users; the command refuses to run outside DEBUG unless given `--allow-non-debug`. |
+| `TRY400` on `logger.error` | `apps/users/adapters.py` (`send_mail`) | `logger.exception` would log the traceback of `SMTPRecipientsRefused`, which holds the address ([email.md](email.md#how-it-works)). |
+| `N801` on `class cookieAuth` | `core/api/auth.py` | [Permanent](#permanent): Ninja names the security scheme after the class. |
+| `INP001` | `docker/prod/gunicorn.conf.py`, `docker/prod/healthcheck.py` | Files gunicorn and the healthcheck run by path, not modules of a package. |
+| `S108` on `/dev/shm` | `docker/prod/gunicorn.conf.py` (`worker_tmp_dir`) | gunicorn's documented setting for containers, where `/tmp` may be on disk. |
+| `S101`, `ANN`, `S105`, `S106`, `S603`, `S607` | `**/tests/**`, `conftest.py` | pytest asserts; credentials made up for a test; fixed argv for the tests that need a new interpreter, compose or bash. |
+| `TC001`-`TC003` | `apps/*/api/**`, `core/api/**`, `*/tests/ninja/**` | Ninja and Pydantic read annotations at run time. |
+| `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework fixes the signature: Celery signals, django-axes, Ninja handlers, Django error handlers and validators, sentry-sdk hooks, pytest fixtures and hooks. |
+
+### `Any` that stays
+
+Production code (`apps/`, `config/`, `core/`) names `Any` in two places, counted per file by the same ratchet (`typing.Any:<file>` rows in `suppressions-allowed.txt`): a new one fails `scripts/checks/suppressions.py`, and a count may only go down.
+
+| `Any` | Where | Why it stays |
+| --- | --- | --- |
+| `dict[str, Any]` return of `parse_body` | `core/api/parsers.py` | Ninja's `Parser.parse_body` returns `DictStrAny`, and an override may not return less; a body can also be a list or a scalar, which no `dict` type says. No narrower return is accepted by mypy, pyright and ty together. |
+| `dict[str, Any]` of `_openapi_schema` | `core/api/negotiation.py` | The document is Ninja's `OpenAPISchema`, a `dict[str, Any]`. A `Protocol` or `TypedDict` over it is rejected by ty (`unsound-return`) and pyright strict (it narrows the declared type and reports the `Unknown` members). |
+
+Everything else mypy counts as `Any` in production code (`--any-exprs-report`) comes from a dependency, not from an annotation here. It is a type the dependency declares or does not declare, and the code that reads it narrows it or hands it on. By source, per module:
+
+| Source | Modules | What is `Any` |
+| --- | --- | --- |
+| django-stubs | `apps/users/{admin,forms,managers,models,selectors,views,api/views}`, `core/{api/exceptions,api/throttling,cache_backend,errors,middleware,net}`, `config/urls` | `Model.pk`, `connection.settings_dict`, `request.META`, the signatures of `BaseCache` (`get`, `set`, `add`, `touch`, `incr`, `delete`, `has_key`) and `ModelAdmin.save_model`, `JsonResponse` and `HttpResponse` arguments, `static()`, `RedirectView.as_view`, model field descriptors. |
+| django-allauth (ships no `py.typed`) | `apps/users/{adapters,forms,models,services,views}`, `config/urls`, `core/api/auth` | Every name imported from allauth, and the queries over its models (`EmailAddress`, `Authenticator`). |
+| Django Ninja and Pydantic | `apps/users/api/views`, `core/api/{auth,exceptions,negotiation,parsers}` | The route and `paginate` decorators, `Field(...)`, `NinjaAPI.create_response`, `OpenAPISchema`. |
+| typeshed and the standard library | `apps/users/{adapters,management/commands/*}`, `config/settings/production`, `core/{logging,sentry}` | `json.loads`, `json.dumps`, `globals()`, `dataclasses.field`, `replace` and `make_dataclass`, `LogRecord.__dict__`, `argparse.add_argument`, `importlib.import_module(...)` attributes, `CommandError(*args)`. |
+| celery and sentry-sdk | `config/celery`, `core/{tasks,middleware}` | `Celery.config_from_object`, `kombu.serialization.dumps`, `sentry_sdk.is_initialized` and `set_tag`. |
+
+`scripts/checks` reads TOML into `object` and narrows it; it is not production code, and holds no `Any` of its own.
+
 ## Model field annotations
 
 Every model field carries its django-stubs generic type:
@@ -141,7 +181,6 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 | --- | --- | --- | --- |
 | `core/api/auth.py` in pyright's `standard` mode | `pyproject.toml` (`strict` leaves it out) | It imports django-allauth's Ninja security class, and django-allauth ships no types: strict mode asks for stubs (`reportMissingTypeStubs`). A local stub would be a second copy of allauth's API to keep in step. | django-allauth 65.23.0 (no `py.typed`) |
 | `# noqa: N801` on `class cookieAuth` | `core/api/auth.py` | Ninja names an OpenAPI security scheme after its class, and the contract publishes `cookieAuth`; a CapWords name would rename the scheme, which oasdiff reports. | django-ninja 1.8.0 `ninja/openapi/schema.py` (`operation_security` uses the class `__name__`) |
-| `# type: ignore[misc]` on a factory's `__new__` under `TYPE_CHECKING` | `apps/*/tests/factories.py` | Calling a factory class returns a model instance. factory-boy 3.3.3 types `create()` and `build()` as returning the model, but not the metaclass `__call__` behind `UserFactory(...)`, so this `__new__` tells the checkers; mypy rejects a `__new__` that returns another type. | factory-boy 3.3.3 `factory/base.py` (`FactoryMetaClass.__call__`, `BaseFactory.create`) |
 
 ### Django Ninja mechanisms
 

@@ -27,7 +27,7 @@ pytestmark = pytest.mark.django_db
 ME_URL = "/api/v1/users/me/"
 ADMIN_URL = "/admin/"
 SESSION_URL = "/_allauth/app/v1/auth/session"
-BAD_TOKEN = "bogus"  # noqa: S105
+BAD_TOKEN = "bogus"
 
 
 def _csrf_client() -> Client:
@@ -46,6 +46,15 @@ def _assert_401(response: Any) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED, response.content
     assert response["WWW-Authenticate"] == "X-Session-Token"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
+
+
+def test_scripts_in_the_page_cannot_read_the_csrf_cookie() -> None:
+    client = _csrf_client()
+    client.force_login(verified_user("csrf-cookie@example.com", is_staff=True))
+
+    _csrf_token(client)
+
+    assert client.cookies["csrftoken"]["httponly"] is True
 
 
 def test_a_token_alone_writes() -> None:
