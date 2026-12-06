@@ -54,6 +54,17 @@ def test_loopback_and_compose_hosts_are_accepted() -> None:
         )
 
 
+def test_a_url_without_a_host_is_local() -> None:
+    # A Unix socket, as redis-py reads unix://: no host, so no remote server.
+    socket_url = "unix:///run/valkey/valkey.sock"
+    assert_local_targets(
+        database_host="localhost",
+        valkey_url=socket_url,
+        celery_broker_url=socket_url,
+        allow_remote=False,
+    )
+
+
 def test_a_remote_database_host_is_refused() -> None:
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_HOST") as excinfo:
         assert_local_targets(
