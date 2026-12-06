@@ -20,7 +20,6 @@
 2 core/tests/test_database_settings.py
 1 core/tests/test_debug.py
 1 core/tests/test_local_settings.py
-1 core/tests/test_logging.py
 1 core/tests/test_migrations_script.py
 1 core/tests/test_production_celery_guard.py
 4 core/tests/test_production_settings.py
