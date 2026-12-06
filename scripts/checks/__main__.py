@@ -26,6 +26,7 @@ CHECKS = (
     "list_indexes",
     "route_names",
     "workflow_refs",
+    "nginx_sample",
 )
 
 
