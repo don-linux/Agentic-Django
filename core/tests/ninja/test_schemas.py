@@ -12,7 +12,7 @@ from apps.users.tests.factories import UserFactory
 def test_an_output_schema_reads_a_model_that_has_more_attributes() -> None:
     # extra='forbid' on output breaks Ninja resolve_* (ninja/schema.py): the
     # model carries every column, the schema publishes three fields.
-    user = UserFactory()
+    user = UserFactory.create()
     assert UserOut.from_orm(user).model_dump() == {
         "id": user.public_id,
         "name": user.name,

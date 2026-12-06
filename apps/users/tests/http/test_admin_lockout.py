@@ -27,7 +27,7 @@ HEADLESS_LOGIN = "/_allauth/app/v1/auth/login"
 
 @pytest.fixture
 def staff() -> User:
-    user = UserFactory(
+    user = UserFactory.create(
         email="staff@example.com",
         password=PASSWORD,
         is_staff=True,

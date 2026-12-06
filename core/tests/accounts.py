@@ -20,7 +20,7 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 
 def verified_user(email: str, *, password: str = PASSWORD, **fields: Any) -> User:
     """Create a user whose primary email is verified, as after signup."""
-    return verify_email(UserFactory(email=email, password=password, **fields))
+    return verify_email(UserFactory.create(email=email, password=password, **fields))
 
 
 def verify_email(user: User) -> User:

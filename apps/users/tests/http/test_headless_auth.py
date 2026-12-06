@@ -101,7 +101,7 @@ def test_signup_respects_closed_registration(settings, client: Client) -> None:
 
 def test_unverified_login_is_not_authenticated(client: Client) -> None:
     password = PASSWORD
-    user = UserFactory(email="pending@example.com", password=password)
+    user = UserFactory.create(email="pending@example.com", password=password)
     EmailAddress.objects.create(
         user=user,
         email=user.email,
@@ -165,7 +165,7 @@ def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
     settings,
     client: Client,
 ) -> None:
-    existing = UserFactory(email="existing@example.com")
+    existing = UserFactory.create(email="existing@example.com")
     EmailAddress.objects.create(
         user=existing,
         email=existing.email,
@@ -193,7 +193,7 @@ def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
 def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> None:
     old_password = "Old_Str0ng-P@ssw0rd!"  # noqa: S105
     new_password = "New_Str0ng-P@ssw0rd!"  # noqa: S105
-    user = UserFactory(email="reset-me@example.com", password=old_password)
+    user = UserFactory.create(email="reset-me@example.com", password=old_password)
     EmailAddress.objects.create(
         user=user,
         email=user.email,
@@ -333,7 +333,7 @@ def test_admin_preflight_has_no_cors(client, settings) -> None:
 def test_login_and_session_identify_the_user_by_public_uuid(
     client: Client,
 ) -> None:
-    user = UserFactory(email="uuid@example.com", password=PASSWORD)
+    user = UserFactory.create(email="uuid@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )

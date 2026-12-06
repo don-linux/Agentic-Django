@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import secrets
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import override
 
@@ -25,10 +24,6 @@ def _apply_password(user: User, extracted: str | None, *, save: bool) -> None:
 class UserFactory(DjangoModelFactory[User]):
     email = Faker("email")
     name = Faker("name")
-
-    if TYPE_CHECKING:
-
-        def __new__(cls, *args: Any, **kwargs: Any) -> User: ...  # type: ignore[misc]
 
     @override
     @classmethod

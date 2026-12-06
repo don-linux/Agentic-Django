@@ -27,7 +27,7 @@ def test_hourly_cap_stops_reset_emails_to_one_address(
     settings.ACCOUNT_RATE_LIMITS = {
         "reset_password": f"100/m/ip,100/m/key,{RESETS_PER_HOUR}/h/key"
     }
-    user = UserFactory()
+    user = UserFactory.create()
 
     responses = [
         client.post(

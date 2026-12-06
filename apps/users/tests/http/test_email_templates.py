@@ -137,7 +137,7 @@ def test_add_email_uses_distinct_copy_not_the_signup_wording() -> None:
 def test_password_reset_of_a_known_address_uses_the_project_code_subject(
     client: Client,
 ) -> None:
-    user = UserFactory(email="tpl-reset@example.com", password=PASSWORD)
+    user = UserFactory.create(email="tpl-reset@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=user, email=user.email, primary=True, verified=True
     )
@@ -157,7 +157,7 @@ def test_password_reset_of_a_known_address_uses_the_project_code_subject(
 def test_already_exists_email_uses_the_project_copy(
     client: Client,
 ) -> None:
-    existing = UserFactory(email="tpl-existing@example.com", password=PASSWORD)
+    existing = UserFactory.create(email="tpl-existing@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=existing, email=existing.email, primary=True, verified=True
     )
@@ -204,7 +204,7 @@ def test_custom_host_does_not_appear_in_enumeration_or_code_emails(settings) -> 
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
     client = Client()
     _signup(client, "tpl-host@example.com")
-    existing = UserFactory(email="tpl-host-dup@example.com", password=PASSWORD)
+    existing = UserFactory.create(email="tpl-host-dup@example.com", password=PASSWORD)
     EmailAddress.objects.create(
         user=existing, email=existing.email, primary=True, verified=True
     )

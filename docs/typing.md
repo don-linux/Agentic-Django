@@ -141,7 +141,6 @@ Run each row's check on every django-stubs or django-ninja upgrade ([maintain-dj
 | --- | --- | --- | --- |
 | `core/api/auth.py` in pyright's `standard` mode | `pyproject.toml` (`strict` leaves it out) | It imports django-allauth's Ninja security class, and django-allauth ships no types: strict mode asks for stubs (`reportMissingTypeStubs`). A local stub would be a second copy of allauth's API to keep in step. | django-allauth 65.23.0 (no `py.typed`) |
 | `# noqa: N801` on `class cookieAuth` | `core/api/auth.py` | Ninja names an OpenAPI security scheme after its class, and the contract publishes `cookieAuth`; a CapWords name would rename the scheme, which oasdiff reports. | django-ninja 1.8.0 `ninja/openapi/schema.py` (`operation_security` uses the class `__name__`) |
-| `# type: ignore[misc]` on a factory's `__new__` under `TYPE_CHECKING` | `apps/*/tests/factories.py` | Calling a factory class returns a model instance. factory-boy 3.3.3 types `create()` and `build()` as returning the model, but not the metaclass `__call__` behind `UserFactory(...)`, so this `__new__` tells the checkers; mypy rejects a `__new__` that returns another type. | factory-boy 3.3.3 `factory/base.py` (`FactoryMetaClass.__call__`, `BaseFactory.create`) |
 
 ### Django Ninja mechanisms
 

@@ -94,7 +94,7 @@ class TestUserAdminChangeForm:
         self,
         user: User,
     ) -> None:
-        other = UserFactory(email="other@example.com")
+        other = UserFactory.create(email="other@example.com")
         form = UserAdminChangeForm(
             data={
                 "email": user.email.upper(),

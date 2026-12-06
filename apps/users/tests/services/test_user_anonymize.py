@@ -34,7 +34,7 @@ def test_anonymize_erases_personal_data_and_keeps_the_row() -> None:
     # A user who has signed in, so that clearing last_login is observable.
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
-    bystander = UserFactory(last_login=user.last_login)
+    bystander = UserFactory.create(last_login=user.last_login)
 
     # A service returns the instance it wrote (docs/ARCHITECTURE.md).
     assert user_anonymize(user=user) is user
@@ -70,13 +70,13 @@ def test_anonymize_signs_the_user_out_and_frees_the_email() -> None:
 
     assert not Session.objects.filter(session_key=store.session_key).exists()
     assert not User.objects.filter(email=EMAIL).exists()
-    UserFactory(email=EMAIL)
+    UserFactory.create(email=EMAIL)
 
 
 def test_anonymize_scrubs_the_admin_history() -> None:
     user = _verified_user()
     LogEntry.objects.create(
-        user=UserFactory(is_staff=True),
+        user=UserFactory.create(is_staff=True),
         content_type=ContentType.objects.get_for_model(User),
         object_id=str(user.pk),
         object_repr=str(user),
@@ -94,7 +94,7 @@ def test_anonymize_scrubs_the_admin_history_of_the_email_addresses() -> None:
     user = _verified_user()
     address = EmailAddress.objects.get(user=user)
     LogEntry.objects.create(
-        user=UserFactory(is_staff=True),
+        user=UserFactory.create(is_staff=True),
         content_type=ContentType.objects.get_for_model(EmailAddress),
         object_id=str(address.pk),
         object_repr=str(address),
@@ -114,9 +114,9 @@ def test_anonymize_scrubs_the_admin_history_of_the_authenticators() -> None:
         user=user, type=Authenticator.Type.TOTP, data={}
     )
     theirs = Authenticator.objects.create(
-        user=UserFactory(), type=Authenticator.Type.TOTP, data={}
+        user=UserFactory.create(), type=Authenticator.Type.TOTP, data={}
     )
-    staff = UserFactory(is_staff=True)
+    staff = UserFactory.create(is_staff=True)
 
     def log(model: type[Authenticator | Group], pk: int, label: str) -> int:
         entry = LogEntry.objects.create(

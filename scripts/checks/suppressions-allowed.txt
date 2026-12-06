@@ -3,7 +3,6 @@
 
 1 apps/users/adapters.py
 1 apps/users/management/commands/seed_dev.py
-1 apps/users/tests/factories.py
 1 apps/users/tests/http/test_admin_lockout.py
 2 apps/users/tests/http/test_headless_auth.py
 1 apps/users/tests/test_seed_dev.py

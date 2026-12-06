@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 
 def test_user_delete_is_refused() -> None:
-    user = UserFactory()
+    user = UserFactory.create()
 
     with pytest.raises(ProtectedError, match="hard_delete_user"):
         user.delete()
@@ -23,7 +23,7 @@ def test_user_delete_is_refused() -> None:
 
 @pytest.mark.parametrize("scope", ["filter", "all"])
 def test_queryset_delete_is_refused(scope: str) -> None:
-    user = UserFactory()
+    user = UserFactory.create()
     queryset = (
         User.objects.filter(pk=user.pk) if scope == "filter" else User.objects.all()
     )
@@ -35,9 +35,9 @@ def test_queryset_delete_is_refused(scope: str) -> None:
 
 
 def test_hard_delete_removes_the_users_and_counts_the_cascade() -> None:
-    user = UserFactory()
+    user = UserFactory.create()
     EmailAddress.objects.create(user=user, email=user.email, primary=True)
-    kept = UserFactory()
+    kept = UserFactory.create()
 
     total, deleted = User.objects.get_queryset().filter(pk=user.pk).hard_delete()
 

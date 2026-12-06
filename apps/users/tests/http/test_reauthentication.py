@@ -21,7 +21,7 @@ EMAIL_URL = "/_allauth/app/v1/account/email"
 
 
 def _logged_in(email: str) -> tuple[Client, str]:
-    user = UserFactory(email=email, password=PASSWORD)
+    user = UserFactory.create(email=email, password=PASSWORD)
     EmailAddress.objects.create(user=user, email=email, primary=True, verified=True)
     client = Client()
     response = client.post(

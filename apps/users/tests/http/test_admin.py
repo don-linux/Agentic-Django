@@ -20,8 +20,10 @@ pytestmark = pytest.mark.django_db
 
 class TestUserAdmin:
     def test_search_by_name_and_email(self, admin_client) -> None:
-        alice = UserFactory(email="alice-search@example.com", name="Ada Lovelace")
-        bob = UserFactory(email="bob-search@example.com", name="Bob Babbage")
+        alice = UserFactory.create(
+            email="alice-search@example.com", name="Ada Lovelace"
+        )
+        bob = UserFactory.create(email="bob-search@example.com", name="Bob Babbage")
         url = reverse("admin:users_user_changelist")
 
         by_name = admin_client.get(url, data={"q": "Ada"})
@@ -65,7 +67,7 @@ class TestUserAdmin:
     def test_add_refuses_another_users_verified_address(self, admin_client) -> None:
         # allauth allows one verified EmailAddress per address
         # (unique_verified_email): the form refuses it instead of a 500.
-        owner = UserFactory(email="owner@example.com")
+        owner = UserFactory.create(email="owner@example.com")
         EmailAddress.objects.create(
             user=owner, email="taken@example.com", primary=False, verified=True
         )
@@ -98,7 +100,7 @@ class TestUserAdmin:
         assert not created.has_usable_password()
 
     def test_change_email_replaces_primary_email_address(self, admin_client) -> None:
-        target = UserFactory(email="old-mail@example.com", name="Target")
+        target = UserFactory.create(email="old-mail@example.com", name="Target")
         EmailAddress.objects.create(
             user=target,
             email="old-mail@example.com",
@@ -141,7 +143,7 @@ class TestUserDeactivationInAdmin:
         self,
         admin_client,
     ) -> None:
-        target = UserFactory(email="old-primary@example.com", name="Target")
+        target = UserFactory.create(email="old-primary@example.com", name="Target")
         EmailAddress.objects.create(
             user=target,
             email="old-primary@example.com",
@@ -220,7 +222,7 @@ class TestUserDeactivationInAdmin:
 
 
 def _staff_with_view_user(email: str) -> User:
-    staff = UserFactory(email=email, is_staff=True, is_superuser=False)
+    staff = UserFactory.create(email=email, is_staff=True, is_superuser=False)
     staff.user_permissions.add(
         Permission.objects.get(content_type__app_label="users", codename="view_user")
     )
@@ -244,7 +246,7 @@ class TestStaffWhoMayOnlyView:
 
     def test_posting_an_action_changes_nothing(self, client) -> None:
         client.force_login(_staff_with_view_user("staff-view-post@example.com"))
-        regular = UserFactory(email="regular-stays@example.com")
+        regular = UserFactory.create(email="regular-stays@example.com")
         client.post(
             reverse("admin:users_user_changelist"),
             {"action": "deactivate_users", "_selected_action": [regular.pk]},
@@ -254,7 +256,7 @@ class TestStaffWhoMayOnlyView:
 
 
 def _staff_with_change_user(email: str) -> User:
-    staff = UserFactory(email=email, is_staff=True, is_superuser=False)
+    staff = UserFactory.create(email=email, is_staff=True, is_superuser=False)
     staff.user_permissions.add(
         Permission.objects.get(content_type__app_label="users", codename="change_user")
     )
@@ -297,12 +299,12 @@ class TestStaffWithoutSuperuser:
             "groups",
             "user_permissions",
         ]
-        request.user = UserFactory(is_staff=True, is_superuser=True)
+        request.user = UserFactory.create(is_staff=True, is_superuser=True)
         assert list(model_admin.get_readonly_fields(request)) == ["last_login"]
 
     def test_privilege_fields_are_read_only(self, client) -> None:
         staff = _staff_with_change_user("staff-ro@example.com")
-        target = UserFactory(email="target-ro@example.com")
+        target = UserFactory.create(email="target-ro@example.com")
         client.force_login(staff)
 
         response = client.get(
@@ -316,7 +318,7 @@ class TestStaffWithoutSuperuser:
 
     def test_cannot_promote_a_user(self, client) -> None:
         staff = _staff_with_change_user("staff-promote@example.com")
-        target = UserFactory(email="target-promote@example.com")
+        target = UserFactory.create(email="target-promote@example.com")
         client.force_login(staff)
 
         client.post(
@@ -331,7 +333,7 @@ class TestStaffWithoutSuperuser:
     @pytest.mark.parametrize("role", ["superuser"])
     def test_cannot_change_a_privileged_user(self, client, role: str) -> None:
         staff = _staff_with_change_user("staff-change@example.com")
-        target = UserFactory(
+        target = UserFactory.create(
             email="privileged@example.com",
             is_staff=True,
             is_superuser=role == "superuser",
@@ -362,11 +364,11 @@ class TestStaffWithoutSuperuser:
 
     def test_deactivate_skips_privileged_users(self, client) -> None:
         staff = _staff_with_change_user("staff-deactivate@example.com")
-        superuser = UserFactory(
+        superuser = UserFactory.create(
             email="super-keep@example.com", is_staff=True, is_superuser=True
         )
-        other_staff = UserFactory(email="staff-keep@example.com", is_staff=True)
-        regular = UserFactory(email="regular-gone@example.com")
+        other_staff = UserFactory.create(email="staff-keep@example.com", is_staff=True)
+        regular = UserFactory.create(email="regular-gone@example.com")
         client.force_login(staff)
 
         response = client.post(
@@ -388,16 +390,18 @@ class TestStaffWithoutSuperuser:
 
     def test_reactivate_skips_privileged_users(self, client) -> None:
         staff = _staff_with_change_user("staff-reactivate@example.com")
-        superuser = UserFactory(
+        superuser = UserFactory.create(
             email="inactive-root@example.com",
             is_staff=True,
             is_superuser=True,
             is_active=False,
         )
-        other_staff = UserFactory(
+        other_staff = UserFactory.create(
             email="inactive-staff@example.com", is_staff=True, is_active=False
         )
-        regular = UserFactory(email="inactive-regular@example.com", is_active=False)
+        regular = UserFactory.create(
+            email="inactive-regular@example.com", is_active=False
+        )
         client.force_login(staff)
 
         response = client.post(
@@ -419,7 +423,7 @@ class TestStaffWithoutSuperuser:
         assert "Reactivated 1 user(s)." in messages
 
     def test_a_superuser_keeps_every_field(self, admin_client) -> None:
-        target = UserFactory(email="target-super@example.com")
+        target = UserFactory.create(email="target-super@example.com")
 
         response = admin_client.get(
             reverse("admin:users_user_change", kwargs={"object_id": target.pk})
@@ -442,7 +446,9 @@ class TestAdminActiveFlag:
         self, admin_client
     ) -> None:
         password = PASSWORD
-        target = UserFactory(email="form-deactivated@example.com", password=password)
+        target = UserFactory.create(
+            email="form-deactivated@example.com", password=password
+        )
         EmailAddress.objects.create(
             user=target, email=target.email, primary=True, verified=True
         )
