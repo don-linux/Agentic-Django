@@ -63,6 +63,7 @@ The `docker` job runs the image by itself; `compose-smoke` runs `docker/prod/com
 - `docker/ci/compose-smoke.yaml` adds Mailpit (the image of `docker/dev/compose.yaml`; keep the two in sync) and nothing else. `DJANGO_MAILER_HOST=mailpit` with TLS off is the only change from a real deployment.
 - `up --wait` waits for every healthcheck, the Celery worker's included. Then one request each: `/health/`, a signup (401 until the email is verified), the code from Mailpit's API, the verification, a login and `GET /api/v1/users/me/`.
 - The last step always prints the logs of `django` and `celery_worker` and runs `down --volumes`.
+- The image is built by `docker/build-push-action` from the layers the `docker` job exported (`type=gha`, `scope=django-prod`, read only: one job writes the cache), with the build arguments and the image name compose uses, and `up --no-build` fails when they drift apart. Compose alone would build it again with no cache.
 - It is not one of the [required checks](#required-checks) until it has passed on GitHub: it was written without a Docker daemon at hand.
 
 ### Docs lint
