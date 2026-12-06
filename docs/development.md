@@ -92,6 +92,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
+| `workflow_refs` | A workflow checks out `github.base_ref` or `github.head_ref`, a branch that may be gone, instead of the pull request's `base.sha` or `head.sha` |
 
 Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.
 
