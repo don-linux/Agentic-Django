@@ -21,6 +21,8 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 CHANGE_URL = "/_allauth/app/v1/account/password/change"
+REAUTH_URL = "/_allauth/app/v1/auth/reauthenticate"
+EMAIL_URL = "/_allauth/app/v1/account/email"
 ME_URL = "/api/v1/users/me/"
 NEW_PASSWORD = f"{PASSWORD}-changed"
 
@@ -134,3 +136,31 @@ def test_the_password_change_needs_a_session() -> None:
     )
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+def test_a_user_adds_an_email_verifies_it_makes_it_primary_and_logs_in_with_it() -> (
+    None
+):
+    token = log_in(verified_user("first@example.com"))
+    client = Client(headers={"x-session-token": token})
+    reauth = client.post(
+        REAUTH_URL, {"password": PASSWORD}, content_type="application/json"
+    )
+    added = client.post(
+        EMAIL_URL, {"email": "second@example.com"}, content_type="application/json"
+    )
+    verified = client.post(
+        VERIFY_URL, {"key": _code()}, content_type="application/json"
+    )
+    primary = client.patch(
+        EMAIL_URL,
+        {"email": "second@example.com", "primary": True},
+        content_type="application/json",
+    )
+
+    assert [r.status_code for r in (reauth, added, verified, primary)] == [
+        HTTPStatus.OK
+    ] * 4
+    session = client.get(SESSION_URL).json()
+    assert session["data"]["user"]["email"] == "second@example.com"
+    assert _login("second@example.com", PASSWORD).status_code == HTTPStatus.OK
