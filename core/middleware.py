@@ -217,7 +217,8 @@ class ApiDebugErrorMiddleware:
         handler = self._HANDLERS.get(response.status_code)
         if handler is None:
             return response
-        if response.get("Content-Type", "").startswith("application/json"):
+        # Every Django response has a Content-Type: HttpResponseBase sets one.
+        if response["Content-Type"].startswith("application/json"):
             return response
         replacement = handler(request)
         # The response being replaced went through the middleware inside this
