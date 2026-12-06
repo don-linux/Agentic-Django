@@ -304,6 +304,24 @@ def test_gunicorn_writes_json_lines(
 
 
 @pytest.mark.usefixtures("restore_logging")
+def test_a_gunicorn_access_line_without_atoms_is_still_json(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configure_gunicorn(monkeypatch, "json")
+
+    logging.getLogger("gunicorn.access").info("Access log reopened")
+
+    (line,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert line == line | {
+        "logger": "gunicorn.access",
+        "message": "Access log reopened",
+        "release": "abc1234",
+    }
+    assert "method" not in line
+
+
+@pytest.mark.usefixtures("restore_logging")
 def test_gunicorn_text_format_keeps_its_own_lines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
