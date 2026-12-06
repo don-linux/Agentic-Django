@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
+from config.settings.guards import SMTP_BACKEND
 from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
 from core.tests.production_settings import SettingsRefusedError
@@ -43,6 +44,10 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
     ("overrides", "variable"),
     [
         ({"mailers": _smtp(host="")}, "DJANGO_MAILER_HOST"),
+        # An SMTP mailer without OPTIONS has no host either.
+        ({"mailers": {"default": {"BACKEND": SMTP_BACKEND}}}, "DJANGO_MAILER_HOST"),
+        # No default mailer sends nothing.
+        ({"mailers": {}}, "MAILERS"),
         ({"mailers": _smtp(use_ssl=True)}, "DJANGO_MAILER_USE_TLS"),
         (
             {
