@@ -112,6 +112,127 @@ TRACED_SPAN = (
     "print(json.dumps(capture.spans))\n"
 )
 
+# Production with Sentry on: a request from a signed-in user, sent through a
+# proxy, fails in its view. The client's address and identity ride in the
+# headers and in request.user.
+CLIENT_ADDRESS = "203.0.113.9"
+CLIENT_EMAIL = "ada@tests.invalid"
+CLIENT_HEADERS = {
+    "Forwarded": f"for={CLIENT_ADDRESS}",
+    "X-Client-Ip": CLIENT_ADDRESS,
+    "X-Remote-User": CLIENT_EMAIL,
+    "Via": f"1.1 {CLIENT_ADDRESS}",
+}
+FAILED_REQUEST_EVENTS = (
+    "import json, sys, types\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.events = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        event = envelope.get_event()\n"
+    "        if event is not None:\n"
+    "            self.events.append(event)\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from wsgiref.util import setup_testing_defaults\n"
+    "from django.conf import settings\n"
+    "from django.core.wsgi import get_wsgi_application\n"
+    "from django.urls import path\n"
+    "from apps.users.models import User\n"
+    "\n"
+    "def failing_view(request):\n"
+    f"    request.user = User(email={CLIENT_EMAIL!r}, name='Ada')\n"
+    "    raise RuntimeError('the view failed')\n"
+    "\n"
+    "urls = types.ModuleType('failing_urls')\n"
+    "urls.urlpatterns = [path('fails/', failing_view)]\n"
+    "sys.modules['failing_urls'] = urls\n"
+    "settings.ROOT_URLCONF = 'failing_urls'\n"
+    "environ = {'PATH_INFO': '/fails/', 'HTTP_HOST': 'api.tests.invalid',\n"
+    "           'HTTP_X_FORWARDED_PROTO': 'https', 'wsgi.url_scheme': 'https',\n"
+    f"           'REMOTE_ADDR': {CLIENT_ADDRESS!r}}}\n"
+    f"for name, value in {CLIENT_HEADERS!r}.items():\n"
+    "    environ['HTTP_' + name.upper().replace('-', '_')] = value\n"
+    "setup_testing_defaults(environ)\n"
+    "get_wsgi_application()(environ, lambda status, headers, exc_info=None: None)\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.events))\n"
+)
+# Production with tracing on: a traced cache read whose key holds a session
+# token, as the key of a cached_db session does. A cache that fails open
+# answers it either way.
+SESSION_SECRET = "tests-only-session-key"
+TRACED_CACHE_READ = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.spans = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        for item in envelope.items:\n"
+    "            if item.type == 'span':\n"
+    "                self.spans += item.payload.json['items']\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from django.core.cache import cache\n"
+    "with sentry_sdk.start_span(name='GET /api/v1/users/me/'):\n"
+    "    try:\n"
+    f"        cache.get('django.contrib.sessions.cache{SESSION_SECRET}')\n"
+    "    except Exception:\n"
+    "        pass\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.spans))\n"
+)
+
+# Production with Sentry on: Celery beat sends a scheduled task. The broker is
+# replaced by a list that keeps the options the task would carry.
+BEAT_ENTRY = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.item_types = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        self.item_types += [item.type for item in envelope.items]\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from celery.beat import ScheduleEntry, Scheduler\n"
+    "from celery.schedules import crontab\n"
+    "from config.celery import app\n"
+    "sent = []\n"
+    "scheduler = Scheduler(app, lazy=True)\n"
+    "scheduler.apply_async = lambda entry, **kwargs: sent.append(entry.options)\n"
+    "scheduler.apply_entry(ScheduleEntry(name='nightly', task='core.tests.nightly',"
+    " schedule=crontab(), app=app))\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(dict(types=capture.item_types, options=sent)))\n"
+)
+
 
 def _scrubbed[E](event: E) -> E:
     """scrub_event on a plain value, as the hook receives sentry-sdk's JSON."""
@@ -577,3 +698,49 @@ def test_production_enables_sentry_when_dsn_is_set() -> None:
     result = run_python(IS_INITIALIZED, env={"SENTRY_DSN": FAKE_DSN})
 
     assert result.stdout.strip() == "True"
+
+
+def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> None:
+    # data_collection: no user_info, and the request headers that name a client
+    # address or user are filtered (docs/security.md#error-tracking).
+    result = run_python(FAILED_REQUEST_EVENTS, env={"SENTRY_DSN": FAKE_DSN})
+    [event] = json.loads(result.stdout.splitlines()[-1])
+    headers = event["request"]["headers"]
+
+    assert event["exception"]["values"][0]["value"] == "the view failed"
+    assert "user" not in event
+    assert {name: headers[name] for name in CLIENT_HEADERS} == dict.fromkeys(
+        CLIENT_HEADERS, FILTERED
+    )
+    sent = json.dumps(event)
+    assert CLIENT_ADDRESS not in sent
+    assert CLIENT_EMAIL not in sent
+
+
+@pytest.mark.valkey
+def test_a_traced_cache_read_sends_sentry_no_cache_key(server_url: str) -> None:
+    # A cache key can hold a session token: no cache span (cache_spans=False) and
+    # no Redis span (RedisIntegration disabled) reaches Sentry with it. The read
+    # reaches a real Valkey: redis-py makes its span only once it is connected.
+    result = run_python(
+        TRACED_CACHE_READ,
+        env={
+            "SENTRY_DSN": FAKE_DSN,
+            "SENTRY_TRACES_SAMPLE_RATE": "1.0",
+            "VALKEY_URL": server_url,
+        },
+    )
+    spans = json.loads(result.stdout.splitlines()[-1])
+
+    assert [span["name"] for span in spans] == ["GET /api/v1/users/me/"]
+    assert SESSION_SECRET not in json.dumps(spans)
+
+
+def test_a_beat_schedule_opens_no_sentry_cron_monitor() -> None:
+    # CeleryIntegration(monitor_beat_tasks=False): beat is an optional profile,
+    # and a scheduled task sends Sentry no check-in nor carries monitor headers.
+    result = run_python(BEAT_ENTRY, env={"SENTRY_DSN": FAKE_DSN})
+    sent = json.loads(result.stdout.splitlines()[-1])
+
+    assert sent["types"] == []
+    assert sent["options"] == [{}]
