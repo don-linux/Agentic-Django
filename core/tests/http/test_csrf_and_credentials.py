@@ -48,6 +48,15 @@ def _assert_401(response: Any) -> None:
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
 
 
+def test_scripts_in_the_page_cannot_read_the_csrf_cookie() -> None:
+    client = _csrf_client()
+    client.force_login(verified_user("csrf-cookie@example.com", is_staff=True))
+
+    _csrf_token(client)
+
+    assert client.cookies["csrftoken"]["httponly"] is True
+
+
 def test_a_token_alone_writes() -> None:
     token = log_in(verified_user("token-only@example.com"))
 
