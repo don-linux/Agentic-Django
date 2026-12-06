@@ -175,11 +175,9 @@ def test_rate_limit_bookkeeping_deletes_fail_open(
     assert dead.delete(key) is False
 
 
-def test_strict_calls_never_fail_open(dead: ValkeyCache) -> None:
+def test_ping_never_fails_open(dead: ValkeyCache) -> None:
     with pytest.raises(ValkeyConnectionError):
         dead.ping()
-    with pytest.raises(ValkeyConnectionError):
-        dead.strict_set("ns:users.user", 1, ONE_MINUTE)
 
 
 @pytest.mark.django_db

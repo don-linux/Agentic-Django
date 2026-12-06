@@ -84,7 +84,7 @@ class ValkeyCache(RedisCache):
     evicts keys that have a TTL. MAX_TTL is the most a key lives when its writer
     sets no timeout; an explicit timeout is kept as given, even a longer one.
     Reads and writes fail open; deletes raise, except under
-    FAIL_OPEN_DELETE_PREFIXES; `ping()` and `strict_set()` never fail open.
+    FAIL_OPEN_DELETE_PREFIXES; `ping()` never fails open.
     See docs/security.md#valkey-outages and docs/ARCHITECTURE.md#caching.
     """
 
@@ -105,16 +105,6 @@ class ValkeyCache(RedisCache):
         one EXPIRE, bypassing the fail-open `touch()` below.
         """
         super().touch(PING_KEY)
-
-    def strict_set(
-        self,
-        key: Any,
-        value: Any,
-        timeout: Any = DEFAULT_TIMEOUT,
-        version: int | None = None,
-    ) -> None:
-        """Store a value, raising when Valkey is unreachable."""
-        super().set(key, value, timeout, version)
 
     @override
     def get(self, key: Any, default: Any = None, version: int | None = None) -> Any:
