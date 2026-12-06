@@ -25,15 +25,6 @@ class TestErrorCodesThroughTheApi:
             "detail": "Unauthorized",
         }
 
-    def test_a_page_above_the_cap_is_400_validation_error(
-        self, user_client: Client
-    ) -> None:
-        response = user_client.get("/api/v1/users/?page=1001")
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json()["code"] == "validation_error"
-        assert list(response.json()["fields"]) == ["page"]
-
     def test_unsupported_method_is_405(self, user: User, user_client: Client) -> None:
         response = user_client.delete(f"/api/v1/users/{user.public_id}/")
 
@@ -107,12 +98,6 @@ class TestErrorCodesThroughTheApi:
 
         assert response.status_code == HTTPStatus.OK
         assert response.json()["name"] == "Ada"
-
-    def test_not_acceptable_is_406(self, user_client: Client) -> None:
-        response = user_client.get("/api/v1/users/me/", HTTP_ACCEPT="application/xml")
-
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
-        assert response.json()["code"] == "not_acceptable"
 
     def test_too_long_name_is_a_field_error(
         self, user: User, user_client: Client

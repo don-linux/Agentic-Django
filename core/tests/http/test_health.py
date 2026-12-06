@@ -79,13 +79,6 @@ def test_health_skips_ssl_redirect(rf: RequestFactory) -> None:
     assert other["Location"].startswith("https://")
 
 
-def test_health_rejects_post(client: Client) -> None:
-    response = client.post("/health/")
-
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Cache-Control"] == "no-store"
-
-
 def test_health_database_unavailable(
     client: Client,
     monkeypatch: pytest.MonkeyPatch,

@@ -12,6 +12,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 - `api-contract`: pull requests only. oasdiff compares `docs/openapi.json` with the base branch's copy and fails on a breaking change ([api.md#breaking-changes](api.md#breaking-changes)).
 - `test`: `scripts/check.sh test` against PostgreSQL, on one pytest-xdist worker per CPU core of the runner (the tests marked `valkey` also use a Valkey service), then `scripts/check.sh reversible`.
 - `docker`: validates the production and development Compose files with the example values, builds the production image, scans it with Trivy, runs `manage.py check --deploy`, and smoke-tests it against a password-protected Valkey.
+- `compose-smoke`: starts the production stack with `docker compose up --wait`, generated secrets and Mailpit as the relay, then signs up, verifies the emailed code and logs in ([Compose smoke](#compose-smoke)).
 - `bruno`: the Bruno smoke requests against `runserver` ([Bruno smoke](#bruno-smoke)).
 
 A new push to a pull request cancels the run still in progress for it. On `main`, a run in progress always finishes, and of the pushes waiting behind it only the newest runs. Every checkout drops the GitHub token after cloning (`persist-credentials: false`), and multi-line steps run under `set -euo pipefail`.
@@ -53,6 +54,16 @@ The step unsets the workflow's `POSTGRES_*` and `DJANGO_SETTINGS_MODULE` first: 
 - The Swagger page at `/api/v1/docs/` is Ninja's template, and `{% static %}` resolves its CSS and scripts through the manifest of `CompressedManifestStaticFilesStorage`. The step renders the template in the running container and checks that each file has a hashed name, is in `STATIC_ROOT`, and is the URL the page links to. A name missing from the manifest would make the page a 500 in production; the tests use the plain storage, so only the image shows it.
 - A failed login must answer 400, never 500, and leave allauth's rate-limit counters in Valkey: a cache that failed open would also answer 400, and only the missing counters show it.
 - The same image runs the Celery worker with the production settings: it must reach the broker, answer the healthcheck's ping, run a task and log it as one JSON object. No request enqueued that task, so its task id stands in for the request id.
+
+### Compose smoke
+
+The `docker` job runs the image by itself; `compose-smoke` runs `docker/prod/compose.yaml` the way [deploy.md](deploy.md) does, so it also checks the healthchecks, the `depends_on` order, the migrations on start, the read-only root and the uploads bind mount.
+
+- `docker/prod/.env` comes from `docker/prod/.env.example` with every secret generated in the job (`secrets.token_*`) and never printed. The production guards refuse the example values, so the stack only starts with real ones.
+- `docker/ci/compose-smoke.yaml` adds Mailpit (the image of `docker/dev/compose.yaml`; keep the two in sync) and nothing else. `DJANGO_MAILER_HOST=mailpit` with TLS off is the only change from a real deployment.
+- `up --wait` waits for every healthcheck, the Celery worker's included. Then one request each: `/health/`, a signup (401 until the email is verified), the code from Mailpit's API, the verification, a login and `GET /api/v1/users/me/`.
+- The last step always prints the logs of `django` and `celery_worker` and runs `down --volumes`.
+- It is not one of the [required checks](#required-checks) until it has passed on GitHub: it was written without a Docker daemon at hand.
 
 ### Docs lint
 

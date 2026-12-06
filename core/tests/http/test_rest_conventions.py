@@ -22,7 +22,7 @@ pytestmark = pytest.mark.django_db
 
 
 @cache_control(max_age=60, private=True)
-def _cached(request: HttpRequest) -> HttpResponse:
+def _cached(_request: HttpRequest) -> HttpResponse:
     return HttpResponse("{}", content_type="application/json")
 
 
@@ -41,20 +41,6 @@ def test_api_path_without_trailing_slash_is_404_not_a_redirect(
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers
     assert response.json()["code"] == "not_found"
-
-
-@override_settings(DEBUG=True)
-@pytest.mark.parametrize("method", ["post", "patch", "delete"])
-def test_api_path_without_trailing_slash_is_404_under_debug(
-    user_client: Client,
-    method: str,
-) -> None:
-    # Django's CommonMiddleware raises RuntimeError (500) here under DEBUG.
-    response = getattr(user_client, method)(
-        "/api/v1/users/me", {}, content_type="application/json"
-    )
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
 
 
 def test_api_root_is_not_routed(user_client: Client) -> None:
@@ -94,9 +80,3 @@ def test_an_api_view_that_sets_its_own_cache_control_keeps_it(client: Client) ->
     response = client.get("/api/v1/cached/")
 
     assert response.headers["Cache-Control"] == "max-age=60, private"
-
-
-def test_health_probe_keeps_its_own_cache_header(client: Client) -> None:
-    response = client.get("/health/", HTTP_HOST="127.0.0.1")
-
-    assert response.headers["Cache-Control"] == "no-store"

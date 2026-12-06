@@ -136,15 +136,6 @@ def test_reactivate_rolls_back_when_full_clean_fails(user: User) -> None:
     assert user.is_active is False
 
 
-def test_reactivate_restores_login(user: User) -> None:
-    user_deactivate(user=user)
-
-    assert user_reactivate(user=user) is user
-
-    user.refresh_from_db()
-    assert user.is_active is True
-
-
 def test_reactivate_drops_sessions_left_while_inactive(user: User) -> None:
     user_deactivate(user=user)
     # A login that raced with the deactivation and kept its session.

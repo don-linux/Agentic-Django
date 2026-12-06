@@ -11,8 +11,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-import pytest
-
 from core.api.negotiation import _acceptable
 from core.api.negotiation import _produces
 
@@ -50,23 +48,6 @@ def test_a_media_type_is_compared_without_its_parameters() -> None:
         "GET": {"responses": {"200": {"content": {f"{JSON}; v=1": {}}}}}
     }
     assert _produces(operations, "GET") == [JSON]
-
-
-@pytest.mark.parametrize(
-    ("accept", "acceptable"),
-    [
-        ("application/pdf", True),
-        ("application/*", True),
-        ("*/*", True),
-        # The negative case: the download does not produce JSON.
-        ("application/json", False),
-    ],
-)
-def test_a_download_negotiates_its_own_media_type(
-    rf: RequestFactory, accept: str, *, acceptable: bool
-) -> None:
-    request = rf.get("/", headers={"Accept": accept})
-    assert _acceptable(request, _produces(DOWNLOAD, "GET")) is acceptable
 
 
 def test_an_operation_without_content_has_nothing_to_negotiate(

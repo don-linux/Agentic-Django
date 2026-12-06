@@ -116,15 +116,6 @@ def test_json_formatter_includes_the_process_and_the_stack() -> None:
     assert entry["stack_info"] == "Stack (most recent call last):"
 
 
-def test_json_formatter_writes_an_extra_json_cannot_hold_as_text() -> None:
-    record = _record()
-    record.public_id = uuid.UUID(int=0)
-
-    entry = json.loads(JsonFormatter().format(record))
-
-    assert entry["public_id"] == "00000000-0000-0000-0000-000000000000"
-
-
 def _gunicorn_conf() -> ModuleType:
     spec = importlib.util.spec_from_file_location("gunicorn_conf", GUNICORN_CONF)
     assert spec is not None

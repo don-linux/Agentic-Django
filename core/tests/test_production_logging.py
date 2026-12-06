@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from core.tests.production_settings import load_production_settings
+from core.tests.production_settings import load_settings_in_a_new_process
 
 
 def test_production_error_emails_use_the_fail_silent_mailer() -> None:
@@ -35,9 +36,15 @@ def test_admins_from_env_get_error_emails() -> None:
 
 
 def test_sentry_replaces_error_emails() -> None:
-    handlers = _request_handlers(
-        DJANGO_ADMINS="ops@example.org",
-        SENTRY_DSN="https://public@o0.ingest.sentry.invalid/1",
+    # A SENTRY_DSN initializes Sentry for the whole process: load it in a new one.
+    settings = load_settings_in_a_new_process(
+        "config.settings.production",
+        "LOGGING",
+        env={
+            "DJANGO_ADMINS": "ops@example.org",
+            "SENTRY_DSN": "https://public@o0.ingest.sentry.invalid/1",
+        },
     )
+    handlers = settings["LOGGING"]["loggers"]["django.request"]["handlers"]
 
     assert handlers == ["console"]

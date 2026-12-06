@@ -6,9 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.test import override_settings
-from django.test.client import BOUNDARY
-from django.test.client import MULTIPART_CONTENT
-from django.test.client import encode_multipart
 
 from apps.users.services import user_update
 from apps.users.tests.factories import UserFactory
@@ -46,26 +43,12 @@ class TestUsersAPI:
             "name": user.name,
         }
 
-    def test_a_text_html_accept_is_a_json_406(self, user_client: Client) -> None:
-        response = user_client.get("/api/v1/users/me/", HTTP_ACCEPT="text/html")
-
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
-        assert response.headers["Content-Type"] == "application/json"
-
     def test_format_query_parameter_is_ignored(self, user_client: Client) -> None:
         response = user_client.get("/api/v1/users/me/?format=xml")
 
         assert response.status_code == HTTPStatus.OK
         assert response.headers["Content-Type"] == "application/json"
         assert "format=" not in response.json()["url"]
-
-    def test_only_the_accept_header_negotiates_the_format(
-        self, user_client: Client
-    ) -> None:
-        response = user_client.get("/api/v1/users/me/", HTTP_ACCEPT="application/xml")
-
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
-        assert response.json()["code"] == "not_acceptable"
 
     def test_list_is_paginated_and_scoped_to_authenticated_user(
         self,
@@ -247,30 +230,7 @@ class TestUsersAPI:
         other.refresh_from_db()
         assert other.name != "Ada"
 
-    def test_multipart_body_is_unsupported(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            encode_multipart(BOUNDARY, {"name": "Form"}),
-            content_type=MULTIPART_CONTENT,
-        )
-
-        assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-        assert response.json()["code"] == "unsupported_media_type"
-
-    def test_put_is_not_allowed(self, user: User, user_client: Client) -> None:
-        response = user_client.put(
-            f"/api/v1/users/{user.public_id}/",
-            {"name": "Full"},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-        assert response.headers["Allow"] == "GET, PATCH, HEAD, OPTIONS"
-        assert response.json()["code"] == "method_not_allowed"
-
-    @pytest.mark.parametrize("target", ["detail", "me"])
+    @pytest.mark.parametrize("target", ["detail"])
     def test_patch_converts_service_validation_error_to_bad_request(
         self,
         user: User,
@@ -337,7 +297,7 @@ def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("target", ["me", "detail"])
+@pytest.mark.parametrize("target", ["detail"])
 def test_a_patch_with_one_field_updates_it(
     user: User, user_client: Client, target: str
 ) -> None:

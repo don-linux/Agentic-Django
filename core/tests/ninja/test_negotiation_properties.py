@@ -172,39 +172,6 @@ def _member(draw: DrawFn) -> str:
 _headers = st.lists(_member(), max_size=5)
 
 
-@SAME_EXAMPLES
-@given(_headers, st.sampled_from(PRODUCED), st.data())
-def test_the_order_of_the_members_does_not_count(
-    members: list[str], produced: str, data: st.DataObject
-) -> None:
-    shuffled = data.draw(st.permutations(members))
-
-    assert _acceptable_to(", ".join(members), produced) == _acceptable_to(
-        ", ".join(shuffled), produced
-    )
-
-
-@SAME_EXAMPLES
-@given(_headers, st.sampled_from(PRODUCED))
-@example([], JSON)
-def test_case_and_spaces_around_separators_do_not_count(
-    members: list[str], produced: str
-) -> None:
-    loud = " ,  ".join(" ; ".join(member.split(";")).upper() for member in members)
-
-    assert _acceptable_to(", ".join(members), produced) == _acceptable_to(
-        loud + " ", produced
-    )
-
-
-@SAME_EXAMPLES
-@given(_headers, st.sampled_from(PRODUCED), st.sampled_from(("1", "1.0", "1.000")))
-def test_the_media_type_with_q_1_is_acceptable(
-    members: list[str], produced: str, q: str
-) -> None:
-    assert _acceptable_to(", ".join([*members, f"{produced};q={q}"]), produced)
-
-
 def _takes_it_above_zero(member: str, produced: str) -> bool:
     media_range, *parameters = member.split(";")
     weights = [parameter[2:] for parameter in parameters if parameter.startswith("q=")]

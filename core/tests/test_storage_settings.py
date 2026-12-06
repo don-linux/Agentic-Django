@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
 
@@ -54,7 +55,7 @@ def test_s3_backend_is_selected_by_environment() -> None:
 
 
 def test_unknown_storage_backend_is_refused() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         _storages({"DJANGO_STORAGE_BACKEND": "gcs"})
 
     stderr = excinfo.value.stderr
@@ -64,7 +65,7 @@ def test_unknown_storage_backend_is_refused() -> None:
 
 
 def test_s3_without_a_bucket_is_refused() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
+    with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
             "STORAGES", env={**S3_ENV, "DJANGO_AWS_STORAGE_BUCKET_NAME": None}
         )

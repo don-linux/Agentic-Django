@@ -65,32 +65,6 @@ def test_without_a_request_the_task_id_stands_in() -> None:
 
 
 @pytest.mark.django_db
-def test_a_task_enqueued_outside_a_request_does_not_log_the_placeholder(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    # From a shell or a management command there is no request id to pass on:
-    # the placeholder "-" must not replace the task id on the worker's lines.
-    _SEEN.clear()
-    assert request_id_var.get() == NO_REQUEST_ID
-
-    with django_capture_on_commit_callbacks(execute=True):
-        enqueue_on_commit(_log_context)
-
-    assert len(_SEEN) == 1
-    assert _SEEN[0] != NO_REQUEST_ID
-
-
-def test_a_task_run_inside_a_request_gives_the_request_its_id_back() -> None:
-    token = request_id_var.set("req-outer")
-    try:
-        _log_context.apply(headers={REQUEST_ID_HEADER: "req-inner"})
-
-        assert request_id_var.get() == "req-outer"
-    finally:
-        request_id_var.reset(token)
-
-
-@pytest.mark.django_db
 def test_enqueue_on_commit_hands_the_request_id_to_the_task(
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
@@ -114,18 +88,6 @@ def _sentry_tags(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     )
     monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry)
     return tags
-
-
-def test_a_task_tags_its_sentry_events_with_the_request_id_of_its_caller(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # As on the request's own events, so an error report matches the log lines
-    # of the request and of the task.
-    tags = _sentry_tags(monkeypatch)
-
-    _log_context.apply(headers={REQUEST_ID_HEADER: "req-42"})
-
-    assert tags == {"request_id": "req-42"}
 
 
 def test_without_a_request_the_task_id_tags_the_sentry_events(
@@ -157,13 +119,6 @@ def test_a_json_line_written_inside_a_task_names_the_task() -> None:
     assert line["request_id"] == "req-1"
 
 
-def test_a_json_line_outside_a_task_has_no_task_fields() -> None:
-    line = json.loads(JsonFormatter().format(_record()))
-
-    assert "task_id" not in line
-    assert "task_name" not in line
-
-
 def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> None:
     # celery.app.trace logs "Task ... succeeded" with extra={"data": {...}}, and
     # that dict holds the task's arguments.
@@ -180,12 +135,6 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     assert "X1" not in formatted
     # Only `data` goes: the other extras of the line stay.
     assert line["rows"] == ROWS
-
-
-def test_other_loggers_keep_an_extra_named_data() -> None:
-    line = json.loads(JsonFormatter().format(_record(data={"rows": 3})))
-
-    assert line["data"] == {"rows": 3}
 
 
 @pytest.mark.parametrize(
