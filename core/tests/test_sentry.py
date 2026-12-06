@@ -43,6 +43,23 @@ IS_INITIALIZED = (
     "import config.settings.production, sentry_sdk\n"
     "print(sentry_sdk.is_initialized())\n"
 )
+# Production without SENTRY_DSN answers a request: the request id middleware
+# tags Sentry events only when sentry_sdk is loaded and on.
+REQUEST_WITHOUT_SENTRY = (
+    "import json, sys\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from wsgiref.util import setup_testing_defaults\n"
+    "from django.core.wsgi import get_wsgi_application\n"
+    "environ = {'PATH_INFO': '/api/v1/missing/', 'HTTP_HOST': 'api.tests.invalid',\n"
+    "           'HTTP_X_FORWARDED_PROTO': 'https', 'wsgi.url_scheme': 'https',\n"
+    "           'HTTP_ACCEPT': 'application/json'}\n"
+    "setup_testing_defaults(environ)\n"
+    "statuses = []\n"
+    "get_wsgi_application()(environ, lambda status, headers: statuses.append(status))\n"
+    "print(json.dumps(dict(statuses=statuses, loaded='sentry_sdk' in sys.modules)))\n"
+)
 # A worker with Sentry on, as production configures it, whose task fails while it
 # holds secrets. A request enqueued it, so its message carries the request id.
 # The events go to a transport that keeps them instead of sending.
@@ -741,6 +758,15 @@ def test_log_records_reach_sentry_only_as_scrubbed_breadcrumbs(
 
 def test_production_starts_without_sentry_when_dsn_is_empty() -> None:
     assert run_python(IS_INITIALIZED).stdout.strip() == "False"
+
+
+def test_production_without_sentry_answers_a_request_without_loading_it() -> None:
+    result = run_python(REQUEST_WITHOUT_SENTRY)
+
+    assert json.loads(result.stdout.splitlines()[-1]) == {
+        "statuses": ["404 Not Found"],
+        "loaded": False,
+    }
 
 
 def test_production_enables_sentry_when_dsn_is_set() -> None:
