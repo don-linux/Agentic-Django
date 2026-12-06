@@ -194,7 +194,7 @@ def read_env[E: EnvironmentVariables](env_class: type[E]) -> E:
             f"Set the {error_detail['loc'][0]} environment variable."
             if error_detail["type"] == "missing"
             else f"{error_detail['loc'][0]}: {error_detail['msg']}."
-            for error_detail in error.errors(include_url=False, include_input=False)
+            for error_detail in error.errors()
         ]
         raise ImproperlyConfigured(" ".join(problems)) from None
 
