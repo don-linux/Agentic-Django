@@ -16,6 +16,9 @@ exclude = [
   '^https://\{',
   '^https://\$',
   '^https://\.\.\.',
+  # NSA's document host answers 403 to every non-browser client. Used by
+  # docs/cookbook/post-quantum.md.
+  '^https://media\.defense\.gov/',
 ]
 
 # Local, untracked trees: './**/*.md' is expanded without .gitignore, and
