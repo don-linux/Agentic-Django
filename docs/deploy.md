@@ -151,7 +151,7 @@ The nginx configuration is in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx).
 
 ## TLS
 
-TLS ends at a proxy on the host, in front of `127.0.0.1:8000`; the stack itself serves plain HTTP. [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) has the nginx configuration, which also serves uploads at `/media/` ([files.md](files.md)).
+TLS ends at a proxy on the host, in front of `127.0.0.1:8000`; the stack itself serves plain HTTP. [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) has the nginx configuration, which also serves uploads at `/media/` ([files.md](files.md)). With nginx linked to OpenSSL 3.5 or newer the sample negotiates the post-quantum hybrid key exchange `X25519MLKEM768` by default; do not pin `ssl_ecdh_curve` ([cookbook/post-quantum.md#tls-on-the-host](cookbook/post-quantum.md#tls-on-the-host)). A managed PostgreSQL needs `ssl_groups` set on its side for the same ([cookbook/post-quantum.md#postgresql-and-valkey](cookbook/post-quantum.md#postgresql-and-valkey)).
 
 ## Worker
 

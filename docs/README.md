@@ -24,7 +24,7 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 - [email.md](email.md): Mailpit, SMTP, templates, deliverability.
 - [files.md](files.md): uploads, permissions, optional S3.
 - [tasks.md](tasks.md): writing a task, the worker, beat.
-- [cookbook/](cookbook/README.md): code the template does not ship, to copy when a project needs it (base model, request types, background reports, outbox, append-only tables, audit log, encrypted fields, email through Celery).
+- [cookbook/](cookbook/README.md): code the template does not ship, to copy when a project needs it (base model, request types, background reports, outbox, append-only tables, audit log, encrypted fields, email through Celery, post-quantum cryptography).
 - [data.md](data.md): data conventions (the user name), with pointers to the data recipes.
 - [openapi.json](openapi.json): the committed API schema (OpenAPI 3.1.0).
 - [decisions/](decisions/README.md): why the template is shaped this way, one short record per decision; read before undoing one.

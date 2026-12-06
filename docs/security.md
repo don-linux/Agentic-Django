@@ -36,7 +36,7 @@ After a leak, a fallback also keeps whatever the attacker signed valid until it 
 
 ## Passwords
 
-Passwords are hashed with Argon2 (`core/hashers.py`), and every new password goes through Django's validators (the similarity validator compares it with the user's `email` and `name`; allauth's headless signup does not pass it a user, so the check applies to a password change and a reset, not to the first password) plus `core.password_validation.MaximumLengthValidator`, which refuses more than 256 characters (`password_too_long`). The cap applies when a password is set, not inside the hasher, so a login attempt of any length is still hashed; `DATA_UPLOAD_MAX_MEMORY_SIZE` bounds the body. The cap only stops absurd inputs: the cost of a hash comes from `DJANGO_ARGON2_MEMORY_COST_KIB`, whatever the length, and a login for an unknown email still runs one full hash. What limits password guessing and hashing load is allauth's login rate limits and the host sizing in [deploy.md#capacity](deploy.md#capacity).
+Passwords are hashed with Argon2id (`core/hashers.py`), which quantum computers do not threaten beyond a generic speedup ([post-quantum](#post-quantum-cryptography)), and every new password goes through Django's validators (the similarity validator compares it with the user's `email` and `name`; allauth's headless signup does not pass it a user, so the check applies to a password change and a reset, not to the first password) plus `core.password_validation.MaximumLengthValidator`, which refuses more than 256 characters (`password_too_long`). The cap applies when a password is set, not inside the hasher, so a login attempt of any length is still hashed; `DATA_UPLOAD_MAX_MEMORY_SIZE` bounds the body. The cap only stops absurd inputs: the cost of a hash comes from `DJANGO_ARGON2_MEMORY_COST_KIB`, whatever the length, and a login for an unknown email still runs one full hash. What limits password guessing and hashing load is allauth's login rate limits and the host sizing in [deploy.md#capacity](deploy.md#capacity).
 
 ## Reauthentication
 
@@ -128,9 +128,21 @@ The API's session cookie (`core.api.auth.cookieAuth`, Ninja's `SessionAuthIsStaf
 
 Only a superuser grants or removes privileges. For staff without `is_superuser`, the user admin shows `is_staff`, `is_superuser`, groups and permissions read-only, refuses to change any staff or superuser account (their own included), and its "Deactivate selected users" and "Reactivate selected users" actions skip them. One gap remains in Django's group admin: a staff user who may change groups (`auth.change_group`) can add permissions to a group they belong to. Grant that permission only to superusers.
 
+## Post-quantum cryptography
+
+A quantum computer breaks public-key key exchange and signatures (RSA, Diffie-Hellman, elliptic curves) and only weakens symmetric ciphers, MACs and hashes by a generic quadratic speedup. What the template uses falls on the safe side or is already hybrid:
+
+- Passwords: Argon2id, and PBKDF2-HMAC-SHA256 only to verify old hashes. Safe.
+- Reset tokens, the session auth hash and `django.core.signing`: HMAC-SHA256 under `SECRET_KEY`, which production requires to be at least 50 characters. Safe.
+- Sessions, CSRF tokens and emailed codes are random values, not signatures. Safe.
+- TLS to browsers ends at the host's nginx, which negotiates the hybrid `X25519MLKEM768` group when it links OpenSSL 3.5 or newer ([cookbook/post-quantum.md#tls-on-the-host](cookbook/post-quantum.md#tls-on-the-host)).
+- No JWT or other public-key signature is issued or verified.
+
+For anything a project adds: encrypt at rest with AES-256-GCM ([cookbook/encrypted-fields.md](cookbook/encrypted-fields.md)), encrypt for another party's public key with HPKE and ML-KEM, sign for a third party with ML-DSA, and keep HMAC for tokens the same server issues and reads. The reasoning, the sources and the tested snippets are in [cookbook/post-quantum.md](cookbook/post-quantum.md).
+
 ## Recipe: encrypting sensitive fields
 
-National IDs, tax IDs, TOTP secrets or third-party tokens, encrypted at rest with a search hash for lookups: [cookbook/encrypted-fields.md](cookbook/encrypted-fields.md).
+National IDs, tax IDs, TOTP secrets or third-party tokens, encrypted at rest with AES-256-GCM and a search hash for lookups: [cookbook/encrypted-fields.md](cookbook/encrypted-fields.md).
 
 ## Content Security Policy
 
