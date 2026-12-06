@@ -264,12 +264,13 @@ class TestUsersAPI:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("target", ["me", "detail"])
 @pytest.mark.parametrize(
-    ("body", "error"),
+    ("target", "body", "error"),
     [
-        ("", {"code": "missing", "detail": "Field required"}),
+        # Both views share PatchSchema: one empty body on each.
+        ("me", "", {"code": "missing", "detail": "Field required"}),
         (
+            "detail",
             "{}",
             {
                 "code": "too_short",

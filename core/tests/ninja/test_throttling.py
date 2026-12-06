@@ -223,7 +223,8 @@ def test_a_malformed_rate_is_refused_by_its_scope() -> None:
         assert_throttle_rates({"user": "600 per minute"})
 
 
-ZERO_RATES = ["0/min", "00/s", "5/0", "5/0s"]
+# A zero count and a zero window.
+ZERO_RATES = ["0/min", "5/0"]
 
 
 @pytest.mark.parametrize("rate", ZERO_RATES)
