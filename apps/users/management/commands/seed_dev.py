@@ -9,7 +9,8 @@ from __future__ import annotations
 import importlib
 import importlib.util
 from typing import TYPE_CHECKING
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 from typing import override
 
 from django.conf import settings
@@ -32,6 +33,13 @@ SEED_USERS = (
 )
 
 
+class Options(TypedDict):
+    """What this command's arguments parse to (add_arguments below)."""
+
+    password: str
+    allow_non_debug: bool
+
+
 class Command(BaseCommand):
     help = "Create or refresh development users and run each app's seed_dev() hook."
 
@@ -49,7 +57,7 @@ class Command(BaseCommand):
         )
 
     @override
-    def handle(self, *args: Any, **options: Any) -> None:
+    def handle(self, *args: object, **options: Unpack[Options]) -> None:
         if not settings.DEBUG and not options["allow_non_debug"]:
             msg = "seed_dev only runs with DEBUG=True (or --allow-non-debug)."
             raise CommandError(msg)
