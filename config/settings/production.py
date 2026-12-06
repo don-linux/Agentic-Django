@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 import importlib.util
 from typing import Any
 
@@ -37,7 +36,8 @@ SECRET_KEY = _env.DJANGO_SECRET_KEY.get_secret_value()
 SECRET_KEY_FALLBACKS = [
     key.get_secret_value() for key in _env.DJANGO_SECRET_KEY_FALLBACKS
 ]
-# Required: no example.com default. The startup guard rejects example and localhost hosts.
+# Required: no example.com default. The startup guard rejects example and
+# localhost hosts.
 ALLOWED_HOSTS = _env.DJANGO_ALLOWED_HOSTS
 
 DATABASES["default"]["CONN_MAX_AGE"] = _env.CONN_MAX_AGE
@@ -95,7 +95,10 @@ STORAGES["staticfiles"] = {
 STORAGE_BACKEND = _env.DJANGO_STORAGE_BACKEND
 if STORAGE_BACKEND == "s3":
     if importlib.util.find_spec("storages") is None:
-        msg = "DJANGO_STORAGE_BACKEND=s3 requires an image built with DOCKER_PROD_UV_EXTRAS=s3"
+        msg = (
+            "DJANGO_STORAGE_BACKEND=s3 requires an image built with "
+            "DOCKER_PROD_UV_EXTRAS=s3"
+        )
         raise ImproperlyConfigured(msg)
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
@@ -116,8 +119,9 @@ if STORAGE_BACKEND == "s3":
         },
     }
 
-# From and subject prefix are shared with every environment (config/settings/base.py).
-# DJANGO_MAILER_HOST is required: verification is mandatory, so without SMTP nobody can sign up.
+# From and subject prefix are shared with every environment
+# (config/settings/base.py). DJANGO_MAILER_HOST is required: verification is
+# mandatory, so without SMTP nobody can sign up.
 MAILERS: dict[str, dict[str, Any]] = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
@@ -129,7 +133,8 @@ MAILERS: dict[str, dict[str, Any]] = {
             "password": _env.DJANGO_MAILER_PASSWORD.get_secret_value(),
             "use_tls": _env.DJANGO_MAILER_USE_TLS,
             "use_ssl": _env.DJANGO_MAILER_USE_SSL,
-            # Seconds per SMTP operation; the request waits this long if the provider hangs.
+            # Seconds per SMTP operation; the request waits this long if the
+            # provider hangs.
             "timeout": _env.DJANGO_MAILER_TIMEOUT,
         },
     },

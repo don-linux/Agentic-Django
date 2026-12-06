@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -323,13 +322,12 @@ PASSWORD_HASHERS = [
 ARGON2_TIME_COST = _env.DJANGO_ARGON2_TIME_COST
 ARGON2_MEMORY_COST_KIB = _env.DJANGO_ARGON2_MEMORY_COST_KIB
 ARGON2_PARALLELISM = _env.DJANGO_ARGON2_PARALLELISM
+_DJANGO_VALIDATORS = "django.contrib.auth.password_validation"
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
-    },
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": f"{_DJANGO_VALIDATORS}.UserAttributeSimilarityValidator"},
+    {"NAME": f"{_DJANGO_VALIDATORS}.MinimumLengthValidator"},
+    {"NAME": f"{_DJANGO_VALIDATORS}.CommonPasswordValidator"},
+    {"NAME": f"{_DJANGO_VALIDATORS}.NumericPasswordValidator"},
     {"NAME": "core.password_validation.MaximumLengthValidator"},
 ]
 
@@ -386,7 +384,8 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
 DATA_UPLOAD_MAX_NUMBER_FILES = 100
 # Django has no global file-size cap: the hard cap per request is the proxy's
-# client_max_body_size, and each file field validates its own size (docs/files.md#names).
+# client_max_body_size, and each file field validates its own size
+# (docs/files.md#names).
 
 TEMPLATES = [
     {

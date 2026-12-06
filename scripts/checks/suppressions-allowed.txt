@@ -7,9 +7,8 @@
 1 apps/users/tests/http/test_admin_lockout.py
 2 apps/users/tests/http/test_headless_auth.py
 1 apps/users/tests/test_seed_dev.py
-1 config/settings/base.py
 2 config/settings/local.py
-2 config/settings/production.py
+1 config/settings/production.py
 1 config/settings/test.py
 1 core/api/auth.py
 1 core/tests/credentials.py
