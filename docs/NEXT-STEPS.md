@@ -71,6 +71,11 @@ server {
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
+    # No ssl_protocols or ssl_ecdh_curve, on purpose: nginx's defaults (TLS 1.2 and
+    # 1.3, and the key-exchange groups of the OpenSSL it links) already negotiate the
+    # post-quantum hybrid X25519MLKEM768 with OpenSSL 3.5 or newer, and fall back to
+    # X25519 without it. A pinned list would drop it: cookbook/post-quantum.md.
+
     # Hard cap per request; keep it >= the largest per-field upload limit. nginx
     # answers 413 itself, so the body is JSON like every other API error.
     client_max_body_size 20m;

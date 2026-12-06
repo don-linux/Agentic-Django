@@ -93,7 +93,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
 | `workflow_refs` | A workflow checks out `github.base_ref` or `github.head_ref`, a branch that may be gone, instead of the pull request's `base.sha` or `head.sha` |
-| `nginx_sample` | The nginx sample in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) loses a directive production needs: the catch-all `default_server` that closes unknown host names, the per-IP `limit_req`, the `X-Forwarded-Proto` and `X-Forwarded-For` headers, or the localhost-only `/health/` |
+| `nginx_sample` | The nginx sample in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) loses a directive production needs: the catch-all `default_server` that closes unknown host names, the per-IP `limit_req`, the `X-Forwarded-Proto` and `X-Forwarded-For` headers, the localhost-only `/health/`, or it pins `ssl_ecdh_curve`, which would drop the post-quantum hybrid key exchange ([cookbook/post-quantum.md](cookbook/post-quantum.md#tls-on-the-host)) |
 | `dockerfile_cache_order` | The layers of `docker/prod/Dockerfile` lose the order the build cache needs: `COPY . .`, code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic` |
 
 Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.

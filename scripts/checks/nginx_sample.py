@@ -3,14 +3,17 @@
 The host proxy is the only client of Gunicorn (docs/deploy.md#proxy): a copy of
 the sample without one of these publishes a site that loops on HTTPS, trusts a
 forged client IP, exposes /health/, forwards unknown hosts to Django (each one a
-DisallowedHost error report) or lets failed credentials through uncounted.
+DisallowedHost error report) or lets failed credentials through uncounted. The
+sample also never pins the TLS key-exchange groups: nginx's own default is the
+OpenSSL list, which offers the post-quantum hybrid X25519MLKEM768 from OpenSSL 3.5
+on (docs/cookbook/post-quantum.md).
 """
 
 from __future__ import annotations
 
 from scripts.checks._files import read_text
 
-RULE = "keep the production directives in the nginx sample of docs/NEXT-STEPS.md"
+RULE = "keep the production directives, and pin no TLS groups, in the nginx sample"
 SAMPLE = "docs/NEXT-STEPS.md"
 REQUIRED = (
     # Unknown host names never reach Django.
@@ -29,6 +32,9 @@ REQUIRED = (
     # The probes stay local.
     "location ^~ /health/ {\n        allow 127.0.0.1;\n        deny all;",
 )
+# Directives the sample leaves out: a pinned group list drops the hybrid group on
+# an OpenSSL that has it, and stops nginx from starting on one that does not.
+FORBIDDEN = ("ssl_ecdh_curve",)
 
 
 def _sample(text: str) -> str | None:
@@ -44,8 +50,20 @@ def problems() -> list[str]:
     sample = None if text is None else _sample(text)
     if sample is None:
         return [f"{SAMPLE}: no nginx block under ## Nginx"]
+    directives = [
+        line.split(maxsplit=1)[0].rstrip(";")
+        for line in sample.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
     return [
-        f"{SAMPLE}: the nginx sample lacks {item!r}"
-        for item in REQUIRED
-        if item not in sample
+        *(
+            f"{SAMPLE}: the nginx sample lacks {item!r}"
+            for item in REQUIRED
+            if item not in sample
+        ),
+        *(
+            f"{SAMPLE}: the nginx sample sets {item!r}; leave the groups to OpenSSL"
+            for item in FORBIDDEN
+            if item in directives
+        ),
     ]
