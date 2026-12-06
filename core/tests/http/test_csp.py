@@ -29,6 +29,7 @@ def test_admin_login_is_served_with_the_policy(client: Client) -> None:
     policy = _policy(response)
     assert policy["script-src"] == "'self'"
     assert policy["object-src"] == "'none'"
+    assert policy["base-uri"] == "'none'"
     assert policy["frame-ancestors"] == "'none'"
 
 

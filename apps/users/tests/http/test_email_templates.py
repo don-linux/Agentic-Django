@@ -45,7 +45,9 @@ def no_confirm_email_limit(settings) -> None:
 
 
 def _subject(rest: str) -> str:
-    return settings.ACCOUNT_EMAIL_SUBJECT_PREFIX + rest
+    # The test settings' prefix, written out: reading it back from the settings
+    # would pass whatever the prefix is.
+    return "[Project] " + rest
 
 
 def _assert_headless_body(message: mail.EmailMessage) -> None:

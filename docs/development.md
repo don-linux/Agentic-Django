@@ -94,6 +94,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `route_names` | An API route is not kebab-case with a trailing slash |
 | `workflow_refs` | A workflow checks out `github.base_ref` or `github.head_ref`, a branch that may be gone, instead of the pull request's `base.sha` or `head.sha` |
 | `nginx_sample` | The nginx sample in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) loses a directive production needs: the catch-all `default_server` that closes unknown host names, the per-IP `limit_req`, the `X-Forwarded-Proto` and `X-Forwarded-For` headers, or the localhost-only `/health/` |
+| `dockerfile_cache_order` | The layers of `docker/prod/Dockerfile` lose the order the build cache needs: `COPY . .`, code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic` |
 
 Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.
 
@@ -116,7 +117,7 @@ pre-commit install
 
 Running the test suite.
 
-The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`) are the only ones that reach a server: the Valkey of the dev stack at `VALKEY_URL`, or the CI service. Without it they fail, never skip, because a skipped integration suite in CI would hide exactly what it is for; run the rest with `pytest -m "not valkey"`. They use databases 14 (broker) and 15 (cache) with a key prefix of their own, and delete only their own keys, one by one: nothing empties a whole database.
+The tests marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`, plus `core/tests/test_celery_worker.py`, which starts a real `celery worker` on database 14) are the only ones that reach a server: the Valkey of the dev stack at `VALKEY_URL`, or the CI service. Without it they fail, never skip, because a skipped integration suite in CI would hide exactly what it is for; run the rest with `pytest -m "not valkey"`. They use databases 14 (broker) and 15 (cache) with a key prefix of their own, and delete only their own keys, one by one: nothing empties a whole database.
 
 ### Parallel runs
 

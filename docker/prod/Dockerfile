@@ -53,7 +53,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DJANGO_MEDIA_ROOT=/app/uploads/public
 
 COPY --from=builder /app/.venv /app/.venv
-COPY . .
+
+# The project, from what changes least to what changes most, so a change to
+# application code reruns collectstatic and nothing before it, and a change to
+# the container's scripts reruns nothing slow. `COPY . .` would put them in one
+# layer. See docs/deploy.md#image-build-cache.
+COPY pyproject.toml uv.lock manage.py ./
+COPY config/ config/
+COPY core/ core/
+COPY templates/ templates/
+COPY apps/ apps/
 
 # Throwaway values for collectstatic; they must pass the production guards.
 # See docs/deploy.md#image.
@@ -71,6 +80,10 @@ RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(
     python manage.py collectstatic --noinput \
     && mkdir -p /app/uploads/public \
     && chown -R django:django /app/uploads
+
+# After collectstatic: the start scripts and the Gunicorn config are not an input
+# of it.
+COPY docker/prod/ docker/prod/
 
 # Release metadata, after collectstatic so a new commit keeps the layers above.
 # compose passes PROJECT_NAME as APP_NAME; CI the commit and the repository URL.

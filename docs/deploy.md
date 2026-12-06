@@ -66,6 +66,22 @@ One image runs the web process and the worker. Its name carries no release tag, 
 
 Static files are collected when the image is built. `APP_RELEASE` stamps it with the deployed commit ([ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment)); without it the release is `dev`.
 
+### Image build cache
+
+Docker reuses a layer while it and every layer before it are unchanged ([Optimize cache usage](https://docs.docker.com/build/cache/optimize/)), so `docker/prod/Dockerfile` orders them from what changes least to what changes most:
+
+| A change to | Rebuilds |
+| --- | --- |
+| `uv.lock` or `pyproject.toml` | the dependency install in the `builder`, then every layer after the copy of the `.venv` |
+| `apps/`, `config/`, `core/`, `templates/` or `manage.py` | the code copies and `collectstatic` |
+| `docker/prod/` (start scripts, Gunicorn config) | that one copy |
+| tests, docs, the release `ARG`s | nothing slow: tests and docs are not in the build context, and the release metadata comes after `collectstatic` |
+
+- The dependencies install in the `builder` stage from the two manifests with `uv sync --locked --no-dev --no-install-project`, before any application file is copied, with `/root/.cache/uv` as a cache mount ([uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers)). `UV_COMPILE_BYTECODE=1` and `UV_LINK_MODE=copy` are the values that guide gives for an image.
+- The `runtime` stage copies the `.venv`, then the code by folder, then runs `collectstatic`, then copies `docker/prod/`. `COPY . .` would put code and scripts in one layer. `.dockerignore` still decides what is in the context: a new top-level folder has to be listed there and copied in the Dockerfile, and the `docker` job fails when `/app` differs.
+- A cache mount is not part of the layer cache that CI exports, so a CI build that changes `uv.lock` downloads the packages again; one that does not change it never runs the install.
+- `scripts/checks/dockerfile_cache_order.py` fails when this order is lost: a `COPY . .`, application code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic`.
+
 ## Migrate
 
 `docker/prod/migrate.sh` applies the migrations. `start.sh` runs it on every start unless `DJANGO_MIGRATE_ON_START=false`. With more than one django replica, set it to `false` and run it once per deploy, so replicas never race to migrate:

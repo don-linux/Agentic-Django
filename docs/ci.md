@@ -48,7 +48,7 @@ The step unsets the workflow's `POSTGRES_*` and `DJANGO_SETTINGS_MODULE` first: 
 ### Docker smoke
 
 - A fixed HIGH or CRITICAL vulnerability in an OS or Python package fails the build.
-  - The image's `runtime` stage is built without its layer cache (`no-cache-filters`), so its `apt-get upgrade` installs the Debian security updates published that day. The `builder` stage keeps its cache.
+  - The image's `runtime` stage is built without its layer cache (`no-cache-filters`), so its `apt-get upgrade` installs the Debian security updates published that day. The `builder` stage keeps its cache ([deploy.md#image-build-cache](deploy.md#image-build-cache)).
   - When the scan still fails, the fix is not in Debian yet, or the package is a Python one: bump the base image digest or the package to clear it.
 - A service cannot override its command, so the image's flags are appended, and the throwaway Valkey password is repeated in the steps that start django. The first container is left running for the next request.
 - The Swagger page at `/api/v1/docs/` is Ninja's template, and `{% static %}` resolves its CSS and scripts through the manifest of `CompressedManifestStaticFilesStorage`. The step renders the template in the running container and checks that each file has a hashed name, is in `STATIC_ROOT`, and is the URL the page links to. A name missing from the manifest would make the page a 500 in production; the tests use the plain storage, so only the image shows it.
@@ -63,6 +63,7 @@ The `docker` job runs the image by itself; `compose-smoke` runs `docker/prod/com
 - `docker/ci/compose-smoke.yaml` adds Mailpit (the image of `docker/dev/compose.yaml`; keep the two in sync) and nothing else. `DJANGO_MAILER_HOST=mailpit` with TLS off is the only change from a real deployment.
 - `up --wait` waits for every healthcheck, the Celery worker's included. Then one request each: `/health/`, a signup (401 until the email is verified), the code from Mailpit's API, the verification, a login and `GET /api/v1/users/me/`.
 - The last step always prints the logs of `django` and `celery_worker` and runs `down --volumes`.
+- The image is built by `docker/build-push-action` from the layers the `docker` job exported (`type=gha`, `scope=django-prod`, read only: one job writes the cache), with the build arguments and the image name compose uses, and `up --no-build` fails when they drift apart. Compose alone would build it again with no cache.
 - It is not one of the [required checks](#required-checks) until it has passed on GitHub: it was written without a Docker daemon at hand.
 
 ### Docs lint
