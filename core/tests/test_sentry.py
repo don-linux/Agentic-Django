@@ -118,7 +118,7 @@ TRACED_SPAN = (
 
 # Production with Sentry on: a request from a signed-in user, sent through a
 # proxy, fails in its view. The client's address and identity ride in the
-# headers and in request.user.
+# headers, the query string and request.user; a password rides in the body.
 CLIENT_ADDRESS = "203.0.113.9"
 CLIENT_EMAIL = "ada@tests.invalid"
 CLIENT_HEADERS = {
@@ -127,8 +127,13 @@ CLIENT_HEADERS = {
     "X-Remote-User": CLIENT_EMAIL,
     "Via": f"1.1 {CLIENT_ADDRESS}",
 }
+# Not CLIENT_ADDRESS: the frame variables hold repr(request), whose path keeps
+# the query string as it came.
+QUERY_ADDRESS = "198.51.100.7"
+CLIENT_QUERY = f"client-ip={QUERY_ADDRESS}&page=2"
+BODY_PASSWORD = "tests-only-body-password"
 FAILED_REQUEST_EVENTS = (
-    "import json, sys, types\n"
+    "import io, json, sys, types\n"
     "import sentry_sdk\n"
     "from sentry_sdk.transport import Transport\n"
     "\n"
@@ -151,6 +156,7 @@ FAILED_REQUEST_EVENTS = (
     "from django.conf import settings\n"
     "from django.core.wsgi import get_wsgi_application\n"
     "from django.urls import path\n"
+    "from django.views.decorators.csrf import csrf_exempt\n"
     "from apps.users.models import User\n"
     "\n"
     "def failing_view(request):\n"
@@ -158,12 +164,17 @@ FAILED_REQUEST_EVENTS = (
     "    raise RuntimeError('the view failed')\n"
     "\n"
     "urls = types.ModuleType('failing_urls')\n"
-    "urls.urlpatterns = [path('fails/', failing_view)]\n"
+    "urls.urlpatterns = [path('fails/', csrf_exempt(failing_view))]\n"
     "sys.modules['failing_urls'] = urls\n"
     "settings.ROOT_URLCONF = 'failing_urls'\n"
     "environ = {'PATH_INFO': '/fails/', 'HTTP_HOST': 'api.tests.invalid',\n"
     "           'HTTP_X_FORWARDED_PROTO': 'https', 'wsgi.url_scheme': 'https',\n"
-    f"           'REMOTE_ADDR': {CLIENT_ADDRESS!r}}}\n"
+    f"           'REMOTE_ADDR': {CLIENT_ADDRESS!r}, 'REQUEST_METHOD': 'POST',\n"
+    f"           'QUERY_STRING': {CLIENT_QUERY!r}}}\n"
+    f"body = json.dumps({{'name': 'Ada', 'password': {BODY_PASSWORD!r}}}).encode()\n"
+    "environ.update({'CONTENT_TYPE': 'application/json',\n"
+    "                'CONTENT_LENGTH': str(len(body)),\n"
+    "                'wsgi.input': io.BytesIO(body)})\n"
     f"for name, value in {CLIENT_HEADERS!r}.items():\n"
     "    environ['HTTP_' + name.upper().replace('-', '_')] = value\n"
     "setup_testing_defaults(environ)\n"
@@ -750,9 +761,17 @@ def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> 
     assert {name: headers[name] for name in CLIENT_HEADERS} == dict.fromkeys(
         CLIENT_HEADERS, FILTERED
     )
+    # url_query_params filters the same client terms; http_bodies keeps the
+    # incoming body, which scrub_event filters by name.
+    assert parse_qsl(event["request"]["query_string"]) == [
+        ("client-ip", FILTERED),
+        ("page", "2"),
+    ]
+    assert event["request"]["data"] == {"name": "Ada", "password": FILTERED}
     sent = json.dumps(event)
     assert CLIENT_ADDRESS not in sent
     assert CLIENT_EMAIL not in sent
+    assert BODY_PASSWORD not in sent
 
 
 @pytest.mark.valkey
