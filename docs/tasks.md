@@ -115,7 +115,7 @@ The soft limit must stay below the hard limit, and both below 3600 seconds: Valk
 Settings behind that behaviour (`config/settings/base.py`):
 
 - The broker gives up on a connection after 2 seconds and on a socket operation after 5, longer than the cache's 1 second: a worker can wait, a web request cannot.
-- `CELERY_TASK_ACKS_LATE` with `CELERY_TASK_RETRY_ON_WORKER_LOST` (not `task_reject_on_worker_lost`) redelivers a task whose worker died, and `CELERY_WORKER_PREFETCH_MULTIPLIER = 1` keeps each process from reserving tasks it cannot start.
+- `CELERY_TASK_ACKS_LATE` with `CELERY_TASK_RETRY_ON_WORKER_LOST` (not `task_reject_on_worker_lost`) redelivers a task whose worker died, and `CELERY_WORKER_PREFETCH_MULTIPLIER = 1` keeps each process from reserving tasks it cannot start. `core/tests/test_celery_worker.py` starts a real worker with these settings and checks each effect: a pickle message is refused, a busy worker leaves the other messages in the broker, a killed process's task runs again up to `max_retries`, no result is stored, and the worker's log lines are JSON.
 - `CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP` and `CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS` become the defaults in Celery 6; they are set because, left unset, each logs a warning.
 - Compose sets `REMAP_SIGTERM=SIGQUIT` on the worker; without it, the tasks a stopping worker had not finished would wait a whole visibility timeout (one hour) before another worker runs them.
 - The worker healthcheck starts a Python process, so its interval stays long (60 seconds).
