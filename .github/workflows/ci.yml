@@ -389,6 +389,11 @@ jobs:
           if docker logs django-prod-smoke 2>&1 | grep -F 'Valkey is unreachable'; then
             exit 1
           fi
+          # gunicorn's access line is JSON like Django's, with the request id
+          # Django answered (docker/prod/gunicorn.conf.py, logconfig_dict).
+          line="$(docker logs django-prod-smoke 2>/dev/null | grep -F '"logger": "gunicorn.access"' | grep -F '/_allauth/app/v1/auth/login' | tail -n 1)"
+          echo "gunicorn logged: $line"
+          echo "$line" | python3 -c 'import json, re, sys; line = json.loads(sys.stdin.read()); assert (line["method"], line["path"], line["status"]) == ("POST", "/_allauth/app/v1/auth/login", "400"), line; assert re.fullmatch("[0-9a-f]{32}", line["request_id"]), line'
           trap 'docker rm -f django-prod-smoke' EXIT
 
       # The same image runs the Celery worker. See docs/ci.md#docker-smoke.

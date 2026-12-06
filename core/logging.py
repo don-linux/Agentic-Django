@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
+from typing import Final
 from typing import override
 
 from django.http import HttpRequest
@@ -89,6 +91,10 @@ class JsonFormatter(logging.Formatter):
 
     @override
     def format(self, record: logging.LogRecord) -> str:
+        return json.dumps(self.entry(record), default=str)
+
+    def entry(self, record: logging.LogRecord) -> dict[str, object]:
+        """The fields of the line: the record's, then whatever `extra=` added."""
         entry: dict[str, object] = {
             "timestamp": datetime.fromtimestamp(record.created, tz=UTC)
             .isoformat(timespec="milliseconds")
@@ -117,4 +123,48 @@ class JsonFormatter(logging.Formatter):
                 # See docs/settings.md#logging.
                 continue
             entry[key] = value
-        return json.dumps(entry, default=str)
+        return entry
+
+
+# gunicorn's access atoms (docs.gunicorn.org/en/stable/settings.html#access-log-format)
+# that become fields of a JSON access line, by field name.
+ACCESS_FIELDS: Final = {
+    "method": "m",
+    "path": "U",
+    "query": "q",
+    "status": "s",
+    "bytes": "B",
+    "duration_us": "D",
+    "referer": "f",
+    "user_agent": "a",
+    # The peer is always the Docker gateway: the client is in X-Forwarded-For,
+    # the whole chain, including entries a client forged (docs/deploy.md#gunicorn).
+    "forwarded_for": "{x-forwarded-for}i",
+}
+
+
+class AccessJsonFormatter(JsonFormatter):
+    """gunicorn's access log as JSON: one field per part of the request.
+
+    gunicorn logs each request with its atoms as the record's arguments, after
+    Django has answered, so the request id comes from the response header Django
+    set (core.middleware.RequestIdMiddleware). gunicorn escapes the double quotes
+    of every text atom for its own text format; JSON escapes them itself.
+    docker/prod/gunicorn.conf.py installs it when DJANGO_LOG_FORMAT is json.
+    """
+
+    @override
+    def entry(self, record: logging.LogRecord) -> dict[str, object]:
+        entry = super().entry(record)
+        atoms = record.args
+        if not isinstance(atoms, Mapping):
+            return entry
+        fields = {name: _unescape(atoms[atom]) for name, atom in ACCESS_FIELDS.items()}
+        entry["message"] = f"{fields['method']} {fields['path']} {fields['status']}"
+        entry["request_id"] = _unescape(atoms["{x-request-id}o"])
+        entry.update(fields)
+        return entry
+
+
+def _unescape(value: object) -> object:
+    return value.replace('\\"', '"') if isinstance(value, str) else value
