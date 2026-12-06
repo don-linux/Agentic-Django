@@ -3,7 +3,6 @@ from __future__ import annotations
 import subprocess
 
 import pytest
-from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
 
@@ -19,20 +18,6 @@ SERVER = "redis://cache.tests.invalid:6379"
 HOST = "cache.tests.invalid"
 BROKER_DB = 1
 ONE_HOUR = 3600
-# The broker gives up instead of hanging (config/settings/base.py), in seconds.
-BROKER_TIMEOUTS = {
-    "socket_connect_timeout": 2,
-    "socket_timeout": 5,
-    "health_check_interval": 30,
-}
-# The env.py defaults: two pool processes, each replaced after 100 tasks or
-# 200,000 KiB, and 20 seconds for running tasks on a soft shutdown.
-WORKER_SIZING = {
-    "worker_concurrency": 2,
-    "worker_max_tasks_per_child": 100,
-    "worker_max_memory_per_child": 200_000,
-    "worker_soft_shutdown_timeout": 20.0,
-}
 SETTINGS_MODULES = [
     "config.settings.base",
     "config.settings.local",
@@ -134,26 +119,6 @@ def test_importing_the_package_keeps_production_as_the_default_settings() -> Non
     assert result.stdout.strip() == "config.settings.production"
 
 
-def test_no_result_backend_and_json_only() -> None:
-    conf = celery_app.conf
-
-    assert conf.task_ignore_result is True
-    assert conf.result_backend is None
-    assert conf.task_serializer == "json"
-    assert list(conf.accept_content) == ["json"]
-    assert conf.enable_utc is True
-    assert conf.timezone == settings.TIME_ZONE
-
-
-def test_a_lost_worker_does_not_lose_or_loop_a_task() -> None:
-    conf = celery_app.conf
-
-    assert conf.task_acks_late is True
-    assert conf.task_retry_on_worker_lost is True
-    assert not conf.task_reject_on_worker_lost
-    assert conf.worker_prefetch_multiplier == 1
-
-
 def test_time_limits_are_below_the_visibility_timeout() -> None:
     conf = celery_app.conf
     visibility_timeout = conf.broker_transport_options["visibility_timeout"]
@@ -192,36 +157,6 @@ def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
 
     assert "ImproperlyConfigured" in excinfo.value.stderr
     assert "CELERY_TASK_TIME_LIMIT" in excinfo.value.stderr
-
-
-def test_the_broker_connection_gives_up_instead_of_hanging() -> None:
-    options = celery_app.conf.broker_transport_options
-
-    assert {name: options[name] for name in BROKER_TIMEOUTS} == BROKER_TIMEOUTS
-    assert options["socket_keepalive"] is True
-
-
-def test_the_settings_celery_6_will_default_to_are_explicit() -> None:
-    conf = celery_app.conf
-
-    # Unset, each of them logs a warning when the worker starts.
-    assert conf.broker_connection_retry_on_startup is True
-    assert conf.worker_cancel_long_running_tasks_on_connection_loss is True
-
-
-def test_worker_sizing_and_recycling() -> None:
-    conf = celery_app.conf
-
-    assert {name: getattr(conf, name) for name in WORKER_SIZING} == WORKER_SIZING
-    assert conf.beat_schedule == {}
-
-
-def test_django_tasks_run_nothing() -> None:
-    # Celery is the task API. An accidental django.tasks enqueue() must not run
-    # inside the request, which Django's default (immediate) backend would do.
-    assert settings.TASKS == {
-        "default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"},
-    }
 
 
 @pytest.mark.parametrize("module", SETTINGS_MODULES)

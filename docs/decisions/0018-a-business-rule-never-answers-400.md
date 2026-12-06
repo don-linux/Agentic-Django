@@ -11,10 +11,10 @@ A 400 says that the request does not match the contract. A request that matches 
 
 ## Decision
 
-- **A business rule is a 409 conflict by default.** `core.exceptions.ApplicationError` defaults to 409, as `ConflictError` does, and refuses `status_code=400` with a `ValueError`, so the mistake shows where the service raises it.
+- **A business rule is a 409 conflict by default.** `core.exceptions.ApplicationError` defaults to 409 and refuses `status_code=400` with a `ValueError`, so the mistake shows where the service raises it.
 - **403 for a caller who may not, 404 to hide an object.** A service raises `ApplicationError(..., code="permission_denied", status_code=403)` for an object the caller can see but may not change; scoping keeps an invisible one a 404.
-- **A unique value that is already used is a 409** with the registered code `already_exists` and the field in `extra`. The service checks it inside its transaction, before `full_clean()`. A named unique constraint stays the guarantee, and `full_clean()` the backstop. The template ships no helper that turns the constraint's `IntegrityError` into the 409 ([0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)); a service where two requests may pass the check at the same moment catches the violation of its own constraint in a savepoint and raises the same `ConflictError`.
-- An operation that can answer 409 declares `core.api.responses.CONFLICT_ERRORS`, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`, already a 409).
+- **A unique value that is already used is a 409** with the registered code `already_exists` and the field in `extra`. The service checks it inside its transaction, before `full_clean()`. A named unique constraint stays the guarantee, and `full_clean()` the backstop. The template ships no helper that turns the constraint's `IntegrityError` into the 409 ([0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)); a service where two requests may pass the check at the same moment catches the violation of its own constraint in a savepoint and raises the same `ApplicationError`.
+- An operation that can answer 409 declares `409: ErrorSchema` in its responses, and so does the delete of a model that `PROTECT` foreign keys point to (`protected`, already a 409).
 
 See [api.md#domain-errors](../api.md#domain-errors).
 

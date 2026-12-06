@@ -2,7 +2,7 @@
 
 The schema cannot say a value must be unused, so the 400 of full_clean() would
 reject a request the schema allows; schemathesis accepts a 409 for it. The
-service checks the value and raises ConflictError with already_exists.
+service checks the value and raises ApplicationError with already_exists.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from ninja import Router
 from ninja import Status
 from ninja.testing import TestClient
 
-from core.api.responses import CONFLICT_ERRORS
 from core.api.responses import WRITE_ERRORS
 from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
+from core.api.schemas import ErrorSchema
 from core.api.schemas import InputSchema
-from core.exceptions import ConflictError
+from core.exceptions import ApplicationError
 from core.tests.ninja.support import make_api
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ class _CodeOut(BaseSchema):
     code: str
 
 
-ERRORS = {**WRITE_ERRORS, **CONFLICT_ERRORS}
+ERRORS = {**WRITE_ERRORS, 409: ErrorSchema}
 
 
 def _api_and_client() -> tuple[NinjaAPI, TestClient]:
@@ -53,7 +53,7 @@ def _api_and_client() -> tuple[NinjaAPI, TestClient]:
         # What the service does inside its transaction, before full_clean().
         if body.code in taken:
             msg = "A thing with this code already exists."
-            raise ConflictError(msg, code="already_exists", extra={"field": "code"})
+            raise ApplicationError(msg, code="already_exists", extra={"field": "code"})
         taken.add(body.code)
         return Status(HTTPStatus.CREATED, _CodeOut(code=body.code))
 

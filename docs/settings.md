@@ -9,7 +9,7 @@ Every settings module reads the process environment through its class in `config
 | Module | Env file it reads |
 | --- | --- |
 | `config.settings.local` | The root `.env`, loaded into the process environment by `config/settings/_env_file.py` (python-dotenv) before `base.py` runs. Values are taken as written: `${OTHER}` is not expanded. `DJANGO_ENV_FILE` points at another file; an empty value turns the read off. The `ENV_FILE` setting shows which file was loaded. |
-| `config.settings.test` | The process environment, for the database and Valkey connection only. Dev Compose injects the root `.env` into the containers, so `test.py` pins every other value the tests depend on (time zone, frontend URL, CORS, email identity, registration, page depth); `core/tests/test_test_settings.py` checks that a project `.env` cannot change them. |
+| `config.settings.test` | The process environment, for the database and Valkey connection only. Dev Compose injects the root `.env` into the containers, so `test.py` pins every other value the tests depend on (time zone, frontend URL, CORS, email identity, registration, page depth). |
 | `config.settings.production` | None. Compose passes `docker/prod/.env` to the containers through `env_file`, and the image contains no `.env`. Compose also sets `DJANGO_SETTINGS_MODULE` under `environment:`, which wins over that file, and the start scripts refuse any other module. |
 
 A variable already set in the process environment always wins over the file, so under Docker the values Compose passes win, and on a host a variable exported in the shell wins. Never put `DJANGO_SETTINGS_MODULE` in a `.env` file.
@@ -39,10 +39,10 @@ To add a variable:
 
 1. Add a field to the class of the module that reads it, with its type and default. A field with no default is required.
 2. Read it as `_env.NAME`.
-3. List it in its `.env.example` and in `docs/environment/`; `core/tests/test_env_reference.py` checks both.
+3. List it in its `.env.example` and in `docs/environment/`; `scripts/checks/env_reference.py` checks both.
 4. Pin it in `test.py` if a project value could change what a test sees ([Test](#test)).
 
-Never read `os.environ` in a settings module: `core/tests/test_env_reference.py` fails.
+Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` fails.
 
 ## Settings module default
 
@@ -68,7 +68,7 @@ Never read `os.environ` in a settings module: `core/tests/test_env_reference.py`
 - `axes.W001` is silenced: `LocMemCache` is per process, which is fine for one test process. Every other environment uses Valkey, where the check stays on.
 - Passwords hash with MD5 for speed, mail uses the in-memory backend, and `WHITENOISE_AUTOREFRESH` is on.
 - Throttles stay on; a test that needs other rates patches them ([api.md#throttling](api.md#throttling)).
-- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `ACCOUNT_ALLOW_REGISTRATION`. A new variable in `.env.example` is pinned here too, or listed as harmless in `core/tests/test_test_settings.py`.
+- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `ACCOUNT_ALLOW_REGISTRATION`. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
 
 ## Production overrides
 

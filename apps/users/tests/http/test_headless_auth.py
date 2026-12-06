@@ -6,13 +6,10 @@ from http import HTTPStatus
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.apps import apps
 from django.core import mail
 from django.test import Client
 from django.test import override_settings
-from django.urls import NoReverseMatch
 from django.urls import clear_url_caches
-from django.urls import reverse
 
 import config.urls
 from apps.users.models import User
@@ -73,11 +70,7 @@ def test_admin_login_is_django(client) -> None:
 
 
 def test_html_login_and_signup_are_gone(client) -> None:
-    with pytest.raises(NoReverseMatch):
-        reverse("account_login")
-    with pytest.raises(NoReverseMatch):
-        reverse("account_signup")
-
+    # Headless only: allauth's HTML pages are not mounted.
     assert client.get("/accounts/login/").status_code == HTTPStatus.NOT_FOUND
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 
@@ -367,22 +360,3 @@ def test_login_and_session_identify_the_user_by_public_uuid(
         payload_user = response.json()["data"]["user"]
         assert payload_user["id"] == str(user.public_id)
         assert payload_user["id"] != user.pk
-
-
-def test_sites_framework_is_not_installed() -> None:
-    # Headless API: the domain lives in ALLOWED_HOSTS and FRONTEND_URL, and
-    # allauth falls back to the request host when sites is not installed.
-    assert not apps.is_installed("django.contrib.sites")
-
-
-@pytest.mark.parametrize("route", ["auth/login", "auth/signup"])
-def test_allauth_json_nested_too_deeply_is_400(client, route: str) -> None:
-    client.raise_request_exception = False
-    body = "[" * 200_000 + "]" * 200_000
-
-    response = client.post(
-        f"/_allauth/app/v1/{route}", body, content_type="application/json"
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.content == b""

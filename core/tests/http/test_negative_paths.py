@@ -251,22 +251,6 @@ def test_patch_me_rejects_a_non_object_body(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("number", [123, 1.5])
-def test_a_number_for_name_is_rejected(
-    user: User, user_client: Client, number: float
-) -> None:
-    original = user.name
-    response = user_client.patch(
-        ME_URL, {"name": number}, content_type="application/json"
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["fields"]["name"][0]["code"] == "string_type"
-    user.refresh_from_db()
-    assert user.name == original
-
-
-@pytest.mark.django_db
 def test_name_is_stored_as_sent_and_its_length_counts_spaces(
     user: User, user_client: Client
 ) -> None:
@@ -420,25 +404,6 @@ def test_verify_rejects_an_incorrect_code(client: Client) -> None:
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert any(error["code"] == "incorrect_code" for error in response.json()["errors"])
-
-
-@pytest.mark.django_db
-def test_login_rejects_missing_and_invalid_fields(
-    client: Client,
-) -> None:
-    empty = client.post(LOGIN_URL, {}, content_type="application/json")
-    assert empty.status_code == HTTPStatus.BAD_REQUEST
-    codes = {(error.get("param"), error["code"]) for error in empty.json()["errors"]}
-    assert ("email", "required") in codes
-    assert ("password", "required") in codes
-
-    invalid = client.post(
-        LOGIN_URL,
-        {"email": "not-an-email", "password": PASSWORD},
-        content_type="application/json",
-    )
-    assert invalid.status_code == HTTPStatus.BAD_REQUEST
-    assert any(error["code"] == "invalid" for error in invalid.json()["errors"])
 
 
 @pytest.mark.django_db

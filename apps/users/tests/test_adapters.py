@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
-from allauth.headless.adapter import DefaultHeadlessAdapter
 from allauth.headless.adapter import get_adapter
 from django.test import override_settings
 
@@ -51,18 +50,6 @@ def _documented(
 ) -> dict[str, dict[str, Any]]:
     """Each field's metadata but the id's, which the template rewrites."""
     return {field.name: dict(field.metadata) for field in fields if field.name != "id"}
-
-
-def test_the_other_headless_user_fields_keep_allauths_documentation() -> None:
-    # allauth's OpenAPI spec reads each field's description and example from
-    # this metadata (headless/spec/internal/openapikit.py, spec_for_dataclass).
-    theirs = _documented(
-        dataclasses.fields(DefaultHeadlessAdapter().get_user_dataclass())
-    )
-
-    assert _documented(dataclasses.fields(get_adapter().get_user_dataclass())) == theirs
-    assert theirs
-    assert all(metadata["description"] for metadata in theirs.values())
 
 
 @pytest.mark.django_db

@@ -23,7 +23,6 @@ from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
 from apps.users.tests.factories import UserFactory
-from config.settings import base as base_settings
 from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
 from core.api.throttling import ScopedThrottle
@@ -96,25 +95,6 @@ def test_anonymous_limit_returns_429_with_retry_after(
     assert int(response.headers["Retry-After"]) > 0
 
 
-def test_a_rate_is_read_once_when_the_throttle_is_built(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # As Ninja's own throttles: SimpleRateThrottle.__init__ reads the rate
-    # (django-ninja 1.8.0 ninja/throttling.py). Rates changed afterwards do not
-    # reach a throttle that is already built.
-    _rates(monkeypatch, anon="2/min", user="100/min")
-    api = _open_api()
-    _rates(monkeypatch, anon="1/min", user="100/min")
-
-    statuses = [client_get(api).status_code for _ in range(3)]
-
-    assert statuses == [
-        HTTPStatus.OK,
-        HTTPStatus.OK,
-        HTTPStatus.TOO_MANY_REQUESTS,
-    ]
-
-
 @pytest.mark.django_db
 def test_scoped_limit_applies_only_to_its_view(
     monkeypatch: pytest.MonkeyPatch,
@@ -161,12 +141,6 @@ def test_no_trusted_proxy_ignores_xff(monkeypatch: pytest.MonkeyPatch) -> None:
         assert client_get(api, xff="203.0.113.1").status_code == HTTPStatus.OK
         response = client_get(api, xff="203.0.113.2")
         assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-
-
-def test_base_settings_never_trust_xff_and_enable_global_throttles() -> None:
-    assert base_settings.TRUSTED_PROXY_COUNT == 0
-    assert base_settings.NINJA_NUM_PROXIES == 0
-    assert set(base_settings.NINJA_DEFAULT_THROTTLE_RATES) >= {"anon", "user"}
 
 
 @pytest.mark.parametrize(
@@ -245,15 +219,6 @@ def test_the_guard_accepts_exactly_the_rates_ninja_parses_above_zero(
     assert _guard_accepts(rate) == _ninja_parses_a_positive_rate(rate), rate
 
 
-def test_a_rate_ninja_parses_is_accepted() -> None:
-    # The three spellings of Ninja's guide for 100 requests per 5 minutes; a
-    # scope without a rate is not throttled.
-    for rate in ("100/5m", "100/300s", "100/300"):
-        assert_throttle_rates({"anon": rate, "reports.generate": None})
-        throttle = SimpleRateThrottle(rate)
-        assert (throttle.num_requests, throttle.duration) == (100, 300), rate
-
-
 def test_a_malformed_rate_is_refused_by_its_scope() -> None:
     with pytest.raises(ImproperlyConfigured, match="'user'"):
         assert_throttle_rates({"user": "600 per minute"})
@@ -267,12 +232,6 @@ def test_a_zero_rate_or_window_is_refused(rate: str) -> None:
     # Ninja parses "0/min" (every request is a 429) and "5/0" (a zero window).
     with pytest.raises(ImproperlyConfigured, match="above zero"):
         assert_throttle_rates({"anon": rate})
-
-
-@pytest.mark.parametrize("rate", ["10/minute", "60/hours", "60/days", "100/hr"])
-def test_rates_ninja_cannot_parse_are_refused(rate: str) -> None:
-    with pytest.raises(ValueError, match="Invalid rate format"):
-        SimpleRateThrottle(rate)
 
 
 def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:

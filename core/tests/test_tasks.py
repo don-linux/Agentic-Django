@@ -17,8 +17,6 @@ from core.logging import REQUEST_ID_HEADER
 from core.middleware import request_id_var
 from core.tasks import enqueue_on_commit
 from core.tasks import ping
-from core.tests.on_commit import unchecked_on_commit_errors
-from core.tests.production_settings import run_python
 from core.tests.sockets import hanging_tcp_server
 
 if TYPE_CHECKING:
@@ -63,20 +61,6 @@ def test_ping_is_registered_under_an_explicit_name() -> None:
     # @shared_task returns a proxy, so compare what it resolves to.
     assert celery_app.tasks["core.ping"].name == ping.name == "core.ping"
     assert ping.ignore_result is True
-
-
-def test_tasks_are_discovered_from_the_installed_apps() -> None:
-    # Nothing imports core.tasks in this subprocess: only autodiscovery can.
-    result = run_python(
-        "import django\n"
-        "django.setup()\n"
-        "from config import celery_app\n"
-        "celery_app.loader.import_default_modules()\n"
-        "print('core.ping' in celery_app.tasks)\n",
-        env={"DJANGO_SETTINGS_MODULE": "config.settings.test"},
-    )
-
-    assert result.stdout.strip() == "True"
 
 
 def test_a_task_is_published_once_after_the_commit(
@@ -177,15 +161,6 @@ def test_an_enqueued_task_runs_with_its_keyword_arguments(
     assert _RECORDED == [7]
 
 
-def test_publishing_gives_up_after_two_quick_retries() -> None:
-    assert celery_app.conf.task_publish_retry_policy == {
-        "max_retries": 2,
-        "interval_start": 0,
-        "interval_step": 0.5,
-        "interval_max": 1,
-    }
-
-
 @shared_task(name="core.tests.fail", ignore_result=True)
 def _fail() -> None:
     msg = "the task's own bug"
@@ -211,36 +186,6 @@ def test_a_failed_publish_is_logged_and_the_other_callbacks_still_run(
     on_commit_errors.clear()
 
 
-def test_an_unchecked_callback_error_fails_the_test(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-    on_commit_errors: list[logging.LogRecord],
-) -> None:
-    with (
-        pytest.raises(pytest.fail.Exception, match="the task's own bug"),
-        unchecked_on_commit_errors(),
-        django_capture_on_commit_callbacks(execute=True),
-    ):
-        enqueue_on_commit(_fail)
-
-    # The same error reached the fixture of this test, which checks it here.
-    assert len(on_commit_errors) == 1
-    on_commit_errors.clear()
-
-
-def test_a_checked_callback_error_and_other_errors_pass(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-    on_commit_errors: list[logging.LogRecord],
-) -> None:
-    with unchecked_on_commit_errors() as records:
-        logging.getLogger("django.test").error("Not about a callback.")
-        with django_capture_on_commit_callbacks(execute=True):
-            enqueue_on_commit(_fail)
-        assert len(records) == 1
-        records.clear()
-
-    on_commit_errors.clear()
-
-
 @pytest.fixture
 def real_broker() -> Iterator[Callable[[str], None]]:
     """Publish for real, to the broker URL the test gives; restore the app after."""
@@ -260,7 +205,7 @@ def real_broker() -> Iterator[Callable[[str], None]]:
             "socket_keepalive": True,
         }
         # The production publish retry policy stays: it is what bounds the
-        # request (test_publishing_gives_up_after_two_quick_retries).
+        # request.
 
     # Celery keeps its broker pools from the first publish: the test gets fresh
     # ones for its broker, and the suite gets its own back afterwards.

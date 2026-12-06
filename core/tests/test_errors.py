@@ -22,7 +22,6 @@ from core.errors import page_not_found
 from core.errors import protected_error_body
 from core.errors import validation_error_body
 from core.exceptions import ApplicationError
-from core.exceptions import ConflictError
 
 
 def test_an_error_body_is_code_and_detail() -> None:
@@ -44,7 +43,7 @@ def test_extra_is_added_only_when_given() -> None:
 
 
 def test_an_application_error_keeps_its_code_message_and_extra() -> None:
-    error = ConflictError("Stock is not enough.", code="insufficient_stock")
+    error = ApplicationError("Stock is not enough.", code="insufficient_stock")
     with_extra = ApplicationError("No.", code="no", extra={"why": "rule"})
 
     assert application_error_body(error) == {

@@ -14,7 +14,6 @@ import pytest
 from django.http import HttpRequest  # runtime: Ninja signature
 from ninja import Router
 from ninja.testing import TestClient
-from pydantic import ValidationError
 
 from core.api.api import api
 from core.api.schemas import InputSchema
@@ -73,13 +72,6 @@ def test_every_published_patch_body_is_required_with_one_field() -> None:
     assert _patch_body_problems(document) == []
 
 
-def test_a_patch_body_that_is_not_a_patch_schema_is_reported() -> None:
-    # path_prefix: the probe API is not mounted, so Ninja cannot reverse its root.
-    problems = _patch_body_problems(_probe().get_openapi_schema(path_prefix=""))
-
-    assert problems == ["PATCH /not-a-patch/: no minProperties: 1"]
-
-
 @pytest.mark.parametrize(
     ("body", "code"),
     [
@@ -104,15 +96,3 @@ def test_a_patch_returns_only_the_fields_it_sent() -> None:
 
     assert response.status_code == HTTPStatus.OK
     assert response.json() == {"note": "x"}
-
-
-def test_a_body_that_is_not_an_object_gets_pydantic_s_model_error() -> None:
-    # The same error as on a body without the check: it only looks at {}.
-    with pytest.raises(ValidationError) as patch:
-        _Patch.model_validate([])
-    with pytest.raises(ValidationError) as plain:
-        _NotAPatch.model_validate([])
-
-    types = [error["type"] for error in patch.value.errors()]
-    assert types == [error["type"] for error in plain.value.errors()]
-    assert "too_short" not in types

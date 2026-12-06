@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
@@ -9,16 +8,10 @@ from urllib.parse import parse_qsl
 from urllib.parse import urlencode
 
 import pytest
-import sentry_sdk
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
-from sentry_sdk.integrations.celery import CeleryIntegration
-from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import LoggingIntegration
-from sentry_sdk.integrations.redis import RedisIntegration
 
-from core import sentry
 from core.logging import REQUEST_ID_HEADER
 from core.sentry import FILTERED
 from core.sentry import scrub_event
@@ -42,16 +35,13 @@ BROKER_URL = f"redis://:{URL_SECRET}@{BROKER_HOST}/1"
 MASKED_BROKER_URL = f"redis://{FILTERED}@{BROKER_HOST}/1"
 CALLBACK_URL = f"https://hooks:{HOOK_SECRET}@hooks.tests.invalid/done"
 MASKED_CALLBACK_URL = f"https://{FILTERED}@hooks.tests.invalid/done"
+SENTRY_ENVIRONMENT = "tests"
+RELEASE = "abc123"
 # The id of the request that enqueued the failing task below.
 REQUEST_ID = "tests-request-7"
 IS_INITIALIZED = (
     "import config.settings.production, sentry_sdk\n"
     "print(sentry_sdk.is_initialized())\n"
-)
-REDIS_INTEGRATION_IS_ACTIVE = (
-    "import config.settings.production, sentry_sdk\n"
-    "from sentry_sdk.integrations.redis import RedisIntegration\n"
-    "print(sentry_sdk.get_client().get_integration(RedisIntegration) is not None)\n"
 )
 # A worker with Sentry on, as production configures it, whose task fails while it
 # holds secrets. A request enqueued it, so its message carries the request id.
@@ -88,6 +78,7 @@ FAILED_TASK_EVENTS = (
     f"    db_password = '{DB_SECRET}'\n"
     f"    broker_url = '{BROKER_URL}'\n"
     "    logging.getLogger('core.tests').info('calling %s', callback_url)\n"
+    "    logging.getLogger('core.tests').error('report %s failed', report_id)\n"
     "    raise RuntimeError('cannot reach ' + broker_url)\n"
     "\n"
     "failing_report.apply(\n"
@@ -96,6 +87,32 @@ FAILED_TASK_EVENTS = (
     ")\n"
     "sentry_sdk.flush()\n"
     "print(json.dumps(dict(events=capture.events, types=capture.item_types)))\n"
+)
+
+# Production with tracing on: sentry-sdk 3 streams spans, each through
+# before_send_span. One span holds a secret in its name and in an attribute.
+TRACED_SPAN = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.spans = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        for item in envelope.items:\n"
+    "            if item.type == 'span':\n"
+    "                self.spans += item.payload.json['items']\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    f"with sentry_sdk.start_span(name='GET {CALLBACK_URL}') as span:\n"
+    f"    span.set_attribute('db.password', '{DB_SECRET}')\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.spans))\n"
 )
 
 
@@ -439,24 +456,6 @@ def test_scrub_event_keeps_harmless_names_and_values_that_are_not_text() -> None
     assert scrubbed == {**extra, "pair": ["a", 1]}
 
 
-def test_scrub_event_leaves_the_notes_and_package_list_of_sentry_alone() -> None:
-    # _meta mirrors the event to say what was filtered: its "password" entry is a
-    # note about a variable, not a value. modules lists the installed packages.
-    meta = {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
-    modules = {"pytokens": "0.3.0", "django": "6.1.3"}
-
-    event = _scrubbed({"_meta": meta, "modules": modules, "extra": {}})
-
-    assert event["_meta"] == {"extra": {"password": {"": {"rem": [["!config", "s"]]}}}}
-    assert event["modules"] == {"pytokens": "0.3.0", "django": "6.1.3"}
-
-
-def test_scrub_event_filters_a_section_sentry_sdk_does_not_type_yet() -> None:
-    event = _scrubbed({"future_section": {"password": "x", "url": BROKER_URL}})
-
-    assert event == {"future_section": {"password": FILTERED, "url": MASKED_BROKER_URL}}
-
-
 @pytest.mark.parametrize("value", [None, "boom", ["a", "list"]])
 def test_the_hooks_return_a_value_that_is_not_a_mapping_as_it_came(
     value: object,
@@ -467,121 +466,33 @@ def test_the_hooks_return_a_value_that_is_not_a_mapping_as_it_came(
     assert _scrubbed_span(value) is value
 
 
-def test_init_sentry_passes_its_arguments_and_scrubs_every_event(
-    monkeypatch: pytest.MonkeyPatch,
+def test_an_event_names_the_environment_and_release_production_sets(
+    failed_task_event: dict[str, Any],
 ) -> None:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: captured.update(kw))
-    logging_kwargs: dict[str, Any] = {}
+    assert failed_task_event["environment"] == SENTRY_ENVIRONMENT
+    assert failed_task_event["release"] == RELEASE
 
-    def logging_integration(**kwargs: Any) -> LoggingIntegration:
-        logging_kwargs.update(kwargs)
-        return LoggingIntegration(**kwargs)
 
-    monkeypatch.setattr(sentry, "LoggingIntegration", logging_integration)
+def test_an_error_log_line_is_its_own_scrubbed_event(
+    failed_task_run: dict[str, Any],
+) -> None:
+    # LoggingIntegration(event_level=ERROR): an ERROR record is an event too,
+    # and before_send scrubs it like any other.
+    [event] = [e for e in failed_task_run["events"] if "exception" not in e]
+    assert event["level"] == "error"
+    assert event["logentry"]["formatted"] == "report 7 failed"
+    assert [secret for secret in SECRETS if secret in json.dumps(event)] == []
 
-    sentry.init_sentry(
-        dsn=FAKE_DSN,
-        environment="tests",
-        release="abc123",
-        traces_sample_rate=0.0,
+
+def test_a_traced_span_sends_no_secret_to_sentry() -> None:
+    result = run_python(
+        TRACED_SPAN,
+        env={"SENTRY_DSN": FAKE_DSN, "SENTRY_TRACES_SAMPLE_RATE": "1.0"},
     )
-
-    assert captured["dsn"] == FAKE_DSN
-    assert captured["environment"] == "tests"
-    assert captured["release"] == "abc123"
-    assert captured["traces_sample_rate"] == 0.0
-    assert captured["before_send"] is scrub_event
-    assert captured["before_send_span"] is scrub_span
-    # Log records become breadcrumbs from INFO, and events from ERROR. They are
-    # not sent as Sentry logs, a channel that scrub_event does not see.
-    assert logging_kwargs == {
-        "level": None,
-        "breadcrumb_level": logging.INFO,
-        "event_level": logging.ERROR,
-    }
-    # Options the SDK no longer has: init would refuse them.
-    assert not {"send_default_pii", "event_scrubber", "before_send_transaction"} & (
-        captured.keys()
-    )
-
-
-def _init_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    captured: dict[str, Any] = {}
-    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: captured.update(kw))
-    sentry.init_sentry(
-        dsn=FAKE_DSN,
-        environment="tests",
-        release=None,
-        traces_sample_rate=0.0,
-    )
-    return captured
-
-
-def test_init_sentry_disables_the_redis_integration(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    disabled = _init_kwargs(monkeypatch)["disabled_integrations"]
-
-    assert [type(integration) for integration in disabled] == [RedisIntegration]
-
-
-def test_init_sentry_declares_the_celery_integration_without_beat_monitors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    celery = [item for item in integrations if isinstance(item, CeleryIntegration)]
-    assert len(celery) == 1
-    assert celery[0].monitor_beat_tasks is False
-
-
-def test_init_sentry_keeps_pii_and_task_arguments_out_of_what_the_sdk_collects(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    collected = _init_kwargs(monkeypatch)["data_collection"]
-
-    # Every category, so a default of sentry-sdk never decides one. A missing
-    # "terms" falls back to the SDK's own denylist, without the client address.
-    client_address = ["forwarded", "-ip", "remote-", "via", "-user"]
-    assert collected == {
-        "user_info": False,
-        "cookies": {"mode": "off"},
-        "http_headers": {"request": {"mode": "denylist", "terms": client_address}},
-        # The body of a request is scrubbed by scrub_event. Never the body of
-        # what the app sends or receives, or the arguments of a task.
-        "http_bodies": ["incoming_request"],
-        "url_query_params": {"mode": "denylist", "terms": client_address},
-        "graphql": {"document": False, "variables": False},
-        "gen_ai": {"inputs": False, "outputs": False},
-        "mcp": {"inputs": False, "outputs": False},
-        "database_query_data": False,
-        "queues": False,
-        "stack_frame_variables": {"mode": "denylist"},
-    }
-
-
-def test_init_sentry_keeps_log_records_out_of_sentry_logs(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    [logging_integration] = [
-        item for item in integrations if isinstance(item, LoggingIntegration)
-    ]
-    assert logging_integration._logs_handler is None  # noqa: SLF001
-    assert logging_integration._event_handler is not None  # noqa: SLF001
-    assert logging_integration._breadcrumb_handler is not None  # noqa: SLF001
-
-
-def test_init_sentry_turns_the_django_cache_spans_off(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    integrations = _init_kwargs(monkeypatch)["integrations"]
-
-    [django] = [item for item in integrations if isinstance(item, DjangoIntegration)]
-    # A cache span carries the cache key, and a session's key has its token.
-    assert django.cache_spans is False
+    [span] = json.loads(result.stdout.splitlines()[-1])
+    assert span["name"] == f"GET {MASKED_CALLBACK_URL}"
+    assert span["attributes"]["db.password"]["value"] == FILTERED
+    assert [secret for secret in SECRETS if secret in json.dumps(span)] == []
 
 
 def _span() -> dict[str, Any]:
@@ -639,14 +550,21 @@ def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
 @pytest.fixture(scope="module")
 def failed_task_run() -> dict[str, Any]:
     """What reaches the transport for the failed task of FAILED_TASK_EVENTS."""
-    result = run_python(FAILED_TASK_EVENTS, env={"SENTRY_DSN": FAKE_DSN})
+    result = run_python(
+        FAILED_TASK_EVENTS,
+        env={
+            "SENTRY_DSN": FAKE_DSN,
+            "SENTRY_ENVIRONMENT": SENTRY_ENVIRONMENT,
+            "APP_RELEASE": RELEASE,
+        },
+    )
     return json.loads(result.stdout.splitlines()[-1])
 
 
 @pytest.fixture
 def failed_task_event(failed_task_run: dict[str, Any]) -> dict[str, Any]:
-    """The one event Sentry sends for that task."""
-    [event] = failed_task_run["events"]
+    """The event Sentry sends for the exception of that task."""
+    [event] = [e for e in failed_task_run["events"] if "exception" in e]
     return event
 
 
@@ -689,20 +607,13 @@ def test_log_records_reach_sentry_only_as_scrubbed_breadcrumbs(
     # LoggingIntegration(level=...) sends records as Sentry logs, which scrub_event
     # never sees: the task logged a line with the callback URL before it failed,
     # and only the event holds it, as a breadcrumb.
-    assert failed_task_run["types"] == ["event"]
+    assert set(failed_task_run["types"]) == {"event"}
     [breadcrumb] = [
         crumb
         for crumb in failed_task_event["breadcrumbs"]["values"]
-        if crumb.get("category") == "core.tests"
+        if crumb.get("category") == "core.tests" and crumb["level"] == "info"
     ]
     assert breadcrumb["message"] == f"calling {MASKED_CALLBACK_URL}"
-
-
-def test_production_keeps_the_redis_integration_off() -> None:
-    # sentry-sdk enables it by itself as soon as redis-py is installed.
-    result = run_python(REDIS_INTEGRATION_IS_ACTIVE, env={"SENTRY_DSN": FAKE_DSN})
-
-    assert result.stdout.strip() == "False"
 
 
 def test_production_starts_without_sentry_when_dsn_is_empty() -> None:

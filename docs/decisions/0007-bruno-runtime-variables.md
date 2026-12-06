@@ -9,7 +9,7 @@ Bruno 4 writes `bru.setEnvVar` values into `bruno/environments/*.yml`, so a smok
 
 ## Decision
 
-Scripts store what they capture with `bru.setVar` (runtime variables, kept in memory). Environment files hold only fixed values. `core/tests/test_bruno_scripts.py` fails on `bru.setEnvVar`. See [development.md#bruno](../development.md#bruno).
+Scripts store what they capture with `bru.setVar` (runtime variables, kept in memory). Environment files hold only fixed values. `scripts/checks/bruno.py` fails on `bru.setEnvVar`. See [development.md#bruno](../development.md#bruno).
 
 ## Consequences
 

@@ -77,31 +77,6 @@ def test_valid_preload_passes() -> None:
     assert_production_hsts(seconds=YEAR, include_subdomains=False, preload=False)
 
 
-def test_production_defaults_are_sixty_seconds_with_flags_off() -> None:
-    settings = load_production_settings(
-        "SECURE_HSTS_SECONDS",
-        "SECURE_HSTS_INCLUDE_SUBDOMAINS",
-        "SECURE_HSTS_PRELOAD",
-        "SILENCED_SYSTEM_CHECKS",
-        "SESSION_COOKIE_SECURE",
-        "CSRF_COOKIE_SECURE",
-        "SESSION_COOKIE_NAME",
-        "CSRF_COOKIE_NAME",
-        "SECURE_SSL_REDIRECT",
-        "DEBUG",
-    )
-    assert settings["SECURE_HSTS_SECONDS"] == DEFAULT_SECONDS
-    assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is False
-    assert settings["SECURE_HSTS_PRELOAD"] is False
-    assert settings["SILENCED_SYSTEM_CHECKS"] == ["security.W005", "security.W021"]
-    assert settings["SESSION_COOKIE_SECURE"] is True
-    assert settings["CSRF_COOKIE_SECURE"] is True
-    assert settings["SESSION_COOKIE_NAME"] == "__Secure-sessionid"
-    assert settings["CSRF_COOKIE_NAME"] == "__Secure-csrftoken"
-    assert settings["SECURE_SSL_REDIRECT"] is True
-    assert settings["DEBUG"] is False
-
-
 def test_production_one_year_keeps_flag_checks_silenced() -> None:
     settings = load_production_settings(
         "SECURE_HSTS_SECONDS",

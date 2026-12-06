@@ -30,7 +30,7 @@ The rules are in [docs/typing.md](../typing.md) and [AGENTS.md](../../AGENTS.md#
 - A line that several checkers flag carries one comment for each, mypy's first ([typing.md#suppressions](../typing.md#suppressions)).
 - `User.is_active` is annotated with its own field type, as the other fields: ty refuses an assignment through the union django-stubs gives `AbstractBaseUser.is_active` ([typing.md#model-field-annotations](../typing.md#model-field-annotations)).
 - The dev image names its virtualenv in `VIRTUAL_ENV`: ty looks for an active environment before a project's `.venv`, and the bind mount brings the host's `.venv` into `/app` ([with-docker.md#running-as-root](../development/with-docker.md#running-as-root)).
-- `core/tests/test_type_checker_scopes.py` fails when a `[[tool.ty.overrides]]` glob or a pyright `include` entry matches no file, since neither checker warns, and when the two scopes differ. pyright's `include` matches no directory through a single `*`, so it says `apps/**/api`.
+- `scripts/checks/type_checker_scopes.py` fails when a `[[tool.ty.overrides]]` glob or a pyright `include` entry matches no file, since neither checker warns, and when the two scopes differ. pyright's `include` matches no directory through a single `*`, so it says `apps/**/api`.
 - Each checker checks something the others do not ([typing.md#what-each-one-catches](../typing.md#what-each-one-catches)): dropping one takes a new record.
 
 ## Alternatives

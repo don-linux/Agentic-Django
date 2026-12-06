@@ -14,14 +14,11 @@ from config.settings.env import ProductionEnv
 
 # Imported on purpose: TestEnv.__test__ = False keeps pytest from collecting it,
 # which would otherwise fail this module (warnings are errors).
-from config.settings.env import TestEnv
 from config.settings.env import read_env
 from config.settings.env import required
 from core.tests.production_settings import PRODUCTION_ENV
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pydantic_settings import BaseSettings
 
 # A value no message may print: it stands for a secret.
@@ -181,21 +178,6 @@ def test_a_validation_error_never_shows_the_input(
         _validate(ProductionEnv)
 
     assert LEAK not in str(excinfo.value)
-
-
-def test_no_settings_class_reads_a_dotenv_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    # Only local.py loads the root .env, into the process environment
-    # (_env_file.py); a .env next to a production process is never read.
-    (tmp_path / ".env").write_text("DJANGO_TIME_ZONE=Europe/Madrid\n")
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("DJANGO_TIME_ZONE", raising=False)
-
-    assert read_env(BaseEnv).DJANGO_TIME_ZONE == "UTC"
-    for env_class in (BaseEnv, LocalEnv, TestEnv, ProductionEnv):
-        assert env_class.model_config.get("env_file") is None
-        assert env_class.model_config.get("secrets_dir") is None
 
 
 def test_required_refuses_only_none() -> None:

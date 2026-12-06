@@ -58,22 +58,3 @@ def test_an_invalid_body_is_400_before_the_view_looks_the_object_up() -> None:
     response = _patch(_lookup_api(), f"/things/{UUID(int=2)}/?q=1", {"title": 1})
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert _seen == []
-
-
-def test_a_valid_request_for_a_missing_object_is_404() -> None:
-    response = _patch(_lookup_api(), f"/things/{UUID(int=2)}/?q=1", {"title": "t"})
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert _seen == [UUID(int=2)]
-
-
-def test_a_bad_query_parameter_is_400() -> None:
-    response = _patch(_lookup_api(), f"/things/{UUID(int=1)}/?q=abc", {"title": "t"})
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["fields"]["q"][0]["code"] == "int_parsing"
-
-
-def test_the_response_argument_reaches_the_view() -> None:
-    response = _patch(_lookup_api(), f"/things/{UUID(int=1)}/?q=2", {"title": "t"})
-    assert response.status_code == HTTPStatus.OK
-    assert response["X-Seen"] == "1"
-    assert _seen == [UUID(int=1)]

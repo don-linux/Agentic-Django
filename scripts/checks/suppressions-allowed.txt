@@ -1,0 +1,33 @@
+# Suppressions the template had when scripts/checks/suppressions.py landed.
+# <count> <file>: lower a count when you remove one; never raise it.
+
+1 apps/users/adapters.py
+1 apps/users/management/commands/seed_dev.py
+1 apps/users/tests/factories.py
+1 apps/users/tests/http/test_admin_lockout.py
+2 apps/users/tests/http/test_headless_auth.py
+1 apps/users/tests/test_seed_dev.py
+1 config/settings/base.py
+2 config/settings/local.py
+2 config/settings/production.py
+1 config/settings/test.py
+1 core/api/auth.py
+1 core/tests/credentials.py
+1 core/tests/guard_values.py
+1 core/tests/http/test_csrf_and_credentials.py
+1 core/tests/production_settings.py
+1 core/tests/test_celery_settings.py
+4 core/tests/test_compose.py
+2 core/tests/test_database_settings.py
+1 core/tests/test_debug.py
+1 core/tests/test_local_settings.py
+1 core/tests/test_logging.py
+1 core/tests/test_migrations_script.py
+1 core/tests/test_production_celery_guard.py
+3 core/tests/test_production_operator_guards.py
+4 core/tests/test_production_settings.py
+4 core/tests/test_sentry.py
+1 core/tests/test_valkey_settings.py
+2 docker/prod/gunicorn.conf.py
+1 docker/prod/healthcheck.py
+1 manage.py

@@ -56,7 +56,7 @@ The step unsets the workflow's `POSTGRES_*` and `DJANGO_SETTINGS_MODULE` first: 
 
 ### Docs lint
 
-markdownlint-cli2 runs as a pre-commit hook, so the lint job's pre-commit step checks every Markdown file (`.markdownlint-cli2.yaml`: `MD013` off, `MD024` siblings only). The `links` job runs lychee offline: internal links and heading anchors only (`lychee.toml`), so a third-party outage cannot fail a pull request. `links.yml` checks the external URLs every Monday and on demand (`workflow_dispatch`), with retries, and counts a 429 as reachable; a red run there is a heads-up, not a merge gate. Both pin `lycheeVersion` next to the action SHA; bump them together. Locally, `lychee --offline` does the same; `lychee.toml` skips `.venv/`, because the glob is expanded without `.gitignore` and would reach the Markdown of every installed package. lychee reads only Markdown, so `core/tests/test_docs_anchors.py` checks the `docs/<file>.md#<anchor>` pointers everywhere else (code comments, Compose, scripts, env examples) against the headings.
+markdownlint-cli2 runs as a pre-commit hook, so the lint job's pre-commit step checks every Markdown file (`.markdownlint-cli2.yaml`: `MD013` off, `MD024` siblings only). The `links` job runs lychee offline: internal links and heading anchors only (`lychee.toml`), so a third-party outage cannot fail a pull request. `links.yml` checks the external URLs every Monday and on demand (`workflow_dispatch`), with retries, and counts a 429 as reachable; a red run there is a heads-up, not a merge gate. Both pin `lycheeVersion` next to the action SHA; bump them together. Locally, `lychee --offline` does the same; `lychee.toml` skips `.venv/`, because the glob is expanded without `.gitignore` and would reach the Markdown of every installed package. lychee reads only Markdown, so `scripts/checks/docs_anchors.py` checks the `docs/<file>.md#<anchor>` pointers everywhere else (code comments, Compose, scripts, env examples) against the headings.
 
 ### Bruno smoke
 
@@ -129,7 +129,7 @@ What Dependabot skips (the [tool pins](#tool-pins), the service images in `ci.ym
 
 Dependabot does not bump these, so they move together, by hand:
 
-- uv: `.github/actions/setup-python-env`, both Dockerfiles (`COPY --from`, which Dependabot does not update; the image is pinned by tag and digest, so update both, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`) and the uv pre-commit hook. `core/tests/test_compose.py` fails when they differ. The same action sets Python 3.14 (`UV_PYTHON`) and caches the uv-managed Python.
+- uv: `.github/actions/setup-python-env`, both Dockerfiles (`COPY --from`, which Dependabot does not update; the image is pinned by tag and digest, so update both, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`) and the uv pre-commit hook. Nothing checks that they agree: update all four together. The same action sets Python 3.14 (`UV_PYTHON`) and caches the uv-managed Python.
 - gitleaks: the pre-commit hook and the version and checksum in `ci.yml`.
 - oasdiff: the version and checksum in `ci.yml` (`api-contract` job) and the command in [api.md#breaking-changes](api.md#breaking-changes).
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml` and `uv tool install pre-commit==<version>` in [development.md#pre-commit](development.md#pre-commit).
@@ -137,8 +137,8 @@ Dependabot does not bump these, so they move together, by hand:
 - The Bruno CLI: `@usebruno/cli@<version>` in `ci.yml` and [development.md#bruno](development.md#bruno).
 - pip-audit: `uvx pip-audit==<version>` in `audit.yml` and [#audit](#audit).
 
-Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). Merge the two together; `core/tests/test_compose.py` fails while they differ.
+Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). Merge the two together; nothing fails while they differ.
 
 ## Image pins
 
-Each Dockerfile builds every stage on its first `FROM`, the only one Dependabot updates ([deploy.md#image](deploy.md#image)). The service images in `ci.yml` (Postgres and Valkey) must match both compose files: Dependabot does not update service images in workflows, and `core/tests/test_compose.py` fails when they differ: a Dependabot pull request that bumps the Postgres or Valkey image stays red until the same tag is pushed to its branch for `ci.yml`.
+Each Dockerfile builds every stage on its first `FROM`, the only one Dependabot updates ([deploy.md#image](deploy.md#image)). The service images in `ci.yml` (Postgres and Valkey) must match both compose files: Dependabot does not update service images in workflows, so push the same tag for `ci.yml` to the branch of a Dependabot pull request that bumps the Postgres or Valkey image. Nothing fails when they differ.

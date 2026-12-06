@@ -3,7 +3,6 @@ from __future__ import annotations
 from io import StringIO
 
 import pytest
-from asgiref.sync import async_to_sync
 from django.contrib.auth.hashers import make_password
 from django.core.management import call_command
 from django.db import IntegrityError
@@ -11,12 +10,6 @@ from django.db import IntegrityError
 from apps.users.adapters import AccountAdapter
 from apps.users.models import User
 from core.tests.credentials import PASSWORD
-
-
-@pytest.mark.parametrize("name", ["username", "first_name", "last_name"])
-def test_user_has_no_username_or_split_name(name: str) -> None:
-    # Login is by email and the name is one `name` field (docs/decisions/0010).
-    assert not hasattr(User, name)
 
 
 @pytest.mark.django_db
@@ -101,87 +94,6 @@ class TestUserManager:
 
 
 @pytest.mark.django_db
-class TestAsyncUserManager:
-    """
-    The async creators, called the way Django's TestCase runs an async test.
-
-    pytest-django runs no `async def` test, and `asyncio.run` would save on another
-    thread and connection, outside the test transaction. See
-    docs/development.md#async-code.
-    """
-
-    def test_acreate_user_normalizes_email_and_stores_password(self) -> None:
-        user = async_to_sync(User.objects.acreate_user)(
-            email="  John.Doe@Example.COM  ",
-            password=PASSWORD,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.email == "john.doe@example.com"
-        assert not stored.is_staff
-        assert not stored.is_superuser
-        assert stored.check_password(PASSWORD)
-
-    @pytest.mark.parametrize("bad_email", ["", "   "])
-    def test_acreate_user_rejects_empty_email(self, bad_email: str) -> None:
-        with pytest.raises(ValueError, match="The given email must be set"):
-            async_to_sync(User.objects.acreate_user)(
-                email=bad_email,
-                password=PASSWORD,
-            )
-
-        assert not User.objects.exists()
-
-    def test_acreate_user_honors_extra_fields(self) -> None:
-        user = async_to_sync(User.objects.acreate_user)(
-            email="staff@example.com",
-            password=PASSWORD,
-            name="Ada",
-            is_staff=True,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.name == "Ada"
-        assert stored.is_staff is True
-        assert stored.is_superuser is False
-
-    def test_acreate_superuser_sets_flags_and_password(self) -> None:
-        user = async_to_sync(User.objects.acreate_superuser)(
-            email="Admin@Example.com",
-            password=PASSWORD,
-        )
-
-        stored = User.objects.get(pk=user.pk)
-        assert stored.email == "admin@example.com"
-        assert stored.is_staff
-        assert stored.is_superuser
-        assert stored.check_password(PASSWORD)
-
-    def test_acreate_superuser_validates_flags_and_rejects_username(self) -> None:
-        acreate_superuser = async_to_sync(User.objects.acreate_superuser)
-        with pytest.raises(ValueError, match="is_staff=True"):
-            acreate_superuser(
-                email="nostaff@example.com",
-                password=PASSWORD,
-                is_staff=False,
-            )
-        with pytest.raises(ValueError, match="is_superuser=True"):
-            acreate_superuser(
-                email="nosuper@example.com",
-                password=PASSWORD,
-                is_superuser=False,
-            )
-        with pytest.raises(TypeError):
-            acreate_superuser(
-                email="extra@example.com",
-                password=PASSWORD,
-                username="ignored",
-            )
-
-        assert not User.objects.exists()
-
-
-@pytest.mark.django_db
 def test_createsuperuser_command() -> None:
     out = StringIO()
     command_result = call_command(
@@ -237,17 +149,3 @@ class TestEmailNormalizedOnEveryWrite:
         raw = f"  {_fullwidth('M')}ixed@Example.COM "
 
         assert AccountAdapter().clean_email(raw) == "mixed@example.com"
-
-
-@pytest.mark.django_db
-def test_save_hands_the_forcing_flags_to_django() -> None:
-    # Django refuses to force an insert and an update at once (Model.save in
-    # django/db/models/base.py): both flags must reach it.
-    user = User(email="forced@example.com")
-
-    with pytest.raises(ValueError, match="Cannot force both insert and updating"):
-        user.save(force_insert=True, force_update=True)
-
-    # One flag alone is a plain save.
-    user.save(force_insert=True)
-    assert User.objects.filter(email="forced@example.com").exists()

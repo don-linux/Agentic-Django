@@ -18,12 +18,13 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 - [api.md](api.md): HTTP conventions, errors, pagination, throttling, OpenAPI.
 - [typing.md](typing.md): ty, mypy and pyright, what each catches, suppressions, and the upstream workarounds.
 - [settings.md](settings.md): how the settings modules and env files are read.
-- [security.md](security.md): secrets, Valkey, Sentry, HTTPS, field-encryption recipe.
+- [security.md](security.md): secrets, Valkey, Sentry, HTTPS.
 - [auth/](auth/README.md): optional authentication features (MFA, phone, OAuth) and how to turn them on.
 - [user-deletion/](user-deletion/README.md): deactivating, anonymizing and deleting users.
 - [email.md](email.md): Mailpit, SMTP, templates, deliverability.
 - [files.md](files.md): uploads, permissions, optional S3.
 - [tasks.md](tasks.md): writing a task, the worker, beat.
-- [data.md](data.md): opt-in data recipes (append-only tables, admin audit log).
+- [cookbook/](cookbook/README.md): code the template does not ship, to copy when a project needs it (base model, request types, background reports, outbox, append-only tables, audit log, encrypted fields, email through Celery).
+- [data.md](data.md): data conventions (the user name), with pointers to the data recipes.
 - [openapi.json](openapi.json): the committed API schema (OpenAPI 3.1.0).
 - [decisions/](decisions/README.md): why the template is shaped this way, one short record per decision; read before undoing one.

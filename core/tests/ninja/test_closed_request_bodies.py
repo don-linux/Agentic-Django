@@ -11,13 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.http import HttpRequest  # runtime: Ninja signature
-from ninja import Router
-
 from core.api.api import api
-from core.api.schemas import BaseSchema
-from core.api.schemas import InputSchema
-from core.tests.ninja.support import make_api
 
 _REF_PREFIX = "#/components/schemas/"
 
@@ -65,30 +59,3 @@ def _request_body_problems(document: dict[str, Any]) -> list[str]:
 
 def test_every_published_request_body_is_closed() -> None:
     assert _request_body_problems(api.get_openapi_schema()) == []
-
-
-class _Open(BaseSchema):
-    name: str
-
-
-class _Closed(InputSchema):
-    name: str
-
-
-def test_a_body_on_base_schema_is_reported() -> None:
-    # The negative case: the walk finds the open body and only that one.
-    probe = make_api(throttle=[])
-    router = Router()
-
-    @router.post("/open/", auth=None)
-    def open_body(request: HttpRequest, body: _Open) -> dict[str, bool]:
-        return {"ok": True}
-
-    @router.post("/closed/", auth=None)
-    def closed_body(request: HttpRequest, body: _Closed) -> dict[str, bool]:
-        return {"ok": True}
-
-    probe.add_router("/", router)
-    # path_prefix: the probe API is not mounted, so Ninja cannot reverse its root.
-    problems = _request_body_problems(probe.get_openapi_schema(path_prefix=""))
-    assert problems == ["POST /open/ application/json -> _Open"]

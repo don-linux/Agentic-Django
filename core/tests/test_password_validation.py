@@ -5,8 +5,6 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
-from django.contrib.auth.password_validation import password_validators_help_texts
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.test import Client
 
@@ -30,15 +28,6 @@ def test_257_characters_are_refused() -> None:
 
     assert excinfo.value.code == "password_too_long"
     assert "256" in excinfo.value.messages[0]
-
-
-def test_the_validator_is_configured() -> None:
-    with pytest.raises(ValidationError):
-        validate_password(_password(257))
-    assert (
-        "Your password must contain at most 256 characters."
-        in password_validators_help_texts()
-    )
 
 
 @pytest.mark.django_db

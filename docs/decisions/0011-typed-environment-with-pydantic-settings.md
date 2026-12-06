@@ -24,7 +24,7 @@ The rules are in [docs/settings.md#environment-variables](../settings.md#environ
 **What it gives:**
 
 - pyright and mypy see the type of every value the settings read, with no local stubs.
-- Every variable is a field. `core/tests/test_env_reference.py` reads the classes, and fails if a settings module reads `os.environ` directly.
+- Every variable is a field. `scripts/checks/env_reference.py` reads the classes, and fails if a settings module reads `os.environ` directly.
 - Startup is strict. A boolean must be one of `true/false/1/0/yes/no/on/off/t/f/y/n`, a value is never expanded from another variable, list items are stripped, and every problem is reported at once.
 
 **What it costs:**

@@ -11,16 +11,15 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
+from uuid import UUID
 
 import pytest
 from ninja import Router
+from ninja.errors import ValidationError
 from ninja.testing import TestClient
 
 from core.api.api import build_api
-from core.api.exceptions import _code_and_detail
-from core.api.exceptions import _ninja_validation_fields
 from core.api.schemas import InputSchema
-from core.api.schemas import PublicId
 from core.tests.ninja.support import make_api
 
 if TYPE_CHECKING:
@@ -90,6 +89,24 @@ def _fields(response) -> dict:
     return body["fields"]
 
 
+def _raised(errors: list[dict[str, Any]]) -> dict:
+    """The `fields` of the 400 for a view that raises Ninja's ValidationError.
+
+    Ninja raises it with Pydantic's error dicts (loc, type, msg); a view or a
+    dependency may raise it too (https://django-ninja.dev/guides/errors/). This
+    reaches shapes a single schema rarely produces, through the real handler.
+    """
+    api = make_api(throttle=[], auth=None)
+    router = Router()
+
+    @router.get("/raises/", auth=None)
+    def raises(request) -> dict[str, bool]:
+        raise ValidationError(errors)
+
+    api.add_router("/", router)
+    return _fields(TestClient(api).get("/raises/"))
+
+
 def test_field_errors_are_keyed_by_field_whatever_the_parameter_name() -> None:
     expected = {
         "title": MISSING,
@@ -113,13 +130,8 @@ def test_a_page_or_page_size_query_error_is_a_field_error_like_any_other(
     assert _fields(response) == {field: NOT_AN_INTEGER}
 
 
-def test_another_invalid_query_parameter_is_a_400_field_error() -> None:
-    response = _client().get("/query-page/?page=1&other=x")
-    assert _fields(response) == {"other": NOT_AN_INTEGER}
-
-
 def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
-    fields = _ninja_validation_fields(
+    fields = _raised(
         [
             {"loc": ("custom", "x"), "type": "missing", "msg": "m"},
             {"loc": (), "type": "missing", "msg": "m"},
@@ -165,11 +177,6 @@ def test_malformed_json_is_ninja_s_parse_error(user_client: Client) -> None:
     assert response.json()["detail"] == "Cannot parse request body"
 
 
-def test_null_for_a_non_nullable_field_is_pydantic_s_string_type() -> None:
-    fields = _fields(_post("/named-body/", {**BAD, "title": None}))
-    assert fields["title"] == NOT_A_STRING
-
-
 def _error(field: str, typ: str, *nested: str) -> dict[str, object]:
     return {"loc": ("body", "body", field, *nested), "type": typ, "msg": typ}
 
@@ -181,7 +188,7 @@ def test_several_errors_on_one_field_all_survive_in_order() -> None:
         _error("title", "string_pattern_mismatch"),
     ]
 
-    assert _ninja_validation_fields(errors) == {
+    assert _raised(errors) == {
         "title": [
             {"code": "string_too_short", "detail": "string_too_short"},
             {"code": "string_pattern_mismatch", "detail": "string_pattern_mismatch"},
@@ -197,7 +204,7 @@ def test_errors_on_a_field_with_nested_errors_go_to_its_non_field_errors() -> No
         _error("address", "second"),
     ]
 
-    assert _ninja_validation_fields(errors) == {
+    assert _raised(errors) == {
         "address": {
             "city": [{"code": "missing", "detail": "missing"}],
             "non_field_errors": [
@@ -224,7 +231,7 @@ def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> 
         "msg": "bad value",
     }
     errors = [under, on] if key_first else [on, under]
-    assert _ninja_validation_fields(errors) == {
+    assert _raised(errors) == {
         "quantities": {
             "x": {
                 "[key]": [{"code": "uuid_parsing", "detail": "bad key"}],
@@ -235,7 +242,7 @@ def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> 
 
 
 class _Quantities(InputSchema):
-    quantities: dict[PublicId, int]
+    quantities: dict[UUID, int]
 
 
 def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
@@ -272,12 +279,15 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
 def test_a_field_error_keeps_pydantic_s_type_except_unknown_field(
     err: dict[str, Any], expected: tuple[str, str]
 ) -> None:
-    assert _code_and_detail(err) == expected
+    code, detail = expected
+    assert _raised([{**err, "loc": ("body", "body", "title")}]) == {
+        "title": [{"code": code, "detail": detail}]
+    }
 
 
 def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:
     # The key's own error goes under its non_field_errors; none is dropped.
-    fields = _ninja_validation_fields(
+    fields = _raised(
         [
             {"loc": ("body", "body", "address"), "type": "missing", "msg": "m"},
             {"loc": ("body", "body", "address", "city"), "type": "missing", "msg": "m"},
@@ -288,20 +298,4 @@ def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:
             "non_field_errors": [{"code": "missing", "detail": "m"}],
             "city": [{"code": "missing", "detail": "m"}],
         }
-    }
-
-
-def test_ninja_validation_fields_nests_and_keeps_the_pydantic_type() -> None:
-
-    fields = _ninja_validation_fields(
-        [
-            {
-                "loc": ("body", "body", "address", "street"),
-                "type": "string_too_short",
-                "msg": "too short",
-            }
-        ]
-    )
-    assert fields == {
-        "address": {"street": [{"code": "string_too_short", "detail": "too short"}]}
     }

@@ -36,9 +36,8 @@ if TYPE_CHECKING:
 # requests would share (https://github.com/vitalik/django-ninja/pull/1857, open).
 # Each check runs on a copy kept in this ContextVar, which every thread and every
 # asyncio task sees on its own. Ninja calls wait() right after allow_request() in
-# the same thread or task (ninja/operation.py);
-# core/tests/ninja/test_throttle_call_order.py pins that order, and
-# core/tests/ninja/test_throttle_state.py the isolation.
+# the same thread or task (ninja/operation.py), which Ninja does not document:
+# recheck it on every Ninja upgrade (docs/typing.md#django-ninja-mechanisms).
 _WORKERS: ContextVar[dict[int, PerRequestStateMixin]] = ContextVar("throttle_workers")
 
 

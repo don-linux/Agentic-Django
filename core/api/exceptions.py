@@ -167,8 +167,8 @@ def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
 # The code of an HttpError that is not a 401, from its status alone: the
 # registered code of that status (docs/api.md#error-codes). Ninja 1.8.0 raises
 # HttpError for a body it cannot parse (400, so parse_error among the 400 codes)
-# and a failed CSRF check (403), and core.api.parsers raises the 415;
-# core/tests/ninja/test_ninja_http_errors.py pins Ninja's raise sites.
+# and a failed CSRF check (403), and core.api.parsers raises the 415. Recheck
+# Ninja's raise sites on every upgrade (docs/typing.md#django-ninja-mechanisms).
 _HTTP_ERROR_CODES: dict[int, str] = {
     HTTPStatus.BAD_REQUEST: PARSE_ERROR_CODE,
     HTTPStatus.FORBIDDEN: PERMISSION_DENIED_CODE,

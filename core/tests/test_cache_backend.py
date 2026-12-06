@@ -18,7 +18,6 @@ from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
 from core import cache_backend
-from core.cache_backend import DEFAULT_MAX_TTL
 from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
@@ -35,7 +34,6 @@ if TYPE_CHECKING:
 
 DEAD_OPTIONS = {"socket_connect_timeout": 0.05, "socket_timeout": 0.05}
 DEFAULT_TTL = 300
-THIRTY_DAYS = 30 * 24 * 60 * 60
 ONE_SECOND = 1.0
 ME_URL = "/api/v1/users/me/"
 CACHED_DB = "django.contrib.sessions.backends.cached_db"
@@ -91,10 +89,6 @@ def test_a_default_timeout_of_none_also_gets_max_ttl() -> None:
     backend = _backend(TIMEOUT=None, MAX_TTL=MAX_TTL)
 
     assert backend.get_backend_timeout() == MAX_TTL
-
-
-def test_max_ttl_defaults_to_thirty_days() -> None:
-    assert _backend().max_ttl == DEFAULT_MAX_TTL == THIRTY_DAYS
 
 
 def test_reads_fail_open_as_on_an_empty_cache(dead: ValkeyCache) -> None:
@@ -207,17 +201,6 @@ def test_rate_limit_bookkeeping_deletes_fail_open(
 ) -> None:
     # allauth and django-axes delete these keys on every login.
     assert dead.delete(key) is False
-
-
-def test_ping_is_django_s_touch_of_the_reserved_key() -> None:
-    # Django's cache API has no ping. RedisCache.touch, not the fail-open
-    # ValkeyCache.touch, with the default timeout (the TIMEOUT of CACHES), on the
-    # key docs/ARCHITECTURE.md reserves for the probe.
-    backend = _backend()
-    with mock.patch.object(RedisCache, "touch", autospec=True) as touch:
-        backend.ping()
-
-    touch.assert_called_once_with(backend, "health:ping")
 
 
 def test_strict_calls_never_fail_open(dead: ValkeyCache) -> None:

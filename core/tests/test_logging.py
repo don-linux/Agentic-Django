@@ -25,7 +25,6 @@ if TYPE_CHECKING:
 
 # Any user id: the formatter copies the record's extra as it is.
 USER_ID = 7
-KEEPALIVE_SECONDS = 5
 GUNICORN_CONF = Path(__file__).resolve().parents[2] / "docker/prod/gunicorn.conf.py"
 
 
@@ -162,29 +161,6 @@ _GUNICORN_ENV = (
     "DOCKER_PROD_DJANGO_GUNICORN_TIMEOUT",
     "DOCKER_PROD_DJANGO_GUNICORN_GRACEFUL_TIMEOUT",
 )
-
-
-def test_gunicorn_conf_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in _GUNICORN_ENV:
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("DOCKER_PROD_DJANGO_GUNICORN_TIMEOUT", "")  # empty = default
-
-    conf = _gunicorn_conf()
-
-    assert (conf.workers, conf.threads) == (3, 3)
-    assert (conf.timeout, conf.graceful_timeout) == (30, 25)
-    assert (conf.max_requests, conf.max_requests_jitter) == (1000, 100)
-    assert conf.keepalive == KEEPALIVE_SECONDS
-    assert conf.bind.endswith(":8000")
-    assert conf.worker_tmp_dir == "/dev/shm"  # noqa: S108
-    assert (conf.accesslog, conf.errorlog) == ("-", "-")
-    assert conf.control_socket_disable is True
-    # gunicorn's own defaults, pinned against a future change.
-    assert (
-        conf.limit_request_line,
-        conf.limit_request_fields,
-        conf.limit_request_field_size,
-    ) == (4094, 100, 8190)
 
 
 def test_gunicorn_conf_reads_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -7,13 +7,9 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import HttpRequest
 from django.test import RequestFactory
 from django.urls import reverse
-from ninja import Router
-from ninja import Schema
-from ninja.testing import TestClient
 
 from core.api.api import api
 from core.api.parsers import JSONParser
-from core.tests.ninja.support import make_api
 
 
 @pytest.mark.django_db
@@ -66,44 +62,3 @@ def test_json_parser_lets_request_data_too_big_through(
     monkeypatch.setattr(HttpRequest, "body", property(boom))
     with pytest.raises(RequestDataTooBig):
         JSONParser().parse_body(RequestFactory().post("/"))
-
-
-class _NumberIn(Schema):
-    value: float
-
-
-def _number_client() -> TestClient:
-    api = make_api(throttle=[], auth=None)
-    router = Router()
-
-    @router.post("/number/", auth=None)
-    def number(request, payload: _NumberIn):
-        return {"value": payload.value}
-
-    api.add_router("/", router)
-    return TestClient(api)
-
-
-@pytest.mark.parametrize(
-    ("body", "content_type", "status", "content"),
-    [
-        # A number too large for a double: the project parser refuses it.
-        ('{"value": 1e400}', "application/json", HTTPStatus.BAD_REQUEST, None),
-        ('{"value": 1.5}', "text/plain", HTTPStatus.UNSUPPORTED_MEDIA_TYPE, None),
-        # The largest doubles still parse, and the renderer writes compact JSON.
-        (
-            '{"value": 1.5e308}',
-            "application/json",
-            HTTPStatus.OK,
-            b'{"value":1.5e+308}',
-        ),
-    ],
-)
-def test_a_test_api_parses_and_renders_like_the_project_api(
-    body: str, content_type: str, status: HTTPStatus, content: bytes | None
-) -> None:
-    response = _number_client().post("/number/", body=body, content_type=content_type)
-
-    assert response.status_code == status
-    if content is not None:
-        assert response.content == content

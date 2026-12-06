@@ -65,8 +65,7 @@ def normalize_host(value: str) -> str:
         # [::1] or [::1]:port — only the address is compared.
         inside, _, _rest = host[1:].partition("]")
         return inside
-    if host.startswith("."):
-        host = host[1:]
+    host = host.removeprefix(".")
     if host.count(":") == 1:
         host, _, _port = host.partition(":")
     return host

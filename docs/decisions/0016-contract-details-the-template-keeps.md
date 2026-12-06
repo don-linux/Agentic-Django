@@ -26,7 +26,7 @@ Each is kept for the reason given:
 
 - **Page number cap.** A page-number list is Ninja's `PageNumberPagination`: `{items, count}`, 20 per page and at most 100, and a page past the last one is a 200 with no items. The template adds one rule: `page` is at most 1000 (`core.api.pagination.MAX_PAGE`), because every page costs a `COUNT(*)` and an `OFFSET` that grow with depth. The contract publishes it as the parameter's `maximum`, and a deeper page is a 400 `validation_error`.
 - **`PATCH` body.** Required, with at least one field (`core.api.schemas.PatchSchema`, published as `minProperties: 1`). A `PATCH` that changes nothing is a client error: a missing body is a 400 `missing` and `{}` a 400 `too_short`, Pydantic's own errors. Each field stays optional, and the view applies only the fields sent (`model_dump(exclude_unset=True)`).
-- **`UTCDateTime`.** Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0017](0017-request-fields-validate-strictly.md)).
+- **Datetimes** ([cookbook/request-types.md](../cookbook/request-types.md), added with the first datetime field). Output is UTC with `Z`. Microseconds are kept, so a client can send a timestamp back exactly, for example in a filter; Ninja's encoder would cut them to milliseconds. Input is exact RFC 3339 with a time zone ([0017](0017-request-fields-validate-strictly.md)).
 - **JSON bytes.**
   - The body is compact UTF-8 with no `\u` escapes; RFC 8259, section 8.1, makes UTF-8 the encoding. Error bodies built outside Ninja use the same bytes (`core.errors.json_error`). The schema document is Ninja's own view ([0014](0014-the-schema-and-docs-are-ninja-s-own-views.md)), with Django's default separators.
   - The Content-Type is `application/json` without `charset`, which RFC 8259, section 11, does not define.
@@ -42,7 +42,7 @@ Each is kept for the reason given:
   - `ScopedThrottle` counts per user, or per client IP when anonymous.
   - The client IP follows the Django setting `TRUSTED_PROXY_COUNT`, shared with django-axes.
 - **Representation.**
-  - `url` uses `reverse()`, which keeps the script prefix.
+  - `url` is built with `reverse()` and `build_absolute_uri()`.
   - Unknown query parameters are ignored: OpenAPI does not forbid them, and Ninja ignores them too.
 
 ## Consequences

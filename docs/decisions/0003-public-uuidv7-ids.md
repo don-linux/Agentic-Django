@@ -9,7 +9,7 @@ Integer primary keys leak row counts and growth, and invite enumeration. Random 
 
 ## Decision
 
-Every exposed model has a `public_id` (UUIDv7, `core.models.PublicIdModel`; `User` declares its own). The API, including allauth's user payload, shows it as the string `id`, and detail URLs look it up. The integer `pk` stays the primary key and never leaves the server. See [ARCHITECTURE.md#layers](../ARCHITECTURE.md#layers) and [api.md#representation](../api.md#representation).
+Every exposed model has a `public_id` (UUIDv7; `core.models.BaseModel` declares it once a project adds it from [cookbook/base-model.md](../cookbook/base-model.md), and `User` declares its own). The API, including allauth's user payload, shows it as the string `id`, and detail URLs look it up. The integer `pk` stays the primary key and never leaves the server. See [ARCHITECTURE.md#layers](../ARCHITECTURE.md#layers) and [api.md#representation](../api.md#representation).
 
 ## Consequences
 

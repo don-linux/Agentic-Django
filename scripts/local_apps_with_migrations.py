@@ -1,4 +1,3 @@
-# ruff: noqa: INP001
 """
 Print the labels of local apps that have migrations, one per line.
 

@@ -76,9 +76,8 @@ class Command(BaseCommand):
 
 def _seed_user(*, email: str, name: str, is_superuser: bool, password: str) -> User:
     email = User.objects.normalize_email(email)
-    user = User.objects.filter(email=email).first()
-    if user is None:
-        user = User.objects.filter(email__iexact=email).first()
+    # Case-insensitive, as the unique constraint on Lower("email"): at most one.
+    user = User.objects.filter(email__iexact=email).first()
     if user is None:
         create = (
             User.objects.create_superuser if is_superuser else User.objects.create_user

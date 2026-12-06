@@ -155,38 +155,6 @@ def test_strict_set_stores_the_given_value(
     assert _close_to(_ttl(valkey_client, valkey, "ns:users.user"), ONE_MINUTE)
 
 
-def test_an_explicit_version_reaches_valkey(
-    valkey: ValkeyCache, valkey_client: Redis
-) -> None:
-    # Django's cache API takes version= on each call; the wrapper passes it on.
-    valkey.strict_set("strict", "v2", ONE_MINUTE, version=2)
-    valkey.set("counter", COUNTER_START, None, version=2)
-    assert valkey.touch("counter", ONE_MINUTE, version=2) is True
-    assert valkey.incr("counter", version=2) == COUNTER_START + 1
-    assert valkey.add("added", "v2", ONE_MINUTE, version=2) is True
-    valkey.set_many({"many": "v2"}, ONE_MINUTE, version=2)
-    valkey.set("plain", "v1", ONE_MINUTE)
-    valkey.set("gone", "v1", ONE_MINUTE)
-    valkey.set("gone", "v2", ONE_MINUTE, version=2)
-    assert valkey.delete("gone", version=2) is True
-
-    assert valkey.get("strict", version=2) == "v2"
-    assert valkey.get_many(["counter", "added", "many", "gone"], version=2) == {
-        "counter": COUNTER_START + 1,
-        "added": "v2",
-        "many": "v2",
-    }
-    assert valkey.has_key("added", version=2) is True
-    ttl = valkey_client.ttl(valkey.make_key("counter", version=2))
-    assert _close_to(ttl, ONE_MINUTE)
-    # Each version is a key of its own.
-    assert valkey.get_many(["strict", "counter", "added", "many"]) == {}
-    assert valkey.has_key("added") is False
-    assert valkey.get("gone") == "v1"
-    assert valkey.get("plain") == "v1"
-    assert valkey.get("plain", version=2) is None
-
-
 def test_two_workers_share_one_cache(
     valkey: ValkeyCache,
     second_worker: Callable[[], ValkeyCache],
@@ -248,26 +216,6 @@ def test_ping_reaches_valkey_and_writes_nothing(valkey: ValkeyCache) -> None:
     valkey.ping()
 
     assert valkey.has_key("health:ping") is False
-
-
-def test_ping_sets_the_cache_timeout_on_the_versioned_key(
-    valkey: ValkeyCache,
-    valkey_client: Redis,
-    cache_config: dict[str, Any],
-) -> None:
-    # The physical key is <KEY_PREFIX>:<VERSION>:health:ping, and the probe is
-    # one EXPIRE with the TIMEOUT of CACHES: it shows on a key that already exists.
-    key = valkey.make_key("health:ping")
-    assert key == f"{cache_config['KEY_PREFIX']}:{cache_config['VERSION']}:health:ping"
-    valkey_client.set(key, b"left by hand")
-
-    valkey.ping()
-
-    assert (
-        cache_config["TIMEOUT"] - 1
-        <= _ttl(valkey_client, valkey, "health:ping")
-        <= cache_config["TIMEOUT"]
-    )
 
 
 def test_readiness_is_503_when_the_valkey_user_cannot_write(

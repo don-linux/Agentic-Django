@@ -52,9 +52,3 @@ class ApplicationError(Exception):
         if status_code is not None:
             self.status_code = status_code
         self.extra = extra
-
-
-class ConflictError(ApplicationError):
-    """A request that conflicts with the current state of a resource (409)."""
-
-    status_code = HTTPStatus.CONFLICT
