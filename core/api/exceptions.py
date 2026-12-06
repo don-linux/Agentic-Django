@@ -156,19 +156,14 @@ def _django_validation_fields(exc: DjangoValidationError) -> FieldTree:
         fields: FieldTree = {}
         for field, errors in exc.error_dict.items():
             key = NON_FIELD_KEY if field == NON_FIELD_ERRORS else field
-            items: list[FieldError] = []
-            for err in errors:
-                message = err.messages[0] if err.messages else str(err)
-                items.append(_field_item(message, err.code or _INVALID))
-            fields[key] = items
+            fields[key] = [
+                _field_item(err.messages[0], err.code or _INVALID) for err in errors
+            ]
         return fields
     # One item per error, each with its own code (invalid when Django gives none).
     return {
         NON_FIELD_KEY: [
-            _field_item(
-                err.messages[0] if err.messages else str(err), err.code or _INVALID
-            )
-            for err in exc.error_list
+            _field_item(err.messages[0], err.code or _INVALID) for err in exc.error_list
         ]
     }
 
