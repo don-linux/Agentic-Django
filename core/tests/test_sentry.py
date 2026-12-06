@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl
 from urllib.parse import urlencode
 
 import pytest
+from django.db import connection
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -234,6 +235,37 @@ BEAT_ENTRY = (
     " schedule=crontab(), app=app))\n"
     "sentry_sdk.flush()\n"
     "print(json.dumps(dict(types=capture.item_types, options=sent)))\n"
+)
+
+# Production with Sentry on: a query runs with a parameter, as a lookup by email
+# or token does, and an event follows it. Its breadcrumbs keep the queries.
+QUERY_PARAMETER = "tests-only-query-parameter"
+EVENT_AFTER_A_QUERY = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.events = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        event = envelope.get_event()\n"
+    "        if event is not None:\n"
+    "            self.events.append(event)\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from django.db import connection\n"
+    "with connection.cursor() as cursor:\n"
+    f"    cursor.execute('SELECT %s', [{QUERY_PARAMETER!r}])\n"
+    "sentry_sdk.capture_message('after the query')\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.events))\n"
 )
 
 
@@ -750,3 +782,30 @@ def test_a_beat_schedule_opens_no_sentry_cron_monitor() -> None:
 
     assert sent["types"] == []
     assert sent["options"] == [{}]
+
+
+@pytest.mark.django_db
+def test_an_event_after_a_query_sends_sentry_no_query_parameter() -> None:
+    # data_collection database_query_data=False: the query breadcrumb keeps the
+    # SQL, never the values bound to it. The query reaches the test database.
+    database = connection.settings_dict
+    result = run_python(
+        EVENT_AFTER_A_QUERY,
+        env={
+            "SENTRY_DSN": FAKE_DSN,
+            "POSTGRES_DB": database["NAME"],
+            "POSTGRES_USER": database["USER"],
+            "POSTGRES_PASSWORD": database["PASSWORD"],
+            "POSTGRES_HOST": database["HOST"],
+            "POSTGRES_PORT": str(database["PORT"]),
+        },
+    )
+    [event] = json.loads(result.stdout.splitlines()[-1])
+    queries = [
+        crumb["message"]
+        for crumb in event["breadcrumbs"]["values"]
+        if crumb.get("category") == "query"
+    ]
+
+    assert "SELECT %s" in queries
+    assert QUERY_PARAMETER not in json.dumps(event)
