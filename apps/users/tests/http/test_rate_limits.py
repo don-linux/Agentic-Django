@@ -6,10 +6,8 @@ clock forward between requests: only the template's hourly caps can stop them.
 
 from __future__ import annotations
 
-import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from unittest import mock
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -21,7 +19,7 @@ from core.tests.accounts import LOGIN_URL
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from core.tests.clock import Clock
 
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 # config/settings/base.py ACCOUNT_RATE_LIMITS.
@@ -29,23 +27,6 @@ RESETS_PER_HOUR = 20
 RESETS_PER_MINUTE = 5
 VERIFICATIONS_PER_HOUR = 10
 SECONDS_BETWEEN_VERIFICATIONS = 10
-
-
-class Clock:
-    """The time.time() allauth's rate limits and the local-memory cache read."""
-
-    def __init__(self) -> None:
-        self.now = time.time()
-
-    def advance(self, seconds: float) -> None:
-        self.now += seconds
-
-
-@pytest.fixture
-def clock() -> Iterator[Clock]:
-    fake = Clock()
-    with mock.patch("time.time", side_effect=lambda: fake.now):
-        yield fake
 
 
 @pytest.mark.django_db
