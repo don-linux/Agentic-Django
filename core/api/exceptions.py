@@ -98,7 +98,7 @@ def _error_path(loc: Sequence[object]) -> list[str]:
     return parts
 
 
-def _code_and_detail(err: Mapping[str, Any]) -> tuple[str, str]:
+def _code_and_detail(err: Mapping[str, object]) -> tuple[str, str]:
     typ = str(err["type"])
     code = _UNKNOWN_FIELD if typ == _EXTRA_FORBIDDEN else typ
     return code, str(err["msg"])
@@ -130,6 +130,7 @@ def _add(tree: FieldTree, key: str, item: FieldError) -> None:
 
 
 def _ninja_validation_fields(errors: list[dict[str, Any]]) -> FieldTree:
+    # Ninja's own type for ValidationError.errors (ninja/errors.py).
     """Turn Ninja/Pydantic error dicts into the nested {code, detail} tree."""
     fields: FieldTree = {}
     for err in errors:
@@ -142,9 +143,9 @@ def _ninja_validation_fields(errors: list[dict[str, Any]]) -> FieldTree:
     return fields
 
 
-def _django_validation_fields(exc: DjangoValidationError) -> dict[str, Any]:
+def _django_validation_fields(exc: DjangoValidationError) -> FieldTree:
     if hasattr(exc, "error_dict"):
-        fields: dict[str, Any] = {}
+        fields: FieldTree = {}
         for field, errors in exc.error_dict.items():
             key = NON_FIELD_KEY if field == NON_FIELD_ERRORS else field
             items: list[FieldError] = []
@@ -196,7 +197,7 @@ class _ErrorHandlers:
         self.api = api
 
     def _json(
-        self, request: HttpRequest, body: Mapping[str, Any], status: int
+        self, request: HttpRequest, body: Mapping[str, object], status: int
     ) -> HttpResponse:
         _set_rollback()
         return self.api.create_response(request, body, status=status)

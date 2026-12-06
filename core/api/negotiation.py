@@ -14,6 +14,7 @@ import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import TypedDict
 
 from django.http import HttpRequest
 from django.http import HttpResponse
@@ -33,6 +34,22 @@ if TYPE_CHECKING:
 
 JSON = "application/json"
 
+
+class _Response(TypedDict, total=False):
+    """The part of an OpenAPI response object read here."""
+
+    content: dict[str, object]
+
+
+class _Operation(TypedDict, total=False):
+    """The part of an OpenAPI operation object read here."""
+
+    responses: dict[str, _Response]
+
+
+# A route's operations by method, as the OpenAPI document gives them.
+type _Operations = dict[str, _Operation]
+
 # Allow lists the route's operations in the order of Django's
 # View.http_method_names, then HEAD (served by the GET operation) and OPTIONS
 # (answered here). The methods come from the
@@ -40,7 +57,7 @@ JSON = "application/json"
 _METHOD_ORDER = ("GET", "POST", "PUT", "PATCH", "DELETE")
 # Ninja's schema and docs views (ninja/openapi/urls.py), by URL name: they are
 # not in the OpenAPI document, so their one operation is spelled out here.
-_DOCS_ROUTES: dict[str, dict[str, Any]] = {
+_DOCS_ROUTES: dict[str, _Operations] = {
     "openapi-json": {"GET": {"responses": {"200": {"content": {JSON: {}}}}}},
     "openapi-view": {"GET": {"responses": {"200": {"content": {"text/html": {}}}}}},
 }
@@ -70,20 +87,20 @@ def _openapi_schema(path_prefix: str) -> dict[str, Any]:
 
 
 @functools.cache
-def _operations_by_route() -> dict[str, dict[str, Any]]:
+def _operations_by_route() -> dict[str, _Operations]:
     """OpenAPI path ("/api/v1/users/{id}/") -> {method: operation}.
 
     Built once per process, on the first request.
     """
     root = api.get_root_path({})
-    paths: dict[str, dict[str, Any]] = _openapi_schema(root).get("paths", {})
+    paths: dict[str, _Operations] = _openapi_schema(root).get("paths", {})
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
         for path, item in paths.items()
     }
 
 
-def _route_operations(request: HttpRequest) -> dict[str, Any] | None:
+def _route_operations(request: HttpRequest) -> _Operations | None:
     """The operations of the API route this request resolves to, else None.
 
     A path that resolves to nothing is Django's 404, not a 405: Resolver404
@@ -188,7 +205,7 @@ def _is_acceptable(
     )
 
 
-def _produces(operations: dict[str, Any], method: str) -> list[str]:
+def _produces(operations: _Operations, method: str) -> list[str]:
     """The media types an operation answers with on success.
 
     They are the content of its 2xx responses in the OpenAPI document: JSON for
@@ -250,7 +267,7 @@ class ApiContractMiddleware:
         return early if early is not None else self._dispatch(request)
 
     def _before(
-        self, request: HttpRequest, operations: dict[str, Any] | None
+        self, request: HttpRequest, operations: _Operations | None
     ) -> HttpResponse | None:
         """405, OPTIONS and 406 answered before the operation runs.
 

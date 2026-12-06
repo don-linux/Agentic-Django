@@ -19,27 +19,27 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import Annotated
-from typing import Any
 
 from pydantic import Field
+from pydantic import JsonValue
 
 from core.api.schemas import ErrorSchema
 from core.api.schemas import ValidationErrorSchema
 
 # 406/429 can answer any operation, a public one (auth=None) included
 # (core.api.negotiation and the throttles).
-PUBLIC_ERRORS: dict[int, Any] = {406: ErrorSchema, 429: ErrorSchema}
+PUBLIC_ERRORS: dict[int, object] = {406: ErrorSchema, 429: ErrorSchema}
 # Plus 401/403 on an authenticated operation (core.api.exceptions).
-READ_ERRORS: dict[int, Any] = {401: ErrorSchema, 403: ErrorSchema, **PUBLIC_ERRORS}
-LOOKUP_ERRORS: dict[int, Any] = {**READ_ERRORS, 404: ErrorSchema}
+READ_ERRORS: dict[int, object] = {401: ErrorSchema, 403: ErrorSchema, **PUBLIC_ERRORS}
+LOOKUP_ERRORS: dict[int, object] = {**READ_ERRORS, 404: ErrorSchema}
 # A page-number list: a page or page_size that is not a whole number in range
 # is a 400 with fields; a page past the last one is a 200 with no items
 # (docs/api.md#pagination). A public list spreads {**PUBLIC_ERRORS, **PAGE_ERRORS}.
-PAGE_ERRORS: dict[int, Any] = {400: ValidationErrorSchema}
-LIST_ERRORS: dict[int, Any] = {**READ_ERRORS, **PAGE_ERRORS}
+PAGE_ERRORS: dict[int, object] = {400: ValidationErrorSchema}
+LIST_ERRORS: dict[int, object] = {**READ_ERRORS, **PAGE_ERRORS}
 
 
-def _one_of(schema: dict[str, Any]) -> None:
+def _one_of(schema: dict[str, JsonValue]) -> None:
     # Field json_schema_extra callable (Pydantic "JSON Schema" docs): the two
     # bodies are alternatives, as the published contract says (oneOf, not anyOf).
     if "anyOf" in schema:
@@ -49,13 +49,13 @@ def _one_of(schema: dict[str, Any]) -> None:
 BadRequestBody = Annotated[
     ValidationErrorSchema | ErrorSchema, Field(json_schema_extra=_one_of)
 ]
-WRITE_ERRORS: dict[int, Any] = {
+WRITE_ERRORS: dict[int, object] = {
     **READ_ERRORS,
     400: BadRequestBody,
     415: ErrorSchema,
 }
 
-RESPONSE_DOCS: dict[str, dict[str, Any]] = {
+RESPONSE_DOCS: dict[str, dict[str, object]] = {
     "400": {
         "description": (
             "Validation error (`fields` present), or a request body that cannot "
@@ -100,15 +100,15 @@ RESPONSE_DOCS: dict[str, dict[str, Any]] = {
 
 # A list's 400 has only ValidationErrorSchema (PAGE_ERRORS: query parameters,
 # no request body to parse).
-_LIST_DOCS: dict[int, dict[str, Any]] = {
+_LIST_DOCS: dict[int, dict[str, object]] = {
     400: {"description": "Validation error; `fields` lists each error."},
 }
 
 
-def response_docs(errors: dict[int, Any]) -> dict[str, Any]:
+def response_docs(errors: dict[int, object]) -> dict[str, object]:
     """Operation openapi_extra (guide/operations/#openapi_extra), no schema rewrite."""
     is_list = errors.get(HTTPStatus.BAD_REQUEST) is ValidationErrorSchema
-    responses: dict[int, Any] = {
+    responses: dict[int, object] = {
         code: _LIST_DOCS[code]
         if is_list and code in _LIST_DOCS
         else RESPONSE_DOCS[str(code)]
