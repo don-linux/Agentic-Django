@@ -80,10 +80,11 @@ def _allowed_methods(methods: Iterable[str]) -> list[str]:
     return ordered
 
 
-def _openapi_schema(path_prefix: str) -> dict[str, Any]:
+def _openapi_schema() -> dict[str, Any]:
     # Ninja's OpenAPISchema is a dict with no type arguments: the return type
-    # gives its keys and values a type for the code that reads it.
-    return api.get_openapi_schema(path_prefix=path_prefix)
+    # gives its keys and values a type for the code that reads it. Its paths
+    # start with the API's root path, as the URLs a request reaches.
+    return api.get_openapi_schema()
 
 
 @functools.cache
@@ -92,8 +93,7 @@ def _operations_by_route() -> dict[str, _Operations]:
 
     Built once per process, on the first request.
     """
-    root = api.get_root_path({})
-    paths: dict[str, _Operations] = _openapi_schema(root).get("paths", {})
+    paths: dict[str, _Operations] = _openapi_schema().get("paths", {})
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
         for path, item in paths.items()
