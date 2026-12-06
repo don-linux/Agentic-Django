@@ -55,7 +55,7 @@ _postgres_options = build_postgres_options(
     lock_timeout_ms=_env.POSTGRES_LOCK_TIMEOUT_MS,
 )
 if _postgres_options:
-    DATABASES["default"]["OPTIONS"]["options"] = _postgres_options
+    DATABASES["default"].setdefault("OPTIONS", {})["options"] = _postgres_options
 
 # Both are required here. base.py has already built CACHES from them, but with a
 # localhost default and an empty password that production must never fall back to.
