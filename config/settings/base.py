@@ -462,8 +462,7 @@ LOGGING: LoggingConfig = {
 
 # Brute-force lockout for the Django admin login only. allauth headless logins
 # have their own rate limits (ACCOUNT_RATE_LIMITS) and must not be locked by axes.
-AXES_ONLY_ADMIN_SITE = True
-# AXES_ONLY_ADMIN_SITE alone still counts non-admin failures; see the callable.
+# axes ignores every login attempt outside the admin through this callable.
 AXES_WHITELIST_CALLABLE = "core.admin_lockout.is_outside_admin"
 AXES_FAILURE_LIMIT = _env.AXES_FAILURE_LIMIT
 AXES_COOLOFF_TIME = timedelta(minutes=15)
