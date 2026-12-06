@@ -111,6 +111,27 @@ Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: u
 | `TC001`-`TC003` | `apps/*/api/**`, `core/api/**`, `*/tests/ninja/**` | Ninja and Pydantic read annotations at run time. |
 | `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework fixes the signature: Celery signals, django-axes, Ninja handlers, Django error handlers and validators, sentry-sdk hooks, pytest fixtures and hooks. |
 
+### `Any` that stays
+
+Production code (`apps/`, `config/`, `core/`) names `Any` in two places, counted per file by the same ratchet (`typing.Any:<file>` rows in `suppressions-allowed.txt`): a new one fails `scripts/checks/suppressions.py`, and a count may only go down.
+
+| `Any` | Where | Why it stays |
+| --- | --- | --- |
+| `dict[str, Any]` return of `parse_body` | `core/api/parsers.py` | Ninja's `Parser.parse_body` returns `DictStrAny`, and an override may not return less; a body can also be a list or a scalar, which no `dict` type says. No narrower return is accepted by mypy, pyright and ty together. |
+| `dict[str, Any]` of `_openapi_schema` | `core/api/negotiation.py` | The document is Ninja's `OpenAPISchema`, a `dict[str, Any]`. A `Protocol` or `TypedDict` over it is rejected by ty (`unsound-return`) and pyright strict (it narrows the declared type and reports the `Unknown` members). |
+
+Everything else mypy counts as `Any` in production code (`--any-exprs-report`) comes from a dependency, not from an annotation here. It is a type the dependency declares or does not declare, and the code that reads it narrows it or hands it on. By source, per module:
+
+| Source | Modules | What is `Any` |
+| --- | --- | --- |
+| django-stubs | `apps/users/{admin,forms,managers,models,selectors,views,api/views}`, `core/{api/exceptions,api/throttling,cache_backend,errors,middleware,net}`, `config/urls` | `Model.pk`, `connection.settings_dict`, `request.META`, the signatures of `BaseCache` (`get`, `set`, `add`, `touch`, `incr`, `delete`, `has_key`) and `ModelAdmin.save_model`, `JsonResponse` and `HttpResponse` arguments, `static()`, `RedirectView.as_view`, model field descriptors. |
+| django-allauth (ships no `py.typed`) | `apps/users/{adapters,forms,models,services,views}`, `config/urls`, `core/api/auth` | Every name imported from allauth, and the queries over its models (`EmailAddress`, `Authenticator`). |
+| Django Ninja and Pydantic | `apps/users/api/views`, `core/api/{auth,exceptions,negotiation,parsers}` | The route and `paginate` decorators, `Field(...)`, `NinjaAPI.create_response`, `OpenAPISchema`. |
+| typeshed and the standard library | `apps/users/{adapters,management/commands/*}`, `config/settings/production`, `core/{logging,sentry}` | `json.loads`, `json.dumps`, `globals()`, `dataclasses.field`, `replace` and `make_dataclass`, `LogRecord.__dict__`, `argparse.add_argument`, `importlib.import_module(...)` attributes, `CommandError(*args)`. |
+| celery and sentry-sdk | `config/celery`, `core/{tasks,middleware}` | `Celery.config_from_object`, `kombu.serialization.dumps`, `sentry_sdk.is_initialized` and `set_tag`. |
+
+`scripts/checks` reads TOML into `object` and narrows it; it is not production code, and holds no `Any` of its own.
+
 ## Model field annotations
 
 Every model field carries its django-stubs generic type:

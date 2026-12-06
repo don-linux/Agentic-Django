@@ -118,7 +118,7 @@ Django's `SafeExceptionReporterFilter` already hides settings whose names contai
 django-axes guards only the Django admin login: 5 failures for one username and IP lock that pair for 15 minutes (`AXES_*` in `config/settings/base.py`). allauth's headless logins have their own rate limits.
 
 - `axes.backends.AxesStandaloneBackend` is first in `AUTHENTICATION_BACKENDS`, so a locked-out admin login is refused before the password is checked, and `AxesMiddleware` is last in `MIDDLEWARE`, where it turns a lockout into a 429.
-- `AXES_WHITELIST_CALLABLE = core.admin_lockout.is_outside_admin` keeps axes to the admin: it ignores every login attempt outside it. Without it, allauth's JSON login could get a plain-text 429, and failed API logins could lock the admin. `AXES_ONLY_ADMIN_SITE` is not set: with the callable it changes nothing.
+- `AXES_WHITELIST_CALLABLE = core.admin_lockout.is_outside_admin` keeps axes to the admin: it ignores every login attempt outside it. Without it, allauth's JSON login could get a plain-text 429, and failed API logins could lock the admin.
 - The admin login form posts the field `username`, even though it holds the email.
 
 ### Admin permissions
