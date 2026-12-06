@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 from typing import Annotated
-from typing import Any
 from typing import Final
 from uuid import UUID
 
@@ -54,11 +53,11 @@ class UserOut(BaseSchema):
         return obj.public_id
 
     @staticmethod
-    def resolve_url(obj: User, context: dict[str, Any] | None = None) -> str:
-        request: HttpRequest | None = (context or {}).get("request")
+    def resolve_url(obj: User, context: dict[str, object] | None = None) -> str:
+        request = (context or {}).get("request")
         # build_absolute_uri() only adds the host.
         path = reverse("api:users_get", kwargs={"id": obj.public_id})
-        if request is not None:
+        if isinstance(request, HttpRequest):
             return request.build_absolute_uri(path)
         return path
 

@@ -8,7 +8,6 @@ return lazy querysets: an unsaved user builds one without a database.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Any
 
 from django.db import models
 
@@ -22,7 +21,7 @@ if TYPE_CHECKING:
 RULE = "docs/ARCHITECTURE.md#indexes: a list orders by an indexed column"
 # The selector behind each list operation of the API, by operationId, once per
 # ordering a client may choose.
-LIST_SELECTORS: dict[str, Callable[[User], models.QuerySet[Any]]] = {
+LIST_SELECTORS: dict[str, Callable[[User], models.QuerySet[User]]] = {
     "users_list": lambda user: user_list(user=user),
 }
 
