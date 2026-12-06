@@ -54,13 +54,13 @@ def _is_api_path(request: HttpRequest) -> bool:
     return request.path_info.startswith("/api/v1/")
 
 
-def _allow_header(methods: Iterable[str]) -> str:
+def _allowed_methods(methods: Iterable[str]) -> list[str]:
     wanted = {m.upper() for m in methods}
     ordered = [m for m in _METHOD_ORDER if m in wanted]
     if "GET" in wanted:
         ordered.append("HEAD")
     ordered.append("OPTIONS")
-    return ", ".join(ordered)
+    return ordered
 
 
 def _openapi_schema(path_prefix: str) -> dict[str, Any]:
@@ -260,11 +260,14 @@ class ApiContractMiddleware:
         is an Accept the operation cannot produce a 406, before the staff and
         authentication checks, even when anonymous.
         """
-        method = request.method or "GET"
         if operations is None:
             return None
-        allow = _allow_header(operations)
-        if method not in {m.strip() for m in allow.split(",")}:
+        allowed = _allowed_methods(operations)
+        allow = ", ".join(allowed)
+        # A request always has a method under WSGI and ASGI; django-stubs types
+        # HttpRequest.method as optional, and no method is not an allowed one.
+        method = request.method
+        if method is None or method not in allowed:
             return self._not_allowed(allow)
         if method == "OPTIONS":
             return self._options(allow)
