@@ -179,7 +179,7 @@ def protected_email_addresses(
     error: type[Exception] = request.param
     protecting_field = "Invoice.customer"
 
-    def refuse(sender: object, **kwargs: object) -> None:
+    def refuse(**_kwargs: object) -> None:
         raise error(protecting_field, set())
 
     pre_delete.connect(refuse, sender=EmailAddress, dispatch_uid=__name__)

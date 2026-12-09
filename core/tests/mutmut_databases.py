@@ -72,7 +72,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(MutmutDatabases(), "mutmut-databases")
 
 
-def pytest_unconfigure(config: pytest.Config) -> None:
+def pytest_unconfigure() -> None:
     # Closing the file releases its lock, and Python warns about a file left open.
     while _held:
         _held.pop().close()

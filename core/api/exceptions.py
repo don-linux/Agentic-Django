@@ -210,7 +210,7 @@ class _ErrorHandlers:
     ) -> HttpResponse:
         return self._json(request, application_error_body(exc), exc.status_code)
 
-    def on_protected(self, request: HttpRequest, exc: Exception) -> HttpResponse:
+    def on_protected(self, request: HttpRequest, _exc: Exception) -> HttpResponse:
         return self._json(request, protected_error_body(), HTTPStatus.CONFLICT)
 
     def on_django_validation(
@@ -232,7 +232,7 @@ class _ErrorHandlers:
         )
 
     def on_404(
-        self, request: HttpRequest, exc: Http404 | ObjectDoesNotExist
+        self, request: HttpRequest, _exc: Http404 | ObjectDoesNotExist
     ) -> HttpResponse:
         # Also Model.DoesNotExist from a selector or service: 404, never 500
         # (ADR 0005). Ninja's default 404 text. Like Ninja outside DEBUG, the
@@ -300,7 +300,7 @@ class _ErrorHandlers:
         code = _http_error_code(error.status_code)
         return self._json(request, error_body(code, message), error.status_code)
 
-    def on_unhandled(self, request: HttpRequest, exc: Exception) -> NoReturn:
+    def on_unhandled(self, _request: HttpRequest, exc: Exception) -> NoReturn:
         # Ninja's default handler answers a text/plain 500 with DEBUG on and
         # re-raises with it off (ninja/errors.py, _default_exception). Re-raise
         # always, so Django answers the same status either way (400 for a

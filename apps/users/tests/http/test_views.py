@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pytest
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -238,9 +239,11 @@ class TestUsersAPI:
         target: str,
         user_client: Client,
     ) -> None:
-        def failing_user_update(*, user: User, name: str) -> User:
-            raise DjangoValidationError({"name": ["Reserved display name."]})
-
+        # autospec: the stand-in refuses a call user_update would refuse.
+        failing_user_update = mock.create_autospec(
+            user_update,
+            side_effect=DjangoValidationError({"name": ["Reserved display name."]}),
+        )
         monkeypatch.setattr("apps.users.api.views.user_update", failing_user_update)
 
         path = (

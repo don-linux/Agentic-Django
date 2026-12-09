@@ -191,24 +191,17 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 # A test's credentials are literals made up for it (S105, S106), and a test that
 # needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
 "**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
-# Unused arguments (ARG) are allowed only where a framework fixes the signature
-# and passes the argument by name or always passes it. Everywhere else a dead
-# parameter goes, or a positional stub names it _unused.
-# Celery sends signal arguments by keyword; a receiver must take **kwargs.
-"config/celery.py" = [ "ARG001" ]
-# django-axes calls AXES_WHITELIST_CALLABLE(request, credentials).
-"core/admin_lockout.py" = [ "ARG001" ]
-# Ninja calls every exception handler as handler(request, exc).
-"core/api/exceptions.py" = [ "ARG002" ]
+# Unused arguments (ARG) are allowed only where a framework passes the argument
+# by name. Everywhere else a dead parameter goes, or one a caller always passes
+# positionally (a Celery signal's **kwargs, a sentry-sdk hint, a Ninja exception
+# handler's exc) is named with a leading underscore, which ARG skips.
 # Django calls handler400/403/404 with exception= and handler500 with request.
 "core/errors.py" = [ "ARG001" ]
 # Django calls a password validator as validate(password, user).
 "core/password_validation.py" = [ "ARG002" ]
-# sentry-sdk calls before_send and before_send_span hooks with (event, hint).
-"core/sentry.py" = [ "ARG001" ]
 # pytest and pytest-django inject fixtures and call hooks by parameter name.
 "conftest.py" = [ "S101", "ARG001" ]
-"core/tests/mutmut_databases.py" = [ "ARG001", "ARG003" ]
+"core/tests/mutmut_databases.py" = [ "ARG003" ]
 "core/tests/test_openapi_conformance.py" = [ "ARG001" ]
 # Ninja finds the request by the name `request` and reads the other parameters
 # of a view as the inputs it declares.
@@ -221,10 +214,6 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 "core/tests/ninja/test_throttling.py" = [ "ARG001" ]
 "core/tests/ninja/test_validation_shape.py" = [ "ARG001" ]
 "core/tests/ninja/test_valkey_integration.py" = [ "ARG001" ]
-# Stand-ins called by keyword: user_update(*, user, name) and a Django signal
-# receiver(sender, **kwargs).
-"apps/users/tests/http/test_views.py" = [ "ARG001" ]
-"apps/users/tests/test_hard_delete_user.py" = [ "ARG001" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.

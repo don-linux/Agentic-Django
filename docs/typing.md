@@ -109,7 +109,7 @@ Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: u
 | `S101`, `ANN`, `S105`, `S106`, `S603`, `S607` | `**/tests/**`; `S101` also in `conftest.py` | pytest asserts; credentials made up for a test; fixed argv for the tests that need a new interpreter, compose or bash. |
 | `COM812` | `lint.ignore` | Ruff's formatter adds the trailing commas, and [ruff's docs](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) ask to turn the rule off beside it; `ruff format` warns while it is on. |
 | `RUF012` | `lint.ignore` | Django reads class attributes (`ModelAdmin` options, `Meta`, `REQUIRED_FIELDS`) as lists and dicts by design. |
-| `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework fixes the signature: Celery signals, django-axes, Ninja handlers, Django error handlers and validators, sentry-sdk hooks, pytest fixtures and hooks. |
+| `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework passes the argument by name: Django error handlers (`exception=`) and password validators (`validate(password, user=None)`), pytest fixtures and hooks, and the `request` of a Ninja view. An argument a caller always passes positionally gets a leading underscore instead (`_hint`, `_exc`, `**_kwargs`). |
 
 ### `Any` that stays
 

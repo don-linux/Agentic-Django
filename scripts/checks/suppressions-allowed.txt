@@ -14,16 +14,10 @@
 2 docker/prod/gunicorn.conf.py
 1 docker/prod/healthcheck.py
 6 pyproject.toml[**/tests/**]
-1 pyproject.toml[apps/users/tests/http/test_views.py]
-1 pyproject.toml[apps/users/tests/test_hard_delete_user.py]
-1 pyproject.toml[config/celery.py]
 2 pyproject.toml[conftest.py]
-1 pyproject.toml[core/admin_lockout.py]
-1 pyproject.toml[core/api/exceptions.py]
 1 pyproject.toml[core/errors.py]
 1 pyproject.toml[core/password_validation.py]
-1 pyproject.toml[core/sentry.py]
-2 pyproject.toml[core/tests/mutmut_databases.py]
+1 pyproject.toml[core/tests/mutmut_databases.py]
 1 pyproject.toml[core/tests/ninja/pagination_views.py]
 1 pyproject.toml[core/tests/ninja/test_conflicts.py]
 1 pyproject.toml[core/tests/ninja/test_error_format.py]

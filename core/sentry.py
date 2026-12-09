@@ -124,7 +124,7 @@ UNSCRUBBED_SECTIONS = frozenset({"_meta", "modules"})
 RAW_REQUEST_MAPS = ("headers", "query_string", "data")
 
 
-def scrub_event[E](event: E, hint: Hint) -> E:
+def scrub_event[E](event: E, _hint: Hint) -> E:
     """
     before_send hook: the last filter before an event leaves the process.
 
@@ -235,7 +235,7 @@ def _scrub_raw(text: str) -> str:
     return text if kept == fields else urlencode(kept, safe="[]")
 
 
-def scrub_span[S](span: S, hint: Hint) -> S:
+def scrub_span[S](span: S, _hint: Hint) -> S:
     """
     before_send_span hook: the last filter before a span leaves the process.
 
