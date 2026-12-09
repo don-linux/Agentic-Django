@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from django.urls import reverse
 
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import LOGIN_URL
@@ -87,5 +88,30 @@ def test_list_query_count_does_not_grow_with_other_users(
 ) -> None:
     assert_constant_queries(
         lambda: user_client.get("/api/v1/users/"),
+        lambda: UserFactory.create_batch(5),
+    )
+
+
+def test_admin_changelist_query_count_does_not_grow_with_users(
+    admin_client: Client,
+    assert_constant_queries: ConstantQueriesCheck,
+) -> None:
+    url = reverse("admin:users_user_changelist")
+    assert_constant_queries(
+        lambda: admin_client.get(url),
+        lambda: UserFactory.create_batch(5),
+    )
+
+
+def test_admin_change_view_query_count_does_not_grow_with_users(
+    admin_client: Client,
+    user: User,
+    assert_constant_queries: ConstantQueriesCheck,
+) -> None:
+    url = reverse("admin:users_user_change", args=[user.pk])
+    # The first view fills the ContentType cache behind the permission widgets.
+    admin_client.get(url)
+    assert_constant_queries(
+        lambda: admin_client.get(url),
         lambda: UserFactory.create_batch(5),
     )
