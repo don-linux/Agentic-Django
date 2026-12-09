@@ -7,6 +7,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.users.views import PasswordResetView
+from apps.users.views import SignupView
 from config.api import api
 
 urlpatterns = [
@@ -17,6 +18,14 @@ urlpatterns = [
         path(
             f"_allauth/{client}/v1/auth/password/reset",
             PasswordResetView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: no 500 when two signups for one address race (docs/api.md).
+    *(
+        path(
+            f"_allauth/{client}/v1/auth/signup",
+            SignupView.as_api_view(client=Client(client)),
         )
         for client in settings.HEADLESS_CLIENTS
     ),

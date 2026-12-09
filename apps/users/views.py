@@ -5,6 +5,9 @@ from typing import override
 
 from allauth.headless.account.inputs import ResetPasswordInput
 from allauth.headless.account.views import ResetPasswordView
+from allauth.headless.account.views import SignupView as AllauthSignupView
+from django.db import IntegrityError
+from django.db import transaction
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -36,3 +39,42 @@ class PasswordResetView(ResetPasswordView):
                 ),
             )
         return super().get(request, *args, **kwargs)
+
+
+# The two constraints that keep one account per address (apps/users/models.py).
+_EMAIL_CONSTRAINTS = frozenset({"users_user_email_key", "users_user_email_ci_uniq"})
+
+
+def _violated_constraint(error: IntegrityError) -> str | None:
+    # psycopg reports the constraint in the diagnostics of the error it raised.
+    diag = getattr(error.__cause__, "diag", None)
+    return getattr(diag, "constraint_name", None)
+
+
+class SignupView(AllauthSignupView):
+    """
+    allauth's auth/signup view, without its 500 when two signups race.
+
+    allauth checks that the address is free, then inserts the user. Two signups
+    for one address can both pass the check; the unique constraint then refuses
+    the second insert, which was a 500 while the first got 401 pending
+    verification. The signup runs in a transaction, and a signup that loses the
+    race is validated again: it now sees the account and gets allauth's answer
+    for an address that is taken, the same 401 and an "account already exists"
+    email. See docs/api.md#out-of-scope-_allauth.
+    """
+
+    @override
+    def post(
+        self, request: HttpRequest, *args: object, **kwargs: object
+    ) -> HttpResponse:
+        try:
+            with transaction.atomic():
+                return super().post(request, *args, **kwargs)
+        except IntegrityError as error:
+            if _violated_constraint(error) not in _EMAIL_CONSTRAINTS:
+                raise
+        invalid = self.handle_input(self.data)
+        if invalid is not None:
+            return invalid
+        return super().post(request, *args, **kwargs)
