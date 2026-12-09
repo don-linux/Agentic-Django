@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 from typing import Protocol
 from typing import override
 
+from allauth.account.models import EmailAddress
+from allauth.account.signals import email_confirmed
 from allauth.usersessions.models import UserSession
 from django.contrib import admin
 from django.contrib import messages
@@ -249,3 +251,60 @@ class UserSessionAdmin(admin.ModelAdmin):
         self, request: HttpRequest, queryset: QuerySet[UserSession]
     ) -> None:
         sessions_end(sessions=queryset)
+
+
+# allauth registers its own admin for email addresses; this one replaces it.
+admin.site.unregister(EmailAddress)
+
+
+@admin.register(EmailAddress)
+class EmailAddressAdmin(admin.ModelAdmin):
+    """
+    allauth's email addresses, read-only but for marking one as verified.
+
+    allauth's admin edited and deleted addresses directly: changing the primary
+    one left User.email on the old address, and deleting it left the user with
+    no address to sign in with. The email changes on the user's page, which
+    keeps the two in step (services.user_primary_email_sync). Marking an
+    address verified sends allauth's email_confirmed, as allauth's own action
+    does, so the accounts that only claimed it are released
+    (apps/users/email_claims.py).
+    """
+
+    list_display = ("email", "user", "primary", "verified")
+    list_filter = ("primary", "verified")
+    search_fields = ("=email", "^user__email")
+    actions = ("verify_addresses",)
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(
+        self, request: HttpRequest, obj: EmailAddress | None = None
+    ) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(
+        self, request: HttpRequest, obj: EmailAddress | None = None
+    ) -> bool:
+        return False
+
+    def has_verify_permission(self, request: HttpRequest) -> bool:
+        """The model's change permission, which the read-only pages never use."""
+        return super().has_change_permission(request)
+
+    @admin.action(
+        description="Mark selected addresses as verified", permissions=["verify"]
+    )
+    def verify_addresses(
+        self, request: HttpRequest, queryset: QuerySet[EmailAddress]
+    ) -> None:
+        for address in queryset.filter(verified=False):
+            # False when another account has already verified the address.
+            if address.set_verified():
+                email_confirmed.send(
+                    sender=EmailAddress, request=request, email_address=address
+                )
