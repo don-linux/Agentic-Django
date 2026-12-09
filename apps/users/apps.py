@@ -14,3 +14,4 @@ class UsersConfig(AppConfig):
         # signals.py imports models, so it loads once the registry is ready, as
         # Django's signals docs say. See docs/security.md#security-events.
         import_module(f"{self.name}.signals").connect_receivers()
+        import_module(f"{self.name}.notifications").connect_receivers()

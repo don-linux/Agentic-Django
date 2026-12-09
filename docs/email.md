@@ -35,10 +35,16 @@ Every account email the template sends, and its files:
 | Password reset code | A reset request for an address with an account | `password_reset_code_message.txt`, `password_reset_code_subject.txt` |
 | Account already exists | A signup with an address that has an account (enumeration prevention) | `account_already_exists_message.txt`, `account_already_exists_subject.txt` |
 | No account | A reset request for an address without an account (enumeration prevention) | `unknown_account_message.txt`, `unknown_account_subject.txt` |
+| Password changed or reset | A password change, or a reset by code; to the primary address | `password_changed_*`, `password_reset_*` |
+| Address added | A new address is verified (allauth adds it then); to the primary address (`apps/users/notifications.py`) | `email_added_*` |
+| Primary address changed | Another address becomes primary; to the old one | `email_changed_*` |
+| Address removed | An address is removed; to the primary address | `email_deleted_*` |
+
+These notifications extend `base_notification.txt`, which adds the client IP and the time of the change and tells the owner to reset the password if it was not them. They leave out the user agent allauth passes: it is text the client chose. `ACCOUNT_EMAIL_NOTIFICATIONS = True` turns them on; why is in [auth/threat-model.md](auth/threat-model.md#email-change).
 
 Flows the template leaves off fall back to allauth's stock English templates, which talk about a browser and a site. Add your own `templates/account/email/` files before turning one on:
 
-- Account notifications, sent only with `ACCOUNT_EMAIL_NOTIFICATIONS = True`, which the template leaves off: `email_changed`, `email_confirm`, `email_deleted`, `password_changed`, `password_reset` and `password_set`, plus `base_notification.txt`.
+- `password_set`, sent when a user without a usable password sets one. The template cannot reach it: setting a password asks for reauthentication, and such a user has no password to reauthenticate with until MFA is on ([auth/mfa.md](auth/mfa.md)).
 - Login by code (`ACCOUNT_LOGIN_BY_CODE_ENABLED`), and reauthentication by code if `ACCOUNT_REAUTHENTICATION_METHODS` adds `"code"`: `login_code`.
 - MFA ([auth/mfa.md](auth/mfa.md)): its notifications live in `templates/mfa/email/` (`totp_activated`, `totp_deactivated`, `recovery_codes_generated`, `webauthn_added`, `webauthn_removed`).
 

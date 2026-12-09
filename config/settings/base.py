@@ -516,6 +516,11 @@ ACCOUNT_RATE_LIMITS = {
     "reset_password": "20/m/ip,5/m/key,20/h/key",
     "confirm_email": "1/10s/key,10/h/key",
 }
+# Tell the account's address when its password or email addresses change, so a
+# takeover with a stolen session and password does not go unseen; an added
+# address is notified by apps/users/notifications.py. Templates in
+# templates/account/email/. See docs/auth/threat-model.md#email-change.
+ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_ADAPTER = "apps.users.adapters.AccountAdapter"
 # User payloads carry the public UUID as "id", not the integer pk.
 HEADLESS_ADAPTER = "apps.users.adapters.HeadlessAdapter"

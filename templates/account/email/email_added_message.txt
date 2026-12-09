@@ -1,0 +1,2 @@
+{% extends "account/email/base_notification.txt" %}
+{% block notification_message %}The address {{ added_email }} was added to your account. Once it is verified, it can sign in and reset your password.{% endblock notification_message %}

@@ -1,0 +1,4 @@
+{% extends "account/email/base_message.txt" %}
+{% block content %}{% autoescape off %}{% block notification_message %}{% endblock notification_message %}
+
+The change came from IP address {{ ip }} on {{ timestamp|date:"Y-m-d H:i e" }}. If it was you, there is nothing to do. If it was not you, reset your password in the app now: a reset signs out every session.{% endautoescape %}{% endblock content %}

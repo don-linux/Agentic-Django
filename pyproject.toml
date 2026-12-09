@@ -390,6 +390,7 @@ source_modules = [
   "apps.*.services",
   "apps.*.selectors",
   "apps.*.signals",
+  "apps.*.notifications",
   "apps.*.tasks",
   "core.exceptions",
   "core.errors",
@@ -416,7 +417,7 @@ layers = [
   "(admin) | (management) | (views) | (adapters)",
   # tasks.py and services.py import each other (docs/tasks.md#writing-a-task).
   "(services) : (tasks)",
-  "(signals)",
+  "(signals) | (notifications)",
   "(selectors)",
   "(models)",
   "(managers)",
