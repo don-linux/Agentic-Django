@@ -42,7 +42,7 @@ Every account email the template sends, and its files:
 | Primary address changed | Another address becomes primary; to the old one | `email_changed_*` |
 | Address removed | An address is removed; to the primary address | `email_deleted_*` |
 
-These notifications extend `base_notification.txt`, which adds the client IP and the time of the change and tells the owner to reset the password if it was not them. They leave out the user agent allauth passes: it is text the client chose. `ACCOUNT_EMAIL_NOTIFICATIONS = True` turns them on; why is in [auth/threat-model.md](auth/threat-model.md#email-change).
+These notifications extend `base_notification.txt`, which adds the client IP and the time of the change, always in UTC whatever `DJANGO_TIME_ZONE` is (a local abbreviation such as `IST` or `CST` is ambiguous), and tells the owner to reset the password if it was not them. They leave out the user agent allauth passes: it is text the client chose. `ACCOUNT_EMAIL_NOTIFICATIONS = True` turns them on; why is in [auth/threat-model.md](auth/threat-model.md#email-change).
 
 Flows the template leaves off fall back to allauth's stock English templates, which talk about a browser and a site. Add your own `templates/account/email/` files before turning one on:
 
@@ -50,7 +50,7 @@ Flows the template leaves off fall back to allauth's stock English templates, wh
 - Login by code (`ACCOUNT_LOGIN_BY_CODE_ENABLED`), and reauthentication by code if `ACCOUNT_REAUTHENTICATION_METHODS` adds `"code"`: `login_code`.
 - MFA ([auth/mfa.md](auth/mfa.md)): its notifications live in `templates/mfa/email/` (`totp_activated`, `totp_deactivated`, `recovery_codes_generated`, `webauthn_added`, `webauthn_removed`).
 
-Each needs a `_subject.txt` and a `_message.txt` that extends `account/email/base_message.txt`.
+Each needs a `_subject.txt` and a `_message.txt` that extends `account/email/base_message.txt`. `base_message.txt` turns autoescaping off for every block, because a plain-text email is not HTML; a subject template stands alone, so it turns it off itself.
 
 ## Choosing a provider
 

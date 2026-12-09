@@ -8,11 +8,14 @@ owner seeing a word. See docs/auth/threat-model.md#email-change.
 from __future__ import annotations
 
 import re
+from datetime import UTC
+from datetime import datetime
 from http import HTTPStatus
 
 import pytest
 from django.core import mail
 from django.test import Client
+from django.utils import timezone
 
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -153,3 +156,73 @@ def test_a_password_reset_is_announced() -> None:
     assert reset.status_code == HTTPStatus.UNAUTHORIZED, reset.content
     [notice] = _to(OWNER)
     _assert_notification(notice, "Your password was reset")
+
+
+def _password_change_notice(*, headers: dict[str, str] | None = None) -> str:
+    client = Client(
+        headers={
+            "X-Session-Token": log_in(verified_user(OWNER)),
+            **(headers or {}),
+        },
+    )
+    changed = client.post(
+        CHANGE_URL,
+        {"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+        content_type="application/json",
+    )
+    assert changed.status_code == HTTPStatus.OK, changed.content
+    [notice] = _to(OWNER)
+    return str(notice.body)
+
+
+@pytest.mark.parametrize(
+    ("trusted_proxies", "forwarded_for", "shown"),
+    [
+        # Nobody vouches for the header: the client wrote it.
+        (0, "198.51.100.9", "127.0.0.1"),
+        # nginx appended the address it saw after whatever the client sent.
+        (1, "198.51.100.9, 203.0.113.7", "203.0.113.7"),
+    ],
+    ids=["header not trusted", "one trusted proxy"],
+)
+def test_the_notice_names_the_address_the_trusted_proxy_saw(
+    settings,
+    trusted_proxies: int,
+    forwarded_for: str,
+    shown: str,
+) -> None:
+    settings.ALLAUTH_TRUSTED_PROXY_COUNT = trusted_proxies
+
+    body = _password_change_notice(headers={"X-Forwarded-For": forwarded_for})
+
+    assert f"from IP address {shown} on" in body
+    assert "198.51.100.9" not in body
+
+
+def test_the_notice_gives_the_time_in_utc_whatever_the_server_time_zone(
+    settings,
+) -> None:
+    # +05:30: a local time would differ in the hour and in the minutes.
+    settings.TIME_ZONE = "Asia/Kolkata"
+    before = timezone.now().replace(second=0, microsecond=0)
+
+    body = _password_change_notice()
+
+    match = re.search(r"on (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC\.", body)
+    assert match, body
+    shown = datetime.strptime(match.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
+    assert before <= shown <= timezone.now()
+
+
+def test_an_address_with_an_ampersand_is_written_as_typed() -> None:
+    # A plain-text email is not HTML: "&amp;" would be wrong in it.
+    address = "r&d@example.com"
+    client = _reauthenticated_client()
+    client.post(EMAIL_URL, {"email": address}, content_type="application/json")
+    code = _code(address)
+    mail.outbox.clear()
+
+    client.post(VERIFY_URL, {"key": code}, content_type="application/json")
+
+    [notice] = _to(OWNER)
+    assert f"The address {address} was added" in str(notice.body)

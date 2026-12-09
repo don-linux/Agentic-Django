@@ -244,3 +244,43 @@ def test_reauthentication_offers_the_password_not_an_emailed_code() -> None:
     flows = {flow["id"] for flow in response.json()["data"]["flows"]}
     assert "reauthenticate" in flows
     assert "reauthenticate_by_code" not in flows
+
+
+def test_special_characters_reach_the_inbox_as_configured_not_html_escaped(
+    settings,
+) -> None:
+    # A plain-text email is not HTML: "&amp;" and "&lt;" would show as typed.
+    settings.EMAIL_SIGNATURE_NAME = "R&D <Team>"
+    settings.FRONTEND_URL = "https://app.example.com/?a=1&b=2"
+    settings.HEADLESS_FRONTEND_URLS = {
+        "account_reset_password": "https://app.example.com/reset?a=1&b=2",
+        "account_signup": "https://app.example.com/signup?a=1&b=2",
+    }
+    client = Client()
+    _signup(client, "tpl-special@example.com")
+    existing = UserFactory.create(
+        email="tpl-special-dup@example.com", password=PASSWORD
+    )
+    EmailAddress.objects.create(
+        user=existing, email=existing.email, primary=True, verified=True
+    )
+    client.post(
+        SIGNUP_URL,
+        {"email": existing.email, "password": "Another_Str0ng-P@ss!"},
+        content_type="application/json",
+    )
+    client.post(
+        RESET_REQUEST_URL,
+        {"email": "tpl-special-nobody@example.com"},
+        content_type="application/json",
+    )
+
+    _signup_mail, exists, unknown = mail.outbox
+    for message in mail.outbox:
+        assert str(message.body).endswith(
+            "\n-- \nR&D <Team>\nhttps://app.example.com/?a=1&b=2"
+        )
+        assert "&amp;" not in str(message.body)
+        assert "&lt;" not in str(message.body)
+    assert "\n\nhttps://app.example.com/reset?a=1&b=2\n\n" in str(exists.body)
+    assert "\n\nhttps://app.example.com/signup?a=1&b=2\n\n" in str(unknown.body)
