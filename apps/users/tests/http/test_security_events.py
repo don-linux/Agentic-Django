@@ -211,3 +211,51 @@ def test_adding_confirming_and_removing_an_email_is_logged(
         ("INFO", "email_changed", account),
         ("INFO", "email_removed", account),
     ]
+
+
+def test_a_wrong_verification_code_is_logged_for_its_account(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    signup = Client().post(
+        SIGNUP_URL,
+        {"email": "typo@example.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+    events.clear()
+
+    rejected = Client().post(
+        VERIFY_URL,
+        {"key": "AAAA-AAAA"},
+        content_type="application/json",
+        HTTP_X_SESSION_TOKEN=signup.json()["meta"]["session_token"],
+    )
+
+    assert rejected.status_code == HTTPStatus.BAD_REQUEST, rejected.content
+    user = User.objects.get(email="typo@example.com")
+    assert _security(events) == [
+        ("WARNING", "email_verification_code_rejected", str(user.public_id)),
+    ]
+
+
+def test_a_wrong_password_reset_code_is_logged_for_its_account(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    user = verified_user("guessed@example.com")
+    requested = Client().post(
+        RESET_REQUEST_URL,
+        {"email": "guessed@example.com"},
+        content_type="application/json",
+    )
+    events.clear()
+
+    rejected = Client().post(
+        RESET_CONFIRM_URL,
+        {"key": "AAAA-AAAA", "password": NEW_PASSWORD},
+        content_type="application/json",
+        HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
+    )
+
+    assert rejected.status_code == HTTPStatus.BAD_REQUEST, rejected.content
+    assert _security(events) == [
+        ("WARNING", "password_reset_code_rejected", str(user.public_id)),
+    ]

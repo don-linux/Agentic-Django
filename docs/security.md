@@ -132,7 +132,7 @@ Only a superuser grants or removes privileges. For staff without `is_superuser`,
 
 ## Security events
 
-Account events go to the `apps.users.security` logger, one line each (`apps/users/signals.py`): `login`, `logout`, `signup`, `password_changed`, `password_set`, `password_reset`, `email_added`, `email_confirmed`, `email_changed` and `email_removed` at INFO; `login_failed`, `login_rate_limited` and `admin_locked_out` at WARNING, the level an alert watches. A JSON line carries `security_event` and `user_id` next to the usual `request_id`:
+Account events go to the `apps.users.security` logger, one line each (`apps/users/signals.py`): `login`, `logout`, `signup`, `password_changed`, `password_set`, `password_reset`, `email_added`, `email_confirmed`, `email_changed` and `email_removed` at INFO; `login_failed`, `login_rate_limited`, `admin_locked_out`, `email_verification_code_rejected` and `password_reset_code_rejected` at WARNING, the level an alert watches. A JSON line carries `security_event` and `user_id` next to the usual `request_id`:
 
 ```json
 {"level": "WARNING", "logger": "apps.users.security", "message": "Security event login_failed for user 0196f0c8-5b8e-7c1a-9d2e-3f4a5b6c7d8e", "security_event": "login_failed", "user_id": "0196f0c8-5b8e-7c1a-9d2e-3f4a5b6c7d8e", "request_id": "..."}
@@ -141,8 +141,8 @@ Account events go to the `apps.users.security` logger, one line each (`apps/user
 - The account is named by its public id, never by the email address, the password, the IP address or the token: whoever reads the logs can follow an attack on one account without learning whose it is. A failed login for an address no account has logs `user_id` `-`.
 - Only the event name and a UUID reach the line, so nothing a client sends can forge a log line (CWE-117).
 - Django's `user_login_failed` covers API logins, reauthentication and the admin. allauth refuses a rate-limited login before any backend runs, so `AccountAdapter.pre_authenticate` logs `login_rate_limited` itself. `admin_locked_out` comes from django-axes' `user_locked_out`, once when the lock starts and again for each attempt it refuses.
-- A wrong email verification or password reset code sends no signal, so it is not logged; allauth allows three attempts per code (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_MAX_ATTEMPTS`, `ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS`).
-- Alerting is the log pipeline's job: alert on a burst of `login_failed` or `login_rate_limited`, on one `user_id` or across many, and on any `admin_locked_out`.
+- A wrong email verification or password reset code is logged from allauth's `email_verification_code_rejected` and `password_reset_code_rejected` signals, for the account the code belongs to; a reset requested for an address with no account has no code and logs nothing. allauth allows three attempts per code (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_MAX_ATTEMPTS`, `ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS`).
+- Alerting is the log pipeline's job: alert on a burst of `login_failed`, `login_rate_limited` or rejected codes, on one `user_id` or across many, and on any `admin_locked_out`.
 
 ## Post-quantum cryptography
 

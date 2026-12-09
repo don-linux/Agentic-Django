@@ -18,8 +18,10 @@ from allauth.account.signals import email_added
 from allauth.account.signals import email_changed
 from allauth.account.signals import email_confirmed
 from allauth.account.signals import email_removed
+from allauth.account.signals import email_verification_code_rejected
 from allauth.account.signals import password_changed
 from allauth.account.signals import password_reset
+from allauth.account.signals import password_reset_code_rejected
 from allauth.account.signals import password_set
 from allauth.account.signals import user_signed_up
 from axes.signals import user_locked_out
@@ -44,6 +46,8 @@ SecurityEvent = Literal[
     "login_failed",
     "login_rate_limited",
     "admin_locked_out",
+    "email_verification_code_rejected",
+    "password_reset_code_rejected",
     "logout",
     "signup",
     "password_changed",
@@ -61,6 +65,8 @@ _FAILURES: frozenset[SecurityEvent] = frozenset(
         "login_failed",
         "login_rate_limited",
         "admin_locked_out",
+        "email_verification_code_rejected",
+        "password_reset_code_rejected",
     }
 )
 
@@ -116,6 +122,16 @@ def _on_admin_locked_out(*, username: str | None, **_: object) -> None:
     log_security_event("admin_locked_out", user_id=user_id)
 
 
+def _on_email_verification_code_rejected(
+    *, user: AbstractBaseUser, **_: object
+) -> None:
+    log_security_event("email_verification_code_rejected", user_id=_public_id(user))
+
+
+def _on_password_reset_code_rejected(*, user: AbstractBaseUser, **_: object) -> None:
+    log_security_event("password_reset_code_rejected", user_id=_public_id(user))
+
+
 def _on_signup(*, user: AbstractBaseUser, **_: object) -> None:
     log_security_event("signup", user_id=_public_id(user))
 
@@ -157,6 +173,14 @@ def connect_receivers() -> None:
     )
     user_locked_out.connect(
         _on_admin_locked_out, dispatch_uid="security_event_admin_locked_out"
+    )
+    email_verification_code_rejected.connect(
+        _on_email_verification_code_rejected,
+        dispatch_uid="security_event_email_verification_code_rejected",
+    )
+    password_reset_code_rejected.connect(
+        _on_password_reset_code_rejected,
+        dispatch_uid="security_event_password_reset_code_rejected",
     )
     user_signed_up.connect(_on_signup, dispatch_uid="security_event_signup")
     password_changed.connect(
