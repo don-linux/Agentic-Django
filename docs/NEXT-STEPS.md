@@ -326,11 +326,14 @@ To restore, stop what writes, replace the database, and start again. The restore
 
 ```bash
 docker compose -f docker/prod/compose.yaml stop django celery_worker celery_beat
+docker compose -f docker/prod/compose.yaml exec -T valkey sh -c 'VALKEYCLI_AUTH="$VALKEY_PASSWORD" valkey-cli -n 0 FLUSHDB'
 docker compose -f docker/prod/compose.yaml exec -T postgres_db dropdb -U django --force project_db
 docker compose -f docker/prod/compose.yaml exec -T postgres_db createdb -U django project_db
 docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U django -d project_db --exit-on-error < /var/backups/project_db-2026-01-31.dump
 docker compose -f docker/prod/compose.yaml up -d
 ```
+
+`FLUSHDB` empties the cache database of Valkey (`VALKEY_CACHE_DB`, 0 by default; the task queue is database 1 and stays). The cache holds a copy of every session: without this step the sessions of before the restore keep working, and they are missing from the restored session list, so nobody can see or end them. It also resets rate limits and throttles. With a managed Valkey, flush that database with the provider's client.
 
 `--exit-on-error` stops at the first error, so a restore that finishes is complete. Then anonymize again the users erased after the dump was taken (above). Try a restore now and then on another machine: a backup that was never restored is not known to work.
 
