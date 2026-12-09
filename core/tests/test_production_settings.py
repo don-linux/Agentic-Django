@@ -291,6 +291,19 @@ def test_production_rejects_shipped_example_hosts() -> None:
     assert "DJANGO_ALLOWED_HOSTS" in excinfo.value.stderr
 
 
+def test_the_schema_servers_are_the_allowed_hosts_as_https_urls() -> None:
+    # A leading dot allows the domain and its subdomains; the URL is the domain.
+    servers = load_production_settings(
+        "NINJA_SERVERS",
+        env={"DJANGO_ALLOWED_HOSTS": "api.tests.invalid,.app.tests.invalid"},
+    )["NINJA_SERVERS"]
+
+    assert [server["url"] for server in servers] == [
+        "https://api.tests.invalid",
+        "https://app.tests.invalid",
+    ]
+
+
 def test_production_rejects_unset_allowed_hosts() -> None:
     with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(
