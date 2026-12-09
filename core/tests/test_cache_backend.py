@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import time
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
-from django.contrib.sessions.backends.base import UpdateError
+from django.contrib.auth import SESSION_KEY
 from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
 from django.core.exceptions import ImproperlyConfigured
@@ -19,13 +20,16 @@ from core import cache_backend
 from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
+from core.session_store import SessionStore
 from core.tests.cache_helpers import DEAD_OPTIONS
 from core.tests.cache_helpers import MAX_TTL
 from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import caused_by
 from core.tests.cache_helpers import closed_port_backend
 from core.tests.cache_helpers import outage_session_token
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
@@ -201,16 +205,37 @@ def test_login_and_the_session_work_during_an_outage(
 
 
 @pytest.mark.django_db
-@pytest.mark.usefixtures("valkey_outage")
-def test_logout_fails_loudly_during_an_outage() -> None:
+def test_a_logout_that_fails_during_an_outage_changes_nothing(
+    settings: Settings, request: pytest.FixtureRequest
+) -> None:
+    # Signed in while Valkey answers: the session has its cached copy.
     token = outage_session_token()
+    in_service = settings.CACHES
+    request.getfixturevalue("valkey_outage")
 
-    # The cached copy of the session cannot be removed, so the logout must not
-    # look done: the request fails (a 500 in production) and the client retries.
-    # allauth saves the session while the error unwinds, which raises UpdateError
-    # on top of it because Django had already deleted the row.
-    with pytest.raises(UpdateError) as excinfo:
+    # The cached copy cannot be removed, so the logout must not look done: the
+    # request fails (a 500 in production) and the client retries.
+    with pytest.raises(ValkeyConnectionError):
         Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
+    during = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+    settings.CACHES = in_service
+    after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
 
-    assert caused_by(excinfo.value, ValkeyConnectionError)
-    assert not Session.objects.exists()
+    # Not half done either: the row and the cached copy still agree.
+    assert during.status_code == HTTPStatus.OK
+    assert after.status_code == HTTPStatus.OK
+    assert SESSION_KEY in Session.objects.get(session_key=token).get_decoded()
+
+
+@pytest.mark.django_db
+def test_a_session_whose_cached_copy_cannot_be_deleted_keeps_its_row(
+    request: pytest.FixtureRequest,
+) -> None:
+    # How the session list and a deactivation end a session: by its key.
+    token = outage_session_token()
+    request.getfixturevalue("valkey_outage")
+
+    with pytest.raises(ValkeyConnectionError):
+        SessionStore(token).delete()
+
+    assert Session.objects.filter(session_key=token).exists()

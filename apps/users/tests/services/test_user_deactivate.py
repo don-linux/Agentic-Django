@@ -26,7 +26,8 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.django_db
 
-CACHED_DB = "django.contrib.sessions.backends.cached_db"
+# cached_db, deleting the cached copy first (config/settings/base.py).
+CACHED_DB = "core.session_store"
 # Valkey on a closed port: every call to it fails at once, as during an outage.
 DEAD_VALKEY = {
     "default": {

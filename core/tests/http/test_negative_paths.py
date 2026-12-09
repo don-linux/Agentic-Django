@@ -384,7 +384,8 @@ def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
     }
     assert b"127.0.0.1" not in response.content
     assert b"Connection" not in response.content
-    assert not Session.objects.exists()
+    # A logout that failed changed nothing (docs/security.md#valkey-outages).
+    assert Session.objects.filter(session_key=token).exists()
 
 
 def _hung_valkey(port: int) -> dict[str, Any]:

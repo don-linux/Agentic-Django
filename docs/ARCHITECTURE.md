@@ -93,7 +93,7 @@ Valkey is the cache in every environment except tests, which use LocMem. The bac
 
 - **No cached reads.** The template caches no query. A project that caches one does it in the selector, never in a view, and the service that writes drops the stale entries on commit (AGENTS.md, "Caching (Valkey)").
 - **Every key has a TTL.** Valkey runs with `volatile-lru`: when memory runs out it evicts the least recently used keys that have a TTL, and never the task queue, which has none. `ValkeyCache` turns `timeout=None` into `VALKEY_MAX_TTL` (30 days), so no library can write a key that lives forever.
-- **Sessions** use `cached_db`: a request reads its session from Valkey, and the row in `django_session` is the durable copy, so restarting Valkey signs nobody out. Deactivating a user deletes that user's sessions from both.
+- **Sessions** use `cached_db` (`core.session_store`, which deletes the cached copy before the row): a request reads its session from Valkey, and the row in `django_session` is the durable copy, so restarting Valkey signs nobody out. Deactivating a user deletes that user's sessions from both.
 - **Outages.** Reads and writes fail open and are logged: throttles and rate limits stop counting. Deletes raise, so a session that could not be removed never looks removed ([security.md](security.md#valkey-outages)). Meanwhile `/health/` answers 503 `cache unavailable`; `/health/live/` does not look at Valkey.
 - **HTTP caching is separate.** API responses are `no-store` (`core.middleware.ApiNoStoreMiddleware`), and `cache_page` and the cache middleware are banned ([api.md](api.md#caching)).
 

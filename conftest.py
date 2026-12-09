@@ -130,7 +130,8 @@ def no_email_rate_limits(settings: Settings) -> None:
 def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the default cache at a closed port, with sessions in cached_db."""
     settings.CACHES = DEAD_VALKEY
-    settings.SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+    # The production engine: cached_db, deleting the cached copy first.
+    settings.SESSION_ENGINE = "core.session_store"
     # django-axes keeps the cache it was built with: build it again on this one.
     monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 

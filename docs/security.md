@@ -162,12 +162,12 @@ Valkey holds the API throttles, the allauth rate limits and the django-axes coun
 - **It is loud.** Each process logs a WARNING on the `core.cache` logger, at most one every 30 seconds, and Sentry keeps it as a breadcrumb.
 - **Readiness shows it.** `GET /health/` answers 503 `cache unavailable` while Valkey does not answer, so the container is unhealthy and a proxy that checks it stops sending traffic. `/health/live/` keeps answering 200.
 - **Deletes raise.** A value that could not be removed must not look removed, so `delete`, `delete_many` and `clear` propagate the error. Deactivating a user deletes that user's sessions inside its transaction, so the whole deactivation rolls back.
-- **Logout fails.** During an outage `DELETE /_allauth/app/v1/auth/session` answers 500, because the cached copy of the session cannot be removed. Django has already deleted the session row by then, so once Valkey is back the token works again from the cached copy, until the client logs out again or the session expires. Clients must retry a failed logout.
+- **Logout fails, and changes nothing.** During an outage `DELETE /_allauth/app/v1/auth/session` answers 500, because the cached copy of the session cannot be removed, and so does ending a session from the session list. The session engine, `core.session_store`, removes the cached copy before it empties the session or deletes its row: when that fails, the row and the copy still agree and the session keeps working, during the outage and after it. Django's own `cached_db` deletes the row first, so the token would stop working during the outage and come back from the cached copy once Valkey answers. Clients must retry a failed logout.
 - **One exception.** allauth and django-axes delete their own rate-limit keys on every login (the `allauth:rl:` and `axes-` prefixes). Those deletes fail open: otherwise every login would be a 500 during an outage. Losing one only leaves a limit stricter until the key expires. The exception covers `delete` only: `ValkeyCache` does not override `delete_many` or `clear`, so both always raise during an outage.
 
 A connection gives up after 1 second (`VALKEY_CONNECT_TIMEOUT`, `VALKEY_SOCKET_TIMEOUT`), so a stalled Valkey delays a request instead of holding a gunicorn thread.
 
-On an outage `add` returns `True`, as on an empty cache; `False` would make allauth answer 429 to every login. After a failed logout allauth may raise `UpdateError` while unwinding, because it saves the session after Django has already deleted the row.
+On an outage `add` returns `True`, as on an empty cache; `False` would make allauth answer 429 to every login.
 
 ## HTTPS
 

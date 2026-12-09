@@ -182,8 +182,9 @@ CACHES = {
     ),
 }
 # cached_db, never "cache" alone: a Valkey restart must sign nobody out.
-# See docs/ARCHITECTURE.md#caching.
-SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# core.session_store deletes the cached copy before the row, so a delete that
+# fails during an outage changes nothing. See docs/ARCHITECTURE.md#caching.
+SESSION_ENGINE = "core.session_store"
 # A signed-in session ends after SESSION_COOKIE_AGE without a request (the idle
 # timeout) or SESSION_ABSOLUTE_AGE after its login, whichever comes first
 # (core/sessions.py). See docs/security.md#session-lifetime.
