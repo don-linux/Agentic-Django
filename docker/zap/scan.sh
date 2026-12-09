@@ -24,9 +24,10 @@ HOST=api.zap.test
 status=0
 
 compose() {
-  # The shell's own POSTGRES_* and DJANGO_* must not win over docker/prod/.env.
+  # The shell's own POSTGRES_*, VALKEY_URL and DJANGO_* (the tests export them)
+  # must not win over docker/prod/.env.
   env -u POSTGRES_DB -u POSTGRES_USER -u POSTGRES_PASSWORD -u POSTGRES_HOST \
-    -u POSTGRES_PORT -u DJANGO_SETTINGS_MODULE docker compose "$@"
+    -u POSTGRES_PORT -u VALKEY_URL -u DJANGO_SETTINGS_MODULE docker compose "$@"
 }
 
 cleanup() {
