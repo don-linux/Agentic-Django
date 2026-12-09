@@ -83,8 +83,8 @@ dev = [
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
   "pyright[nodejs]==1.1.414",
-  # Read by the tests of the compose files and the agent skills only; the API
-  # serves the schema as JSON (ADR 0014).
+  # Read by core/tests/test_compose.py and scripts/checks/workflow_permissions.py
+  # only; the API serves the schema as JSON (ADR 0014).
   "pyyaml==6.0.4",
   "ty==1.1.0",
 ]
@@ -259,8 +259,9 @@ source = [ "apps", "config", "core" ]
 omit = [
   "*/migrations/*",
   "*/tests/*",
+  # TypedDicts that only the type checkers import (under TYPE_CHECKING).
+  "config/settings/shapes.py",
   "config/wsgi.py",
-  "manage.py",
 ]
 
 [tool.coverage.report]
@@ -482,20 +483,14 @@ strict = [
 [tool.mutmut]
 source_paths = [ "core", "apps", "config" ]
 do_not_mutate = [ "**/tests/**", "**/migrations/**" ]
+# What the tests read besides the source: mutmut adds pyproject.toml and uv.lock.
 also_copy = [
-  ".agents",
   ".devcontainer",
   ".env.example",
-  ".github",
-  ".gitignore",
-  ".pre-commit-config.yaml",
   "AGENTS.md",
-  "README.md",
-  "bruno",
   "conftest.py",
   "docker",
   "docs",
-  "lychee.toml",
   "manage.py",
   "scripts",
   "templates",
