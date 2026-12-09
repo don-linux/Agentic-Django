@@ -242,7 +242,7 @@ python_files = [
 markers = [
   "http: an HTTP contract test under apps/*/tests/http/ or core/tests/http/ (marked by path in conftest.py)",
   "ninja: a test of Django Ninja under apps/*/tests/ninja/ or core/tests/ninja/ (marked by path in conftest.py)",
-  "valkey: needs a real Valkey at VALKEY_URL (core/tests/test_valkey_integration.py, core/tests/ninja/test_valkey_integration.py); deselect with -m \"not valkey\"",
+  "valkey: needs a real Valkey at VALKEY_URL (docs/development.md#pytest); deselect with -m \"not valkey\"",
 ]
 # Warnings are errors: fix deprecations instead of silencing them. A third-party
 # warning that cannot be fixed gets a narrow "ignore:" entry linking the issue.
