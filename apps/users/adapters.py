@@ -6,11 +6,13 @@ import smtplib
 import typing
 from typing import override
 
+from allauth.account import app_settings as account_settings
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
 from django.utils.crypto import get_random_string
 
 from apps.users.managers import UserManager
@@ -40,7 +42,12 @@ class AccountAdapter(DefaultAccountAdapter):
         # The key User.save() stores, for signup, adding an email and a password
         # reset. A password login does not call this: allauth's backend only
         # lowercases the address it looks up.
-        return UserManager.normalize_email(super().clean_email(email))
+        email = UserManager.normalize_email(super().clean_email(email))
+        # allauth saves a longer address cut to the column's length, 254 like
+        # the longest address SMTP delivers (RFC 5321, 4.5.3.1.3): the account and
+        # its code would go to an address nobody typed. Refused instead.
+        MaxLengthValidator(account_settings.EMAIL_MAX_LENGTH)(email)
+        return email
 
     @override
     def pre_authenticate(self, request: HttpRequest, **credentials: object) -> None:
