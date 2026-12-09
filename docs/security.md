@@ -181,7 +181,7 @@ Production enforces that order: it refuses a max-age of 0 or less, either flag b
 
 ## Exception reports
 
-Django's `SafeExceptionReporterFilter` already hides settings whose names contain `PASS`, `KEY`, `SECRET` or `TOKEN`, so every `VALKEY_*` value is covered. The template adds `BROKER`, because a broker URL embeds the Valkey password, and `DSN`, because `SENTRY_DSN` embeds the project's Sentry key.
+Django's `SafeExceptionReporterFilter` already hides settings whose names contain `PASS`, `KEY`, `SECRET` or `TOKEN`, so every `VALKEY_*` value is covered. The template adds `BROKER`, because a broker URL embeds the Valkey password, `DSN`, because `SENTRY_DSN` embeds the project's Sentry key, and an entry named exactly `username`, because the SMTP login in `MAILERS` is the server token for some providers (Postmark uses it as both username and password, [email.md](email.md#choosing-a-provider)); the name must match whole, so a setting such as `AXES_USERNAME_FORM_FIELD` stays readable. The request's cookies and headers (`X-Session-Token`, `Authorization`, the session cookie) are hidden by the same filter; `core/tests/test_error_report_email.py` sends a failing request through the error-report email and looks for them.
 
 ## Admin lockout
 
