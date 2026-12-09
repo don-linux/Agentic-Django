@@ -181,7 +181,7 @@ Only a superuser grants or removes privileges. For staff without `is_superuser`,
 
 ## Security events
 
-Account events go to the `apps.users.security` logger, one line each (`apps/users/signals.py`): `login`, `logout`, `signup`, `password_changed`, `password_set`, `password_reset`, `email_added`, `email_confirmed`, `email_changed` and `email_removed` at INFO; `reauthenticated` at INFO as well; `login_failed`, `login_rate_limited`, `admin_locked_out`, `permission_denied`, `email_verification_code_rejected` and `password_reset_code_rejected` at WARNING, the level an alert watches. A JSON line carries `security_event` and `user_id` next to the usual `request_id`:
+Account events go to the `apps.users.security` logger, one line each (`apps/users/signals.py`): `login`, `logout`, `signup`, `password_changed`, `password_set`, `password_reset`, `email_added`, `email_confirmed`, `email_changed` and `email_removed` at INFO; `reauthenticated` at INFO as well; `unverified_account_anonymized` at INFO, for an unused account that signed up with an address its owner then verified ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)); `login_failed`, `login_rate_limited`, `admin_locked_out`, `permission_denied`, `email_verification_code_rejected` and `password_reset_code_rejected` at WARNING, the level an alert watches. A JSON line carries `security_event` and `user_id` next to the usual `request_id`:
 
 ```json
 {"level": "WARNING", "logger": "apps.users.security", "message": "Security event login_failed for user 0196f0c8-5b8e-7c1a-9d2e-3f4a5b6c7d8e", "security_event": "login_failed", "user_id": "0196f0c8-5b8e-7c1a-9d2e-3f4a5b6c7d8e", "request_id": "..."}

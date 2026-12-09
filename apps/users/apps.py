@@ -15,3 +15,4 @@ class UsersConfig(AppConfig):
         # Django's signals docs say. See docs/security.md#security-events.
         import_module(f"{self.name}.signals").connect_receivers()
         import_module(f"{self.name}.notifications").connect_receivers()
+        import_module(f"{self.name}.email_claims").connect_receivers()

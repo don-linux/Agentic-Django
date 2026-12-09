@@ -62,6 +62,7 @@ SecurityEvent = Literal[
     "email_removed",
     "permission_denied",
     "reauthenticated",
+    "unverified_account_anonymized",
 ]
 
 # Failures are what an alert watches for; the rest is the audit trail.

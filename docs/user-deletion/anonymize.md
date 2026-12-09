@@ -2,7 +2,7 @@
 
 Irreversible: the personal data is erased and the row stays, so everything that points at the user keeps working. This is the recommended answer to an erasure request.
 
-An operator runs it with the user's public id, and confirms with the user's email:
+An operator runs it with the user's public id, and confirms with the user's email. It also runs by itself on an unused account that signed up with an address someone else then verified ([../auth/threat-model.md#squatted-addresses](../auth/threat-model.md#squatted-addresses)).
 
 ```bash
 python manage.py anonymize_user <public_id>                                # prompts for the email

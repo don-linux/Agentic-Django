@@ -115,6 +115,37 @@ def user_anonymize(*, user: User) -> User:
     return user
 
 
+@transaction.atomic
+def email_release_unverified_claims(*, email: str) -> list[User]:
+    """
+    Anonymize the unused accounts that signed up with `email`, just verified.
+
+    allauth lets several accounts hold an address unverified and only one verify
+    it, so once it is verified the others can never verify it, and with
+    mandatory verification an account that signed up with it cannot sign in.
+    One that never did, has no verified address and is not staff was made with
+    someone else's address: anonymizing it frees the address for its owner. An
+    account that was used keeps its row, and `EmailView` keeps refusing to make
+    the address primary elsewhere. Returns the anonymized users.
+    See docs/auth/threat-model.md#squatted-addresses.
+    """
+    claims = EmailAddress.objects.filter(
+        email__iexact=email, verified=False
+    ).select_related("user")
+    anonymized = []
+    for claim in claims:
+        user = claim.user
+        used = (
+            user.is_staff
+            or user.is_superuser
+            or user.last_login is not None
+            or EmailAddress.objects.filter(user=user, verified=True).exists()
+        )
+        if not used:
+            anonymized.append(user_anonymize(user=user))
+    return anonymized
+
+
 def anonymized_email(*, user: User) -> str:
     return f"deleted-{user.public_id}@{ANONYMIZED_EMAIL_DOMAIN}"
 
@@ -136,10 +167,12 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
             Authenticator.objects.filter(user=user).values_list("pk", flat=True)
         ),
     }
+    # One query for the three content types when the cache is cold.
+    content_types = ContentType.objects.get_for_models(*rows)
     about_user = Q()
     for model, pks in rows.items():
         about_user |= Q(
-            content_type=ContentType.objects.get_for_model(model),
+            content_type=content_types[model],
             object_id__in=[str(pk) for pk in pks],
         )
     LogEntry.objects.filter(about_user).update(object_repr=label)

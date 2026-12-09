@@ -107,6 +107,12 @@ allauth's enumeration prevention answers a signup with a taken address like a ne
 
 Email bombing: every signup with a taken address, reset request and resend sends an email. The caps per address (`confirm_email`, `reset_password`, and two resends per flow) hold one address to about 30 emails an hour, whatever the number of IPs (`ACCOUNT_RATE_LIMITS` in `config/settings/base.py`, merged with allauth's defaults). Lower them if that is still too many for your domain's reputation.
 
+## Squatted addresses
+
+Anyone can sign up with an address they do not own. With mandatory verification the account cannot sign in, but it holds the address: `User.email` is unique, so the owner, signed in with another address, can add and verify it but not make it primary (400 `email_taken`, [../api.md](../api.md)). allauth lets only one account verify an address (`ACCOUNT_UNIQUE_EMAIL`), so once the owner verifies it the other claim can never be verified.
+
+When an address is verified, by a code, a link or a password reset, `apps/users/email_claims.py` anonymizes every account that holds it unverified and was never used: no sign-in (`last_login` empty), no verified address, not staff or superuser (`email_release_unverified_claims` in `apps/users/services.py`, then [anonymize](../user-deletion/anonymize.md)). The address is free at once, and `unverified_account_anonymized` is logged for the anonymized account ([../security.md#security-events](../security.md#security-events)). An account that was used keeps its claim, and an operator decides. The owner of the address can also take the squatting account itself: signing up with the address sends "account already exists", and a password reset verifies the address and ends the squatter's sessions.
+
 ## Email change
 
 With a stolen session token alone, an attacker cannot change the account's addresses: adding, removing or promoting one asks for the password again ([../security.md#reauthentication](../security.md#reauthentication)). With the token and the password (a phished or reused password), the chain was: add an address the attacker owns, verify it, make it primary, remove the owner's. After that the attacker resets the password at will, and the owner received no email at all.
