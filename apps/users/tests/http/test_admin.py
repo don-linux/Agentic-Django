@@ -214,6 +214,22 @@ class TestUserDeactivationInAdmin:
         admin_user.refresh_from_db()
         assert admin_user.is_active is True
 
+    def test_a_superuser_is_told_only_their_own_account_was_skipped(
+        self, admin_client, admin_user, user: User
+    ) -> None:
+        response = admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {
+                "action": "deactivate_users",
+                "_selected_action": [admin_user.pk, user.pk],
+            },
+            follow=True,
+        )
+
+        messages = [str(m) for m in response.context["messages"]]
+        assert "Skipped your own account." in messages
+        assert "Deactivated 1 user(s)." in messages
+
     def test_reactivate_action(self, admin_client, user: User) -> None:
         User.objects.filter(pk=user.pk).update(is_active=False)
 

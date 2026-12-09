@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import Protocol
 from typing import override
 
 from django.contrib import admin
@@ -30,6 +32,27 @@ def _is_superuser(user: AbstractBaseUser | AnonymousUser) -> bool:
     # is_superuser lives on PermissionsMixin (and AnonymousUser), not on
     # AbstractBaseUser, so a type checker cannot see it on request.user.
     return isinstance(user, PermissionsMixin) and user.is_superuser
+
+
+class _UserService(Protocol):
+    def __call__(self, *, user: User) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _UserAction:
+    """A changelist action that calls a service once per selected user."""
+
+    service: _UserService
+    # Past tense, for the count: Deactivated 2 user(s).
+    done: str
+    # For the skip warning: only a superuser can deactivate staff.
+    verb: str
+    skip_self: bool = False
+
+
+_DEACTIVATE = _UserAction(user_deactivate, "Deactivated", "deactivate", skip_self=True)
+_REACTIVATE = _UserAction(user_reactivate, "Reactivated", "reactivate")
+_SIGN_OUT = _UserAction(user_sign_out, "Signed out", "sign out")
 
 
 @admin.register(User)
@@ -136,52 +159,42 @@ class UserAdmin(auth_admin.UserAdmin):
     # permissions: a staff user who may only view users must not run them.
     @admin.action(description="Deactivate selected users", permissions=["change"])
     def deactivate_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
-        others = queryset.exclude(pk=request.user.pk) if request.user.pk else queryset
-        if not _is_superuser(request.user):
-            others = others.exclude(is_staff=True).exclude(is_superuser=True)
-        count = 0
-        for user in others:
-            user_deactivate(user=user)
-            count += 1
-        if count < queryset.count():
-            self.message_user(
-                request,
-                "Skipped your own account and any staff account: only a superuser "
-                "can deactivate staff.",
-                messages.WARNING,
-            )
-        self.message_user(request, f"Deactivated {count} user(s).", messages.SUCCESS)
+        self._run_on_users(request, queryset, _DEACTIVATE)
 
     @admin.action(description="Reactivate selected users", permissions=["change"])
     def reactivate_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
-        others = queryset
-        if not _is_superuser(request.user):
-            others = others.exclude(is_staff=True).exclude(is_superuser=True)
-        count = 0
-        for user in others:
-            user_reactivate(user=user)
-            count += 1
-        if count < queryset.count():
-            self.message_user(
-                request,
-                "Skipped any staff account: only a superuser can reactivate staff.",
-                messages.WARNING,
-            )
-        self.message_user(request, f"Reactivated {count} user(s).", messages.SUCCESS)
+        self._run_on_users(request, queryset, _REACTIVATE)
 
     @admin.action(description="Sign out selected users", permissions=["change"])
     def sign_out_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
+        self._run_on_users(request, queryset, _SIGN_OUT)
+
+    def _run_on_users(
+        self, request: HttpRequest, queryset: QuerySet[User], action: _UserAction
+    ) -> None:
+        """
+        Run `action` on each selected user the admin may act on.
+
+        Only a superuser acts on staff; an action with `skip_self` never runs on
+        the admin's own account. The admin is told what was skipped and why.
+        """
+        superuser = _is_superuser(request.user)
         targets = queryset
-        if not _is_superuser(request.user):
+        if action.skip_self and request.user.pk is not None:
+            targets = targets.exclude(pk=request.user.pk)
+        if not superuser:
             targets = targets.exclude(is_staff=True).exclude(is_superuser=True)
         count = 0
         for user in targets:
-            user_sign_out(user=user)
+            action.service(user=user)
             count += 1
         if count < queryset.count():
+            skipped = ["your own account"] if action.skip_self else []
+            reason = ""
+            if not superuser:
+                skipped.append("any staff account")
+                reason = f": only a superuser can {action.verb} staff"
             self.message_user(
-                request,
-                "Skipped any staff account: only a superuser can sign out staff.",
-                messages.WARNING,
+                request, f"Skipped {' and '.join(skipped)}{reason}.", messages.WARNING
             )
-        self.message_user(request, f"Signed out {count} user(s).", messages.SUCCESS)
+        self.message_user(request, f"{action.done} {count} user(s).", messages.SUCCESS)
