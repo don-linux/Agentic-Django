@@ -385,6 +385,11 @@ MIDDLEWARE = [
     "axes.middleware.AxesMiddleware",
 ]
 
+# WhiteNoise sends Access-Control-Allow-Origin: * on every static file unless told
+# not to. Only the admin and Swagger load these files, from this origin, so no
+# other site has a reason to read them: CORS_ALLOWED_ORIGINS is the one list of
+# origins that may read this host (docs/security.md#content-security-policy).
+WHITENOISE_ALLOW_ALL_ORIGINS = False
 STATIC_ROOT = str(BASE_DIR / "staticfiles")
 STATIC_URL = "/static/"
 
