@@ -39,6 +39,8 @@ class TestUserAdmin:
         assert by_name.status_code == HTTPStatus.OK
         assert alice.email.encode() in by_name.content
         assert bob.email.encode() not in by_name.content
+        # No COUNT(*) of the whole table beside the search's own.
+        assert by_name.context["cl"].full_result_count is None
 
         by_email = admin_client.get(url, data={"q": "bob-search@example.com"})
         assert by_email.status_code == HTTPStatus.OK
@@ -264,6 +266,28 @@ class TestUserDeactivationInAdmin:
             user.refresh_from_db()
             assert user.is_active is True
         assert _messages(response) == [(messages.SUCCESS, "Reactivated 3 user(s).")]
+
+    def test_sign_out_action_signs_out_the_admin_too(self, client) -> None:
+        # Unlike deactivating, signing oneself out everywhere is allowed.
+        superuser = UserFactory.create(
+            email="self-sign-out@example.com",
+            password=PASSWORD,
+            is_staff=True,
+            is_superuser=True,
+        )
+        client.post(
+            reverse("admin:login"),
+            {"username": superuser.email, "password": PASSWORD},
+        )
+        changelist = reverse("admin:users_user_changelist")
+        assert client.get(changelist).status_code == HTTPStatus.OK
+
+        client.post(
+            changelist,
+            {"action": "sign_out_users", "_selected_action": [superuser.pk]},
+        )
+
+        assert client.get(changelist).status_code == HTTPStatus.FOUND
 
     def test_reactivate_action(self, admin_client, user: User) -> None:
         User.objects.filter(pk=user.pk).update(is_active=False)
