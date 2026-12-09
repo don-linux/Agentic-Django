@@ -2,7 +2,7 @@
 
 What in the template answers each item of the [OWASP Top 10:2025](https://owasp.org/Top10/2025/) and of the [OWASP API Security Top 10:2023](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), and the tests that prove it. "Covered" means the template ships the control; "project" means the risk comes with code the template does not ship, and the line says where to start. Audited in December 2026 against Django 6.1, Django Ninja 1.8, django-allauth 65.23 and django-axes 9.1.
 
-The OWASP Application Security Verification Standard, requirement by requirement: [asvs.md](asvs.md).
+The OWASP Application Security Verification Standard, requirement by requirement: [asvs.md](asvs.md). The threats to the account flows: [auth/threat-model.md](auth/threat-model.md). A dynamic scan of the running stack: [zap.md](zap.md).
 
 ## Top 10:2025
 

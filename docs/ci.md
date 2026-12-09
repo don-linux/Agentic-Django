@@ -17,7 +17,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 
 A new push to a pull request cancels the run still in progress for it. On `main`, a run in progress always finishes, and of the pushes waiting behind it only the newest runs. Every checkout drops the GitHub token after cloning (`persist-credentials: false`), and multi-line steps run under `set -euo pipefail`.
 
-[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)) and keeps their SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)). [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) publishes a signed image on a version tag, only once the repository opts in ([supply-chain.md#publishing](supply-chain.md#publishing)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)). [`.github/workflows/mutmut.yml`](../.github/workflows/mutmut.yml) runs mutation testing, only when started by hand ([Mutation testing](#mutation-testing)).
+[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)) and keeps their SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)). [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) publishes a signed image on a version tag, only once the repository opts in ([supply-chain.md#publishing](supply-chain.md#publishing)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)). [`.github/workflows/mutmut.yml`](../.github/workflows/mutmut.yml) runs mutation testing, only when started by hand ([Mutation testing](#mutation-testing)). [`.github/workflows/zap.yml`](../.github/workflows/zap.yml) scans the production stack with OWASP ZAP every Wednesday and when started by hand ([ZAP](#zap)).
 
 ### Lint
 
@@ -154,3 +154,7 @@ Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in 
 ## Image pins
 
 Each Dockerfile builds every stage on its first `FROM`, the only one Dependabot updates ([deploy.md#image](deploy.md#image)). The service images in `ci.yml` (Postgres and Valkey) must match both compose files: Dependabot does not update service images in workflows, so push the same tag for `ci.yml` to the branch of a Dependabot pull request that bumps the Postgres or Valkey image. Nothing fails when they differ.
+
+## ZAP
+
+`.github/workflows/zap.yml` runs `docker/zap/scan.sh`: the production stack behind the nginx sample, scanned by OWASP ZAP ([zap.md](zap.md)). It runs every Wednesday at 14:00 UTC (08:00 in Mexico City) and on `workflow_dispatch`, and not on pull requests or pushes: it builds the image and runs about half an hour of scans, so it would add that time to every pull request. It has `contents: read` and drops the GitHub token after checkout. The job fails when a scan reports an alert that [`.zap/rules.tsv`](../.zap/rules.tsv) does not document; the text reports are printed in the job log.
