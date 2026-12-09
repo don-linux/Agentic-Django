@@ -244,7 +244,7 @@ Size the containers from the server's RAM before going live, and set `vm.overcom
 
 ## Slow queries
 
-Tests catch N+1 queries on small data, not a missing index on real data. The production PostgreSQL finds those: it loads `pg_stat_statements` and logs every statement slower than `POSTGRES_LOG_MIN_DURATION_MS` (500 ms; `-1` turns the log off). Size its memory in `docker/prod/.env`: `POSTGRES_SHARED_BUFFERS` about 25% of the RAM, `POSTGRES_EFFECTIVE_CACHE_SIZE` about 50 to 75%, and a small `POSTGRES_WORK_MEM`, which applies to every sort or hash step of every query.
+Tests catch N+1 queries on small data, not a missing index on real data. The production PostgreSQL finds those: it loads `pg_stat_statements` and logs every statement slower than `POSTGRES_LOG_MIN_DURATION_MS` (500 ms; `-1` turns the log off). Size its memory in `docker/prod/.env`: `POSTGRES_SHARED_BUFFERS` about 25% of the RAM, `POSTGRES_EFFECTIVE_CACHE_SIZE` about 50 to 75%, and a small `POSTGRES_WORK_MEM`, which applies to every sort or hash step of every query. Raise `DOCKER_PROD_POSTGRES_MEM_LIMIT` (1g) with `POSTGRES_SHARED_BUFFERS` ([deploy.md#capacity](deploy.md#capacity)).
 
 Create the extension once, then list the ten statements that took the most total time:
 

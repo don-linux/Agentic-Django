@@ -177,10 +177,33 @@ def test_django_image_runs_without_capabilities_on_a_read_only_filesystem(
     assert "mem_limit" in service
 
 
-def test_postgres_cannot_gain_privileges(production: dict[str, Any]) -> None:
-    # Postgres keeps its capabilities: its entrypoint chowns the data directory
-    # and drops to the postgres user.
-    assert production["postgres_db"]["security_opt"] == ["no-new-privileges:true"]
+def test_postgres_runs_without_capabilities_on_a_read_only_filesystem(
+    production: dict[str, Any],
+) -> None:
+    postgres = production["postgres_db"]
+
+    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
+    assert postgres["user"] == "70:70"
+    assert postgres["security_opt"] == ["no-new-privileges:true"]
+    assert postgres["cap_drop"] == ["ALL"]
+    assert postgres["read_only"] is True
+    # Docker reads 0 and -1 as "no limit".
+    assert postgres["pids_limit"] > 0
+    assert "mem_limit" in postgres
+
+
+def test_postgres_can_still_write_its_data_and_its_socket(
+    production: dict[str, Any],
+) -> None:
+    # Without a socket directory its user can write to, the server never starts.
+    postgres = production["postgres_db"]
+    uid, gid = postgres["user"].split(":")
+    tmpfs = dict(entry.partition(":")[::2] for entry in postgres["tmpfs"])
+
+    assert postgres["volumes"] == ["postgres_db_data:/var/lib/postgresql"]
+    options = tmpfs["/var/run/postgresql"].split(",")
+    assert f"uid={uid}" in options
+    assert f"gid={gid}" in options
 
 
 def test_valkey_can_still_write_its_data_and_its_config(

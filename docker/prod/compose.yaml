@@ -189,10 +189,28 @@ services:
   postgres_db:
     # Pinned by tag and digest; Dependabot updates both.
     image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    # The image's postgres user (uid 70 on Alpine) from the start, so the
+    # entrypoint needs no capabilities: as root it would chown the data directory
+    # and drop privileges itself. It initializes an empty volume and starts on one
+    # that a root start initialized. See docs/ARCHITECTURE.md#deployment.
+    user: "70:70"
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    # It writes only to the data volume, its socket directory and /tmp.
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:size=1m,mode=2777,uid=70,gid=70
+      - /tmp:size=64m,mode=1777
     # Docker's 64 MB default is too small for parallel queries.
     shm_size: 256mb
+    # One process per connection (max_connections is 100) plus the background
+    # and parallel workers.
+    pids_limit: 256
+    # Above POSTGRES_SHARED_BUFFERS, the /dev/shm above and work_mem per
+    # connection: raise it with POSTGRES_SHARED_BUFFERS (docs/deploy.md#capacity).
+    mem_limit: "${DOCKER_PROD_POSTGRES_MEM_LIMIT:-1g}"
     # pg_stat_statements and the slow-query log, with memory sized from the environment
     # (docs/NEXT-STEPS.md, "Slow queries"). The image's entrypoint still runs first.
     command:

@@ -65,6 +65,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `POSTGRES_SHARED_BUFFERS` | No | `128MB` | About 25% of the server's RAM. |
 | `POSTGRES_EFFECTIVE_CACHE_SIZE` | No | `512MB` | About 50 to 75% of the server's RAM. |
 | `POSTGRES_WORK_MEM` | No | `4MB` | Memory per sort or hash step of each query. |
+| `DOCKER_PROD_POSTGRES_MEM_LIMIT` | No | `1g` | Memory limit of the PostgreSQL container; keep it above `POSTGRES_SHARED_BUFFERS` plus the 256 MB `/dev/shm` and `POSTGRES_WORK_MEM` per connection. |
 | `DJANGO_MIGRATE_ON_START` | No | `true` | Apply migrations when django starts; `false` with more than one replica ([deploy.md#migrate](../deploy.md#migrate)). |
 
 ### Valkey
