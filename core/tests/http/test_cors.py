@@ -13,13 +13,8 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.http import HttpResponse
-from django.test import RequestFactory
-from django.utils.module_loading import import_string
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from django.test import Client
     from pytest_django.fixtures import Settings
 
@@ -69,21 +64,15 @@ def test_an_unknown_origin_gets_no_cors_headers(user_client: Client) -> None:
 
 
 @pytest.mark.django_db
-def test_static_files_are_not_readable_from_any_origin(
-    settings: Settings, tmp_path: Path
+def test_static_files_are_served_but_not_readable_from_any_origin(
+    settings: Settings, client: Client
 ) -> None:
-    # WhiteNoise's default would answer Access-Control-Allow-Origin: *. It reads
-    # STATIC_ROOT and its settings when it is built, so build one over a folder
-    # (WhiteNoise ships no type information, hence import_string).
-    (tmp_path / "app.css").write_text("body {}")
-    settings.STATIC_ROOT = str(tmp_path)
-    whitenoise = import_string("whitenoise.middleware.WhiteNoiseMiddleware")
-    middleware = whitenoise(lambda _request: HttpResponse(status=404))
+    # WhiteNoise's default would answer Access-Control-Allow-Origin: *. The tests
+    # run without collectstatic, so WhiteNoise finds the admin's files in the apps.
+    settings.WHITENOISE_USE_FINDERS = True
 
-    response = middleware(
-        RequestFactory().get(
-            "/static/app.css", headers={"Origin": "https://other.example.com"}
-        )
+    response = client.get(
+        "/static/admin/css/base.css", headers={"Origin": "https://other.example.com"}
     )
 
     with closing(response):
