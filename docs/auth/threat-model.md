@@ -83,13 +83,21 @@ allauth's app client keeps the session in an `X-Session-Token` header, not a coo
 Where the client stores it:
 
 - A mobile or desktop app: the platform's protected store (Keychain on iOS and macOS, Keystore-backed storage on Android, the OS credential store on desktop). Not plain preferences, files or `AsyncStorage`.
-- A single-page app in a browser: memory, or `sessionStorage` at most. Never `localStorage`: any script on the page reads it, so one XSS steals the session, and it outlives the tab ([OWASP: HTML5 Web Storage](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#html5-web-storage-api)). Since the token is readable by JavaScript, the frontend's own XSS defenses (a strict CSP, no `innerHTML` with user data) are what protect it. A browser frontend that should not hold the token at all needs allauth's browser client, which uses an `HttpOnly` cookie and CSRF; the template does not mount it ([ARCHITECTURE.md#authentication](../ARCHITECTURE.md#authentication)).
+- A single-page app in a browser: memory, or `sessionStorage` at most. Never `localStorage`: any script on the page reads it, so one XSS steals the session, and it outlives the tab ([OWASP: HTML5 Web Storage](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#html5-web-storage-api)). Since the token is readable by JavaScript, the frontend's own XSS defenses (a strict CSP, no `innerHTML` with user data) are what protect it. A browser frontend that should not hold the token at all needs allauth's browser client, which uses an `HttpOnly` cookie and CSRF; the template does not mount it ([A browser client](#a-browser-client)).
 
 Lifetime, rotation and revocation:
 
 - A session ends after `SESSION_COOKIE_AGE` (7 days) without a request, or `SESSION_ABSOLUTE_AGE` (14 days) after the login however active it is ([../security.md#session-lifetime](../security.md#session-lifetime)). A stolen token therefore stops working two weeks after the login at the latest, sooner if nobody uses it for a week.
 - The token changes at every authentication: signup verification, login and a password change hand out a new one ([Session fixation](#session-fixation)). Reauthentication keeps it: it only opens a 300-second window for email changes, for the client that already holds the token.
 - Logout, a password change or reset, deactivation and a `SECRET_KEY` rotation without fallback end sessions on the server ([../security.md#rotating-secret_key](../security.md#rotating-secret_key)).
+
+### A browser client
+
+The template does not mount allauth's browser client because what it needs depends on where the frontend is served, which the template does not know. Mounting it (`HEADLESS_CLIENTS = ("browser", "app")`) also needs:
+
+- **The frontend and the API on one site.** The session is a cookie, so allauth asks for one domain with path routing, or subdomains that share the session cookie's domain (`SESSION_COOKIE_DOMAIN`, `CSRF_COOKIE_DOMAIN`) ([allauth: browser usage](https://docs.allauth.org/en/latest/headless/openapi-specification/#section/Browser-Usage)). A cookie with a `Domain` cannot keep the `__Host-` prefix production gives it ([MDN: cookie prefixes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#cookie_prefixes)), so subdomain routing gives up the prefix; one domain keeps it.
+- **A CSRF cookie the frontend can read.** The frontend sends the token from the cookie, as allauth's React example does, so `CSRF_COOKIE_HTTPONLY` goes back to Django's default, `False`; Django notes the flag adds no protection ([Django: CSRF_COOKIE_HTTPONLY](https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-httponly)). The frontend's origin goes in `DJANGO_CSRF_TRUSTED_ORIGINS`, and `CORS_ALLOW_CREDENTIALS = True` if it is another origin.
+- **The session cookie on `/api/v1/` for every user.** `cookieAuth` accepts only staff today ([../api.md#permissions-and-public-endpoints](../api.md#permissions-and-public-endpoints)); with Ninja's CSRF check it would serve any user, which changes the contract's security scheme and [ADR 0002](../decisions/0002-accounts-through-allauth-headless.md).
 
 ## Session fixation
 
