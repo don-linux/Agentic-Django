@@ -418,10 +418,12 @@ TEMPLATES = [
         "DIRS": [str(BASE_DIR / "templates")],
         "APP_DIRS": True,
         "OPTIONS": {
-            # Only what Django admin needs (admin.W411, E402, E404): this is a JSON API,
+            # Only what Django admin needs (admin.W411, E402, E404, and csp for the
+            # nonce of SECURE_CSP's style-src, security.W027): this is a JSON API,
             # and Swagger builds its own context.
             "context_processors": [
                 "django.template.context_processors.request",
+                "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -618,13 +620,14 @@ CORS_EXPOSE_HEADERS = (
     "Retry-After",
 )
 
-# For the admin and Swagger UI, which run with staff sessions; styles allow
-# 'unsafe-inline' for the admin's style attributes, scripts never do.
+# For the admin and Swagger UI, which run with staff sessions. Neither allows
+# inline code: the admin's templates put the request's nonce on their <link> and
+# <style> tags (Django 6.1), and a style attribute is refused.
 # See docs/security.md#content-security-policy.
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF],
-    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "style-src": [CSP.SELF, CSP.NONCE],
     "img-src": [CSP.SELF, "data:"],
     "object-src": [CSP.NONE],
     "base-uri": [CSP.NONE],
