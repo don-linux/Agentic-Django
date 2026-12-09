@@ -27,6 +27,7 @@ from .env import read_env
 from .env import required
 from .guards import assert_production_argon2
 from .guards import assert_production_celery
+from .guards import assert_production_database_tls
 from .guards import assert_production_email
 from .guards import assert_production_hosts
 from .guards import assert_production_hsts
@@ -254,6 +255,9 @@ assert_production_secrets(
     secret_key_fallbacks=SECRET_KEY_FALLBACKS,
     admin_url=ADMIN_URL,
     db_password=_db_password,
+)
+assert_production_database_tls(
+    sslmode=DATABASES["default"].get("OPTIONS", {}).get("sslmode"),
 )
 assert_production_hosts(
     allowed_hosts=ALLOWED_HOSTS,

@@ -51,6 +51,8 @@ services:
 
 Drop the lines of the service that stays bundled, and its `depends_on` entry comes back. Compose still reads the bundled services' variables, so keep `POSTGRES_DB`, `POSTGRES_USER`, a strong `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` set; Django reads the password of a managed Valkey from `VALKEY_PASSWORD` too. Check the result with `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.override.yaml config --services`.
 
+Over a network, encrypt and verify both connections. For PostgreSQL end `DATABASE_URL` with `?sslmode=verify-full`, and add `&sslrootcert=system` when the provider's certificate comes from a public CA (or point `sslrootcert` at the provider's CA file mounted in the container). Production refuses `sslmode` `allow`, `prefer`, `require` and `verify-ca`: they encrypt without checking that the certificate belongs to the host, so anyone on the path could stand in for the database ([libpq: SSL support](https://www.postgresql.org/docs/current/libpq-ssl.html#LIBPQ-SSL-PROTECTION)). With no `sslmode` at all libpq uses `prefer`, which is fine only on a private network. For Valkey use `rediss://` with `ssl_cert_reqs=required` ([security.md#valkey-access](security.md#valkey-access)).
+
 ### PgBouncer
 
 Behind PgBouncer, or another pooler, in transaction mode, a connection is lent for one transaction, and the next one may get another server connection:

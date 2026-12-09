@@ -54,6 +54,9 @@ HSTS_PRELOAD_MIN_SECONDS = 31_536_000
 ARGON2_MINIMUMS = ((47_104, 1), (19_456, 2), (12_288, 3), (9_216, 4), (7_168, 5))
 # argon2-cffi refuses less memory than 8 KiB per lane, at the first hash.
 ARGON2_KIB_PER_LANE = 8
+# libpq sslmode values that encrypt, or may, without checking the server's
+# certificate and host name: anyone on the path can stand in for the server.
+UNVERIFIED_SSLMODES = frozenset({"allow", "prefer", "require", "verify-ca"})
 
 
 def contains_placeholder(value: str) -> bool:
@@ -317,6 +320,23 @@ def assert_production_valkey(
         problems.append(
             "VALKEY_CACHE_DB and VALKEY_BROKER_DB must differ: the cache and the "
             "task broker never share a database.",
+        )
+    _raise_if_any(problems)
+
+
+def assert_production_database_tls(*, sslmode: object) -> None:
+    """
+    Raise ImproperlyConfigured if DATABASE_URL asks for TLS that would not verify
+    the server: sslmode must be verify-full, or disable on a private network.
+
+    The same rule as a rediss:// Valkey URL.
+    See docs/deploy.md#managed-postgresql-or-valkey.
+    """
+    problems = []
+    if sslmode in UNVERIFIED_SSLMODES:
+        problems.append(
+            "DATABASE_URL sets an sslmode that does not verify the server: use "
+            "sslmode=verify-full (with sslrootcert=system for a public CA).",
         )
     _raise_if_any(problems)
 

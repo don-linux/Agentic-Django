@@ -54,7 +54,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `POSTGRES_DB` | Yes | | Database name; Compose stops when it is unset or empty. |
 | `POSTGRES_USER` | Yes | | Database role. |
 | `POSTGRES_PASSWORD` | Yes | | The role's password; never empty. |
-| `DATABASE_URL` | No | | A full database URL instead of the `POSTGRES_*` values, for a database outside this compose file ([deploy.md#managed-postgresql-or-valkey](../deploy.md#managed-postgresql-or-valkey)). |
+| `DATABASE_URL` | No | | A full database URL instead of the `POSTGRES_*` values, for a database outside this compose file; over a network end it with `?sslmode=verify-full` ([deploy.md#managed-postgresql-or-valkey](../deploy.md#managed-postgresql-or-valkey)). |
 | `CONN_MAX_AGE` | No | `60` | Seconds a connection is reused; `0` opens one per request. |
 | `CONN_HEALTH_CHECKS` | No | `True` | Check a reused connection first, so a Postgres restart does not fail requests. |
 | `POSTGRES_CONNECT_TIMEOUT` | No | `5` | Seconds to wait for a connection (`/health/` then answers 503). |
