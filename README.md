@@ -14,8 +14,20 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 - **Gunicorn** and **WhiteNoise** in production
 - **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, and Mailpit) and production (the same stack without Mailpit; TLS stays on a host proxy). An optional Dev Container uses the dev compose file
 - A **Bruno** collection for the API (request names in Spanish)
-- **GitHub Actions** CI: secrets scan, lint, tests, production image, and a dependency audit
+- **GitHub Actions** CI: secrets scan, lint, link check, API contract, tests, production image, production-stack smoke test, Bruno smoke, and a dependency audit; ZAP, mutation testing and image publishing run on their own ([docs/ci.md](docs/ci.md))
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
+
+## Run it
+
+With Docker Compose installed, from a fresh clone:
+
+```bash
+cp .env.example .env
+cp docker/dev/.env.example docker/dev/.env
+docker compose -f docker/dev/compose.yaml up --build
+```
+
+When the stack is healthy, <http://localhost:8000/health/> answers `ok` and Mailpit shows the emails at <http://localhost:8025>. The demo users, the checks and the setup without Docker are in [docs/development.md](docs/development.md).
 
 ## Start here
 
