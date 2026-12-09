@@ -3,6 +3,7 @@ from http import HTTPStatus
 import pytest
 from allauth.account.models import EmailAddress
 from django.contrib import admin
+from django.contrib import messages
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.test import RequestFactory
@@ -19,6 +20,10 @@ from core.tests.credentials import PASSWORD
 pytestmark = pytest.mark.django_db
 
 SESSION_URL = "/_allauth/app/v1/auth/session"
+
+
+def _messages(response) -> list[tuple[int, str]]:
+    return [(m.level, str(m)) for m in response.context["messages"]]
 
 
 class TestUserAdmin:
@@ -226,9 +231,32 @@ class TestUserDeactivationInAdmin:
             follow=True,
         )
 
-        messages = [str(m) for m in response.context["messages"]]
-        assert "Skipped your own account." in messages
-        assert "Deactivated 1 user(s)." in messages
+        assert _messages(response) == [
+            (messages.WARNING, "Skipped your own account."),
+            (messages.SUCCESS, "Deactivated 1 user(s)."),
+        ]
+
+    def test_an_action_without_skip_self_runs_on_the_admins_own_account(
+        self, admin_client, admin_user
+    ) -> None:
+        inactive = [
+            UserFactory.create(email=f"inactive-{n}@example.com", is_active=False)
+            for n in range(2)
+        ]
+
+        response = admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {
+                "action": "reactivate_users",
+                "_selected_action": [admin_user.pk, *(u.pk for u in inactive)],
+            },
+            follow=True,
+        )
+
+        for user in inactive:
+            user.refresh_from_db()
+            assert user.is_active is True
+        assert _messages(response) == [(messages.SUCCESS, "Reactivated 3 user(s).")]
 
     def test_reactivate_action(self, admin_client, user: User) -> None:
         User.objects.filter(pk=user.pk).update(is_active=False)
@@ -450,8 +478,16 @@ class TestStaffWithoutSuperuser:
         assert superuser.is_active is True
         assert other_staff.is_active is True
         assert regular.is_active is False
-        messages = [str(m) for m in response.context["messages"]]
-        assert any("only a superuser can deactivate staff" in m for m in messages)
+        assert _messages(response) == [
+            (
+                messages.WARNING,
+                (
+                    "Skipped your own account and any staff account: only a"
+                    " superuser can deactivate staff."
+                ),
+            ),
+            (messages.SUCCESS, "Deactivated 1 user(s)."),
+        ]
 
     def test_reactivate_skips_privileged_users(self, client) -> None:
         staff = _staff_with_change_user("staff-reactivate@example.com")
@@ -464,6 +500,13 @@ class TestStaffWithoutSuperuser:
         other_staff = UserFactory.create(
             email="inactive-staff@example.com", is_staff=True, is_active=False
         )
+        # A superuser that is not staff cannot sign in to the admin, but is still
+        # one only a superuser may act on.
+        root_not_staff = UserFactory.create(
+            email="inactive-root-not-staff@example.com",
+            is_superuser=True,
+            is_active=False,
+        )
         regular = UserFactory.create(
             email="inactive-regular@example.com", is_active=False
         )
@@ -473,19 +516,29 @@ class TestStaffWithoutSuperuser:
             reverse("admin:users_user_changelist"),
             {
                 "action": "reactivate_users",
-                "_selected_action": [superuser.pk, other_staff.pk, regular.pk],
+                "_selected_action": [
+                    superuser.pk,
+                    other_staff.pk,
+                    root_not_staff.pk,
+                    regular.pk,
+                ],
             },
             follow=True,
         )
 
-        for user in (superuser, other_staff, regular):
+        for user in (superuser, other_staff, root_not_staff, regular):
             user.refresh_from_db()
         assert superuser.is_active is False
         assert other_staff.is_active is False
+        assert root_not_staff.is_active is False
         assert regular.is_active is True
-        messages = [str(m) for m in response.context["messages"]]
-        assert any("only a superuser can reactivate staff" in m for m in messages)
-        assert "Reactivated 1 user(s)." in messages
+        assert _messages(response) == [
+            (
+                messages.WARNING,
+                "Skipped any staff account: only a superuser can reactivate staff.",
+            ),
+            (messages.SUCCESS, "Reactivated 1 user(s)."),
+        ]
 
     def test_a_superuser_keeps_every_field(self, admin_client) -> None:
         target = UserFactory.create(email="target-super@example.com")
@@ -547,5 +600,7 @@ class TestAdminActiveFlag:
 
         admin_user.refresh_from_db()
         assert admin_user.is_active is True
-        messages = [str(m) for m in response.context["messages"]]
-        assert "You cannot deactivate your own account." in messages
+        assert (
+            messages.WARNING,
+            "You cannot deactivate your own account.",
+        ) in _messages(response)
