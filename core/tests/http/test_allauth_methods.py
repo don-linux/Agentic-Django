@@ -12,8 +12,12 @@ from http import HTTPStatus
 from typing import Any
 
 import pytest
+from django.http import HttpRequest
+from django.http import HttpResponse
 from django.test import Client
+from django.urls import path
 
+from config.urls import urlpatterns as project_urlpatterns
 from core.tests.accounts import LOGIN_URL
 from core.tests.accounts import session_token
 from core.tests.accounts import verified_user
@@ -23,6 +27,15 @@ pytestmark = pytest.mark.django_db
 
 PHONE_URL = "/_allauth/app/v1/account/phone"
 WRONG_PASSWORD = "Wrong-H0rse-Battery"
+CUSTOM_URL = "/_allauth/custom/"
+
+
+def _function_view(request: HttpRequest) -> HttpResponse:
+    return HttpResponse(request.method)
+
+
+# The project's routes plus a function view under /_allauth/, as a project may add.
+urlpatterns = [path("_allauth/custom/", _function_view), *project_urlpatterns]
 
 
 def _session(*, authenticated: bool) -> dict[str, str]:
@@ -112,3 +125,11 @@ def test_an_unknown_allauth_path_is_still_404() -> None:
     response = Client().put("/_allauth/app/v1/auth/nothing", {})
 
     assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.urls(__name__)
+def test_a_function_view_under_allauth_keeps_its_own_method_checks() -> None:
+    response = Client().put(CUSTOM_URL)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.content == b"PUT"
