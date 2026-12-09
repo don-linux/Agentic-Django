@@ -66,7 +66,9 @@ class Command(BaseCommand):
             typed = input("Type the user's email to erase their personal data: ")
         else:
             typed = options["confirm"]
-        if typed.strip() != user.email:
+        # Compared as the address is stored: an operator may paste it from a
+        # message in another case, or with spaces around it.
+        if User.objects.normalize_email(typed) != user.email:
             msg = "The confirmation does not match the user's email; nothing changed."
             raise CommandError(msg)
         user_anonymize(user=user)

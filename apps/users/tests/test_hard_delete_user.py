@@ -135,7 +135,15 @@ def test_rows_added_after_the_preview_stop_the_delete() -> None:
     }
 
 
-@pytest.mark.parametrize(("typed", "deleted"), [(EMAIL, True)])
+@pytest.mark.parametrize(
+    ("typed", "deleted"),
+    [
+        (EMAIL, True),
+        # As the address is stored: the case and the spaces do not count.
+        (f"  {EMAIL.title()} ", True),
+        ("someone@example.com", False),
+    ],
+)
 def test_interactive_confirmation(typed: str, *, deleted: bool) -> None:
     user = _user_with_history()
 
