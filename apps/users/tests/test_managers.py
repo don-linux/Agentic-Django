@@ -27,7 +27,7 @@ class TestUserManager:
 
     @pytest.mark.parametrize("bad_email", [""])
     def test_create_user_rejects_empty_email(self, bad_email: str) -> None:
-        with pytest.raises(ValueError, match="The given email must be set"):
+        with pytest.raises(ValueError, match=r"^The given email must be set$"):
             User.objects.create_user(email=bad_email, password=PASSWORD)
 
     def test_create_user_honors_extra_fields(self) -> None:
@@ -54,13 +54,15 @@ class TestUserManager:
         assert not hasattr(user, "username")
 
     def test_create_superuser_validates_flags_and_rejects_username(self) -> None:
-        with pytest.raises(ValueError, match="is_staff=True"):
+        with pytest.raises(ValueError, match=r"^Superuser must have is_staff=True\.$"):
             User.objects.create_superuser(
                 email="nostaff@example.com",
                 password=PASSWORD,
                 is_staff=False,
             )
-        with pytest.raises(ValueError, match="is_superuser=True"):
+        with pytest.raises(
+            ValueError, match=r"^Superuser must have is_superuser=True\.$"
+        ):
             User.objects.create_superuser(
                 email="nosuper@example.com",
                 password=PASSWORD,
