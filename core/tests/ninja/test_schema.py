@@ -104,6 +104,15 @@ def test_the_schema_refuses_an_accept_it_cannot_produce(
         assert response.json() == NOT_ACCEPTABLE
 
 
+@pytest.mark.parametrize("route", [SCHEMA, DOCS])
+def test_the_route_allows_get_head_and_options_only(client: Client, route: str) -> None:
+    # Ninja's views are not in the OpenAPI document: their one operation is
+    # spelled out for ApiContractMiddleware (core.api.negotiation._DOCS_ROUTES).
+    url = reverse(route)
+    assert client.options(url)["Allow"] == "GET, HEAD, OPTIONS"
+    assert client.patch(url)["Allow"] == "GET, HEAD, OPTIONS"
+
+
 @pytest.mark.django_db
 def test_the_docs_page_refuses_an_accept_it_cannot_produce(
     client: Client, user_client: Client, admin_client: Client
@@ -120,7 +129,7 @@ def test_the_docs_page_refuses_an_accept_it_cannot_produce(
 @pytest.mark.django_db
 def test_the_schema_is_the_committed_contract_as_json(admin_client: Client) -> None:
     # Ninja's openapi_json view: the same document as docs/openapi.json.
-    response = admin_client.get(reverse(SCHEMA))
+    response = admin_client.get(reverse(SCHEMA), headers={"Accept": "application/json"})
     committed = Path(settings.BASE_DIR, "docs", "openapi.json").read_text()
     assert response.status_code == HTTPStatus.OK
     assert response["Content-Type"] == "application/json"

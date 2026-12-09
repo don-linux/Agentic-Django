@@ -79,6 +79,7 @@ ACCEPTED: list[tuple[str | None, str]] = [
     ("application/json;q=1", JSON),
     # Not a qvalue, so not a zero weight: only a well-formed 0 refuses.
     ("application/json;q=X0", JSON),
+    ("application/json;q=0.0000", JSON),
     ("application/xml;q=0, */*", JSON),
     ("application/yaml;q=0, application/json", JSON),
     ("text/*;q=0, */*", JSON),
