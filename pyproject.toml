@@ -310,6 +310,9 @@ missing-type-argument = "error"
 
 [tool.mypy]
 python_version = "3.14"
+# `mypy .` skips what Git ignores: the mutants/ copy of the source that
+# scripts/check.sh mutmut leaves would be a second "apps" package.
+exclude_gitignore = true
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
