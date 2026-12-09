@@ -26,6 +26,35 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 
 The guards in `config/settings/guards.py` import without any production variable, so tests can call them directly, and their messages name the variable without ever printing its value.
 
+### Secret files
+
+A secret in an environment variable can be read by anything that inspects the container (`docker inspect`, `/proc/<pid>/environ`) and is inherited by every child process. Django can read its secrets from files instead ([decisions/0024](decisions/0024-secrets-may-come-from-files.md)):
+
+- Set `DJANGO_SECRETS_DIR` to a directory, for example `/run/secrets`, where Docker Compose mounts its secrets ([Docker: secrets in Compose](https://docs.docker.com/compose/how-tos/use-secrets/)).
+- Name each file exactly like its variable: `DJANGO_SECRET_KEY`, `DJANGO_MAILER_PASSWORD`. Whitespace around the value, a final newline included, is removed. The same guards apply.
+- Set each variable in one place only. Remove it from `docker/prod/.env` when its file is added: a variable set both ways stops startup and names the variable.
+- Keep `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` in `.env`: the PostgreSQL and Valkey services of `docker/prod/compose.yaml` read them from there too. `DJANGO_SECRET_KEY`, `DJANGO_SECRET_KEY_FALLBACKS`, `DJANGO_MAILER_PASSWORD`, `SENTRY_DSN` and the S3 keys are read only by Django and can move.
+
+A Compose override for django, the worker and beat, beside `docker/prod/compose.yaml`:
+
+```yaml
+# docker/prod/compose.secrets.yaml
+x-secrets: &secrets
+  environment:
+    DJANGO_SECRETS_DIR: /run/secrets
+  secrets:
+    - DJANGO_SECRET_KEY
+services:
+  django: *secrets
+  celery_worker: *secrets
+  celery_beat: *secrets
+secrets:
+  DJANGO_SECRET_KEY:
+    file: /srv/project-name/secrets/DJANGO_SECRET_KEY
+```
+
+Compose bind-mounts the host file as it is, so it must be readable by the image's `django` user (`DOCKER_PROD_USER_UID`, 1000 by default): `chown 1000 DJANGO_SECRET_KEY && chmod 0400 DJANGO_SECRET_KEY`, in a folder outside the checkout. Start with both files: `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.secrets.yaml up -d`.
+
 ## Rotating SECRET_KEY
 
 `SECRET_KEY` signs sessions (allauth's `X-Session-Token` is a session key), password reset tokens, and other signed values. Replacing it outright signs everyone out and invalidates pending links. To rotate it without that, for example after a leak:

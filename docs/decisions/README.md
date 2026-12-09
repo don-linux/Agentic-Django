@@ -27,6 +27,7 @@ Short records of why the template is the way it is, one decision per file (a lig
 | [0021](0021-three-type-checkers-each-for-what-only-it-checks.md) | Three type checkers, each for what only it checks: ty, mypy with the django-stubs plugin, and pyright | Accepted |
 | [0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md) | The template ships no helper that its own endpoints do not use | Accepted |
 | [0023](0023-no-swagger-ui-in-production.md) | No Swagger UI page in production | Accepted |
+| [0024](0024-secrets-may-come-from-files.md) | Settings may read secrets from files in a directory the deploy names | Accepted |
 
 ## Writing one
 

@@ -443,3 +443,25 @@ def test_session_and_csrf_cookies_are_same_site_lax() -> None:
     values = load_production_settings("SESSION_COOKIE_SAMESITE", "CSRF_COOKIE_SAMESITE")
 
     assert values == {"SESSION_COOKIE_SAMESITE": "Lax", "CSRF_COOKIE_SAMESITE": "Lax"}
+
+
+def test_production_takes_its_secret_key_from_a_secret_file(tmp_path: Path) -> None:
+    (tmp_path / "DJANGO_SECRET_KEY").write_text(STRONG_KEY + "\n")
+
+    loaded = load_production_settings(
+        "SECRET_KEY",
+        env={"DJANGO_SECRET_KEY": None, "DJANGO_SECRETS_DIR": str(tmp_path)},
+    )
+
+    assert loaded["SECRET_KEY"] == STRONG_KEY
+
+
+def test_a_weak_secret_key_in_a_file_is_refused_like_one_in_the_environment(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "DJANGO_SECRET_KEY").write_text("django-insecure-" + "k" * 50)
+
+    with pytest.raises(SettingsRefusedError, match="DJANGO_SECRET_KEY"):
+        load_production_settings(
+            env={"DJANGO_SECRET_KEY": None, "DJANGO_SECRETS_DIR": str(tmp_path)}
+        )

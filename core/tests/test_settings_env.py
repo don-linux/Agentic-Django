@@ -19,6 +19,8 @@ from config.settings.env import required
 from core.tests.production_settings import PRODUCTION_ENV
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pydantic_settings import BaseSettings
 
 # A value no message may print: it stands for a secret.
@@ -160,3 +162,74 @@ def test_a_variable_two_modules_read_keeps_each_module_rule() -> None:
     assert not BaseEnv.model_fields["VALKEY_URL"].is_required()
     assert ProductionEnv.model_fields["VALKEY_URL"].is_required()
     assert ProductionEnv.model_fields["VALKEY_PASSWORD"].is_required()
+
+
+def test_a_secret_file_supplies_a_variable(
+    production_env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Docker Compose mounts a secret at /run/secrets/<target>; the trailing
+    # newline an editor adds is not part of the value.
+    production_env.delenv("DJANGO_SECRET_KEY")
+    (tmp_path / "DJANGO_SECRET_KEY").write_text("key-from-a-file\n")
+    production_env.setenv("DJANGO_SECRETS_DIR", str(tmp_path))
+
+    env = read_env(ProductionEnv)
+
+    assert env.DJANGO_SECRET_KEY.get_secret_value() == "key-from-a-file"
+
+
+def test_the_base_settings_read_the_secret_files_too(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("VALKEY_PASSWORD", raising=False)
+    (tmp_path / "VALKEY_PASSWORD").write_text("valkey-from-a-file")
+    monkeypatch.setenv("DJANGO_SECRETS_DIR", str(tmp_path))
+
+    env = read_env(BaseEnv)
+
+    assert env.VALKEY_PASSWORD.get_secret_value() == "valkey-from-a-file"
+
+
+def test_a_variable_set_in_both_places_is_refused_by_name(
+    production_env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # ProductionEnv declares VALKEY_PASSWORD first; the names come sorted.
+    for name in ("VALKEY_PASSWORD", "DJANGO_MAILER_PASSWORD"):
+        production_env.setenv(name, LEAK)
+        (tmp_path / name).write_text(LEAK)
+    production_env.delenv("DJANGO_ADMIN_URL")
+    (tmp_path / "DJANGO_ADMIN_URL").write_text("only-in-a-file/")
+    production_env.setenv("DJANGO_SECRETS_DIR", str(tmp_path))
+
+    with pytest.raises(ImproperlyConfigured) as excinfo:
+        read_env(ProductionEnv)
+
+    assert str(excinfo.value) == (
+        "Set DJANGO_MAILER_PASSWORD, VALKEY_PASSWORD either in the environment"
+        " or in DJANGO_SECRETS_DIR, not both."
+    )
+
+
+def test_a_secrets_directory_that_does_not_exist_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # pydantic-settings would only warn, and every secret would be missing.
+    monkeypatch.setenv("DJANGO_SECRETS_DIR", str(tmp_path / "missing"))
+
+    with pytest.raises(
+        ImproperlyConfigured, match=r"^DJANGO_SECRETS_DIR must name a directory\.$"
+    ):
+        read_env(BaseEnv)
+
+
+def test_without_a_secrets_directory_no_file_is_read(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "VALKEY_PASSWORD").write_text("ignored")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VALKEY_PASSWORD", raising=False)
+    monkeypatch.setenv("DJANGO_SECRETS_DIR", "")
+
+    env = read_env(BaseEnv)
+
+    assert env.VALKEY_PASSWORD.get_secret_value() == ""

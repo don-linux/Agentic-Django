@@ -163,6 +163,14 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `SENTRY_ENVIRONMENT` | No | `production` | Environment name in Sentry. |
 | `SENTRY_TRACES_SAMPLE_RATE` | No | `0.0` | Share of requests traced. |
 
+## Secret files
+
+Not in `docker/prod/.env.example`: set it with the files it points at ([security.md#secret-files](../security.md#secret-files)).
+
+| Variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `DJANGO_SECRETS_DIR` | No | Unset (no files read) | A directory, such as `/run/secrets`, of files named like the variables above, each holding one value. A variable set both here and in the environment stops startup. |
+
 ## Set by the image or Compose
 
 Never put these in `docker/prod/.env`: the image or the compose file sets them, and Compose's `environment:` wins over the env file.

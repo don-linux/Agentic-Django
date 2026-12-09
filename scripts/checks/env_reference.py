@@ -98,7 +98,9 @@ EXAMPLES = (
     ("production.md", "`docker/prod/.env`", "docker/prod/.env.example"),
 )
 # The scan must see the code, or the check proves nothing.
-MUST_READ = frozenset({"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "HOST_UID"})
+MUST_READ = frozenset(
+    {"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "DJANGO_SECRETS_DIR", "HOST_UID"}
+)
 
 
 def problems() -> list[str]:
@@ -118,13 +120,17 @@ def problems() -> list[str]:
     found += [
         f"{name} is read but not documented" for name in sorted(read - _documented())
     ]
-    # A variable is a typed field in config/settings/env.py. Only _env_file.py
-    # reads one directly: DJANGO_ENV_FILE says which .env to load.
+    # A variable is a typed field in config/settings/env.py. Two say where the
+    # others come from, so they are read directly: DJANGO_ENV_FILE, the .env
+    # _env_file.py loads, and DJANGO_SECRETS_DIR, the secret files env.py reads.
     reads = {
         path.name: _environment_reads(path)
         for path in SETTINGS.glob("*.py")
         if _environment_reads(path)
     }
-    if reads != {"_env_file.py": {"DJANGO_ENV_FILE"}}:
+    if reads != {
+        "_env_file.py": {"DJANGO_ENV_FILE"},
+        "env.py": {"DJANGO_SECRETS_DIR"},
+    }:
         found.append(f"settings read the environment outside env.py: {reads}")
     return found

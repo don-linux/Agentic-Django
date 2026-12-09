@@ -35,7 +35,7 @@ The rules are in [docs/settings.md#environment-variables](../settings.md#environ
 **What must not be undone without a new record:**
 
 - Reading the environment by string lookups in settings.
-- A `.env` source or a secrets directory on any class: production must never read a stray `.env` file.
+- A `.env` source or a secrets directory on any class: production must never read a stray `.env` file. A secrets directory that the deploy names is allowed by [0024](0024-secrets-may-come-from-files.md).
 
 ## Alternatives
 

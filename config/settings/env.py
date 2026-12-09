@@ -10,9 +10,11 @@ missing or invalid value into ImproperlyConfigured that names the variable and
 never prints its value. See docs/settings.md#environment-variables.
 """
 
+import os
 from pathlib import Path
 from typing import Annotated
 from typing import Literal
+from typing import override
 
 from django.core.exceptions import ImproperlyConfigured
 from pydantic import BeforeValidator
@@ -20,6 +22,8 @@ from pydantic import SecretStr
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 from pydantic_settings import NoDecode
+from pydantic_settings import PydanticBaseSettingsSource
+from pydantic_settings import SecretsSettingsSource
 from pydantic_settings import SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
@@ -47,11 +51,27 @@ OptionalSecret = Annotated[SecretStr | None, BeforeValidator(empty_as_none)]
 
 
 class EnvironmentVariables(BaseSettings):
-    """Read from the process environment only, by exact, case-sensitive name."""
+    """Read the environment, then the secret files, by exact, case-sensitive name."""
 
-    # A value that fails validation is never printed. No .env file and no secrets
-    # directory: local.py loads the root .env into the environment itself.
+    # A value that fails validation is never printed. No .env file: local.py
+    # loads the root .env into the environment itself.
     model_config = SettingsConfigDict(case_sensitive=True, hide_input_in_errors=True)
+
+    @classmethod
+    @override
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """The environment, then the files of the directory DJANGO_SECRETS_DIR names."""
+        secrets = SecretsSettingsSource(
+            settings_cls, secrets_dir=_secrets_dir(settings_cls)
+        )
+        return (init_settings, env_settings, secrets)
 
 
 class BaseEnv(EnvironmentVariables):
@@ -180,9 +200,38 @@ class ProductionEnv(EnvironmentVariables):
     SENTRY_TRACES_SAMPLE_RATE: float = 0.0
 
 
+def _secrets_dir(env_class: type[BaseSettings]) -> Path | None:
+    """
+    The directory DJANGO_SECRETS_DIR names, such as /run/secrets, or None.
+
+    A file there named like a variable, DJANGO_SECRET_KEY for example, holds its
+    value. A name set both ways is refused: pydantic-settings would let the
+    environment win, so a leftover variable would hide the secret silently.
+    """
+    raw = os.environ.get("DJANGO_SECRETS_DIR", "")
+    if not raw:
+        return None
+    directory = Path(raw)
+    if not directory.is_dir():
+        msg = "DJANGO_SECRETS_DIR must name a directory."
+        raise ImproperlyConfigured(msg)
+    both = sorted(
+        name
+        for name in env_class.model_fields
+        if name in os.environ and (directory / name).exists()
+    )
+    if both:
+        names = ", ".join(both)
+        msg = (
+            f"Set {names} either in the environment or in DJANGO_SECRETS_DIR, not both."
+        )
+        raise ImproperlyConfigured(msg)
+    return directory
+
+
 def read_env[E: EnvironmentVariables](env_class: type[E]) -> E:
     """
-    Read `env_class` from the process environment.
+    Read `env_class` from the process environment and the secrets directory.
 
     Every missing or invalid variable is reported at once, by name. The values
     never appear in the message, which may reach a log or a terminal.

@@ -33,7 +33,8 @@ How a value is read:
 - Lists are comma-separated (`DJANGO_ALLOWED_HOSTS=api.example.com,www.example.com`). Each item is stripped and empty items are dropped. A list is never JSON.
 - A value is used as written: `$NAME` is not replaced by another variable.
 - An empty value is still a value, so the production guards can refuse an empty password or mail host. The exception is a field that is `None` when unset, which reads an empty value as unset too: the S3 region, endpoint and custom domain, `DJANGO_MAILER_PORT` and `DATABASE_URL`.
-- No class reads a `.env` file or a secrets directory. Only `config.settings.local` loads the root `.env`, into the process environment, before `base.py` runs ([Env files](#env-files)).
+- No class reads a `.env` file. Only `config.settings.local` loads the root `.env`, into the process environment, before `base.py` runs ([Env files](#env-files)).
+- Every class also reads secret files when `DJANGO_SECRETS_DIR` names a directory, such as `/run/secrets`. A file named like a variable holds its value, with surrounding whitespace removed. A variable set both in the environment and as a file is refused by name, and a `DJANGO_SECRETS_DIR` that is not a directory stops the import ([security.md#secret-files](security.md#secret-files)).
 
 To add a variable:
 
@@ -42,7 +43,7 @@ To add a variable:
 3. List it in its `.env.example` and in `docs/environment/`; `scripts/checks/env_reference.py` checks both.
 4. Pin it in `test.py` if a project value could change what a test sees ([Test](#test)).
 
-Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` fails.
+Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` fails. The two exceptions say where the other values come from: `DJANGO_ENV_FILE` in `_env_file.py` and `DJANGO_SECRETS_DIR` in `env.py`.
 
 ## Settings module default
 
