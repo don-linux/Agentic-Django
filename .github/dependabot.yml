@@ -42,6 +42,7 @@ updates:
     directories:
       - '/docker/dev'
       - '/docker/prod'
+      - '/docker/zap'
     schedule:
       interval: 'weekly'
     cooldown:

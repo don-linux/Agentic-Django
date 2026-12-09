@@ -1,0 +1,44 @@
+name: ZAP
+
+# A dynamic scan of the production stack behind the nginx sample, by OWASP ZAP
+# (docs/zap.md). Weekly and on demand, never on a push or a pull request: it builds
+# the image and runs about half an hour of scans, so it would cost every PR that
+# time. A red run is a heads-up, not a merge gate. See docs/ci.md#zap.
+on:
+  schedule:
+    - cron: "0 14 * * 3"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # uv reads allauth's OpenAPI spec from the locked dependencies.
+      - uses: ./.github/actions/setup-python-env
+
+      - name: Scan the production stack
+        run: docker/zap/scan.sh "$RUNNER_TEMP/zap-reports"
+
+      # The reports are plain text next to the HTML and JSON ones; the folder is
+      # not kept, so the log is the record.
+      - name: Alerts and stack log
+        if: always()
+        run: |
+          set -euo pipefail
+          for report in "$RUNNER_TEMP"/zap-reports/*.txt; do
+            echo "::group::$(basename "$report")"
+            cat "$report"
+            echo "::endgroup::"
+          done
