@@ -249,7 +249,7 @@ services:
 
   valkey:
     # Pinned by tag and digest; Dependabot updates both.
-    image: valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     # The image drops root only for valkey-server; this command is a shell, so run
     # as its valkey user (uid 999). See docs/security.md#valkey-access.
     user: "999:1000"

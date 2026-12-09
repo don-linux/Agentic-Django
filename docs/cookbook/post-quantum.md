@@ -129,7 +129,7 @@ The certificate's signature is a separate matter. RSA and ECDSA certificates are
 
 The bundled containers talk plain TCP inside the Compose network. When a managed service is used over a network:
 
-- **Valkey** (`rediss://...?ssl_cert_reqs=required`, [deploy.md](../deploy.md#managed-postgresql-or-valkey)) has no group setting and uses OpenSSL's defaults. The pinned `valkey/valkey:9.2.1-alpine3.24` links OpenSSL 3.5.9 and negotiated `X25519MLKEM768` with a default client.
+- **Valkey** (`rediss://...?ssl_cert_reqs=required`, [deploy.md](../deploy.md#managed-postgresql-or-valkey)) has no group setting and uses OpenSSL's defaults. The pinned `valkey/valkey:9.2.2-alpine3.25` links OpenSSL 3.5.10 and negotiated `X25519MLKEM768` with a default client.
 - **PostgreSQL** defaults `ssl_groups` to `X25519:prime256v1` ([PostgreSQL 19 docs](https://www.postgresql.org/docs/19/runtime-config-connection.html#GUC-SSL-GROUPS)), so a connection is classical until the operator sets `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on a server built with OpenSSL 3.5 or newer. The pinned `postgres:19.0-alpine3.24` negotiated `X25519` with the default and `X25519MLKEM768` with that setting. Keep the classical groups in the list so older clients still connect. Use `sslmode=verify-full` in `DATABASE_URL` either way.
 - **The clients** in the production image use its system OpenSSL, 3.5.10 (`libssl3t64` from Debian, shared by Python's `ssl` and by `libpq5`, which `psycopg` loads). Against a server limited to `ssl_groups = 'X25519MLKEM768'`, the image's `libpq` 17.12 connected over TLS 1.3, so it offers the hybrid group. **Managed providers** (SMTP, Sentry, S3, a managed database) decide on their side.
 
