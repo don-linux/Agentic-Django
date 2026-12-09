@@ -20,6 +20,8 @@ from core.tests.credentials import PASSWORD
 pytestmark = pytest.mark.django_db
 
 SESSION_URL = "/_allauth/app/v1/auth/session"
+# Set by a staff member; long and unrelated to the accounts, for the validators.
+NEW_PASSWORD = "staff-chosen replacement 2026"
 
 
 def _messages(response) -> list[tuple[int, str]]:
@@ -348,6 +350,16 @@ class TestStaffWhoMayOnlyView:
         assert regular.is_active is True
 
 
+# Each privilege on its own: a superuser without is_staff uses the API
+# (docs/security.md#admin-permissions).
+PRIVILEGE_FLAGS = ("is_staff", "is_superuser")
+PRIVILEGED = [
+    pytest.param(True, False, id="staff"),
+    pytest.param(True, True, id="superuser"),
+    pytest.param(False, True, id="superuser-without-staff"),
+]
+
+
 def _staff_with_change_user(email: str) -> User:
     staff = UserFactory.create(email=email, is_staff=True, is_superuser=False)
     staff.user_permissions.add(
@@ -423,13 +435,15 @@ class TestStaffWithoutSuperuser:
         assert target.is_staff is False
         assert target.is_superuser is False
 
-    @pytest.mark.parametrize("role", ["superuser"])
-    def test_cannot_change_a_privileged_user(self, client, role: str) -> None:
+    @pytest.mark.parametrize(PRIVILEGE_FLAGS, PRIVILEGED)
+    def test_cannot_change_a_privileged_user(
+        self, client, *, is_staff: bool, is_superuser: bool
+    ) -> None:
         staff = _staff_with_change_user("staff-change@example.com")
         target = UserFactory.create(
             email="privileged@example.com",
-            is_staff=True,
-            is_superuser=role == "superuser",
+            is_staff=is_staff,
+            is_superuser=is_superuser,
         )
         client.force_login(staff)
         url = reverse("admin:users_user_change", kwargs={"object_id": target.pk})
@@ -440,8 +454,31 @@ class TestStaffWithoutSuperuser:
 
         target.refresh_from_db()
         assert target.email == "privileged@example.com"
-        assert target.is_superuser is (role == "superuser")
+        assert (target.is_staff, target.is_superuser) == (is_staff, is_superuser)
         assert response.status_code == HTTPStatus.FORBIDDEN
+
+    @pytest.mark.parametrize(PRIVILEGE_FLAGS, PRIVILEGED)
+    def test_cannot_set_a_privileged_users_password(
+        self, client, *, is_staff: bool, is_superuser: bool
+    ) -> None:
+        # Setting a password is a change: staff cannot take over an admin account.
+        staff = _staff_with_change_user("staff-password@example.com")
+        target = UserFactory.create(
+            email="privileged-password@example.com",
+            password=PASSWORD,
+            is_staff=is_staff,
+            is_superuser=is_superuser,
+        )
+        client.force_login(staff)
+
+        response = client.post(
+            reverse("admin:auth_user_password_change", args=[target.pk]),
+            {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD},
+        )
+
+        target.refresh_from_db()
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert target.check_password(PASSWORD)
 
     def test_cannot_promote_itself(self, client) -> None:
         staff = _staff_with_change_user("staff-self@example.com")
