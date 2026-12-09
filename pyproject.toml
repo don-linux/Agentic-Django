@@ -189,8 +189,8 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 # pytest asserts; everywhere else an assert is stripped under python -O.
 # Tests may leave annotations to pytest, as in [tool.mypy] (ANN).
 # A test's credentials are literals made up for it (S105, S106), and a test that
-# needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
-"**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
+# needs a new interpreter or compose runs a fixed argv (S603).
+"**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603" ]
 # Unused arguments (ARG) are allowed only where a framework passes the argument
 # by name. Everywhere else a dead parameter goes, or one a caller always passes
 # positionally (a Celery signal's **kwargs, a sentry-sdk hint, a Ninja exception

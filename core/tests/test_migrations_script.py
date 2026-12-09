@@ -59,7 +59,7 @@ def test_reversible_refuses_a_database_that_is_not_throwaway(name: str) -> None:
     }.items():
         env.setdefault(key, value)
     result = subprocess.run(
-        ["bash", "scripts/check.sh", "reversible"],
+        [BASE_DIR / "scripts/check.sh", "reversible"],
         cwd=BASE_DIR,
         env=env,
         capture_output=True,

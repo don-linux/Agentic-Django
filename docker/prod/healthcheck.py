@@ -1,4 +1,7 @@
-# ruff: noqa: INP001
+# /// script
+# requires-python = ">=3.14"
+# dependencies = []
+# ///
 """Probe the Django readiness endpoint from inside the container.
 
 Exits 0 only when GET /health/ returns 200 and the body ok. Docker stores
