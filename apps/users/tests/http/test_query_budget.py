@@ -83,10 +83,11 @@ def test_update_me_budget(user_client: Client, django_assert_num_queries) -> Non
 def test_login_budget(
     budget_user: User, django_assert_max_num_queries, client: Client
 ) -> None:
-    # An upper bound: allauth internals may change across patch releases (21
+    # An upper bound: allauth internals may change across patch releases (22
     # today). 8 of them are allauth.usersessions recording the new session: the
     # user's other rows, an UPDATE that finds none, then get_or_create's INSERT
-    # inside its savepoints (docs/security.md#session-list).
+    # inside its savepoints; 1 is the session limit finding none past it
+    # (docs/security.md#session-list).
     with django_assert_max_num_queries(22):
         client.post(
             LOGIN_URL,

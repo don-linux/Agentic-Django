@@ -189,6 +189,9 @@ SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 # (core/sessions.py). See docs/security.md#session-lifetime.
 SESSION_COOKIE_AGE = int(timedelta(days=7).total_seconds())
 SESSION_ABSOLUTE_AGE = int(timedelta(days=14).total_seconds())
+# The live sessions an account keeps; an allauth login past it ends the oldest
+# (apps/users/session_limit.py). See docs/security.md#session-list.
+USER_SESSION_LIMIT = 10
 
 
 # Background tasks. The broker is database VALKEY_BROKER_DB of the same Valkey.

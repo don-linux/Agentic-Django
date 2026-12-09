@@ -746,7 +746,7 @@ There is no other way in: no basic auth, no API keys, no login link, no remember
 
 ### Concurrent sessions
 
-An account may hold any number of sessions at once, one per device or client. Each has an idle limit of 7 days and an absolute limit of 14 days ([security.md#session-lifetime](security.md#session-lifetime)). A password change or reset ends the other sessions; a deactivation ends all of them; a staff member can sign a user out from the admin; logging out ends one. No session is ever extended past its absolute lifetime.
+An account may hold up to `USER_SESSION_LIMIT` (10) live sessions at once, one per device or client; a login past it ends the oldest, so the new login always succeeds ([security.md#session-list](security.md#session-list)). Each has an idle limit of 7 days and an absolute limit of 14 days ([security.md#session-lifetime](security.md#session-lifetime)). A password change or reset ends the other sessions; a deactivation ends all of them; a staff member can sign a user out from the admin; logging out ends one. No session is ever extended past its absolute lifetime.
 
 ### Authorization rules
 

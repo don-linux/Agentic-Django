@@ -16,3 +16,4 @@ class UsersConfig(AppConfig):
         import_module(f"{self.name}.signals").connect_receivers()
         import_module(f"{self.name}.notifications").connect_receivers()
         import_module(f"{self.name}.email_claims").connect_receivers()
+        import_module(f"{self.name}.session_limit").connect_receivers()
