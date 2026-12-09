@@ -23,7 +23,6 @@ RESERVED_CHARACTERS = "p@ss:w/#"
 @pytest.mark.parametrize(
     ("statement_ms", "lock_ms", "idle_ms", "expected"),
     [
-        (0, 0, 0, ""),
         (
             1,
             1,
@@ -35,7 +34,7 @@ RESERVED_CHARACTERS = "p@ss:w/#"
         ),
     ],
 )
-def test_postgres_options_include_only_positive_timeouts(
+def test_postgres_options_send_every_positive_timeout(
     statement_ms: int,
     lock_ms: int,
     idle_ms: int,

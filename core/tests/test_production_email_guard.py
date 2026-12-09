@@ -51,7 +51,8 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
 # One row per check and input class. The other example domains take the same
 # is_placeholder_host (test_production_operator_guards.py and
 # test_production_rejects_example_org_from_and_frontend below), the backends
-# that send nothing fail the same backend check, and an empty from address is
+# that send nothing fail the same backend check as no default mailer, plain
+# SMTP is test_production_refuses_plain_smtp, and an empty from address is
 # test_production_rejects_empty_from_email.
 @pytest.mark.parametrize(
     ("overrides", "variable"),
@@ -62,17 +63,6 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
         # No default mailer sends nothing.
         ({"mailers": {}}, "MAILERS"),
         ({"mailers": _smtp(use_ssl=True)}, "cannot both be True"),
-        ({"mailers": _smtp(use_tls=False)}, "must be encrypted"),
-        (
-            {
-                "mailers": {
-                    "default": {
-                        "BACKEND": "django.core.mail.backends.console.EmailBackend"
-                    }
-                }
-            },
-            "MAILERS",
-        ),
         ({"frontend_url": "https://app.example.com"}, "FRONTEND_URL"),
         ({"frontend_url": ""}, "FRONTEND_URL"),
     ],

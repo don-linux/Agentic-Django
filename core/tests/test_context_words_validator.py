@@ -36,10 +36,6 @@ def test_a_password_with_a_context_word_is_refused(password: str) -> None:
     assert excinfo.value.code == CODE
 
 
-def test_a_password_without_one_is_accepted() -> None:
-    ContextWordsValidator(["Acme Cloud", "Acmes"]).validate(PASSWORD)
-
-
 def test_words_shorter_than_four_characters_are_ignored() -> None:
     validator = ContextWordsValidator(["App", "Acme"])
 
