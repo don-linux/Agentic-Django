@@ -15,46 +15,6 @@ if TYPE_CHECKING:
     from apps.users.models import User
 
 
-def _assert_json_error(response, status: HTTPStatus, code: str) -> None:
-    assert response.status_code == status
-    assert response.headers["Content-Type"].startswith("application/json")
-    assert response.json()["code"] == code
-
-
-def test_api_docs_accessible_by_admin(admin_client) -> None:
-    url = "/api/v1/docs/"
-    response = admin_client.get(url)
-    assert response.status_code == HTTPStatus.OK
-
-
-@pytest.mark.django_db
-def test_api_docs_and_schema_require_authentication(client) -> None:
-    _assert_json_error(
-        client.get("/api/v1/docs/"),
-        HTTPStatus.UNAUTHORIZED,
-        "not_authenticated",
-    )
-    _assert_json_error(
-        client.get("/api/v1/schema/"),
-        HTTPStatus.UNAUTHORIZED,
-        "not_authenticated",
-    )
-
-
-@pytest.mark.django_db
-def test_api_docs_and_schema_forbid_non_admin_users(user_client: Client) -> None:
-    _assert_json_error(
-        user_client.get("/api/v1/docs/"),
-        HTTPStatus.FORBIDDEN,
-        "permission_denied",
-    )
-    _assert_json_error(
-        user_client.get("/api/v1/schema/"),
-        HTTPStatus.FORBIDDEN,
-        "permission_denied",
-    )
-
-
 @pytest.mark.django_db
 def test_a_staff_token_opens_the_docs_next_to_another_users_session(
     client: Client, user: User

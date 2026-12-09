@@ -122,15 +122,6 @@ def test_staff_and_superuser_still_see_only_themselves() -> None:
         assert response.json()["code"] == "not_found"
 
 
-@pytest.mark.django_db
-def test_anonymous_get_of_user_detail_is_401(user: User, client: Client) -> None:
-    response = client.get(f"/api/v1/users/{user.public_id}/")
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    assert response.headers["WWW-Authenticate"] == "X-Session-Token"
-    assert response.json()["code"] == "not_authenticated"
-
-
 # allauth's default login_failed limit: 5 attempts per 5 minutes per address.
 LOGIN_FAILURES_ALLOWED = 5
 

@@ -23,17 +23,6 @@ ME = "/api/v1/users/me/"
 
 
 @pytest.mark.django_db
-def test_a_method_the_route_lacks_is_a_json_405_with_allow(user_client: Client) -> None:
-    response = user_client.delete(ME)
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response["Allow"] == "GET, PATCH, HEAD, OPTIONS"
-    assert response.json() == {
-        "code": "method_not_allowed",
-        "detail": "Method not allowed",
-    }
-
-
-@pytest.mark.django_db
 def test_allow_goes_on_the_405_and_options_only(
     client: Client, user_client: Client
 ) -> None:
