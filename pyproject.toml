@@ -333,11 +333,6 @@ module = [ "allauth.*" ]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# factory-boy re-exports Faker, post_generation, ... without __all__.
-module = [ "factory" ]
-implicit_reexport = true
-
-[[tool.mypy.overrides]]
 # The framework-neutral layers, and the Sentry hooks that filter every event, are
 # typed strictly: no Any, no bare generics, no untyped calls. The flags --strict
 # adds on top of [tool.mypy]; explicit Any is refused too. See
