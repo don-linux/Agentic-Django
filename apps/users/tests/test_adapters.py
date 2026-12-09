@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import dataclasses
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pytest
 from allauth.account.adapter import DefaultAccountAdapter
@@ -35,13 +34,6 @@ def test_the_headless_user_id_is_documented_as_a_uuid_string() -> None:
     assert id_field.type == str | None
     assert id_field.metadata["description"] == "The public user ID (UUID)."
     assert "example" in id_field.metadata
-
-
-def _documented(
-    fields: tuple[dataclasses.Field[Any], ...],
-) -> dict[str, dict[str, Any]]:
-    """Each field's metadata but the id's, which the template rewrites."""
-    return {field.name: dict(field.metadata) for field in fields if field.name != "id"}
 
 
 @pytest.mark.django_db

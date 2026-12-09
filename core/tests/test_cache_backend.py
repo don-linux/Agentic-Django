@@ -34,7 +34,6 @@ if TYPE_CHECKING:
 
 DEAD_OPTIONS = {"socket_connect_timeout": 0.05, "socket_timeout": 0.05}
 DEFAULT_TTL = 300
-ONE_SECOND = 1.0
 ME_URL = "/api/v1/users/me/"
 CACHED_DB = "django.contrib.sessions.backends.cached_db"
 

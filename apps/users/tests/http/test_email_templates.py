@@ -19,7 +19,6 @@ pytestmark = pytest.mark.django_db
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
-RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 MANAGE_EMAIL_URL = "/_allauth/app/v1/account/email"
 REAUTH_URL = "/_allauth/app/v1/auth/reauthenticate"

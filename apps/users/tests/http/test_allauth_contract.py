@@ -20,8 +20,6 @@ from core.tests.routes import root_urlpatterns
 pytestmark = pytest.mark.django_db
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
-RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
-RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 
 

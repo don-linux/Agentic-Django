@@ -33,13 +33,6 @@ ENQUEUE_ANSWER_SECONDS = 2
 # A request that enqueues tries the broker at most this often (config/settings/base.py).
 PUBLISH_ATTEMPTS = 3
 
-_RECORDED: list[int] = []
-
-
-@shared_task(name="core.tests.record")
-def _record(*, value: int) -> None:
-    _RECORDED.append(value)
-
 
 class _RollbackError(Exception):
     pass

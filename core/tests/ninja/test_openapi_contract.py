@@ -21,10 +21,6 @@ REGENERATE = (
 _VERSIONED_PATH = re.compile(r"^/api/v[0-9]+/")
 
 
-def _codes(responses: dict) -> set[str]:
-    return {str(code) for code in responses}
-
-
 # Keys that may differ between the committed (test-settings) contract and a
 # schema generated with production settings. cookieAuth.name follows
 # SESSION_COOKIE_NAME; servers are filled from ALLOWED_HOSTS.
