@@ -11,7 +11,6 @@ from django.urls import reverse
 
 from apps.users.admin import UserAdmin
 from apps.users.models import User
-from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -620,7 +619,27 @@ class TestAdminActiveFlag:
         target.refresh_from_db()
         assert target.is_active is False
         assert self._me(token) == HTTPStatus.UNAUTHORIZED
-        user_reactivate(user=target)
+        # Active again without the services: the session itself has ended.
+        User.objects.filter(pk=target.pk).update(is_active=True)
+        assert self._me(token) == HTTPStatus.UNAUTHORIZED
+
+    def test_ticking_is_active_ends_a_session_left_from_before(
+        self, admin_client
+    ) -> None:
+        # A login that raced with the deactivation left a session behind.
+        target = verified_user("form-reactivated@example.com")
+        token = log_in(target)
+        User.objects.filter(pk=target.pk).update(is_active=False)
+        target.refresh_from_db()
+
+        response = admin_client.post(
+            reverse("admin:users_user_change", kwargs={"object_id": target.pk}),
+            data=_change_data(target),
+        )
+
+        assert response.status_code == HTTPStatus.FOUND
+        target.refresh_from_db()
+        assert target.is_active is True
         assert self._me(token) == HTTPStatus.UNAUTHORIZED
 
     def test_an_admin_cannot_untick_their_own_account(
