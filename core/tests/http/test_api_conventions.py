@@ -1,4 +1,4 @@
-"""API rules a client can see: no integer pk routes, unknown query params ignored."""
+"""No API route captures an integer primary key."""
 
 from __future__ import annotations
 
