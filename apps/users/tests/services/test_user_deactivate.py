@@ -17,6 +17,7 @@ from django.core.exceptions import ValidationError
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 
 from apps.users.models import User
+from apps.users.services import sessions_end
 from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from core.tests.accounts import verified_user
@@ -112,6 +113,23 @@ def test_deactivate_rolls_back_when_the_cached_session_cannot_be_deleted(
     user.refresh_from_db()
     assert user.is_active is True
     assert _signed_in(key)
+
+
+def test_ending_sessions_ends_none_when_the_cached_copy_cannot_be_deleted(
+    settings: Settings,
+) -> None:
+    # The login's session limit and the admin's session list call it outside
+    # any transaction of theirs: it keeps the rows and the sessions together.
+    settings.SESSION_ENGINE = CACHED_DB
+    user = verified_user("ending@example.com")
+    key = _session_for(user)
+    settings.CACHES = DEAD_VALKEY
+
+    with pytest.raises(ValkeyConnectionError):
+        sessions_end(sessions=UserSession.objects.filter(user=user))
+
+    assert _signed_in(key)
+    assert UserSession.objects.filter(session_key=key).exists()
 
 
 def test_deactivate_rolls_back_when_full_clean_fails() -> None:
