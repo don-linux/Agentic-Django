@@ -25,7 +25,7 @@ env:
 jobs:
   mutmut:
     runs-on: ubuntu-latest
-    # A full run took 13 minutes on 12 local cores; the runner has 4.
+    # A full run takes tens of minutes on 12 local cores; the runner has 4.
     timeout-minutes: 60
     env:
       VALKEY_URL: redis://localhost:6379

@@ -39,7 +39,7 @@ Every CI run keeps two [CycloneDX](https://cyclonedx.org/specification/overview/
 | Artifact | Job | What it lists | Made by |
 | --- | --- | --- | --- |
 | `sbom-python-deps` | `audit` in `audit.yml` | the packages production installs from `uv.lock` (`--no-dev --all-extras`), with their hashes and PyPI URLs | `uv export --format cyclonedx1.5` ([uv: exporting a lockfile](https://docs.astral.sh/uv/concepts/projects/export/)) |
-| `sbom-image` | `docker` in `ci.yml` | the Debian and Python packages in the image that job built and scanned | Trivy, `--format cyclonedx` ([Trivy: SBOM](https://trivy.dev/latest/docs/supply-chain/sbom/)) |
+| `sbom-image` | `docker` in `ci.yml` | the Debian and Python packages in the image that job built and scanned | Trivy, `--format cyclonedx` ([Trivy: SBOM](https://trivy.dev/docs/latest/supply-chain/sbom/)) |
 
 ```bash
 gh run download <run-id> --name sbom-image

@@ -37,7 +37,7 @@ The tests marked `valkey` fail, never skip, when the Valkey service is missing. 
 
 ### Migration lint
 
-`scripts/check.sh test` runs `lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) on the local apps' migrations, after `makemigrations --check`. It reads the SQL of each migration and fails on what locks or breaks a live database: a `NOT NULL` column without a database default, a dropped or renamed column or table, an index built without `CONCURRENTLY`, a `RunPython` without a reverse. Fix the migration ([deploy.md#migrate](deploy.md#migrate)); third-party apps are not linted, since their migrations are not ours to change.
+`scripts/check.sh test` runs `lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/David-Wobrock/django-migration-linter)) on the local apps' migrations, after `makemigrations --check`. It reads the SQL of each migration and fails on what locks or breaks a live database: a `NOT NULL` column without a database default, a dropped or renamed column or table, an index built without `CONCURRENTLY`, a `RunPython` without a reverse. Fix the migration ([deploy.md#migrate](deploy.md#migrate)); third-party apps are not linted, since their migrations are not ours to change.
 
 ### Reversible migrations
 
@@ -67,7 +67,6 @@ The `docker` job runs the image by itself; `compose-smoke` runs `docker/prod/com
 - `up --wait` waits for every healthcheck, the Celery worker's included. Then one request each: `/health/`, a signup (401 until the email is verified), the code from Mailpit's API, the verification, a login and `GET /api/v1/users/me/`.
 - The last step always prints the logs of `django` and `celery_worker` and runs `down --volumes`.
 - The image is built by `docker/build-push-action` from the layers the `docker` job exported (`type=gha`, `scope=django-prod`, read only: one job writes the cache), with the build arguments and the image name compose uses, and `up --no-build` fails when they drift apart. Compose alone would build it again with no cache.
-- It is not one of the [required checks](#required-checks) until it has passed on GitHub: it was written without a Docker daemon at hand.
 
 ### Docs lint
 
@@ -79,15 +78,15 @@ The `bruno` job migrates a fresh database, runs `seed_dev` with the local settin
 
 ## Mutation testing
 
-`mutmut.yml` runs only on `workflow_dispatch` (Actions > Mutmut > Run workflow), never on a push, a pull request or a schedule, and gates nothing: it runs `scripts/check.sh mutmut` over the whole template and lists the surviving mutants in the log. The job has the PostgreSQL and Valkey services, images and environment of the `test` job, and a 60-minute limit; a full run took 13 minutes on 12 local cores, and the runner has 4. How to read the results: [development.md#mutation-testing](development.md#mutation-testing).
+`mutmut.yml` runs only on `workflow_dispatch` (Actions > Mutmut > Run workflow), never on a push, a pull request or a schedule, and gates nothing: it runs `scripts/check.sh mutmut` over the whole template and lists the surviving mutants in the log. The job has the PostgreSQL and Valkey services, images and environment of the `test` job, and a 60-minute limit; a full run takes tens of minutes on 12 local cores, and the runner has 4. How to read the results: [development.md#mutation-testing](development.md#mutation-testing).
 
 ## Required checks
 
-The jobs to mark as required in the branch protection rule for `main` (or a ruleset): `secrets`, `lint`, `links`, `api-contract`, `test`, `docker` and `bruno` from `ci.yml`, and `audit` from `audit.yml`. GitHub lists a check only after it has run once on the repository. A required `audit` blocks every merge while a pinned dependency has a known vulnerability, which is the rule in [Audit](#audit): bump the pin, or ignore by its ID an advisory that does not apply. `audit` never leaves the required checks.
+The jobs to mark as required in the branch protection rule for `main` (or a ruleset): `secrets`, `lint`, `links`, `api-contract`, `test`, `docker`, `compose-smoke` and `bruno` from `ci.yml`, and `audit` from `audit.yml`. GitHub lists a check only after it has run once on the repository. A required `audit` blocks every merge while a pinned dependency has a known vulnerability, which is the rule in [Audit](#audit): bump the pin, or ignore by its ID an advisory that does not apply. `audit` never leaves the required checks.
 
 The rule for `main` (Settings → Branches), or a branch ruleset (Settings → Rules → Rulesets), takes these settings. A private repository needs a paid plan (GitHub Pro, Team or Enterprise) for either.
 
-- **Require status checks to pass**, with the eight jobs above, each bound to the GitHub Actions app (ID 15368) so a status of the same name from another source cannot satisfy it. Leave "Require branches to be up to date before merging" off (`strict: false`): CI runs again on the push to `main` after the merge.
+- **Require status checks to pass**, with the nine jobs above, each bound to the GitHub Actions app (ID 15368) so a status of the same name from another source cannot satisfy it. Leave "Require branches to be up to date before merging" off (`strict: false`): CI runs again on the push to `main` after the merge.
 - **No required reviews.** The template has one maintainer, and GitHub does not let the author approve their own pull request, so a required review would block every merge.
 - **Administrators can bypass** (`enforce_admins: false`), so in an emergency the owner can still merge with a red or missing check, for example while GitHub Actions is down.
 - **Force pushes and deletion of `main` stay blocked**, the default for a new rule.
@@ -106,6 +105,7 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
       {"context": "api-contract", "app_id": 15368},
       {"context": "test", "app_id": 15368},
       {"context": "docker", "app_id": 15368},
+      {"context": "compose-smoke", "app_id": 15368},
       {"context": "bruno", "app_id": 15368},
       {"context": "audit", "app_id": 15368}
     ]
@@ -119,7 +119,7 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
 EOF
 ```
 
-`gh api repos/<owner>/<repo>/branches/main/protection` reads it back. A ruleset gets the same settings: target the default branch; add "Require status checks to pass" with the eight checks from GitHub Actions and "Require branches to be up to date before merging" off; keep "Restrict deletions" and "Block force pushes"; add no pull request rule; and put the Repository admin role on the bypass list. A ruleset binds administrators too, so that bypass entry is what `enforce_admins: false` does in a classic rule. A renamed job is a new check name: change the rule together with the pull request that renames it, or every merge waits for a check that never reports.
+`gh api repos/<owner>/<repo>/branches/main/protection` reads it back. A ruleset gets the same settings: target the default branch; add "Require status checks to pass" with the nine checks from GitHub Actions and "Require branches to be up to date before merging" off; keep "Restrict deletions" and "Block force pushes"; add no pull request rule; and put the Repository admin role on the bypass list. A ruleset binds administrators too, so that bypass entry is what `enforce_admins: false` does in a classic rule. A renamed job is a new check name: change the rule together with the pull request that renames it, or every merge waits for a check that never reports.
 
 ## Audit
 
