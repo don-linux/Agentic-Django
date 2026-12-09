@@ -85,14 +85,8 @@ def test_text_without_nul_or_surrogates_is_accepted() -> None:
     assert response.status_code == HTTPStatus.OK, response.content
 
 
-@pytest.mark.parametrize(
-    ("body", "field"),
-    [
-        ({"child": {"note": "\x00"}}, "child"),
-    ],
-)
-def test_a_nul_is_400_wherever_it_is(body: dict[str, object], field: str) -> None:
-    assert _errors(_post(body), field) == [NUL]
+def test_a_nul_in_a_nested_object_is_400() -> None:
+    assert _errors(_post({"child": {"note": "\x00"}}), "child") == [NUL]
 
 
 @pytest.mark.parametrize(

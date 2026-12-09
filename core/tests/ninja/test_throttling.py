@@ -273,13 +273,12 @@ def _refused_after(seconds: float) -> TestClient:
     return TestClient(api)
 
 
-@pytest.mark.parametrize(("wait", "seconds"), [(1.2, "2")])
-def test_a_fractional_wait_is_rounded_up(wait: float, seconds: str) -> None:
+def test_a_fractional_wait_is_rounded_up() -> None:
     # Retry-After is integer delta-seconds (RFC 9110): Ninja's _check_throttles
     # rounds the wait up (ninja/operation.py), and the detail is Throttled's text.
-    response = _refused_after(wait).get("/refused/")
+    response = _refused_after(1.2).get("/refused/")
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response["Retry-After"] == seconds
+    assert response["Retry-After"] == "2"
     assert response.json() == {"code": "throttled", "detail": "Too many requests."}
 
 

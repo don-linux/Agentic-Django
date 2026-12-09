@@ -44,11 +44,8 @@ HUNG_VALKEY_TIMEOUT = 0.2
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("token", [""])
-def test_invalid_session_token_is_401_with_authenticate_header(
-    client: Client, token: str
-) -> None:
-    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+def test_an_empty_session_token_is_401_with_authenticate_header(client: Client) -> None:
+    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN="")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "X-Session-Token"
@@ -76,22 +73,14 @@ def test_expired_session_token_is_401() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("query", "field", "code"),
-    [
-        ("page=1001", "page", "less_than_equal"),
-    ],
-)
 @pytest.mark.usefixtures("user")
-def test_users_list_rejects_a_malformed_page_or_page_size(
-    user_client: Client, query: str, field: str, code: str
-) -> None:
-    response = user_client.get(f"/api/v1/users/?{query}")
+def test_users_list_rejects_a_page_past_the_cap(user_client: Client) -> None:
+    response = user_client.get("/api/v1/users/?page=1001")
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     body = response.json()
     assert body["code"] == "validation_error"
-    assert [item["code"] for item in body["fields"][field]] == [code]
+    assert [item["code"] for item in body["fields"]["page"]] == ["less_than_equal"]
 
 
 @pytest.mark.django_db
@@ -196,23 +185,14 @@ def test_a_deactivated_accounts_password_counts_as_a_failed_login() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("target", "payload"),
-    [
-        # Each path with null, and a list and an object, which a lax string
-        # field would not take either.
-        ("me", {"name": ["Ada"]}),
-    ],
-)
-def test_patch_rejects_an_invalid_name(
-    user: User,
-    user_client: Client,
-    payload: dict[str, Any],
-    target: str,
+def test_patch_rejects_a_name_that_is_not_a_string(
+    user: User, user_client: Client
 ) -> None:
+    # A list, which a lax string field would not take either.
     original = user.name
-    path = ME_URL if target == "me" else f"/api/v1/users/{user.public_id}/"
-    response = user_client.patch(path, payload, content_type="application/json")
+    response = user_client.patch(
+        ME_URL, {"name": ["Ada"]}, content_type="application/json"
+    )
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert response.json()["code"] == "validation_error"
@@ -245,40 +225,13 @@ def test_name_is_stored_as_sent_and_its_length_counts_spaces(
     assert user.name == "  Ada  "
 
 
-# DELETE on the detail path: test_error_format.test_unsupported_method_is_405.
-
-
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("anonymous", "method", "path_key", "allow"),
-    [
-        # Every path and both Allow values; anonymous and signed in alike.
-        (False, "delete", "detail", "GET, PATCH, HEAD, OPTIONS"),
-    ],
-)
-def test_disallowed_methods_are_rejected(
-    user: User,
-    method: str,
-    path_key: str,
-    allow: str,
-    *,
-    anonymous: bool,
-) -> None:
-    paths = {
-        "list": "/api/v1/users/",
-        "me": ME_URL,
-        "detail": f"/api/v1/users/{user.public_id}/",
-    }
-    kwargs: dict[str, Any] = {}
-    if method in {"post", "put"}:
-        kwargs = {"data": {"name": "Nope"}, "content_type": "application/json"}
-    # An undeclared method is a 405 before authentication.
-    headers = {} if anonymous else {"X-Session-Token": token_for(user)}
-    caller = Client(headers=headers)
-    response = getattr(caller, method)(paths[path_key], **kwargs)
+def test_delete_on_the_user_detail_is_405(user: User) -> None:
+    caller = Client(headers={"X-Session-Token": token_for(user)})
+    response = caller.delete(f"/api/v1/users/{user.public_id}/")
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == allow
+    assert response.headers["Allow"] == "GET, PATCH, HEAD, OPTIONS"
     assert response.json() == {
         "code": "method_not_allowed",
         "detail": "Method not allowed",

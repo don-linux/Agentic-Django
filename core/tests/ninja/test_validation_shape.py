@@ -12,7 +12,6 @@ from http import HTTPStatus
 from typing import Any
 from uuid import UUID
 
-import pytest
 from ninja import Router
 from ninja.errors import ValidationError
 from ninja.testing import TestClient
@@ -190,11 +189,11 @@ def test_errors_on_a_field_with_nested_errors_go_to_its_non_field_errors() -> No
     }
 
 
-@pytest.mark.parametrize("key_first", [True])
-def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> None:
+def test_an_error_on_a_key_and_one_under_it_both_survive() -> None:
     # Pydantic reports a dict key it rejects at (field, key, "[key]") and the
-    # value at (field, key), in either order: neither error may be lost, and
-    # neither may turn the 400 into a 500.
+    # value at (field, key), in that order: neither error may be lost, and
+    # neither may turn the 400 into a 500. A key's own error before one under
+    # it is test_a_leaf_and_a_nested_error_on_the_same_key_keep_both.
     under = {
         "loc": ("body", "body", "quantities", "x", "[key]"),
         "type": "uuid_parsing",
@@ -205,8 +204,7 @@ def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> 
         "type": "int_parsing",
         "msg": "bad value",
     }
-    errors = [under, on] if key_first else [on, under]
-    assert _raised(errors) == {
+    assert _raised([under, on]) == {
         "quantities": {
             "x": {
                 "[key]": [{"code": "uuid_parsing", "detail": "bad key"}],
@@ -237,19 +235,9 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     assert set(tree) == {"[key]", "non_field_errors"}
 
 
-@pytest.mark.parametrize(
-    ("err", "expected"),
-    [
-        ({"type": "custom_rule", "msg": "Custom."}, ("custom_rule", "Custom.")),
-    ],
-)
-def test_a_field_error_keeps_pydantic_s_type_except_unknown_field(
-    err: dict[str, Any], expected: tuple[str, str]
-) -> None:
-    code, detail = expected
-    assert _raised([{**err, "loc": ("body", "body", "title")}]) == {
-        "title": [{"code": code, "detail": detail}]
-    }
+def test_a_field_error_keeps_pydantic_s_type() -> None:
+    error = {"type": "custom_rule", "msg": "Custom.", "loc": ("body", "body", "title")}
+    assert _raised([error]) == {"title": [{"code": "custom_rule", "detail": "Custom."}]}
 
 
 def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:

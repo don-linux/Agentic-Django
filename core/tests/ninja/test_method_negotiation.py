@@ -96,21 +96,11 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("who", "url", "allow"),
-    [
-        # Every route and every caller; the staff-only docs and schema without
-        # staff too.
-        ("client", ME, "GET, PATCH, HEAD, OPTIONS"),
-    ],
-)
-def test_options_lists_the_methods_with_no_body_for_anyone(
-    request: pytest.FixtureRequest, who: str, url: str, allow: str
-) -> None:
+def test_options_lists_the_methods_with_no_body_for_anyone(client: Client) -> None:
     # As Django's View.options(): 200, Allow, Content-Length 0, and no
-    # authentication, on the staff-only docs and schema too.
-    response = request.getfixturevalue(who).options(url)
+    # authentication.
+    response = client.options(ME)
     assert response.status_code == HTTPStatus.OK
-    assert response["Allow"] == allow
+    assert response["Allow"] == "GET, PATCH, HEAD, OPTIONS"
     assert response["Content-Length"] == "0"
     assert response.content == b""

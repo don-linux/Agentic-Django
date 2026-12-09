@@ -231,13 +231,8 @@ class TestUsersAPI:
         other.refresh_from_db()
         assert other.name != "Ada"
 
-    @pytest.mark.parametrize("target", ["detail"])
     def test_patch_converts_service_validation_error_to_bad_request(
-        self,
-        user: User,
-        monkeypatch: pytest.MonkeyPatch,
-        target: str,
-        user_client: Client,
+        self, user: User, monkeypatch: pytest.MonkeyPatch, user_client: Client
     ) -> None:
         # autospec: the stand-in refuses a call user_update would refuse.
         failing_user_update = mock.create_autospec(
@@ -246,14 +241,10 @@ class TestUsersAPI:
         )
         monkeypatch.setattr("apps.users.api.views.user_update", failing_user_update)
 
-        path = (
-            "/api/v1/users/me/"
-            if target == "me"
-            else f"/api/v1/users/{user.public_id}/"
-        )
-
         response = user_client.patch(
-            path, {"name": "Root"}, content_type="application/json"
+            f"/api/v1/users/{user.public_id}/",
+            {"name": "Root"},
+            content_type="application/json",
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST

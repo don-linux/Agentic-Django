@@ -105,17 +105,10 @@ def test_the_schema_refuses_an_accept_it_cannot_produce(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "accept",
-    [None],
-)
-def test_the_schema_is_the_committed_contract_as_json(
-    admin_client: Client, accept: str | None
-) -> None:
+def test_the_schema_is_the_committed_contract_as_json(admin_client: Client) -> None:
     # Ninja's openapi_json view: the same document as docs/openapi.json.
-    headers = {} if accept is None else {"Accept": accept}
-    response = admin_client.get(reverse(SCHEMA), headers=headers)
+    response = admin_client.get(reverse(SCHEMA))
     committed = Path(settings.BASE_DIR, "docs", "openapi.json").read_text()
-    assert response.status_code == HTTPStatus.OK, accept
-    assert response["Content-Type"] == "application/json", accept
-    assert response.json() == json.loads(committed), accept
+    assert response.status_code == HTTPStatus.OK
+    assert response["Content-Type"] == "application/json"
+    assert response.json() == json.loads(committed)
