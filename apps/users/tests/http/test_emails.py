@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.conf import settings
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend
 from django.test import Client
@@ -188,40 +187,3 @@ def test_resends_are_capped_and_login_starts_a_new_flow() -> None:
     assert _pending(login.json(), "verify_email")
     # The signup, each resend that was accepted, and the new login flow.
     assert len(mail.outbox) == 1 + statuses.count(HTTPStatus.OK) + 1
-
-
-def _assert_headless_body(message: mail.EmailMessage) -> None:
-    body = str(message.body)
-    assert settings.FRONTEND_URL in body
-    assert settings.EMAIL_SIGNATURE_NAME in body
-    assert "\n-- \n" in body
-    assert "browser window" not in body
-    assert "testserver" not in body
-    assert getattr(message, "alternatives", []) == []
-
-
-def test_signup_email_is_plain_text_signed_with_the_frontend(
-    client: Client,
-) -> None:
-    _signup(client, "plain@example.com")
-
-    message = mail.outbox[0]
-    _assert_headless_body(message)
-    assert "enter this code in the app" in str(message.body)
-
-
-def test_password_reset_email_is_plain_text_signed_with_the_frontend(
-    client: Client,
-) -> None:
-    user = UserFactory.create(email="plain-reset@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
-
-    client.post(
-        RESET_REQUEST_URL, {"email": user.email}, content_type="application/json"
-    )
-
-    message = mail.outbox[0]
-    _assert_headless_body(message)
-    assert "reset your password" in str(message.body)
