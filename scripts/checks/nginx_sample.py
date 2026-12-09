@@ -17,7 +17,7 @@ the post-quantum hybrid X25519MLKEM768 from OpenSSL 3.5 on
 
 from __future__ import annotations
 
-from scripts.checks._files import read_text
+from scripts.checks import BASE_DIR
 
 RULE = "keep the production directives, and pin no TLS groups, in the nginx sample"
 # Mozilla's intermediate TLS 1.2 ciphers (guidelines 6.0): ECDHE and AEAD only.
@@ -86,8 +86,8 @@ def _sample(text: str) -> str | None:
 
 
 def problems() -> list[str]:
-    text = read_text(SAMPLE)
-    sample = None if text is None else _sample(text)
+    path = BASE_DIR / SAMPLE
+    sample = _sample(path.read_text(encoding="utf-8")) if path.is_file() else None
     if sample is None:
         return [f"{SAMPLE}: no nginx block under ## Nginx"]
     directives = _directives(sample)

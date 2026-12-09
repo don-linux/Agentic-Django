@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from scripts.checks._files import read_text
+from scripts.checks import BASE_DIR
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -70,6 +70,11 @@ def _index(
     return None
 
 
+def _runs_collectstatic(item: Instruction) -> bool:
+    # The command, not a throwaway value named after it (POSTGRES_DB=collectstatic).
+    return item.name == "RUN" and "manage.py collectstatic" in item.args
+
+
 def _whole_context(found: list[Instruction]) -> list[str]:
     return [
         f"{DOCKERFILE}: `{item.name} {item.args}` copies the whole context; copy "
@@ -112,9 +117,7 @@ def _runtime_order(found: list[Instruction]) -> list[str]:
         "runtime",
         lambda i: i.name == "COPY" and "--from=builder" in i.args and ".venv" in i.args,
     )
-    collect = _index(
-        found, "runtime", lambda i: i.name == "RUN" and "collectstatic" in i.args
-    )
+    collect = _index(found, "runtime", _runs_collectstatic)
     if venv is None:
         return [f"{DOCKERFILE}: the runtime stage never copies the builder's .venv"]
     if collect is None:
@@ -153,9 +156,7 @@ def _release_metadata(found: list[Instruction]) -> list[str]:
         and item.name in {"ARG", "ENV"}
         and release.match(item.args)
     ]
-    collect = _index(
-        found, "runtime", lambda i: i.name == "RUN" and "collectstatic" in i.args
-    )
+    collect = _index(found, "runtime", _runs_collectstatic)
     out.extend(
         f"{DOCKERFILE}: `{item.name} {item.args}` comes before collectstatic; a "
         "new value on every commit would rerun it"
@@ -170,10 +171,10 @@ def _release_metadata(found: list[Instruction]) -> list[str]:
 
 
 def problems() -> list[str]:
-    text = read_text(DOCKERFILE)
-    if text is None:
+    path = BASE_DIR / DOCKERFILE
+    if not path.is_file():
         return [f"{DOCKERFILE}: not found"]
-    found = _instructions(text)
+    found = _instructions(path.read_text(encoding="utf-8"))
     stages = {item.stage for item in found}
     if not {"builder", "runtime"} <= stages:
         return [f"{DOCKERFILE}: expected a builder stage and a runtime stage"]
