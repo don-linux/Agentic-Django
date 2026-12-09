@@ -41,7 +41,7 @@ Users sign up and verify over the headless API:
 
 ## Seed dev
 
-`python manage.py seed_dev` creates demo users with a known password, and running it again changes nothing. Each app can add its own demo data in `apps/<app>/seed.py` (a `seed_dev()` function). Reference data that every environment needs belongs in a data migration instead. The command refuses to run with `DEBUG=False` unless you pass `--allow-non-debug`, which is never for production.
+`python manage.py seed_dev` creates demo users with a known password, and running it again changes nothing. Each app can add its own demo data in `apps/<app>/seed.py` (a `seed_dev()` function). Reference data that every environment needs belongs in a data migration instead. The command refuses to run with `DEBUG=False` unless you pass `--allow-non-debug` and a `--password` of your own (the default one is published below); it is never for production.
 
 It creates `admin@example.com` (a superuser) and `user@example.com`, both with the password `dev-password-123`.
 

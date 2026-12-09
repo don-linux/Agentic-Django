@@ -53,14 +53,23 @@ class Command(BaseCommand):
         parser.add_argument(
             "--allow-non-debug",
             action="store_true",
-            help="Run even when DEBUG is False. Never use it in production.",
+            help=(
+                "Run even when DEBUG is False, with a --password of your own. "
+                "Never use it in production."
+            ),
         )
 
     @override
     def handle(self, *args: object, **options: Unpack[Options]) -> None:
-        if not settings.DEBUG and not options["allow_non_debug"]:
-            msg = "seed_dev only runs with DEBUG=True (or --allow-non-debug)."
-            raise CommandError(msg)
+        if not settings.DEBUG:
+            if not options["allow_non_debug"]:
+                msg = "seed_dev only runs with DEBUG=True (or --allow-non-debug)."
+                raise CommandError(msg)
+            # The default password is published: outside DEBUG it would make a
+            # superuser anyone can log in as.
+            if options["password"] == DEFAULT_PASSWORD:
+                msg = "Outside DEBUG, pass --password with a password of your own."
+                raise CommandError(msg)
 
         with transaction.atomic():
             for email, name, is_superuser in SEED_USERS:

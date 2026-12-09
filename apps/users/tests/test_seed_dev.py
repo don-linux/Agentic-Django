@@ -136,6 +136,19 @@ def test_seeding_reactivates_a_deactivated_seed_user() -> None:
     assert User.objects.get(email="user@example.com").is_active is True
 
 
+def test_seed_dev_outside_debug_refuses_the_published_password() -> None:
+    with pytest.raises(CommandError, match="--password"):
+        call_command("seed_dev", "--allow-non-debug")
+
+    assert not User.objects.exists()
+
+
+def test_seed_dev_outside_debug_seeds_with_a_password_of_its_own() -> None:
+    _seed("--allow-non-debug")
+
+    assert User.objects.get(email="admin@example.com").check_password(PASSWORD)
+
+
 @override_settings(DEBUG=True)
 def test_seeded_user_can_log_in_through_allauth_headless() -> None:
     _seed()

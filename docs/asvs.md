@@ -280,7 +280,7 @@ Level in the second column; the requirement text is in the [official list](https
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
 | V6.3.1 | L1 | Met | allauth login, signup and code rate limits, django-axes lockout on the admin, Argon2id cost per guess. `apps/users/tests/http/test_rate_limits.py`, `test_admin_lockout.py`. |
-| V6.3.2 | L1 | Met | No default account; `seed_dev` refuses to run with `DEBUG` off. |
+| V6.3.2 | L1 | Met | No default account; `seed_dev` refuses to run with `DEBUG` off, and with `--allow-non-debug` it refuses its published default password. |
 | V6.3.3 | L2 | Decision | Password is the only factor unless a project turns on `allauth.mfa` (installed, inert: [auth/mfa.md](auth/mfa.md)). |
 | V6.3.4 | L2 | Met | [Authentication pathways](#authentication-pathways) lists every pathway; there is no other. |
 
