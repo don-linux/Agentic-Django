@@ -34,7 +34,7 @@ Without an agent, follow the same order by hand ([the skill](../.agents/skills/p
 Users sign up and verify over the headless API:
 
 1. `POST /_allauth/app/v1/auth/signup` with `{"email": "...", "password": "..."}`. The response is a 401 with the `verify_email` flow pending. The session token is in the JSON body, as `meta.session_token` (there is no `X-Session-Token` response header): send it as the `X-Session-Token` header on the next calls.
-2. The verification code arrives in Mailpit, in the message body. Send it with `POST /_allauth/app/v1/auth/email/verify` and `{"key": "<code>"}`.
+2. The verification code arrives in Mailpit, in the message body. Send it with `POST /_allauth/app/v1/auth/email/verify` and `{"key": "<code>"}`. The 200 logs the user in with a new token in `meta.session_token`: use it from then on, because the signup token no longer works ([auth/threat-model.md#session-fixation](auth/threat-model.md#session-fixation)).
 3. `POST /_allauth/app/v1/auth/email/verify/resend` (same header) sends a new code, up to two times per flow; logging in again starts a new flow.
 
 `python manage.py createsuperuser` creates a staff account. Staff sign in at `/admin/` (`/` redirects there only when `DEBUG=True`), and `/api/v1/docs/` requires that session.
