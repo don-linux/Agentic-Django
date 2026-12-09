@@ -19,7 +19,7 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 - [typing.md](typing.md): ty, mypy and pyright, what each catches, suppressions, and the upstream workarounds.
 - [settings.md](settings.md): how the settings modules and env files are read.
 - [security.md](security.md): secrets, Valkey, Sentry, HTTPS, security events.
-- [supply-chain.md](supply-chain.md): pins and SBOMs.
+- [supply-chain.md](supply-chain.md): pins, SBOMs, and the opt-in workflow that publishes a signed image with provenance; how to verify one.
 - [owasp.md](owasp.md): each OWASP Top 10:2025 and API Security Top 10:2023 item, its control and its tests.
 - [auth/](auth/README.md): optional authentication features (MFA, phone, OAuth) and how to turn them on.
 - [user-deletion/](user-deletion/README.md): deactivating, anonymizing and deleting users.

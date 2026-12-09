@@ -64,6 +64,8 @@ One image runs the web process and the worker. Its name carries no release tag, 
 - The release metadata (`APP_RELEASE` and the rest of `APP_*`) is declared after `collectstatic`, so a new value on every commit does not invalidate the cached layers above.
 - `.dockerignore` denies everything and lists what production runs: `apps/`, `config/`, `core/`, `templates/`, `docker/prod/`, `manage.py`, `pyproject.toml` and `uv.lock`, without tests, the local and test settings or the build files. A new top-level file stays out of the image until it is listed there. The `docker` job of CI fails when `/app` holds anything else ([ci.md#docker-smoke](ci.md#docker-smoke)).
 
+To pull a signed, published image instead of building on the host, see [supply-chain.md#publishing](supply-chain.md#publishing).
+
 Static files are collected when the image is built. `APP_RELEASE` stamps it with the deployed commit ([ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment)); without it the release is `dev`.
 
 ### Image build cache

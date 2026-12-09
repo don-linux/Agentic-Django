@@ -17,7 +17,7 @@ How the GitHub Actions workflows check the template. Local commands are in [deve
 
 A new push to a pull request cancels the run still in progress for it. On `main`, a run in progress always finishes, and of the pushes waiting behind it only the newest runs. Every checkout drops the GitHub token after cloning (`persist-credentials: false`), and multi-line steps run under `set -euo pipefail`.
 
-[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)) and keeps their SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)). [`.github/workflows/mutmut.yml`](../.github/workflows/mutmut.yml) runs mutation testing, only when started by hand ([Mutation testing](#mutation-testing)).
+[`.github/workflows/audit.yml`](../.github/workflows/audit.yml) audits the dependencies ([Audit](#audit)) and keeps their SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)). [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) publishes a signed image on a version tag, only once the repository opts in ([supply-chain.md#publishing](supply-chain.md#publishing)). [`.github/workflows/links.yml`](../.github/workflows/links.yml) checks the external links every Monday ([Docs lint](#docs-lint)). [`.github/workflows/mutmut.yml`](../.github/workflows/mutmut.yml) runs mutation testing, only when started by hand ([Mutation testing](#mutation-testing)).
 
 ### Lint
 
