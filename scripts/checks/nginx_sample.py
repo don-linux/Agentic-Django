@@ -3,10 +3,11 @@
 The host proxy is the only client of Gunicorn (docs/deploy.md#proxy): a copy of
 the sample without one of these publishes a site that loops on HTTPS, trusts a
 forged client IP, exposes /health/, forwards unknown hosts to Django (each one a
-DisallowedHost error report) or lets failed credentials through uncounted. The
-sample also never pins the TLS key-exchange groups: nginx's own default is the
-OpenSSL list, which offers the post-quantum hybrid X25519MLKEM768 from OpenSSL 3.5
-on (docs/cookbook/post-quantum.md).
+DisallowedHost error report), redirects API calls from HTTP to HTTPS (ASVS
+V4.1.2) or lets failed credentials through uncounted. The sample also never pins
+the TLS key-exchange groups: nginx's own default is the OpenSSL list, which
+offers the post-quantum hybrid X25519MLKEM768 from OpenSSL 3.5 on
+(docs/cookbook/post-quantum.md).
 """
 
 from __future__ import annotations
@@ -21,6 +22,12 @@ REQUIRED = (
     "listen 443 ssl default_server;",
     "ssl_reject_handshake on;",
     "return 444;",
+    # Plain HTTP never redirects the API (ASVS 5.0 V4.1.2).
+    (
+        "location ~ ^/(api|_allauth)/ {\n"
+        "        default_type application/json;\n"
+        "        return 403"
+    ),
     # Requests whose credentials fail are counted before Django.
     "limit_req_zone $binary_remote_addr zone=api_per_ip",
     "location /api/ {\n        limit_req zone=api_per_ip",

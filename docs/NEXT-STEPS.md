@@ -60,7 +60,18 @@ server {
 server {
     listen 80;
     server_name example.com;
-    return 301 https://$host$request_uri;
+
+    # A browser typing the address is sent to HTTPS. An API client is refused
+    # instead: a redirect would leave the first request, with its token, already
+    # sent in the clear.
+    location ~ ^/(api|_allauth)/ {
+        default_type application/json;
+        return 403 '{"code":"permission_denied","detail":"HTTPS is required."}';
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
 server {
@@ -154,6 +165,8 @@ server {
     }
 }
 ```
+
+On port 80 only the pages a person opens in a browser redirect to HTTPS. `/api/` and `/_allauth/` answer 403 `permission_denied` and never redirect: a redirect would let an API client keep calling over plain HTTP with its `X-Session-Token` in the clear, and clients that follow it may resend the credentials. Prefer closing port 80 to API traffic altogether when no browser needs it.
 
 The first `server` block answers every host name other than `example.com`, on both ports, by closing the connection (`return 444`, and `ssl_reject_handshake` refuses the TLS handshake, so no certificate is shown). Without it nginx sends those requests to Django, which refuses them with `400` and logs each one as a `django.security.DisallowedHost` error: an error email or Sentry event per scanner request.
 
