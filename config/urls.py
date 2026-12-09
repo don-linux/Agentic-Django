@@ -9,6 +9,7 @@ from django.views.generic import RedirectView
 from apps.users.views import EmailView
 from apps.users.views import PasswordChangeView
 from apps.users.views import PasswordResetView
+from apps.users.views import SessionsView
 from apps.users.views import SignupView
 from config.api import api
 
@@ -44,6 +45,15 @@ urlpatterns = [
         path(
             f"_allauth/{client}/v1/account/password/change",
             PasswordChangeView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: an opaque id per session, not the row's integer primary key
+    # (docs/security.md#session-list).
+    *(
+        path(
+            f"_allauth/{client}/v1/auth/sessions",
+            SessionsView.as_api_view(client=Client(client)),
         )
         for client in settings.HEADLESS_CLIENTS
     ),

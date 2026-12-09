@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import override
 
@@ -9,9 +10,18 @@ from allauth.headless.account.views import ChangePasswordView
 from allauth.headless.account.views import ManageEmailView
 from allauth.headless.account.views import ResetPasswordView
 from allauth.headless.account.views import SignupView as AllauthSignupView
+from allauth.headless.base.response import AuthenticationResponse
+from allauth.headless.base.views import AuthenticatedAPIView
+from allauth.usersessions import app_settings as usersessions_settings
+from allauth.usersessions.models import UserSession
+from django import forms
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db import transaction
+from django.http import JsonResponse
 
+from apps.users.services import sessions_end
+from apps.users.session_ids import session_public_id
 from apps.users.signals import log_security_event
 
 if TYPE_CHECKING:
@@ -143,3 +153,88 @@ class PasswordChangeView(ChangePasswordView):
                 user_id=getattr(request.user, "public_id", None),
             )
         return response
+
+
+class SessionsView(AuthenticatedAPIView):
+    """
+    allauth's auth/sessions view, with an opaque id for each session.
+
+    allauth names a session by the primary key of its UserSession row, an
+    integer that counts every session every account ever opened: it shows how
+    many logins the service has had and how fast it grows, which ADR 0003 keeps
+    off the wire. The id is a keyed hash of the session key instead, the same
+    for a session on every request and unguessable without it. The payload and
+    the 400 for an id that is not the caller's are allauth's. See
+    docs/security.md#session-list.
+    """
+
+    def get(self, request: HttpRequest) -> HttpResponse:
+        return self._respond_with_the_sessions(request)
+
+    def delete(self, request: HttpRequest) -> HttpResponseBase:
+        # Every row of the caller, ended ones too, as allauth's input reads them:
+        # the list below purges, and a second purge would read each user again.
+        by_id = {
+            session_public_id(session): session
+            for session in UserSession.objects.filter(user_id=request.user.pk)
+        }
+        # The field's own messages and codes (required, invalid_list,
+        # invalid_choice), which allauth's input gives too.
+        field = forms.MultipleChoiceField(choices=[(key, key) for key in by_id])
+        try:
+            chosen = field.clean((self.data or {}).get("sessions"))
+        except ValidationError as error:
+            return JsonResponse(
+                {
+                    "status": HTTPStatus.BAD_REQUEST,
+                    "errors": [
+                        {
+                            "message": failure.messages[0],
+                            "code": failure.code,
+                            "param": "sessions",
+                        }
+                        for failure in error.error_list
+                    ],
+                },
+                status=HTTPStatus.BAD_REQUEST,
+            )
+        ended = [by_id[public_id] for public_id in chosen]
+        sessions_end(sessions=UserSession.objects.filter(pk__in=[s.pk for s in ended]))
+        if any(session.is_current() for session in ended):
+            get_account_adapter().logout(request)
+            return AuthenticationResponse(request)
+        return self._respond_with_the_sessions(request)
+
+    def _respond_with_the_sessions(self, request: HttpRequest) -> HttpResponse:
+        return JsonResponse(
+            {
+                "status": HTTPStatus.OK,
+                "data": [_session_data(session) for session in _live_sessions(request)],
+            }
+        )
+
+
+def _live_sessions(request: HttpRequest) -> list[UserSession]:
+    """The caller's sessions that still exist; it drops the rows of ended ones.
+
+    What UserSession.objects.purge_and_list does, which takes an
+    AbstractBaseUser where request.user may be anonymous for the type checkers.
+    """
+    return [
+        session
+        for session in UserSession.objects.filter(user_id=request.user.pk)
+        if not session.purge()
+    ]
+
+
+def _session_data(session: UserSession) -> dict[str, object]:
+    data: dict[str, object] = {
+        "user_agent": session.user_agent,
+        "ip": session.ip,
+        "created_at": session.created_at.timestamp(),
+        "is_current": session.is_current(),
+        "id": session_public_id(session),
+    }
+    if usersessions_settings.TRACK_ACTIVITY:
+        data["last_seen_at"] = session.last_seen_at.timestamp()
+    return data
