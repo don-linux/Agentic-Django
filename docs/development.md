@@ -47,7 +47,7 @@ It creates `admin@example.com` (a superuser) and `user@example.com`, both with t
 
 ## Bruno
 
-The `bruno/` collection (request names in Spanish) covers the account flow and the users API: sign up, resend the code, verify, log in, the profile, list, the session list, detail and PATCH by public id (each PATCH is read back to prove it was stored), the unauthenticated and not-found answers, a wrong login, password reset and its confirmation, and logout. Its `Sistema` folder checks the health probes. Every request asserts its status and body, and the requests that read a user compare it with the id and email that login returned.
+The `bruno/` collection (request names in Spanish) covers the account flow and the users API: sign up, resend the code, verify, log in, the profile, list, the session list, detail and PATCH by public id (each PATCH is read back to prove it was stored), the unauthenticated and not-found answers, a wrong login, password reset and its confirmation, and logout (the old token then answers 401 under `/api/v1/` and 410 under `/_allauth/`). Its `Sistema` folder checks the health probes. Every request asserts its status and body, and the requests that read a user compare it with the id and email that login returned.
 
 It has two environments:
 

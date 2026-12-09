@@ -1,0 +1,26 @@
+info:
+  name: Sesión tras cerrar sesión
+  type: http
+  seq: 21
+  tags:
+    - smoke
+
+http:
+  method: GET
+  url: "{{baseUrl}}/_allauth/app/v1/auth/session"
+  auth: none
+  headers:
+    - name: X-Session-Token
+      value: "{{loggedOutToken}}"
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "410"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
