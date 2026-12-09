@@ -19,6 +19,8 @@ docker compose -f docker/prod/compose.yaml exec django python manage.py createsu
 
 Copy `docker/prod/.env.example` to `docker/prod/.env` and replace every `change-me`, the domain and the SMTP values. Production refuses to start while a secret still has its example value; [security.md#production-secrets](security.md#production-secrets) lists the rules and how to rotate `DJANGO_SECRET_KEY`. Sensitive fields (national IDs, tax IDs, tokens) can be encrypted with dedicated keys: [security.md#recipe-encrypting-sensitive-fields](security.md#recipe-encrypting-sensitive-fields).
 
+`docker/prod/.env` holds every secret, so keep it readable by the deploy user only (`chmod 600 docker/prod/.env`). Compose passes its values to the containers as environment variables, which anyone who can run `docker inspect` on the server reads: root and the members of the `docker` group, who are root-equivalent anyway. Docker recommends [secrets](https://docs.docker.com/compose/how-tos/use-secrets/) (files under `/run/secrets/`) over environment variables for sensitive values; the settings read only the environment for now.
+
 Mail must work before anyone can sign up: production refuses to start until `DJANGO_MAILER_HOST`, `DJANGO_DEFAULT_FROM_EMAIL` and `FRONTEND_URL` are real ([email.md](email.md)). Test it with:
 
 ```bash
