@@ -26,6 +26,7 @@ from django.conf import settings
 from django.contrib.auth import HASH_SESSION_KEY
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import get_user_model
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.utils.crypto import constant_time_compare
 
 if TYPE_CHECKING:
@@ -160,7 +161,8 @@ class SessionRecordMiddleware:
     new key when its user changes the password there, so neither has a row
     then. This middleware records the session once per key, after the view, so
     the login request itself is recorded: no query on any other request, where
-    USERSESSIONS_TRACK_ACTIVITY would write one per request.
+    USERSESSIONS_TRACK_ACTIVITY would write one per request. Only for the user
+    the session is signed in as, never for another user's token sent with it.
     See docs/security.md#session-list.
     """
 
@@ -171,8 +173,11 @@ class SessionRecordMiddleware:
         response = self.get_response(request)
         session = request.session
         user = request.user
+        # The session's own user: an X-Session-Token makes request.user the
+        # token's user (allauth's Ninja auth) and leaves the cookie session.
         if (
-            user.is_authenticated
+            isinstance(user, AbstractBaseUser)
+            and session.get(SESSION_KEY) == str(user.pk)
             and session.session_key
             and session.get(RECORDED_AS) != session.session_key
         ):

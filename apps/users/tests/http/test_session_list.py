@@ -21,6 +21,7 @@ from django.urls import reverse
 
 from apps.users.services import user_sign_out
 from apps.users.tests.factories import UserFactory
+from core.sessions import RECORDED_AS
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -110,6 +111,28 @@ def test_a_session_the_admin_gave_a_new_key_is_recorded_again() -> None:
     assert _recorded(client)
     user_sign_out(user=staff)
     assert client.get(reverse("admin:index")).status_code == HTTPStatus.FOUND
+
+
+def test_a_cookie_session_is_recorded_for_its_own_user_not_a_token_sent_with_it() -> (
+    None
+):
+    staff = _staff()
+    admin = _admin_client(staff)
+    # A session from before allauth.usersessions was installed: no row yet.
+    UserSession.objects.filter(session_key=admin.session.session_key).delete()
+    session = admin.session
+    del session[RECORDED_AS]
+    session.save()
+    other = verified_user("other@example.com")
+    token = log_in(other)
+
+    assert admin.get(ME_URL, HTTP_X_SESSION_TOKEN=token).status_code == HTTPStatus.OK
+    admin.get(reverse("admin:index"))
+
+    listed = Client(headers={"X-Session-Token": token}).get(SESSIONS_URL)
+    assert len(listed.json()["data"]) == 1
+    user_sign_out(user=staff)
+    assert admin.get(reverse("admin:index")).status_code == HTTPStatus.FOUND
 
 
 def test_a_recorded_cookie_session_costs_no_query_afterwards() -> None:
