@@ -1,7 +1,7 @@
 info:
   name: Obtener usuario inexistente
   type: http
-  seq: 11
+  seq: 15
   tags:
     - smoke
 

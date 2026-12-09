@@ -29,6 +29,7 @@ runtime:
           (flow) => flow.id === "verify_email" && flow.is_pending
         );
         if (pending) {
+          bru.setVar("codeSentAt", String(Date.now()));
           const mailpitUrl = bru.getEnvVar("mailpitUrl") || "http://localhost:8025";
           console.log(`Abre ${mailpitUrl} para ver el código de verificación`);
         }

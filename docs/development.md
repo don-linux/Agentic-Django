@@ -47,7 +47,7 @@ It creates `admin@example.com` (a superuser) and `user@example.com`, both with t
 
 ## Bruno
 
-The `bruno/` collection (request names in Spanish) covers the account flow and the users API: sign up, verify, log in, the profile, list, detail and PATCH by public id, the unauthenticated and not-found answers, a wrong login, resending the code, password reset and its confirmation, and logout. Its `Sistema` folder checks the health probes. Every request asserts its status and body.
+The `bruno/` collection (request names in Spanish) covers the account flow and the users API: sign up, resend the code, verify, log in, the profile, list, detail and PATCH by public id (each PATCH is read back to prove it was stored), the unauthenticated and not-found answers, a wrong login, password reset and its confirmation, and logout. Its `Sistema` folder checks the health probes. Every request asserts its status and body, and the requests that read a user compare it with the id and email that login returned.
 
 It has two environments:
 
@@ -65,7 +65,7 @@ Logout must find a session token (it fails otherwise, since allauth answers 401 
 
 The environment files hold only fixed values: the URLs, and the email and password to log in with. What a script captures (the session token, the user id, the reset session) goes into runtime variables (`bru.setVar`): Bruno keeps them in memory until it closes, or until the CLI run ends, and never writes them to disk, so a run leaves `bruno/` unchanged. They belong to the collection, not to an environment: after reopening Bruno or switching between `seed` and `local`, run "Iniciar sesión" again. Never call `bru.setEnvVar` in a script: since Bruno 4 it saves the value into the environment file, where a commit would publish it, and `scripts/checks/bruno.py` fails. CI runs the same smoke requests in the `bruno` job ([ci.md#bruno-smoke](ci.md#bruno-smoke)).
 
-Signup, verification and password reset stay manual, because their codes arrive in Mailpit. "Verificar correo" and "Confirmar restablecimiento" ask for the code when you send them (a prompt variable, never saved), so the CLI and the Collection Runner skip them. With code-based password reset, requesting a reset answers 401 with a pending `password_reset_by_code` flow and keeps its session token; then send "Confirmar restablecimiento" with the code, which answers 401 too (the new password is set, and the user is not logged in).
+Signup, verification and password reset stay manual, because their codes arrive in Mailpit. "Verificar correo" and "Confirmar restablecimiento" ask for the code when you send them (a prompt variable, never saved), so the CLI and the Collection Runner skip them. "Reenviar código" goes between signup and verification: allauth sends one code per address every 10 seconds and answers 429 before that, so the request waits out what is left, and it answers 409 once the address is verified. With code-based password reset, requesting a reset answers 401 with a pending `password_reset_by_code` flow and keeps its session token; then send "Confirmar restablecimiento" with the code, which answers 401 too (the new password is set, and the user is not logged in).
 
 ## Checks
 

@@ -1,7 +1,7 @@
 info:
   name: Listar usuarios
   type: http
-  seq: 5
+  seq: 6
   tags:
     - smoke
 
@@ -18,10 +18,15 @@ runtime:
     - expression: res.body.count
       operator: eq
       value: "1"
+    - expression: res.body.items
+      operator: length
+      value: "1"
     - expression: res.body.items[0].id
-      operator: isString
+      operator: eq
+      value: "{{userId}}"
     - expression: res.body.items[0].url
-      operator: isString
+      operator: endsWith
+      value: "/api/v1/users/{{userId}}/"
 
 settings:
   encodeUrl: true

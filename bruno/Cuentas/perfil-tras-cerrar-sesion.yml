@@ -1,7 +1,7 @@
 info:
   name: Perfil tras cerrar sesión
   type: http
-  seq: 17
+  seq: 20
   tags:
     - smoke
 

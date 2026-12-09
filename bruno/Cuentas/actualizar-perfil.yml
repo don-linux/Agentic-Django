@@ -1,7 +1,7 @@
 info:
   name: Actualizar perfil
   type: http
-  seq: 8
+  seq: 11
   tags:
     - smoke
 
@@ -24,6 +24,9 @@ runtime:
     - expression: res.body.name
       operator: eq
       value: "Bruno"
+    - expression: res.body.id
+      operator: eq
+      value: "{{userId}}"
 
 settings:
   encodeUrl: true

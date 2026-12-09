@@ -1,7 +1,7 @@
 info:
   name: Reenviar código
   type: http
-  seq: 13
+  seq: 2
 
 http:
   method: POST
@@ -10,11 +10,23 @@ http:
 
 runtime:
   scripts:
+    - type: before-request
+      code: |-
+        // allauth sends one code per address every 10 seconds and answers 429
+        // before that: wait out what is left since the last code was sent.
+        const wait = 10500 - (Date.now() - Number(bru.getVar("codeSentAt") || 0));
+        if (wait > 0) await bru.sleep(wait);
     - type: after-response
       code: |-
-        if (res.status === 200) console.log("Código reenviado: revisa Mailpit en " + bru.getEnvVar("mailpitUrl"));
+        if (res.status === 200) {
+          bru.setVar("codeSentAt", String(Date.now()));
+          console.log("Código reenviado: revisa Mailpit en " + bru.getEnvVar("mailpitUrl"));
+        }
   assertions:
     - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.status
       operator: eq
       value: "200"
 

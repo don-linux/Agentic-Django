@@ -1,7 +1,7 @@
 info:
   name: Cerrar sesión
   type: http
-  seq: 16
+  seq: 19
   tags:
     - smoke
 

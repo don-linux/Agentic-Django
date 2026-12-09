@@ -1,7 +1,7 @@
 info:
   name: Iniciar sesión
   type: http
-  seq: 3
+  seq: 4
   tags:
     - smoke
 
@@ -22,16 +22,24 @@ runtime:
     - type: before-request
       code: |-
         bru.setVar("sessionToken", "");
+        bru.setVar("userId", "");
     - type: after-response
       code: |-
         const token = res.body?.meta?.session_token;
         if (token) bru.setVar("sessionToken", token);
+        // The id the next requests look the user up with: allauth's payload carries the public id.
+        const id = res.body?.data?.user?.id;
+        if (id) bru.setVar("userId", id);
   assertions:
     - expression: res.status
       operator: eq
       value: "200"
     - expression: res.body.data.user.email
-      operator: isString
+      operator: eq
+      value: "{{email}}"
+    - expression: res.body.data.user.id
+      operator: matches
+      value: "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
     - expression: res.body.meta.session_token
       operator: isString
 

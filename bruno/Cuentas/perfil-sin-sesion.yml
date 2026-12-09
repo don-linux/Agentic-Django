@@ -1,7 +1,7 @@
 info:
   name: Perfil sin sesión
   type: http
-  seq: 9
+  seq: 13
   tags:
     - smoke
 

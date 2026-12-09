@@ -1,7 +1,7 @@
 info:
   name: Obtener usuario
   type: http
-  seq: 6
+  seq: 8
   tags:
     - smoke
 
@@ -18,6 +18,9 @@ runtime:
     - expression: res.body.id
       operator: eq
       value: "{{userId}}"
+    - expression: res.body.url
+      operator: endsWith
+      value: "/api/v1/users/{{userId}}/"
 
 settings:
   encodeUrl: true

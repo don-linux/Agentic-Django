@@ -1,7 +1,7 @@
 info:
   name: Obtener perfil
   type: http
-  seq: 4
+  seq: 5
   tags:
     - smoke
 
@@ -11,17 +11,17 @@ http:
   auth: inherit
 
 runtime:
-  scripts:
-    - type: after-response
-      code: |-
-        if (res.body?.id) bru.setVar("userId", res.body.id);
   assertions:
     - expression: res.status
       operator: eq
       value: "200"
     - expression: res.body.id
-      operator: isString
+      operator: eq
+      value: "{{userId}}"
     - expression: res.body.url
+      operator: endsWith
+      value: "/api/v1/users/{{userId}}/"
+    - expression: res.body.name
       operator: isString
 
 settings:
