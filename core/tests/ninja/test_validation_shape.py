@@ -1,9 +1,10 @@
 """The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0005).
 
 Ninja's error loc is (source, parameter name, field...) for a body and
-(source, name) for query/path. Only the first one or two parts are framework
-plumbing; a schema field may itself be called body, path or query. Each item
-keeps Pydantic's own error type and message (docs/api.md#error-body).
+(source, name) for a query, path, header, cookie, form or file parameter. Only
+the first one or two parts are framework plumbing; a schema field may itself be
+called body, path or query. Each item keeps Pydantic's own error type and
+message (docs/api.md#error-body).
 """
 
 from __future__ import annotations
@@ -12,7 +13,12 @@ from http import HTTPStatus
 from typing import Any
 from uuid import UUID
 
+from ninja import Cookie
+from ninja import File
+from ninja import Form
+from ninja import Header
 from ninja import Router
+from ninja import UploadedFile
 from ninja.errors import ValidationError
 from ninja.testing import TestClient
 
@@ -50,6 +56,26 @@ def _client() -> TestClient:
 
     @router.get("/query-page/", auth=None)
     def query_page(request, page: int, page_size: int = 1, other: int = 1):
+        return {"ok": True}
+
+    @router.get("/path/{item}/", auth=None)
+    def path_item(request, item: int):
+        return {"ok": True}
+
+    @router.get("/header/", auth=None)
+    def header_count(request, x_count: Header[int]):
+        return {"ok": True}
+
+    @router.get("/cookie/", auth=None)
+    def cookie_count(request, count: Cookie[int]):
+        return {"ok": True}
+
+    @router.post("/form/", auth=None)
+    def form_count(request, count: Form[int]):
+        return {"ok": True}
+
+    @router.post("/file/", auth=None)
+    def file_upload(request, upload: File[UploadedFile]):
         return {"ok": True}
 
     api.add_router("/", router)
@@ -113,6 +139,23 @@ def test_field_errors_are_keyed_by_field_whatever_the_parameter_name() -> None:
     }
     assert _fields(_post("/named-payload/", BAD)) == expected
     assert _fields(_post("/named-body/", BAD)) == expected
+
+
+def test_a_parameter_error_is_keyed_by_the_parameter_whatever_its_source() -> None:
+    # Ninja's loc starts with the source (path, header, cookie, form, file):
+    # plumbing, as for query and body.
+    client = _client()
+    assert _fields(client.get("/path/x/")) == {"item": NOT_AN_INTEGER}
+    assert _fields(client.get("/header/", headers={"X-Count": "x"})) == {
+        "x_count": NOT_AN_INTEGER
+    }
+    assert _fields(client.get("/cookie/", COOKIES={"count": "x"})) == {
+        "count": NOT_AN_INTEGER
+    }
+    assert _fields(client.post("/form/", data={"count": "x"})) == {
+        "count": NOT_AN_INTEGER
+    }
+    assert _fields(client.post("/file/", data={})) == {"upload": MISSING}
 
 
 def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
