@@ -1,7 +1,8 @@
-"""Per-address hourly caps on allauth's email-sending rate limits (cost and abuse).
+"""The caps on allauth's email-sending rate limits (cost and abuse).
 
-allauth's own per-minute limits reset every minute, so each test moves a fake
-clock forward between requests: only the template's hourly caps can stop them.
+The per-minute caps reset every minute, so the hourly tests move a fake clock
+forward between requests: only the template's hourly caps can stop them. The
+per-minute tests keep the clock still.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 # config/settings/base.py ACCOUNT_RATE_LIMITS.
 RESETS_PER_HOUR = 20
 RESETS_PER_MINUTE = 5
+RESETS_PER_MINUTE_FROM_ONE_IP = 20
 VERIFICATIONS_PER_HOUR = 10
 SECONDS_BETWEEN_VERIFICATIONS = 10
 
@@ -46,6 +48,41 @@ def test_hourly_cap_stops_reset_emails_to_one_address(clock: Clock) -> None:
         HTTPStatus.TOO_MANY_REQUESTS
     ]
     assert len(mail.outbox) == RESETS_PER_HOUR
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("clock")
+def test_per_minute_cap_stops_a_burst_of_reset_emails_to_one_address() -> None:
+    user = UserFactory.create()
+    statuses = [
+        Client()
+        .post(RESET_REQUEST_URL, {"email": user.email}, content_type="application/json")
+        .status_code
+        for _ in range(RESETS_PER_MINUTE + 1)
+    ]
+
+    assert statuses == [HTTPStatus.UNAUTHORIZED] * RESETS_PER_MINUTE + [
+        HTTPStatus.TOO_MANY_REQUESTS
+    ]
+    assert len(mail.outbox) == RESETS_PER_MINUTE
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("clock")
+def test_per_minute_cap_stops_resets_from_one_ip_across_addresses() -> None:
+    statuses = [
+        Client()
+        .post(
+            RESET_REQUEST_URL,
+            {"email": f"user{n}@tests.invalid"},
+            content_type="application/json",
+        )
+        .status_code
+        for n in range(RESETS_PER_MINUTE_FROM_ONE_IP + 1)
+    ]
+
+    assert HTTPStatus.TOO_MANY_REQUESTS not in statuses[:-1]
+    assert statuses[-1] == HTTPStatus.TOO_MANY_REQUESTS
 
 
 @pytest.mark.django_db
