@@ -149,6 +149,7 @@ Every option is in `docker/prod/gunicorn.conf.py`:
 - A worker is recycled after about 1000 requests, jittered so workers do not restart together: it caps slow memory growth.
 - The heartbeat file goes to `/dev/shm`, a tmpfs, not the image's disk. The control socket is off: nothing uses it, and it needs a writable `$HOME`.
 - The access log shows the client from `X-Forwarded-For` (the whole chain, including entries a client forged), because the peer is always the Docker gateway, plus the response's request id. `forwarded_allow_ips` stays at its default: Django reads `X-Forwarded-Proto` itself.
+- The access log leaves out the probes, `GET /health/` and `GET /health/live/`, matched on the request line alone: a client that writes a probe's request line in its `User-Agent`, `Referer` or `X-Forwarded-For` stays in the log.
 - With `DJANGO_LOG_FORMAT=json` (the production default), `logconfig_dict` makes gunicorn's own lines JSON too, so the container writes one format: the error log through Django's `JsonFormatter`, the access log through `core.logging.AccessJsonFormatter`, one field per part of the request (`method`, `path`, `query`, `status`, `bytes`, `duration_us`, `referer`, `user_agent`, `forwarded_for`) and the response's id as `request_id`. With `text`, gunicorn keeps its own lines and `access_log_format`.
 
 ## Proxy
