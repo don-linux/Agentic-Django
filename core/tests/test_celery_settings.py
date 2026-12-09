@@ -164,3 +164,18 @@ def test_a_stopping_worker_finishes_its_tasks_before_docker_kills_it() -> None:
 
     assert grace is not None
     assert 0 < timeout < int(grace.group(1))
+
+
+def test_the_worker_finds_the_tasks_of_every_app() -> None:
+    # A worker imports no task module itself: Celery's autodiscovery, on the
+    # worker's import of its default modules, registers each app's tasks.py.
+    result = run_python(
+        # As `celery -A config worker`: the package picks the settings first.
+        "from config import celery_app\n"
+        "import django\n"
+        "django.setup()\n"
+        "celery_app.loader.import_default_modules()\n"
+        "print('core.ping' in celery_app.tasks)\n",
+    )
+
+    assert result.stdout.strip() == "True"
