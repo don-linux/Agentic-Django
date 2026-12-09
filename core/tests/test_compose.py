@@ -372,44 +372,12 @@ def test_production_builds_the_django_user_from_the_uid_args() -> None:
     assert {"ARG USER_UID=1000", "ARG USER_GID=1000"} <= set(dockerfile)
 
 
-def _load_jsonc(path: Path) -> dict[str, Any]:
-    # devcontainer.json allows // comments; drop them outside strings.
-    raw = path.read_text()
-    out: list[str] = []
-    in_string = False
-    escape = False
-    i = 0
-    while i < len(raw):
-        char = raw[i]
-        if in_string:
-            out.append(char)
-            if escape:
-                escape = False
-            elif char == "\\":
-                escape = True
-            elif char == '"':
-                in_string = False
-            i += 1
-            continue
-        if char == '"':
-            in_string = True
-        elif raw.startswith("//", i):
-            while i < len(raw) and raw[i] not in "\n\r":
-                i += 1
-            continue
-        out.append(char)
-        i += 1
-    loaded = json.loads("".join(out))
-    assert isinstance(loaded, dict)
-    return loaded
-
-
 def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     tmp_path: Path,
 ) -> None:
     # initializeCommand runs on the host, in the checkout, before Compose reads
     # both env files.
-    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
+    data = json.loads((BASE_DIR / ".devcontainer/devcontainer.json").read_text())
     command = shlex.split(data["initializeCommand"])
     (tmp_path / "docker/dev").mkdir(parents=True)
     (tmp_path / ".env.example").write_text("ROOT=example\n")

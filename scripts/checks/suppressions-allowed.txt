@@ -1,7 +1,9 @@
 # Every suppression the template keeps, by file and count (scripts/checks/suppressions.py).
 # <count> <file>: lower a count when you remove one; never raise it. A
 # `pyproject.toml[<glob>]` row counts the rules that per-file-ignores glob turns
-# off, and `pyproject.toml[lint.ignore]` the rules turned off everywhere. A
+# off, `pyproject.toml[lint.ignore]` the rules turned off everywhere, and
+# `pyproject.toml[extend-exclude]` and `.pre-commit-config.yaml[exclude]` the
+# patterns that keep files from ruff or from a hook. A
 # `typing.Any:<file>` row counts the explicit `Any` of a production file. Why
 # each one stays: docs/typing.md#suppressions-that-stay.
 
@@ -27,6 +29,7 @@
 1 pyproject.toml[core/tests/ninja/test_validation_shape.py]
 1 pyproject.toml[core/tests/ninja/test_valkey_integration.py]
 1 pyproject.toml[core/tests/test_openapi_conformance.py]
+1 pyproject.toml[extend-exclude]
 1 pyproject.toml[lint.ignore]
 1 typing.Any:core/api/negotiation.py
 1 typing.Any:core/api/parsers.py

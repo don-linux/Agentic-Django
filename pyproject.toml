@@ -92,11 +92,9 @@ dev = [
 [tool.ruff]
 target-version = "py314"
 line-length = 88
-extend-exclude = [
-  ".agents/*",
-  "*/migrations/*.py",
-  "staticfiles/*",
-]
+# Migrations are generated code (makemigrations); django-migration-linter checks
+# them instead (scripts/check.sh test).
+extend-exclude = [ "*/migrations/*.py" ]
 
 lint.select = [
   "A",

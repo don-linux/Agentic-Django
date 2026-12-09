@@ -20,6 +20,8 @@ import re
 import subprocess
 from pathlib import PurePath
 
+import yaml
+
 from scripts.checks import BASE_DIR
 from scripts.checks import _toml
 from scripts.checks._files import read_text
@@ -64,7 +66,7 @@ def counts() -> dict[str, int]:
         )
         if hits:
             found[name] = hits
-    return found | per_file_ignores() | explicit_any()
+    return found | per_file_ignores() | excluded_files() | explicit_any()
 
 
 def _is_production(name: str) -> bool:
@@ -127,6 +129,25 @@ def per_file_ignores() -> dict[str, int]:
     if everywhere:
         found["pyproject.toml[lint.ignore]"] = everywhere
     return found
+
+
+def excluded_files() -> dict[str, int]:
+    """Count the patterns that keep files from ruff or from a pre-commit hook."""
+    ruff = _toml.table(
+        _toml.table(_toml.read(BASE_DIR / "pyproject.toml")["tool"])["ruff"]
+    )
+    found = {
+        "pyproject.toml[extend-exclude]": sum(
+            len(_toml.strings(ruff.get(key, [])))
+            for key in ("exclude", "extend-exclude")
+        )
+    }
+    config = yaml.safe_load((BASE_DIR / ".pre-commit-config.yaml").read_text())
+    hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
+    found[".pre-commit-config.yaml[exclude]"] = sum(
+        "exclude" in entry for entry in [config, *hooks]
+    )
+    return {name: count for name, count in found.items() if count}
 
 
 def _violations_without_ignores() -> list[tuple[str, str]]:
