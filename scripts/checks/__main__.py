@@ -4,39 +4,26 @@ from __future__ import annotations
 
 import importlib
 import os
+import pkgutil
 import sys
 
 import django
 
-# The modules that need Django import it at module level: set up first.
-CHECKS = (
-    "artifacts",
-    "cache_clear",
-    "suppressions",
-    "removed_support",
-    "public_apis",
-    "production_imports",
-    "layers",
-    "on_delete",
-    "field_annotations",
-    "test_imports",
-    "type_checker_scopes",
-    "bruno",
-    "docs_anchors",
-    "asvs_counts",
-    "env_reference",
-    "list_indexes",
-    "route_names",
-    "workflow_refs",
-    "action_pins",
-    "pins_agree",
-    "workflow_permissions",
-    "nginx_sample",
-    "dockerfile_cache_order",
+from scripts import checks
+
+# Every module of the package is a check, the _helpers and this runner aside: a
+# new rule cannot be left out of the run.
+CHECKS = tuple(
+    sorted(
+        module.name
+        for module in pkgutil.iter_modules(checks.__path__)
+        if not module.name.startswith("_")
+    )
 )
 
 
 def main() -> int:
+    # The modules that need Django import it at module level: set up first.
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")
     django.setup()
     failed = 0

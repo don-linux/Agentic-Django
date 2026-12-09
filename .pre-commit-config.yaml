@@ -1,7 +1,8 @@
 # Fast checks on every commit. Install once: see docs/development.md#pre-commit.
-# ty, mypy, pyright and pytest stay in the dev container and CI. Keep revs in sync with
-# pyproject.toml (ruff, django-upgrade), the uv version in
-# .github/actions/setup-python-env, and the CI gitleaks job.
+# ty, mypy, pyright and pytest stay in the dev container and CI. The ruff,
+# django-upgrade, uv and gitleaks revs match pyproject.toml, the uv version in
+# .github/actions/setup-python-env and the CI gitleaks job: the pins_agree
+# repository check fails while two of them differ.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
