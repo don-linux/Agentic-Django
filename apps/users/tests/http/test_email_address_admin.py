@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.account.signals import email_confirmed
+from django.contrib import messages
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
@@ -27,11 +28,14 @@ CHANGELIST = "admin:account_emailaddress_changelist"
 CLAIMED = "claimed@example.com"
 
 
-def _verify(client: Client, address: EmailAddress) -> None:
-    client.post(
+def _verify(client: Client, address: EmailAddress) -> list[tuple[int, str]]:
+    """Run the action on `address`; the messages the admin shows after it."""
+    response = client.post(
         reverse(CHANGELIST),
         {"action": "verify_addresses", "_selected_action": [address.pk]},
+        follow=True,
     )
+    return [(m.level, str(m)) for m in response.context["messages"]]
 
 
 def test_the_primary_address_is_not_changed_here(admin_client: Client) -> None:
@@ -68,10 +72,11 @@ def test_verifying_an_address_releases_the_accounts_that_only_claimed_it(
     owner = verified_user("owner@example.com")
     address = EmailAddress.objects.create(user=owner, email=CLAIMED, verified=False)
 
-    _verify(admin_client, address)
+    shown = _verify(admin_client, address)
 
     address.refresh_from_db()
     squatter.refresh_from_db()
+    assert shown == [(messages.SUCCESS, "Verified 1 address(es).")]
     assert address.verified
     assert squatter.email.endswith(f"@{ANONYMIZED_EMAIL_DOMAIN}")
 
@@ -83,10 +88,18 @@ def test_an_address_another_account_verified_stays_unverified(
     other = UserFactory.create(email="other@example.com")
     address = EmailAddress.objects.create(user=other, email=CLAIMED, verified=False)
 
-    _verify(admin_client, address)
+    shown = _verify(admin_client, address)
 
     address.refresh_from_db()
     assert not address.verified
+    # Refused out loud, as allauth's own action does.
+    assert shown == [
+        (
+            messages.ERROR,
+            f"Not verified, another account verified it first: {CLAIMED}.",
+        ),
+        (messages.SUCCESS, "Verified 0 address(es)."),
+    ]
 
 
 def test_an_address_already_verified_is_not_confirmed_again(

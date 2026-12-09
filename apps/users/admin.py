@@ -302,9 +302,25 @@ class EmailAddressAdmin(admin.ModelAdmin):
     def verify_addresses(
         self, request: HttpRequest, queryset: QuerySet[EmailAddress]
     ) -> None:
+        verified = 0
+        refused: list[str] = []
         for address in queryset.filter(verified=False):
             # False when another account has already verified the address.
             if address.set_verified():
                 email_confirmed.send(
                     sender=EmailAddress, request=request, email_address=address
                 )
+                verified += 1
+            else:
+                refused.append(address.email)
+        # As allauth's own action does: a refusal is never silent.
+        if refused:
+            taken = ", ".join(refused)
+            self.message_user(
+                request,
+                f"Not verified, another account verified it first: {taken}.",
+                messages.ERROR,
+            )
+        self.message_user(
+            request, f"Verified {verified} address(es).", messages.SUCCESS
+        )
