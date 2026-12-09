@@ -57,7 +57,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DATABASE_URL` | No | | A full database URL instead of the `POSTGRES_*` values, for a database outside this compose file; over a network end it with `?sslmode=verify-full` ([deploy.md#managed-postgresql-or-valkey](../deploy.md#managed-postgresql-or-valkey)). |
 | `CONN_MAX_AGE` | No | `60` | Seconds a connection is reused; `0` opens one per request. |
 | `CONN_HEALTH_CHECKS` | No | `True` | Check a reused connection first, so a Postgres restart does not fail requests. |
-| `POSTGRES_CONNECT_TIMEOUT` | No | `5` | Seconds to wait for a connection (`/health/` then answers 503). |
+| `POSTGRES_CONNECT_TIMEOUT` | No | `5` | Seconds to wait for a connection, and for a kept connection's server to acknowledge what it is sent (`/health/` then answers 503). |
 | `POSTGRES_STATEMENT_TIMEOUT_MS` | No | `30000` | Longest query of a request, in milliseconds; `0` is no limit. |
 | `POSTGRES_LOCK_TIMEOUT_MS` | No | `0` | Longest wait for a lock, in milliseconds; `0` is no limit. |
 | `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS` | No | `60000` | PostgreSQL ends a connection whose transaction has waited this long for its next query, in milliseconds; `0` is no limit. Above nginx's 35 s, so it only ends a transaction no request is still using. |

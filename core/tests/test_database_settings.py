@@ -58,6 +58,8 @@ def test_production_bounds_connections_and_queries() -> None:
     assert database["USER"] == "tests"
     assert database["PASSWORD"] == PRODUCTION_ENV["POSTGRES_PASSWORD"]
     assert database["OPTIONS"]["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
+    # A kept connection to a server that stops acknowledging gives up as soon.
+    assert database["OPTIONS"]["tcp_user_timeout"] == CONNECT_TIMEOUT_SECONDS * 1000
     assert database["OPTIONS"]["options"] == (
         "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000"
     )

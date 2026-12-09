@@ -61,10 +61,14 @@ else:
         "PORT": _env.POSTGRES_PORT,
     }
 DATABASES: dict[str, DBConfig] = {"default": default_database}
-# Give up on an unreachable server instead of hanging the request (and /health/).
-DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = (
-    _env.POSTGRES_CONNECT_TIMEOUT
-)
+# Give up on an unreachable server instead of hanging the request (and /health/):
+# connect_timeout bounds a new connection; tcp_user_timeout (milliseconds) ends a
+# kept one whose server stops acknowledging what is sent, which TCP alone would
+# retry for about 15 minutes. A slow query is not affected: the server's kernel
+# still acknowledges. See docs/ARCHITECTURE.md#deployment.
+_database_options = DATABASES["default"].setdefault("OPTIONS", {})
+_database_options["connect_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT
+_database_options["tcp_user_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT * 1000
 
 
 def build_postgres_options(
