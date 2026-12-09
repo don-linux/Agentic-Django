@@ -14,7 +14,7 @@ from django.test import Client
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 LOGIN_URL = "/_allauth/app/v1/auth/login"
@@ -32,15 +32,6 @@ STOCK_PHRASES = (
     "Unknown Account",
     "Hello from",
 )
-
-
-@pytest.fixture(autouse=True)
-def no_confirm_email_limit(settings) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {
-        **getattr(settings, "ACCOUNT_RATE_LIMITS", {}),
-        "confirm_email": None,
-        "reset_password": None,
-    }
 
 
 def _subject(rest: str) -> str:

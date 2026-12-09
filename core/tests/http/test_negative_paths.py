@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
-from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.sessions.backends.cached_db import KEY_PREFIX as SESSION_PREFIX
 from django.contrib.sessions.models import Session
 from django.core.cache import caches
@@ -27,7 +26,6 @@ from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
 from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
-from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.cache_helpers import SESSION_URL
 from core.tests.cache_helpers import outage_session_token
 from core.tests.credentials import PASSWORD
@@ -43,14 +41,6 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 ME_URL = "/api/v1/users/me/"
 # Seconds the hung Valkey tests wait per attempt.
 HUNG_VALKEY_TIMEOUT = 0.2
-CACHED_DB = "django.contrib.sessions.backends.cached_db"
-
-
-@pytest.fixture
-def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    settings.CACHES = DEAD_VALKEY
-    settings.SESSION_ENGINE = CACHED_DB
-    monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 
 
 @pytest.mark.django_db

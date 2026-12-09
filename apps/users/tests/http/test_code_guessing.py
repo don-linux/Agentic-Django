@@ -18,7 +18,7 @@ from django.test import Client
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
@@ -28,15 +28,6 @@ NEW_PASSWORD = f"{PASSWORD}-changed"
 # Not a code allauth generates for these tests: its alphabet has no vowels.
 WRONG_CODE = "AAAA-AAAA"
 MAX_ATTEMPTS = 3
-
-
-@pytest.fixture(autouse=True)
-def no_email_limits(settings) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {
-        **getattr(settings, "ACCOUNT_RATE_LIMITS", {}),
-        "confirm_email": None,
-        "reset_password": None,
-    }
 
 
 def _code() -> str:

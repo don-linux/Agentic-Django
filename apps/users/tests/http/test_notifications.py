@@ -21,7 +21,7 @@ from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
 REAUTH_URL = "/_allauth/app/v1/auth/reauthenticate"
 EMAIL_URL = "/_allauth/app/v1/account/email"
@@ -34,15 +34,6 @@ OWNER = "owner@example.com"
 ADDED = "added@example.com"
 ATTACKER_AGENT = "Call +1 555 0100 to keep your account"
 CODE = re.compile(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$")
-
-
-@pytest.fixture(autouse=True)
-def no_email_limits(settings) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {
-        **getattr(settings, "ACCOUNT_RATE_LIMITS", {}),
-        "confirm_email": None,
-        "reset_password": None,
-    }
 
 
 def _to(address: str) -> list[mail.EmailMessage]:

@@ -198,6 +198,8 @@ The shared fixtures live in the root `conftest.py`:
 - Uploads go to an in-memory storage, so tests never touch the disk.
 - `on_commit_errors` fails a test when a robust `on_commit` callback raised and the test did not look. `core.tasks` registers its callbacks with `robust=True`, so Django logs the error and runs the other callbacks, in tests as in production. A test that expects such an error asserts on the records and clears the list (`core/tests/on_commit.py`).
 - `assert_constant_queries(call, grow)` runs `call()`, adds rows with `grow()`, runs `call()` again and fails when the query count changed: the N+1 guard for list endpoints.
+- `valkey_outage` points the default cache at a closed port, with sessions in `cached_db`: Valkey down, as the outage tests need it ([security.md#valkey-outages](security.md#valkey-outages)).
+- `no_email_rate_limits` lifts allauth's caps on verification and password reset emails, for a test that sends more of them than a user may.
 - `clock` (`core/tests/clock.py`) replaces `time.time()` with a value the test moves with `clock.advance(seconds)`, for limits counted in minutes or hours: allauth's rate limits, django-axes's counters and the in-memory cache all read it.
 
 `core/tests/accounts.py` makes the accounts: `verified_user(email)` creates a user whose primary email is verified, as after signup; `session_token(email)` also logs it in and returns its `X-Session-Token`; `token_for(user)` does the same for an existing user; `log_in(user)` logs a user in and fails the test unless the login succeeds; and `post_login(email, password)` sends the login and returns the response, for a test of a refused login.

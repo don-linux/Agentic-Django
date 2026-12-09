@@ -83,11 +83,6 @@ def smtp_down(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(EmailBackend, "send_messages", fail)
 
 
-@pytest.fixture
-def no_confirm_email_limit(settings: Any) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {"confirm_email": None}
-
-
 def _signup(client: Client, email: str = "smtp@example.com") -> dict:
     response = client.post(
         SIGNUP_URL,
@@ -174,7 +169,7 @@ def test_a_certificate_the_system_does_not_trust_does_not_fail_the_request(
     assert "self-signed" not in caplog.text
 
 
-@pytest.mark.usefixtures("no_confirm_email_limit")
+@pytest.mark.usefixtures("no_email_rate_limits")
 def test_verification_code_can_be_resent(
     monkeypatch: pytest.MonkeyPatch,
     client: Client,
@@ -189,7 +184,7 @@ def test_verification_code_can_be_resent(
     assert len(mail.outbox) == 1
 
 
-@pytest.mark.usefixtures("no_confirm_email_limit")
+@pytest.mark.usefixtures("no_email_rate_limits")
 def test_resends_are_capped_and_login_starts_a_new_flow() -> None:
     client = Client()
     token = _signup(client, "capped@example.com")["meta"]["session_token"]

@@ -3,11 +3,9 @@ from __future__ import annotations
 import logging
 import time
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
-from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
@@ -21,7 +19,7 @@ from core import cache_backend
 from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
-from core.tests.cache_helpers import LOCATION
+from core.tests.cache_helpers import DEAD_OPTIONS
 from core.tests.cache_helpers import MAX_TTL
 from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
@@ -29,13 +27,8 @@ from core.tests.cache_helpers import caused_by
 from core.tests.cache_helpers import closed_port_backend
 from core.tests.cache_helpers import outage_session_token
 
-if TYPE_CHECKING:
-    from pytest_django.fixtures import Settings
-
-DEAD_OPTIONS = {"socket_connect_timeout": 0.05, "socket_timeout": 0.05}
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
-CACHED_DB = "django.contrib.sessions.backends.cached_db"
 
 
 @pytest.fixture(autouse=True)
@@ -48,22 +41,6 @@ def _silent_outage_log(monkeypatch: pytest.MonkeyPatch) -> None:
 def dead() -> ValkeyCache:
     """A backend whose server is a closed port."""
     return closed_port_backend(OPTIONS=DEAD_OPTIONS)
-
-
-@pytest.fixture
-def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the default cache at a closed port and use cached_db sessions."""
-    settings.CACHES = {
-        "default": {
-            "BACKEND": "core.cache_backend.ValkeyCache",
-            "LOCATION": LOCATION,
-            "KEY_PREFIX": "tests",
-            "OPTIONS": DEAD_OPTIONS,
-        },
-    }
-    settings.SESSION_ENGINE = CACHED_DB
-    # django-axes keeps the cache it was built with: build it again on this one.
-    monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 
 
 def test_a_key_without_timeout_gets_max_ttl() -> None:
