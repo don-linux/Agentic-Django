@@ -46,9 +46,12 @@ jobs:
           retention-days: 30
 
       # Hashes let pip-audit skip pip resolution (--disable-pip) and audit
-      # exactly the locked versions, optional extras (s3) included.
+      # exactly the locked versions: optional extras (s3) and every group,
+      # pip-audit's own included.
       - name: Export locked dependencies
-        run: uv export --locked --no-emit-project --all-extras --format requirements.txt -o /tmp/requirements.txt
+        run: uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt -o /tmp/requirements.txt
 
+      # pip-audit comes from the audit group of uv.lock, in a throwaway
+      # environment (--isolated) without the project.
       - name: Audit dependencies for known vulnerabilities
-        run: uvx pip-audit==2.10.1 --strict --disable-pip --progress-spinner off -r /tmp/requirements.txt
+        run: uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip --progress-spinner off -r /tmp/requirements.txt

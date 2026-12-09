@@ -124,13 +124,13 @@ EOF
 
 ## Audit
 
-`.github/workflows/audit.yml` is separate from CI, so the weekly schedule audits dependencies without re-running lint, tests and the image build. It needs only uv: `uv export` reads `uv.lock` without installing anything, and the hashes let `pip-audit` skip pip's resolution and audit exactly the locked versions, optional extras included.
+`.github/workflows/audit.yml` is separate from CI, so the weekly schedule audits dependencies without re-running lint, tests and the image build. It needs only uv: `uv export` reads `uv.lock` without installing anything, and the hashes let `pip-audit` skip pip's resolution and audit exactly the locked versions, optional extras and every dependency group included. pip-audit itself is the `audit` group of `uv.lock`, run with `uv run --isolated --only-group audit`: a throwaway environment without the project, so pip-audit and its dependencies install from the lock with their hashes, Dependabot bumps them with the other packages, and the audit covers them too. `uv sync` never installs that group.
 
 It runs on pull requests, pushes to `main`, and every Monday, so new advisories surface without a push. Run it locally with:
 
 ```bash
-uv export --locked --no-emit-project --all-extras --format requirements.txt -o /tmp/requirements.txt
-uvx pip-audit==2.10.1 --strict --disable-pip -r /tmp/requirements.txt
+uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt -o /tmp/requirements.txt
+uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r /tmp/requirements.txt
 ```
 
 When an advisory does not apply to this project, ignore that one advisory, never the check: add `--ignore-vuln <ID>` (its PYSEC, GHSA or CVE ID) to the `pip-audit` command in `audit.yml`, with a comment that says why it does not apply and the date it expires. Never delete or skip the job, and never drop it from the [required checks](#required-checks).
@@ -148,10 +148,9 @@ Dependabot does not bump these, so they move together, by hand:
 - uv: `.github/actions/setup-python-env`, both Dockerfiles (`COPY --from`, which Dependabot does not update; the image is pinned by tag and digest, so update both, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`) and the uv pre-commit hook. Nothing checks that they agree: update all four together. The same action sets Python 3.14 (`UV_PYTHON`) and caches the uv-managed Python.
 - gitleaks: the pre-commit hook and the version and checksum in `ci.yml`.
 - oasdiff: the version and checksum in `ci.yml` (`api-contract` job) and the command in [api.md#breaking-changes](api.md#breaking-changes).
-- pre-commit: `uvx pre-commit@<version>` in `ci.yml` and `uv tool install pre-commit==<version>` in [development.md#pre-commit](development.md#pre-commit).
+- pre-commit: `uvx pre-commit@<version>` in `ci.yml` and `uv tool install pre-commit==<version>` in [development.md#pre-commit](development.md#pre-commit). It stays a uv tool, unlike pip-audit: its hooks run on the host, where a Docker setup has no project environment to hold it, and a group in `uv.lock` would leave the host's pin to drift from CI's.
 - lychee: `lycheeVersion` and the action SHA in `ci.yml`.
 - The Bruno CLI: `@usebruno/cli@<version>` in `ci.yml` and [development.md#bruno](development.md#bruno).
-- pip-audit: `uvx pip-audit==<version>` in `audit.yml` and [#audit](#audit).
 
 Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). Merge the two together; nothing fails while they differ.
 

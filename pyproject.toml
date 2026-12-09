@@ -46,6 +46,12 @@ s3 = [
 ]
 
 [dependency-groups]
+# Not installed by `uv sync`: audit.yml runs it in an isolated environment
+# (docs/ci.md#audit), so pip-audit and its own dependencies come from uv.lock
+# with hashes, and Dependabot bumps them with the rest.
+audit = [
+  "pip-audit==2.10.1",
+]
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",

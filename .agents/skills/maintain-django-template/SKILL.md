@@ -34,13 +34,12 @@ gh run list --workflow audit.yml --limit 3
 
 Open Dependabot pull requests are the first candidates: list them in the plan instead of redoing them. One open for more than 90 days (GitHub then pauses Dependabot and shows a banner on its pull requests) or a red `audit` run goes at the top of the report. Without `gh`, ask the user or read the repository page.
 
-Set up the audit, with the same uv and pip-audit versions as CI:
+Set up the audit, with the same uv as CI (pip-audit is the `audit` group of `uv.lock`):
 
 ```bash
 scratch="$(mktemp -d)"
 uv_pin="$(sed -n 's/^ *version: "\([0-9.]*\)"$/\1/p' .github/actions/setup-python-env/action.yml)"
 ci_uv() { uvx "uv@${uv_pin}" "$@"; }    # CI's uv; a function also works in zsh
-pip_audit="$(rg -o --no-filename 'pip-audit==[0-9.]+' .github/workflows/audit.yml)"
 ```
 
 ## 2. Audit (read-only)
@@ -52,8 +51,8 @@ Every dependency is pinned with `==`, so check both levels:
 ```bash
 ci_uv lock --upgrade --dry-run                           # transitive packages the lock would move
 ci_uv tree --outdated --depth 1 --all-groups --locked    # direct pins, marked "(latest: …)"
-ci_uv export --locked --no-emit-project --all-extras --format requirements.txt --quiet -o "$scratch/requirements.txt"
-uvx "$pip_audit" --strict --disable-pip -r "$scratch/requirements.txt"
+ci_uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt --quiet -o "$scratch/requirements.txt"
+ci_uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r "$scratch/requirements.txt"
 ```
 
 The pins in `pyproject.toml` are also the minimum versions. For each direct package that moves, note:
