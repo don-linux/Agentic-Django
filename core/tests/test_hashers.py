@@ -6,7 +6,10 @@ from django.conf import settings
 from django.contrib.auth.hashers import (
     Argon2PasswordHasher as DjangoArgon2PasswordHasher,
 )
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import identify_hasher
+from django.contrib.auth.hashers import make_password
 from django.test import override_settings
 
 from config.settings import base as base_settings
@@ -40,6 +43,23 @@ def test_a_hash_from_djangos_argon2_verifies_with_the_template_hasher() -> None:
     # template's must keep claiming "argon2", or no existing hash verifies.
     django_hasher = DjangoArgon2PasswordHasher()
     encoded = django_hasher.encode(PASSWORD, django_hasher.salt())
+
+    assert check_password(PASSWORD, encoded)
+    assert not check_password(f"{PASSWORD}-wrong", encoded)
+
+
+@override_settings(PASSWORD_HASHERS=base_settings.PASSWORD_HASHERS)
+def test_a_new_password_is_hashed_with_the_template_hasher() -> None:
+    hasher = identify_hasher(make_password(PASSWORD))
+
+    assert isinstance(hasher, Argon2PasswordHasher)
+
+
+@override_settings(PASSWORD_HASHERS=base_settings.PASSWORD_HASHERS)
+def test_a_pbkdf2_hash_from_djangos_default_settings_still_verifies() -> None:
+    # A database moved from a project on Django's default hasher keeps its logins.
+    pbkdf2 = PBKDF2PasswordHasher()
+    encoded = pbkdf2.encode(PASSWORD, pbkdf2.salt(), iterations=1000)
 
     assert check_password(PASSWORD, encoded)
     assert not check_password(f"{PASSWORD}-wrong", encoded)
