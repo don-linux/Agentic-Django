@@ -2,9 +2,10 @@
 
 The host proxy is the only client of Gunicorn (docs/deploy.md#proxy): a copy of
 the sample without one of these publishes a site that loops on HTTPS, trusts a
-forged client IP, exposes /health/, forwards unknown hosts to Django (each one a
-DisallowedHost error report), redirects API calls from HTTP to HTTPS (ASVS
-V4.1.2), lets failed credentials through uncounted, or names the nginx version
+forged client IP or request id, exposes /health/, forwards unknown hosts to
+Django (each one a DisallowedHost error report), redirects API calls from HTTP
+to HTTPS (ASVS V4.1.2), lets failed credentials through uncounted, or names the
+nginx version
 in the Server header of the port 80 redirect and of nginx's own error pages
 (server_tokens off in every server block), or accepts TLS 1.2 ciphers without
 forward secrecy and session tickets (Mozilla's intermediate configuration).
@@ -48,6 +49,8 @@ REQUIRED = (
     # Django's view of the request.
     "proxy_set_header X-Forwarded-Proto https;",
     "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+    # nginx's own id replaces the one a client sends: Django keeps a valid one.
+    "proxy_set_header X-Request-ID $request_id;",
     # The probes stay local.
     "location ^~ /health/ {\n        allow 127.0.0.1;\n        deny all;",
     # TLS 1.2 only with forward-secret AEAD ciphers; TLS 1.0 and 1.1 never.
