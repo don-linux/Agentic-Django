@@ -9,7 +9,9 @@ from typing import override
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
+from django.utils.crypto import get_random_string
 
 from apps.users.managers import UserManager
 from apps.users.signals import credentials_user_id
@@ -53,6 +55,17 @@ class AccountAdapter(DefaultAccountAdapter):
                 user_id=credentials_user_id(credentials),
             )
             raise
+
+    @override
+    def send_account_already_exists_mail(self, email: str) -> None:
+        # A signup with an address that has an account creates nothing, so
+        # without this it skips the password hash a new account costs and
+        # answers several times faster: a timing oracle that undoes
+        # enumeration prevention. One throwaway hash evens the two branches,
+        # as allauth's login backend does for an unknown address. See
+        # docs/auth/threat-model.md#signup.
+        make_password(get_random_string(32))
+        super().send_account_already_exists_mail(email)
 
     # Phone support is off: the template stores no phone numbers. Refusing the
     # number in the form makes POST /account/phone a 400; every other phone
