@@ -1465,6 +1465,7 @@ dependencies = [
     { name = "kombu" },
     { name = "psycopg", extra = ["c"] },
     { name = "pydantic" },
+    { name = "pydantic-core" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
     { name = "redis", extra = ["hiredis"] },
@@ -1484,6 +1485,7 @@ audit = [
 dev = [
     { name = "celery-types" },
     { name = "coverage" },
+    { name = "cryptography" },
     { name = "django-extensions" },
     { name = "django-migration-linter" },
     { name = "django-storages", extra = ["s3"] },
@@ -1522,6 +1524,7 @@ requires-dist = [
     { name = "kombu", specifier = "==5.7.0" },
     { name = "psycopg", extras = ["c"], specifier = "==3.3.9" },
     { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pydantic-core" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
     { name = "python-dotenv", specifier = "==1.2.4" },
     { name = "redis", extras = ["hiredis"], specifier = "==8.2.0" },
@@ -1535,6 +1538,7 @@ audit = [{ name = "pip-audit", specifier = "==2.10.1" }]
 dev = [
     { name = "celery-types", specifier = "==0.26.0" },
     { name = "coverage", specifier = "==7.18.0" },
+    { name = "cryptography", specifier = "==51.0.0" },
     { name = "django-extensions", specifier = "==4.1" },
     { name = "django-migration-linter", specifier = "==7.0.0" },
     { name = "django-storages", extras = ["s3"], specifier = "==1.14.6" },

@@ -27,6 +27,10 @@ dependencies = [
   "django-stubs-ext==6.1.2",
   "gunicorn==27.0.1",
   "pydantic==2.14.4",
+  # Imported for PydanticCustomError and PydanticKnownError (core/api/schemas.py,
+  # apps/users/api/views.py). Unpinned: pydantic requires one exact pydantic-core,
+  # so its pin above sets this version and a pin here would block its updates.
+  "pydantic-core",
   # The settings modules read the environment through it (config/settings/env.py).
   "pydantic-settings==2.16.4",
   # Loads the root .env for local settings (config/settings/_env_file.py); also a
@@ -55,6 +59,9 @@ audit = [
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",
+  # core/tests/starttls_server.py signs the test server's certificate with it;
+  # production gets it through django-allauth[mfa] (fido2).
+  "cryptography==51.0.0",
   "django-extensions==4.1",
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
