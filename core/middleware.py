@@ -46,7 +46,10 @@ _LIVE_PATH = "/health/live/"
 _OK = "ok\n"
 _DATABASE_UNAVAILABLE = "database unavailable\n"
 _CACHE_UNAVAILABLE = "cache unavailable\n"
-_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
+# The probes never render in a browser, and they have no Django security headers
+# (they answer before SecurityMiddleware), so nosniff is set here (ASVS 5.0 V3.4.4).
+_PROBE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_PROBE_CONTENT_TYPE = "text/plain; charset=utf-8"
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -84,8 +87,8 @@ class HealthCheckMiddleware:
             # defaults to text/html even with an empty body.
             return HttpResponseNotAllowed(
                 ["GET"],
-                content_type="text/plain",
-                headers=_NO_STORE_HEADERS,
+                content_type=_PROBE_CONTENT_TYPE,
+                headers=_PROBE_HEADERS,
             )
         if request.path == _LIVE_PATH:
             return _plain_text(_OK, HTTPStatus.OK)
@@ -99,8 +102,8 @@ def _plain_text(body: str, status: HTTPStatus) -> HttpResponse:
     return HttpResponse(
         body,
         status=status,
-        content_type="text/plain",
-        headers=_NO_STORE_HEADERS,
+        content_type=_PROBE_CONTENT_TYPE,
+        headers=_PROBE_HEADERS,
     )
 
 

@@ -197,3 +197,21 @@ def test_health_rejects_non_get_as_plain_text(client: Client) -> None:
     assert live.status_code == HTTPStatus.METHOD_NOT_ALLOWED
     assert live.headers["Content-Type"].startswith("text/plain")
     assert live.content == b""
+
+
+def test_probe_responses_say_nosniff_and_name_their_charset(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_cursor(*_args: object, **_kwargs: object) -> None:
+        message = "could not connect to server at postgres_db"
+        raise OperationalError(message)
+
+    ok = client.get("/health/live/")
+    not_allowed = client.post("/health/")
+    monkeypatch.setattr("core.middleware.connection.cursor", fail_cursor)
+    unavailable = client.get("/health/")
+
+    assert unavailable.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    for response in (ok, not_allowed, unavailable):
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Content-Type"] == "text/plain; charset=utf-8"

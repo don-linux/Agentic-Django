@@ -26,6 +26,7 @@ REQUIRED = (
     (
         "location ~ ^/(api|_allauth)/ {\n"
         "        default_type application/json;\n"
+        '        add_header X-Content-Type-Options "nosniff" always;\n'
         "        return 403"
     ),
     # Requests whose credentials fail are counted before Django.

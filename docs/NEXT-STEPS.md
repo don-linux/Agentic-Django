@@ -66,6 +66,7 @@ server {
     # sent in the clear.
     location ~ ^/(api|_allauth)/ {
         default_type application/json;
+        add_header X-Content-Type-Options "nosniff" always;
         return 403 '{"code":"permission_denied","detail":"HTTPS is required."}';
     }
 
@@ -93,6 +94,7 @@ server {
     error_page 413 = @request_too_large;
     location @request_too_large {
         default_type application/json;
+        add_header X-Content-Type-Options "nosniff" always;
         return 413 '{"code":"request_too_large","detail":"Request body is larger than the server accepts."}';
     }
 
@@ -102,6 +104,7 @@ server {
     error_page 429 = @throttled;
     location @throttled {
         default_type application/json;
+        add_header X-Content-Type-Options "nosniff" always;
         add_header Retry-After 1 always;
         return 429 '{"code":"throttled","detail":"Too many requests."}';
     }
