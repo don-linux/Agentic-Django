@@ -41,6 +41,12 @@ def user_deactivate(*, user: User) -> User:
 
 
 @transaction.atomic
+def user_sign_out(*, user: User) -> None:
+    """End every session the user holds, leaving the account active."""
+    _delete_sessions(user=user)
+
+
+@transaction.atomic
 def user_reactivate(*, user: User) -> User:
     user.is_active = True
     user.full_clean()

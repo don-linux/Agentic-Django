@@ -15,6 +15,7 @@ from .models import User
 from .services import user_deactivate
 from .services import user_primary_email_sync
 from .services import user_reactivate
+from .services import user_sign_out
 
 if TYPE_CHECKING:
     from django import forms
@@ -59,7 +60,7 @@ class UserAdmin(auth_admin.UserAdmin):
     search_fields = ["^email", "^name"]
     # No COUNT(*) of the whole table on every changelist page.
     show_full_result_count = False
-    actions = ["deactivate_users", "reactivate_users"]
+    actions = ["deactivate_users", "reactivate_users", "sign_out_users"]
     ordering = ["id"]
     add_fieldsets = (
         (
@@ -167,3 +168,20 @@ class UserAdmin(auth_admin.UserAdmin):
                 messages.WARNING,
             )
         self.message_user(request, f"Reactivated {count} user(s).", messages.SUCCESS)
+
+    @admin.action(description="Sign out selected users", permissions=["change"])
+    def sign_out_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
+        targets = queryset
+        if not _is_superuser(request.user):
+            targets = targets.exclude(is_staff=True).exclude(is_superuser=True)
+        count = 0
+        for user in targets:
+            user_sign_out(user=user)
+            count += 1
+        if count < queryset.count():
+            self.message_user(
+                request,
+                "Skipped any staff account: only a superuser can sign out staff.",
+                messages.WARNING,
+            )
+        self.message_user(request, f"Signed out {count} user(s).", messages.SUCCESS)

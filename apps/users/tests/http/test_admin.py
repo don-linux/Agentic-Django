@@ -13,9 +13,12 @@ from apps.users.models import User
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
+from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
+
+SESSION_URL = "/_allauth/app/v1/auth/session"
 
 
 class TestUserAdmin:
@@ -186,7 +189,9 @@ class TestUserDeactivationInAdmin:
             name for name, _ in response.context["action_form"].fields["action"].choices
         ]
         assert "delete_selected" not in actions
-        assert {"deactivate_users", "reactivate_users"} <= set(actions)
+        assert {"deactivate_users", "reactivate_users", "sign_out_users"} <= set(
+            actions
+        )
 
     def test_deactivate_action(self, admin_client, user: User) -> None:
         response = admin_client.post(
@@ -219,6 +224,50 @@ class TestUserDeactivationInAdmin:
 
         user.refresh_from_db()
         assert user.is_active is True
+
+    def test_sign_out_action_ends_the_sessions_and_keeps_the_account(
+        self, admin_client
+    ) -> None:
+        user = verified_user("signed-out@example.com")
+        token = log_in(user)
+        other = Client(headers={"X-Session-Token": log_in(user)})
+
+        admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {"action": "sign_out_users", "_selected_action": [user.pk]},
+        )
+
+        user.refresh_from_db()
+        assert user.is_active is True
+        for client in (Client(headers={"X-Session-Token": token}), other):
+            assert client.get(SESSION_URL).status_code in {
+                HTTPStatus.UNAUTHORIZED,
+                HTTPStatus.GONE,
+            }
+        assert log_in(user)
+
+    def test_sign_out_action_leaves_a_superuser_to_superusers(self, client) -> None:
+        boss = verified_user(
+            "boss-signout@example.com", is_staff=True, is_superuser=True
+        )
+        staff = UserFactory.create(
+            email="staff-signout@example.com", is_staff=True, is_superuser=False
+        )
+        staff.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="users", codename="change_user"
+            )
+        )
+        token = log_in(boss)
+        client.force_login(staff)
+
+        client.post(
+            reverse("admin:users_user_changelist"),
+            {"action": "sign_out_users", "_selected_action": [boss.pk]},
+        )
+
+        still_in = Client(headers={"X-Session-Token": token}).get(SESSION_URL)
+        assert still_in.status_code == HTTPStatus.OK
 
 
 def _staff_with_view_user(email: str) -> User:
