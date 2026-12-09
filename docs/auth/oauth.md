@@ -16,7 +16,7 @@ The template ships without `allauth.socialaccount`: no provider is configured, a
            request: HttpRequest,
            sociallogin: SocialLogin,
        ) -> bool:
-           return settings.ACCOUNT_ALLOW_REGISTRATION
+           return settings.SIGNUP_OPEN
 
        @override
        def populate_user(

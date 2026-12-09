@@ -62,13 +62,13 @@ def test_any_other_boolean_is_refused_by_name_without_its_value(
     monkeypatch: pytest.MonkeyPatch, raw: str
 ) -> None:
     # django-environ read every one of these as False, or "ok" as True, silently.
-    monkeypatch.setenv("DJANGO_ACCOUNT_ALLOW_REGISTRATION", raw)
+    monkeypatch.setenv("DJANGO_SIGNUP_OPEN", raw)
 
     with pytest.raises(ImproperlyConfigured) as excinfo:
         read_env(BaseEnv)
 
     message = str(excinfo.value)
-    assert message.startswith("DJANGO_ACCOUNT_ALLOW_REGISTRATION: Input should be")
+    assert message.startswith("DJANGO_SIGNUP_OPEN: Input should be")
     assert LEAK not in message
     # Nothing chained: the pydantic error stays out of the traceback.
     assert excinfo.value.__cause__ is None

@@ -100,7 +100,7 @@ class BaseEnv(EnvironmentVariables):
     DJANGO_SERVER_EMAIL: str | None = None
     DJANGO_EMAIL_SUBJECT_PREFIX: str = "[Project] "
     DJANGO_EMAIL_SIGNATURE_NAME: str = "Project"
-    DJANGO_ACCOUNT_ALLOW_REGISTRATION: bool = True
+    DJANGO_SIGNUP_OPEN: bool = True
     FRONTEND_URL: str = "http://localhost:3000"
     DJANGO_THROTTLE_ANON_RATE: str = "60/min"
     DJANGO_THROTTLE_USER_RATE: str = "600/min"

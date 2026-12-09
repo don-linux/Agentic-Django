@@ -736,7 +736,7 @@ A project adds its own per-user and global limits next to these, with a scoped t
 
 | Pathway | Who | Controls |
 | --- | --- | --- |
-| Signup, then email code (`/_allauth/app/v1/auth/signup`, `.../email/verify`) | Anyone, if `DJANGO_ACCOUNT_ALLOW_REGISTRATION` | Password policy, rate limits, code of 10 minutes and 3 attempts, no login before verification; a taken address costs a password hash like a new one, so timing does not tell them apart ([auth/threat-model.md#signup](auth/threat-model.md#signup)). |
+| Signup, then email code (`/_allauth/app/v1/auth/signup`, `.../email/verify`) | Anyone, if `DJANGO_SIGNUP_OPEN` | Password policy, rate limits, code of 10 minutes and 3 attempts, no login before verification; a taken address costs a password hash like a new one, so timing does not tell them apart ([auth/threat-model.md#signup](auth/threat-model.md#signup)). |
 | Login by email and password (`.../auth/login`) | Verified users | Rate limits, Argon2id, no enumeration (same answer for an unknown address), the `login*` security events. |
 | Password reset by code (`.../auth/password/request`, `.../password/reset`) | Anyone with the mailbox | Code of 3 minutes and 3 attempts, rate limits, does not sign in, ends the other sessions. |
 | Reauthentication (`.../auth/reauthenticate`) | A signed-in user, before changing an email | Password, 5 minutes; the primary address is told of every added, promoted or removed address and of every password change or reset ([auth/threat-model.md#email-change](auth/threat-model.md#email-change)). |

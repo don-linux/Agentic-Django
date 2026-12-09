@@ -23,7 +23,7 @@ def test_account_signup_follows_registration_setting(
     *,
     allowed: bool,
 ) -> None:
-    with override_settings(ACCOUNT_ALLOW_REGISTRATION=allowed):
+    with override_settings(SIGNUP_OPEN=allowed):
         assert AccountAdapter().is_open_for_signup(rf.get("/")) is allowed
 
 

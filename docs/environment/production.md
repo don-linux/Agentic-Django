@@ -138,7 +138,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `DJANGO_ACCOUNT_ALLOW_REGISTRATION` | No | `True` | Open sign-up. |
+| `DJANGO_SIGNUP_OPEN` | No | `True` | Open sign-up. |
 | `FRONTEND_URL` | Yes | | Base URL of the links in account emails. |
 | `CORS_ALLOWED_ORIGINS` | No | Empty (no cross-origin caller) | The SPA's origin (`https://host`, no path); required for a browser frontend. Example domains and `localhost` are refused ([security.md](../security.md#production-secrets)). |
 

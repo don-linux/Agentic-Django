@@ -112,7 +112,7 @@ def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
 
 
 def test_signup_respects_closed_registration(settings, client: Client) -> None:
-    settings.ACCOUNT_ALLOW_REGISTRATION = False
+    settings.SIGNUP_OPEN = False
 
     response = client.post(
         SIGNUP_URL,

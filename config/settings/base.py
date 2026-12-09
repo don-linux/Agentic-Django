@@ -520,7 +520,9 @@ EMAIL_SIGNATURE_NAME = _env.DJANGO_EMAIL_SIGNATURE_NAME
 # See docs/security.md#passwords.
 PASSWORD_CONTEXT_WORDS: tuple[str, ...] = (EMAIL_SIGNATURE_NAME,)
 
-ACCOUNT_ALLOW_REGISTRATION = _env.DJANGO_ACCOUNT_ALLOW_REGISTRATION
+# Whether anyone may sign up (AccountAdapter.is_open_for_signup). A project
+# setting, so it stays out of allauth's ACCOUNT_ namespace.
+SIGNUP_OPEN = _env.DJANGO_SIGNUP_OPEN
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None

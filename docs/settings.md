@@ -68,7 +68,7 @@ Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` 
 - `axes.W001` is silenced: `LocMemCache` is per process, which is fine for one test process. Every other environment uses Valkey, where the check stays on.
 - Passwords hash with MD5 for speed, mail uses the in-memory backend, and `WHITENOISE_AUTOREFRESH` is on.
 - Throttles stay on; a test that needs other rates patches them ([api.md#throttling](api.md#throttling)).
-- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `ACCOUNT_ALLOW_REGISTRATION`. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
+- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `SIGNUP_OPEN`. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
 
 ## Production overrides
 

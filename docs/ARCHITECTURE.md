@@ -160,7 +160,7 @@ sequenceDiagram
 - `CORS_URLS_REGEX` (`^/(api|_allauth)/.*$`) covers `/api/v1/` and `/_allauth/`. Allowed origins come from `CORS_ALLOWED_ORIGINS`. `CORS_EXPOSE_HEADERS` lets a browser client read `Location` (201), `Retry-After` (429) and `X-Request-ID` (every response, for a support report); a browser hides any other response header from JavaScript cross-origin. `CORS_ALLOW_HEADERS` adds the session and allauth headers.
 - allauth rate limits signup, login and code attempts through the cache: Valkey, which every gunicorn worker shares.
 
-`allauth.mfa` is installed but inert (`MFA_SUPPORTED_TYPES = []`), so a project can turn on two-factor authentication later without a new app ([auth/](auth/README.md)). The template does not install `django.contrib.sites`: allauth falls back to the request host, and the domain lives in `ALLOWED_HOSTS` and `FRONTEND_URL`. Registration is open (`DJANGO_ACCOUNT_ALLOW_REGISTRATION`, default true).
+`allauth.mfa` is installed but inert (`MFA_SUPPORTED_TYPES = []`), so a project can turn on two-factor authentication later without a new app ([auth/](auth/README.md)). The template does not install `django.contrib.sites`: allauth falls back to the request host, and the domain lives in `ALLOWED_HOSTS` and `FRONTEND_URL`. Registration is open (`DJANGO_SIGNUP_OPEN`, default true).
 
 ## Settings
 
