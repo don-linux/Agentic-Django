@@ -150,6 +150,7 @@ Dependabot does not bump these, so they move together, by hand. The `pins_agree`
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml` and `uv tool install pre-commit==<version>` in [development.md#pre-commit](development.md#pre-commit). It stays a uv tool, unlike pip-audit: its hooks run on the host, where a Docker setup has no project environment to hold it, and a group in `uv.lock` would leave the host's pin to drift from CI's.
 - lychee: `lycheeVersion` and the action SHA in `ci.yml` and `links.yml`.
 - The Bruno CLI: `@usebruno/cli@<version>` in `ci.yml` and [development.md#bruno](development.md#bruno).
+- Graphify, optional and local: `graphifyy==<version>` in [development.md#graphify](development.md#graphify) and twice in `.agents/skills/graphify/SKILL.md`.
 
 Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). `pins_agree` fails on each until the other is pushed to its branch: merge the two together.
 

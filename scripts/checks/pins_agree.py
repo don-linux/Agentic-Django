@@ -57,6 +57,11 @@ TOOL_PINS: dict[str, tuple[tuple[str, str], ...]] = {
         (".github/workflows/ci.yml", r"lycheeVersion:\s*(\S+)"),
         (".github/workflows/links.yml", r"lycheeVersion:\s*(\S+)"),
     ),
+    "graphify": (
+        (".agents/skills/graphify/SKILL.md", r"graphifyy==([^`\s]+)"),
+        (".agents/skills/graphify/SKILL.md", r"Pin ([0-9][^,\s]*), the version tested"),
+        ("docs/development.md", r"graphifyy==([^`\s]+)"),
+    ),
 }
 
 IMAGE_LINE = re.compile(r"^\s*image:\s*['\"]?([^\s'\"#]+)", re.MULTILINE)

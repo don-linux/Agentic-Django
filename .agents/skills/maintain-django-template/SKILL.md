@@ -110,6 +110,7 @@ digest ghcr.io astral-sh/uv 0.13.12              # e.g. the uv image
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`, the version in `docs/api.md#breaking-changes`; check that the ids in `.github/oasdiff-levels.txt` still exist (an unknown id fails the run) |
 | lychee | `lycheeVersion` in `ci.yml` and `links.yml` (with the action SHA), the comment in `lychee.toml` |
 | Bruno CLI | `@usebruno/cli@` in `ci.yml` and `docs/development.md` |
+| Graphify (optional) | `graphifyy==` in `docs/development.md#graphify` and `.agents/skills/graphify/SKILL.md` (twice) |
 | pip-audit | the `audit` group in `pyproject.toml` and `uv.lock` (Dependabot bumps it with the other packages) |
 | markdownlint-cli2 | the pre-commit hook (Dependabot bumps it) and the comment in `.markdownlint-cli2.yaml` (by hand) |
 
@@ -118,6 +119,7 @@ latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | jq -r 
 latest astral-sh/uv; latest gitleaks/gitleaks; latest lycheeverse/lychee    # lychee tags read lychee-vX.Y.Z
 latest oasdiff/oasdiff    # checksum: the release's checksums.txt, line linux_amd64.tar.gz
 npm view @usebruno/cli version
+curl -fsSL https://pypi.org/pypi/graphifyy/json | jq -r .info.version
 ```
 
 For a gitleaks bump, take the new checksum from the release:
