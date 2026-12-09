@@ -170,6 +170,12 @@ def test_seed_dev_refuses_to_run_without_debug() -> None:
         _seed()
 
 
+def test_seed_dev_runs_without_debug_when_explicitly_allowed() -> None:
+    _seed("--allow-non-debug")
+
+    assert User.objects.filter(email="user@example.com").exists()
+
+
 @override_settings(DEBUG=True)
 def test_seed_dev_runs_app_hooks(seed_hook: SeedHook) -> None:
     calls: list[str] = []

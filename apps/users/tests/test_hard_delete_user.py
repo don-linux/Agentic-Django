@@ -11,9 +11,11 @@ from allauth.account.models import EmailAddress
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.sessions.models import Session
 from django.core.management import CommandError
 from django.core.management import call_command
 from django.db.models import ProtectedError
+from django.db.models import RestrictedError
 from django.db.models.signals import pre_delete
 from django.test import Client
 
@@ -175,6 +177,8 @@ def test_the_user_is_signed_out_before_the_row_goes() -> None:
 
     me = Client().get("/api/v1/users/me/", HTTP_X_SESSION_TOKEN=token)
     assert me.status_code == HTTPStatus.UNAUTHORIZED
+    # Ended, not only orphaned: no session row outlives the user.
+    assert not Session.objects.exists()
 
 
 @pytest.fixture
@@ -195,7 +199,9 @@ def protected_email_addresses(
     pre_delete.disconnect(sender=EmailAddress, dispatch_uid=__name__)
 
 
-@pytest.mark.parametrize("protected_email_addresses", [ProtectedError], indirect=True)
+@pytest.mark.parametrize(
+    "protected_email_addresses", [ProtectedError, RestrictedError], indirect=True
+)
 @pytest.mark.usefixtures("protected_email_addresses")
 def test_protected_rows_stop_the_delete() -> None:
     # PROTECT raises ProtectedError, RESTRICT raises RestrictedError (which
