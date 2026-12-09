@@ -99,13 +99,19 @@ def test_a_use_is_saved_at_most_once_per_resolution(clock: Clock) -> None:
     assert _saved_expiry(token) != after_login
 
 
+@pytest.mark.parametrize(
+    "missing",
+    [(LOGGED_IN_AT, SEEN_AT), (LOGGED_IN_AT,), (SEEN_AT,)],
+    ids=["both", "login time", "last use"],
+)
 def test_a_session_from_before_the_limits_counts_them_from_its_next_use(
-    clock: Clock,
+    clock: Clock, missing: tuple[str, ...]
 ) -> None:
     token = session_token("a@example.com")
     session = Session.objects.get(session_key=token)
     data = session.get_decoded()
-    del data[LOGGED_IN_AT], data[SEEN_AT]
+    for key in missing:
+        del data[key]
     Session.objects.save(token, data, session.expire_date)
     clock.advance(ABSOLUTE)
 

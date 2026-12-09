@@ -10,9 +10,11 @@ from http import HTTPStatus
 
 import pytest
 from django.test import Client
+from django.test import RequestFactory
 from django.urls import reverse
 
 from apps.users.models import User
+from core.access_denied import access_denied
 from core.tests.accounts import session_token
 
 pytestmark = pytest.mark.django_db
@@ -70,3 +72,16 @@ def test_other_refusals_are_not_permission_denied_events(
         == HTTPStatus.NOT_FOUND
     )
     assert _denials(events) == []
+
+
+def test_a_refusal_before_authentication_names_no_account(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    # A middleware that refuses ahead of AuthenticationMiddleware leaves the
+    # request with no `user` at all.
+    request = RequestFactory().get(DOCS_URL)
+    assert not hasattr(request, "user")
+
+    access_denied.send(sender=None, request=request)
+
+    assert _denials(events) == [("WARNING", "-")]

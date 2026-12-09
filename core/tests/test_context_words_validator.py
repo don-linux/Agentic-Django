@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.contrib.auth.password_validation import password_validators_help_texts
 from django.core.exceptions import ValidationError
 from django.test import Client
 
@@ -63,7 +64,9 @@ def test_signup_refuses_the_service_name_in_a_password() -> None:
     )
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert [error["code"] for error in response.json()["errors"]] == [CODE]
+    assert [
+        (error["code"], error["message"]) for error in response.json()["errors"]
+    ] == [(CODE, "This password contains the name of this service.")]
 
 
 @pytest.mark.django_db
@@ -79,3 +82,10 @@ def test_a_password_change_refuses_the_service_name() -> None:
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert [error["code"] for error in response.json()["errors"]] == [CODE]
+
+
+def test_the_password_rules_shown_to_a_user_include_the_service_name_rule() -> None:
+    assert (
+        "Your password cannot contain the name of this service."
+        in password_validators_help_texts()
+    )

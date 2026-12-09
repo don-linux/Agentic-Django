@@ -11,6 +11,8 @@ import re
 from http import HTTPStatus
 
 import pytest
+from allauth.account.signals import password_set
+from axes.signals import user_locked_out
 from django.core import mail
 from django.test import Client
 from django.urls import reverse
@@ -83,7 +85,10 @@ def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
     assert _security(events) == [("WARNING", "login_failed", str(user.public_id))]
     (record,) = (r for r in events.records if r.name == LOGGER)
     line = JsonFormatter().format(record)
-    assert json.loads(line)["security_event"] == "login_failed"
+    fields = json.loads(line)
+    assert fields["security_event"] == "login_failed"
+    # The text a plain-text log shows names the same event and account.
+    assert fields["message"] == f"Security event login_failed for user {user.public_id}"
     for secret in ("target@example.com", WRONG_PASSWORD, "127.0.0.1"):
         assert secret not in line
 
@@ -143,6 +148,17 @@ def test_an_admin_lockout_is_logged(events: pytest.LogCaptureFixture) -> None:
     assert logged.count(("WARNING", "admin_locked_out", account)) == 1
 
 
+def test_an_admin_lockout_without_a_username_names_no_account(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    # axes sends username=None when the failed login named nobody.
+    user_locked_out.send(
+        sender=None, request=None, username=None, ip_address="127.0.0.1"
+    )
+
+    assert _security(events) == [("WARNING", "admin_locked_out", "-")]
+
+
 def test_a_signup_is_logged(events: pytest.LogCaptureFixture) -> None:
     Client().post(
         SIGNUP_URL,
@@ -166,6 +182,17 @@ def test_a_password_change_is_logged(events: pytest.LogCaptureFixture) -> None:
 
     assert changed.status_code == HTTPStatus.OK, changed.content
     assert ("INFO", "password_changed", str(user.public_id)) in _security(events)
+
+
+def test_a_password_set_is_logged(events: pytest.LogCaptureFixture) -> None:
+    # allauth sends password_set when an account without a usable password sets
+    # one. The template cannot reach it until OAuth or MFA is on
+    # (docs/email.md#templates), so the test sends allauth's signal itself.
+    user = verified_user("passwordless@example.com")
+
+    password_set.send(sender=User, request=None, user=user)
+
+    assert _security(events) == [("INFO", "password_set", str(user.public_id))]
 
 
 def test_a_password_reset_is_logged(events: pytest.LogCaptureFixture) -> None:
