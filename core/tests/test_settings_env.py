@@ -11,12 +11,10 @@ from pydantic import ValidationError
 from config.settings.env import BaseEnv
 from config.settings.env import LocalEnv
 from config.settings.env import ProductionEnv
-
-# Imported on purpose: TestEnv.__test__ = False keeps pytest from collecting it,
-# which would otherwise fail this module (warnings are errors).
 from config.settings.env import read_env
 from config.settings.env import required
 from core.tests.production_settings import PRODUCTION_ENV
+from core.tests.production_settings import load_settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -233,3 +231,45 @@ def test_without_a_secrets_directory_no_file_is_read(
     env = read_env(BaseEnv)
 
     assert env.VALKEY_PASSWORD.get_secret_value() == ""
+
+
+# A project's own values, as dev Compose passes the root .env to the containers.
+PROJECT_VALUES = {
+    "DJANGO_TIME_ZONE": "America/Mexico_City",
+    "FRONTEND_URL": "https://app.acme.invalid",
+    "CORS_ALLOWED_ORIGINS": "https://app.acme.invalid",
+    "DJANGO_DEFAULT_FROM_EMAIL": "Acme <noreply@acme.invalid>",
+    "DJANGO_SERVER_EMAIL": "errors@acme.invalid",
+    "DJANGO_EMAIL_SUBJECT_PREFIX": "[Acme] ",
+    "DJANGO_EMAIL_SIGNATURE_NAME": "Acme",
+    "DJANGO_SIGNUP_OPEN": "false",
+    "AXES_FAILURE_LIMIT": "9",
+}
+# What the tests assert, whatever the project sets (docs/settings.md#test).
+TEMPLATE_DEFAULTS = {
+    "TIME_ZONE": "UTC",
+    "CELERY_TIMEZONE": "UTC",
+    "FRONTEND_URL": "http://localhost:3000",
+    "HEADLESS_FRONTEND_URLS": {
+        "account_reset_password": "http://localhost:3000/account/password/reset",
+        "account_signup": "http://localhost:3000/account/signup",
+    },
+    "CORS_ALLOWED_ORIGINS": [],
+    "DEFAULT_FROM_EMAIL": "Project <noreply@example.com>",
+    "SERVER_EMAIL": "Project <noreply@example.com>",
+    "EMAIL_SUBJECT_PREFIX": "[Project] ",
+    "ACCOUNT_EMAIL_SUBJECT_PREFIX": "[Project] ",
+    "EMAIL_SIGNATURE_NAME": "Project",
+    "MFA_TOTP_ISSUER": "Project",
+    "PASSWORD_CONTEXT_WORDS": ["Project"],
+    "SIGNUP_OPEN": True,
+    "AXES_FAILURE_LIMIT": 5,
+}
+
+
+def test_the_test_settings_keep_the_template_defaults_the_tests_assert() -> None:
+    values = load_settings(
+        "config.settings.test", *TEMPLATE_DEFAULTS, env=PROJECT_VALUES
+    )
+
+    assert values == TEMPLATE_DEFAULTS

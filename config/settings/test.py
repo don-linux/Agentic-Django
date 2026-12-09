@@ -32,6 +32,9 @@ ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 EMAIL_SIGNATURE_NAME = "Project"
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
 SIGNUP_OPEN = True
+# base.py derives it from the project's signature, before the pin above.
+PASSWORD_CONTEXT_WORDS = (EMAIL_SIGNATURE_NAME,)
+AXES_FAILURE_LIMIT = 5
 SECRET_KEY = (
     # Development/test only. Production requires DJANGO_SECRET_KEY.
     "django-insecure-otKr9mZP2VQewcgyiVcGv5qzNzkYhqXEz5_78Z_6grdsa9KFJKOtrxdAdDT0GQaM"

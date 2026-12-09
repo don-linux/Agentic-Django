@@ -9,7 +9,7 @@ Every settings module reads the process environment through its class in `config
 | Module | Env file it reads |
 | --- | --- |
 | `config.settings.local` | The root `.env`, loaded into the process environment by `config/settings/_env_file.py` (python-dotenv) before `base.py` runs. Values are taken as written: `${OTHER}` is not expanded. `DJANGO_ENV_FILE` points at another file; an empty value turns the read off. The `ENV_FILE` setting shows which file was loaded. |
-| `config.settings.test` | The process environment, for the database and Valkey connection only. Dev Compose injects the root `.env` into the containers, so `test.py` pins every other value the tests depend on (time zone, frontend URL, CORS, email identity, registration, page depth). |
+| `config.settings.test` | The process environment, for the database and Valkey connection only. Dev Compose injects the root `.env` into the containers, so `test.py` pins every other value the tests depend on (time zone, frontend URL, CORS, email identity, registration, admin lockout). |
 | `config.settings.production` | None. Compose passes `docker/prod/.env` to the containers through `env_file`, and the image contains no `.env`. Compose also sets `DJANGO_SETTINGS_MODULE` under `environment:`, which wins over that file, and the start scripts refuse any other module. |
 
 A variable already set in the process environment always wins over the file, so under Docker the values Compose passes win, and on a host a variable exported in the shell wins. Never put `DJANGO_SETTINGS_MODULE` in a `.env` file.
@@ -69,7 +69,7 @@ Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` 
 - `axes.W001` is silenced: `LocMemCache` is per process, which is fine for one test process. Every other environment uses Valkey, where the check stays on.
 - Passwords hash with MD5 for speed, and mail uses the in-memory backend. `WHITENOISE_AUTOREFRESH` is on: the tests run without `collectstatic`, and WhiteNoise would otherwise warn, an error in the suite, that `staticfiles/` is missing.
 - Throttles stay on; a test that needs other rates patches them ([api.md#throttling](api.md#throttling)).
-- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `SIGNUP_OPEN`. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
+- Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature, and the `PASSWORD_CONTEXT_WORDS` base.py derives from it), `SIGNUP_OPEN` and `AXES_FAILURE_LIMIT`. `core/tests/test_settings_env.py` sets project values and checks that the tests still see these defaults. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
 
 ## Production overrides
 
