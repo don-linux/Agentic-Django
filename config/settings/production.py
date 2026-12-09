@@ -8,6 +8,9 @@ from django.core.exceptions import ImproperlyConfigured
 from .base import *  # noqa: F403
 from .base import ADMINS
 from .base import APP_RELEASE
+from .base import ARGON2_MEMORY_COST_KIB
+from .base import ARGON2_PARALLELISM
+from .base import ARGON2_TIME_COST
 from .base import CELERY_BROKER_URL
 from .base import CORS_ALLOWED_ORIGINS
 from .base import DATABASES
@@ -22,6 +25,7 @@ from .base import build_postgres_options
 from .env import ProductionEnv
 from .env import read_env
 from .env import required
+from .guards import assert_production_argon2
 from .guards import assert_production_celery
 from .guards import assert_production_email
 from .guards import assert_production_hosts
@@ -272,6 +276,11 @@ assert_production_celery(
     # ended up with, so a later mistake cannot switch it on unnoticed.
     always_eager=bool(globals().get("CELERY_TASK_ALWAYS_EAGER", False)),
     broker_url=CELERY_BROKER_URL,
+)
+assert_production_argon2(
+    time_cost=ARGON2_TIME_COST,
+    memory_cost_kib=ARGON2_MEMORY_COST_KIB,
+    parallelism=ARGON2_PARALLELISM,
 )
 assert_production_hsts(
     seconds=SECURE_HSTS_SECONDS,

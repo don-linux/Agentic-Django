@@ -126,7 +126,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `DJANGO_ARGON2_TIME_COST` | No | `2` | Argon2 passes per hash. |
-| `DJANGO_ARGON2_MEMORY_COST_KIB` | No | `102400` | Memory per hash, in KiB; lower it on small servers ([deploy.md#capacity](../deploy.md#capacity)). |
+| `DJANGO_ARGON2_MEMORY_COST_KIB` | No | `102400` | Memory per hash, in KiB; lower it on small servers ([deploy.md#capacity](../deploy.md#capacity)), not below OWASP's minimum ([security.md](../security.md#production-secrets)). |
 | `DJANGO_ARGON2_PARALLELISM` | No | `8` | Argon2 lanes per hash. |
 
 ### Proxies and throttling

@@ -48,6 +48,12 @@ HOST_NAME_CHECK_OFF = frozenset({"0", "f", "false", "n", "no"})
 RESERVED_ADMIN_SEGMENTS = frozenset({"api", "_allauth", "static", "media", "health"})
 # Preload-list rule (https://hstspreload.org): one year and includeSubDomains.
 HSTS_PRELOAD_MIN_SECONDS = 31_536_000
+# OWASP Password Storage Cheat Sheet: the weakest Argon2id costs it accepts, as
+# (memory in KiB, passes), each with parallelism 1. More lanes split the same
+# memory, so they never make up for less of it.
+ARGON2_MINIMUMS = ((47_104, 1), (19_456, 2), (12_288, 3), (9_216, 4), (7_168, 5))
+# argon2-cffi refuses less memory than 8 KiB per lane, at the first hash.
+ARGON2_KIB_PER_LANE = 8
 
 
 def contains_placeholder(value: str) -> bool:
@@ -366,6 +372,36 @@ def assert_production_hsts(
         problems.append(
             "DJANGO_SECURE_HSTS_PRELOAD requires "
             "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS to be True.",
+        )
+    _raise_if_any(problems)
+
+
+def assert_production_argon2(
+    *,
+    time_cost: int,
+    memory_cost_kib: int,
+    parallelism: int,
+) -> None:
+    """
+    Raise ImproperlyConfigured if the Argon2 cost is below OWASP's minimums.
+
+    Checked at startup, not at the first login that would hash with it.
+    See docs/deploy.md#capacity.
+    """
+    problems = []
+    if not any(
+        memory_cost_kib >= memory and time_cost >= passes
+        for memory, passes in ARGON2_MINIMUMS
+    ):
+        problems.append(
+            "DJANGO_ARGON2_MEMORY_COST_KIB and DJANGO_ARGON2_TIME_COST are below "
+            "OWASP's minimum for Argon2id (19456 KiB with time cost 2, or an "
+            "equivalent pair from the Password Storage Cheat Sheet).",
+        )
+    if parallelism < 1 or memory_cost_kib < ARGON2_KIB_PER_LANE * parallelism:
+        problems.append(
+            "DJANGO_ARGON2_PARALLELISM must be at least 1, with at least "
+            f"{ARGON2_KIB_PER_LANE} KiB of DJANGO_ARGON2_MEMORY_COST_KIB per lane.",
         )
     _raise_if_any(problems)
 

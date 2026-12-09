@@ -17,6 +17,7 @@ The production container refuses to start while a secret still has an example or
 - Each `DJANGO_CSRF_TRUSTED_ORIGINS` and `CORS_ALLOWED_ORIGINS` entry is an `https://` origin with no path, not an example domain or `localhost`. `CORS_ALLOWED_ORIGINS` is the browser frontend's origin, like `FRONTEND_URL`. `DJANGO_CSRF_TRUSTED_ORIGINS` names only the origin of a staff tool that writes with the session cookie: the API takes the cookie from staff and superusers only, and every other client sends `X-Session-Token`, which CSRF does not apply to. Both may stay empty.
 - `DJANGO_DEFAULT_FROM_EMAIL` and `FRONTEND_URL` must be real: not empty, not an example domain, and `FRONTEND_URL` uses `https://` ([email.md](email.md#how-it-works)).
 - HSTS must stay valid as it ramps ([HSTS](#hsts)).
+- The Argon2 cost must meet one of the [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id) minimums for Argon2id (19456 KiB with `DJANGO_ARGON2_TIME_COST` 2, 47104 KiB with 1, down to 7168 KiB with 5), with at least 8 KiB per lane (`DJANGO_ARGON2_PARALLELISM`), so a typo in `DJANGO_ARGON2_MEMORY_COST_KIB` cannot leave the hashes cheap to crack ([deploy.md#capacity](deploy.md#capacity)).
 
 The error names the variable and never prints its value. Generate a key with:
 
