@@ -132,6 +132,8 @@ def test_an_outage_is_logged_once_per_interval(
     message = caplog.records[0].getMessage()
     assert "cache get failed open" in message
     assert "ConnectionError" in message
+    # The error's own text says which server did not answer.
+    assert "127.0.0.1:1" in message
 
 
 @pytest.mark.parametrize(
