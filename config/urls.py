@@ -6,6 +6,7 @@ from django.urls import include
 from django.urls import path
 from django.views.generic import RedirectView
 
+from apps.users.views import EmailView
 from apps.users.views import PasswordResetView
 from apps.users.views import SignupView
 from config.api import api
@@ -18,6 +19,14 @@ urlpatterns = [
         path(
             f"_allauth/{client}/v1/auth/password/reset",
             PasswordResetView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: no 500 for a primary address another account signs in with.
+    *(
+        path(
+            f"_allauth/{client}/v1/account/email",
+            EmailView.as_api_view(client=Client(client)),
         )
         for client in settings.HEADLESS_CLIENTS
     ),

@@ -3,7 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import override
 
+from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.headless.account.inputs import ResetPasswordInput
+from allauth.headless.account.views import ManageEmailView
 from allauth.headless.account.views import ResetPasswordView
 from allauth.headless.account.views import SignupView as AllauthSignupView
 from django.db import IntegrityError
@@ -78,3 +80,33 @@ class SignupView(AllauthSignupView):
         if invalid is not None:
             return invalid
         return super().post(request, *args, **kwargs)
+
+
+class EmailView(ManageEmailView):
+    """
+    allauth's account/email view, without its 500 for a primary address that
+    another account signs in with.
+
+    allauth lets a user add and verify an address that another account signed
+    up with but never verified, since an unverified address claims nothing. Making
+    it primary then copies it to User.email, which is unique, so the save failed
+    after allauth had already moved the primary flag: a 500, and a user whose
+    primary address was no longer their User.email. The change now runs in a
+    transaction, and that case answers allauth's 400 email_taken with nothing
+    changed. See docs/api.md#out-of-scope-_allauth.
+    """
+
+    @override
+    def patch(
+        self, request: HttpRequest, *args: object, **kwargs: object
+    ) -> HttpResponse:
+        try:
+            with transaction.atomic():
+                return super().patch(request, *args, **kwargs)
+        except IntegrityError as error:
+            if _violated_constraint(error) not in _EMAIL_CONSTRAINTS:
+                raise
+        self.input.add_error(
+            "email", get_account_adapter().validation_error("email_taken")
+        )
+        return self.handle_invalid_input(self.input)
