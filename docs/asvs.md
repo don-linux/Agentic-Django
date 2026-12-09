@@ -128,7 +128,7 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V2.2.1 | L1 | Met | Closed, strictly typed request schemas ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md), [0017](decisions/0017-request-fields-validate-strictly.md)). `core/tests/ninja/test_closed_request_bodies.py`, `test_validation_shape.py`. |
+| V2.2.1 | L1 | Met | Closed, strictly typed request schemas ([ADR 0013](decisions/0013-the-api-accepts-exactly-what-its-contract-declares.md), [0017](decisions/0017-request-fields-validate-strictly.md)). An email address longer than 254 characters is refused, not saved cut short by allauth ([api.md](api.md#out-of-scope-_allauth)). `core/tests/ninja/test_closed_request_bodies.py`, `test_validation_shape.py`, `apps/users/tests/http/test_email_length.py`. |
 | V2.2.2 | L1 | Met | All validation runs in the server's services and schemas; the template ships no client. |
 | V2.2.3 | L2 | Met | Email uniqueness is case-insensitive and kept in step with allauth's primary address (`user_primary_email_sync`); an empty `PATCH` is refused (`minProperties`). `apps/users/tests/test_forms.py`. |
 
@@ -649,7 +649,7 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V16.3.1 | L2 | Fixed | `3856754` and `eec1b77`: wrong verification or reset codes and reauthentications were not logged; logins, failures and rate limits already were. `apps/users/tests/http/test_security_events.py`. |
+| V16.3.1 | L2 | Fixed | `3856754` and `eec1b77`: wrong verification or reset codes and reauthentications were not logged; logins, failures and rate limits already were. The closing [OWASP pass](owasp.md#closing-probe) added a wrong current password at a password change (`current_password_rejected`). `apps/users/tests/http/test_security_events.py`. |
 | V16.3.2 | L2 | Fixed | `399e5e1`: a 403 left no trace. `AccessDeniedMiddleware` logs `permission_denied` for every one. `apps/users/tests/http/test_access_denied_events.py`. |
 | V16.3.3 | L2 | Met | Refused access, lockouts, rate-limited logins, wrong passwords and wrong codes are security events. Rejected input (400) and throttling (429) are in the Gunicorn access line, with status, path and request id. |
 | V16.3.4 | L2 | Met | Unhandled errors are `django.request` ERROR and a Sentry event; a cache outage logs a WARNING; an SMTP certificate failure now raises and is logged. |
