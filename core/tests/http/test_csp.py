@@ -28,9 +28,13 @@ def test_admin_login_is_served_with_the_policy(client: Client) -> None:
 
     assert response.status_code == HTTPStatus.OK
     policy = _policy(response)
+    assert policy["default-src"] == "'self'"
     assert policy["script-src"] == "'self'"
+    # Swagger UI's stylesheet draws its icons from data: URIs.
+    assert policy["img-src"] == "'self' data:"
     assert policy["object-src"] == "'none'"
     assert policy["base-uri"] == "'none'"
+    assert policy["form-action"] == "'self'"
     assert policy["frame-ancestors"] == "'none'"
 
 
