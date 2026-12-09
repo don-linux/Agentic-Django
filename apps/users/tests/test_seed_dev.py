@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import re
+import sys
 from http import HTTPStatus
+from importlib.machinery import ModuleSpec
 from io import StringIO
+from types import ModuleType
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -16,9 +20,30 @@ from django.test.utils import CaptureQueriesContext
 from apps.users.models import User
 from core.tests import credentials
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    SeedHook = Callable[[Callable[[], object]], None]
+
 pytestmark = pytest.mark.django_db
 
 PASSWORD = "seed-test-password"
+SEED_MODULE = "apps.users.seed"
+
+
+@pytest.fixture
+def seed_hook(monkeypatch: pytest.MonkeyPatch) -> SeedHook:
+    """Return a function that gives apps.users a seed module running `hook`."""
+
+    def install(hook: Callable[[], object]) -> None:
+        # importlib finds a module already in sys.modules by its __spec__:
+        # find_spec and import_module stay the real ones for every other name.
+        module = ModuleType(SEED_MODULE)
+        module.__spec__ = ModuleSpec(SEED_MODULE, None)
+        monkeypatch.setattr(module, "seed_dev", hook, raising=False)
+        monkeypatch.setitem(sys.modules, SEED_MODULE, module)
+
+    return install
 
 
 def _seed(*args: str, **options: object) -> None:
@@ -133,18 +158,9 @@ def test_seed_dev_refuses_to_run_without_debug() -> None:
 
 
 @override_settings(DEBUG=True)
-def test_seed_dev_runs_app_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_seed_dev_runs_app_hooks(seed_hook: SeedHook) -> None:
     calls: list[str] = []
-    monkeypatch.setattr(
-        "apps.users.management.commands.seed_dev.importlib.util.find_spec",
-        lambda name: object() if name == "apps.users.seed" else None,
-    )
-    monkeypatch.setattr(
-        "apps.users.management.commands.seed_dev.importlib.import_module",
-        lambda name: type(
-            "Seed", (), {"seed_dev": staticmethod(lambda: calls.append(name))}
-        ),
-    )
+    seed_hook(lambda: calls.append("apps.users.seed"))
 
     out = StringIO()
 
@@ -191,21 +207,12 @@ def test_seed_dev_verifies_and_promotes_the_seeded_address() -> None:
 
 @override_settings(DEBUG=True)
 @pytest.mark.django_db
-def test_seed_dev_rolls_back_users_when_an_app_hook_fails(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_seed_dev_rolls_back_users_when_an_app_hook_fails(seed_hook: SeedHook) -> None:
     def boom() -> None:
         msg = "hook failed"
         raise RuntimeError(msg)
 
-    monkeypatch.setattr(
-        "apps.users.management.commands.seed_dev.importlib.util.find_spec",
-        lambda name: object() if name == "apps.users.seed" else None,
-    )
-    monkeypatch.setattr(
-        "apps.users.management.commands.seed_dev.importlib.import_module",
-        lambda _name: type("Seed", (), {"seed_dev": staticmethod(boom)}),
-    )
+    seed_hook(boom)
 
     with pytest.raises(RuntimeError, match="hook failed"):
         call_command("seed_dev", "--password", PASSWORD)
