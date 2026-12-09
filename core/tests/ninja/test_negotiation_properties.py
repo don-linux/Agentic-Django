@@ -7,15 +7,19 @@ the table keeps every header an example once checked.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from django.test import RequestFactory
 from hypothesis import assume
 from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
-from hypothesis.strategies import DrawFn
 
 from core.api.negotiation import _acceptable
+
+if TYPE_CHECKING:
+    from hypothesis.strategies import DrawFn
 
 JSON = "application/json"
 HTML = "text/html"

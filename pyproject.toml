@@ -169,6 +169,21 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
   "core.api.schemas.BaseSchema",
   "core.api.schemas.InputSchema",
 ]
+# Ninja reads the annotations of a view when its route decorator runs.
+lint.flake8-type-checking.runtime-evaluated-decorators = [
+  "ninja.NinjaAPI.api_operation",
+  "ninja.NinjaAPI.delete",
+  "ninja.NinjaAPI.get",
+  "ninja.NinjaAPI.patch",
+  "ninja.NinjaAPI.post",
+  "ninja.NinjaAPI.put",
+  "ninja.Router.api_operation",
+  "ninja.Router.delete",
+  "ninja.Router.get",
+  "ninja.Router.patch",
+  "ninja.Router.post",
+  "ninja.Router.put",
+]
 
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
@@ -176,10 +191,6 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 # A test's credentials are literals made up for it (S105, S106), and a test that
 # needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
 "**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
-# Django Ninja evaluates view signatures at import time, so an import used only
-# in the annotation of a view the tests of Django Ninja itself build is still a
-# runtime import.
-"core/tests/ninja/**" = [ "TC001", "TC002" ]
 # Unused arguments (ARG) are allowed only where a framework fixes the signature
 # and passes the argument by name or always passes it. Everywhere else a dead
 # parameter goes, or a positional stub names it _unused.

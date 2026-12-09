@@ -9,11 +9,15 @@ SuspiciousOperation is 400, anything else 500, both in JSON on /api/
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 from django.test import Client
 
-from apps.users.models import User
 from core.tests.accounts import token_for
+
+if TYPE_CHECKING:
+    from apps.users.models import User
 
 # transaction=True: the request's own atomic block is the outermost one, as on
 # a server, so a rollback leaves nothing behind.

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import Annotated
 from typing import Final
 from uuid import UUID
 
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.urls import reverse
 from ninja import Router
@@ -30,9 +30,6 @@ from core.api.responses import response_docs
 from core.api.schemas import BaseSchema
 from core.api.schemas import PatchSchema
 from core.api.schemas import PublicIdPath
-
-if TYPE_CHECKING:
-    from django.db.models import QuerySet
 
 router = Router(tags=["users"])
 
