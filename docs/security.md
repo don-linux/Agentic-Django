@@ -59,12 +59,12 @@ Compose bind-mounts the host file as it is, so it must be readable by the image'
 
 ## Rotating SECRET_KEY
 
-`SECRET_KEY` keys the hash that ties every signed-in session to its user's password (allauth's `X-Session-Token` is a session key), and every value signed with `django.core.signing`. The email verification and password reset codes are random codes kept in the pending flow's session, not signed values. Replacing the key outright signs everyone out. To rotate it without that, for example after a leak:
+`SECRET_KEY` signs the data of every session (allauth's `X-Session-Token` is a session key, so its data lives in a signed session), keys the hash that ties each signed-in session to its user's password, and signs every other value signed with `django.core.signing`. Replacing it outright signs everyone out and discards the pending email verification and password reset codes, which are random codes kept in the pending flow's session. To rotate it without that, for example after a leak:
 
 1. Generate a new key.
 2. Set it as `DJANGO_SECRET_KEY` and move the old one to `DJANGO_SECRET_KEY_FALLBACKS` (comma separated if there are several).
 3. Deploy. New values are signed with the new key; values signed with the old key are still accepted. A session used now is re-signed with the new key, and keeps its key: an app's `X-Session-Token` does not change (`core.sessions.rekey_password_hash`; Django alone would move the session to a new key that no API response returns). While a fallback is set, each app request costs one more query.
-4. Wait at least `SESSION_ABSOLUTE_AGE` (two weeks by default, [session lifetime](#session-lifetime)): a session not used by then has ended anyway.
+4. Wait at least `SESSION_ABSOLUTE_AGE` (two weeks by default, [session lifetime](#session-lifetime)): a session not used by then has ended anyway. Wait longer if your project keeps other values signed with `django.core.signing`.
 5. Remove the old key from `DJANGO_SECRET_KEY_FALLBACKS` and deploy again.
 
 After a leak, a fallback also keeps whatever the attacker signed valid until it is removed. If that risk is higher than signing everyone out, skip the fallback.
@@ -84,12 +84,12 @@ Two more checks apply to every new password, the first one included:
 
 ## Session lifetime
 
-Each login is its own session: an `X-Session-Token` for an app, the session cookie for staff in the admin and Swagger. An account may hold any number of them at once, one per device or client. `core/sessions.py` ends a signed-in session at whichever limit comes first:
+Each login is its own session: an `X-Session-Token` for an app, the session cookie for staff in the admin (and in Swagger UI outside production). An account may hold any number of them at once, one per device or client. `core/sessions.py` ends a signed-in session at whichever limit comes first:
 
 - **Idle timeout:** `SESSION_COOKIE_AGE`, 7 days without a request.
 - **Absolute lifetime:** `SESSION_ABSOLUTE_AGE`, 14 days after the login, however active the session is. A reauthentication does not extend it; only a new login starts a new session.
 
-A session records its login time and the time it was last used. A request saves the last use at most once an hour (`SEEN_RESOLUTION`), so the idle timeout can end a session up to an hour early, and an active session costs one write an hour instead of one per request. An ended token answers 410 under `/_allauth/` (allauth's answer for an expired session) and 401 under `/api/`, and its row is deleted; an ended staff session is flushed before Django signs the request in. A session created before these limits existed starts counting both at its next use.
+A session records its login time and the time it was last used. A request saves the last use at most once an hour (`SEEN_RESOLUTION`), so the idle timeout can end a session up to an hour early, and an active session costs one write an hour instead of one per request. An ended token answers 410 under `/_allauth/` (allauth's answer for an expired session) and 401 under `/api/`, and its row is deleted; an ended staff session is flushed before Django signs the request in.
 
 To end a user's sessions without deactivating the account, a staff member with `change` permission on users runs "Sign out selected users" in the admin (`user_sign_out` in `apps/users/services.py`); only a superuser may do it for staff accounts. To end everyone's sessions at once, rotate `SECRET_KEY` without keeping the old one in `DJANGO_SECRET_KEY_FALLBACKS` ([Rotating SECRET_KEY](#rotating-secret_key)). Changing a password ends the user's other sessions (Django's session auth hash).
 
@@ -100,7 +100,7 @@ Why these values: a phone app should not ask for the password every day, while a
 `allauth.usersessions` keeps one row per signed-in session, with the user, the IP address and the user agent of the login ([allauth: user sessions](https://docs.allauth.org/en/latest/usersessions/index.html)):
 
 - **A user lists and ends their own sessions:** `GET /_allauth/app/v1/auth/sessions`, and `DELETE` with the ids of the sessions to end. allauth asks for no reauthentication before ending one, which ASVS 7.5.2 wants ([asvs.md](asvs.md#decisions-and-deviations)).
-- **Signing a user out reads only that user's sessions.** `user_deactivate`, `user_sign_out` and `user_reactivate` end each session the rows name through allauth's adapter and the session engine, which drops the cached copy too. They used to decode every unexpired session of every user: 2.6 s for one sign-out with 50,000 sessions.
+- **Signing a user out reads only that user's sessions.** `user_deactivate`, `user_sign_out` and `user_reactivate` end each session the rows name through allauth's adapter and the session engine, which drops the cached copy too. They do not decode every unexpired session of every user, which took 2.6 s for one sign-out with 50,000 sessions.
 - **Every session has its row.** allauth records each login it performs, which covers every app token. The admin logs in through Django, and Django gives a session a new key when its user changes the password there, so `core.sessions.SessionRecordMiddleware` records a signed-in cookie session once per key, from the response of the request that made it.
 - **No write per request.** `USERSESSIONS_TRACK_ACTIVITY` keeps allauth's default, off: it would update the row on every authenticated request. The IP address and user agent shown are those of the login, and "last seen" is the login time; when the session was really last used is in the session itself ([Session lifetime](#session-lifetime)).
 - **Rows of ended sessions** are removed when the list is read, at the user's next login, and daily by `clear_usersessions` ([NEXT-STEPS.md#expired-sessions](NEXT-STEPS.md#expired-sessions)).
@@ -165,7 +165,7 @@ Valkey holds the API throttles, the allauth rate limits and the django-axes coun
 
 A connection gives up after 1 second (`VALKEY_CONNECT_TIMEOUT`, `VALKEY_SOCKET_TIMEOUT`), so a stalled Valkey delays a request instead of holding a gunicorn thread.
 
-On an outage `add` returns `True`, as on an empty cache; `False` would make allauth answer 429 to every login. After a failed logout allauth may raise `UpdateError` while unwinding, because it saves the session after Django has already deleted the row. A headless token is a Django session and the user id lives only in each session's encoded data, so deactivating a user decodes every unexpired session.
+On an outage `add` returns `True`, as on an empty cache; `False` would make allauth answer 429 to every login. After a failed logout allauth may raise `UpdateError` while unwinding, because it saves the session after Django has already deleted the row.
 
 ## HTTPS
 
@@ -218,7 +218,7 @@ Account events go to the `apps.users.security` logger, one line each (`apps/user
 A quantum computer breaks public-key key exchange and signatures (RSA, Diffie-Hellman, elliptic curves) and only weakens symmetric ciphers, MACs and hashes by a generic quadratic speedup. What the template uses falls on the safe side or is already hybrid:
 
 - Passwords: Argon2id, and PBKDF2-HMAC-SHA256 only to verify old hashes. Safe.
-- Reset tokens, the session auth hash and `django.core.signing`: HMAC-SHA256 under `SECRET_KEY`, which production requires to be at least 50 characters. Safe.
+- Signed session data, the session auth hash and `django.core.signing`: HMAC-SHA256 under `SECRET_KEY`, which production requires to be at least 50 characters. Safe.
 - Sessions, CSRF tokens and emailed codes are random values, not signatures. Safe.
 - TLS to browsers ends at the host's nginx, which negotiates the hybrid `X25519MLKEM768` group when it links OpenSSL 3.5 or newer ([cookbook/post-quantum.md#tls-on-the-host](cookbook/post-quantum.md#tls-on-the-host)).
 - No JWT or other public-key signature is issued or verified.
@@ -239,6 +239,6 @@ Django's built-in CSP (`django.middleware.csp.ContentSecurityPolicyMiddleware` a
 - A view that needs another policy uses `django.views.decorators.csp.csp_override({...})`, which replaces the whole policy for that view. To allow one inline script instead, add `CSP.NONCE` to `script-src`, the `django.template.context_processors.csp` context processor, and `nonce="{{ csp_nonce }}"` on the tag.
 - `core/tests/http/test_csp.py` fails if the admin or the docs page gains an inline script, if `style-src` of an admin page is anything but `'self'` and that response's nonce, or if an admin page has a stylesheet without the nonce or a `style` attribute. `core/tests/ninja/test_csp.py` pins the docs page to `frame-ancestors 'none'`, `object-src 'none'` and `script-src 'self'`, and fails if the page gains an inline script or `<style>`, loads Swagger from a CDN, or `script-src` allows `'unsafe-inline'`.
 
-WhiteNoise serves the static files without `Access-Control-Allow-Origin` (`WHITENOISE_ALLOW_ALL_ORIGINS = False`; its default is `*`): only the admin and Swagger load them, from this origin, and `CORS_ALLOWED_ORIGINS` stays the one list of origins that may read this host. `core/tests/http/test_cors.py` fails if a static file answers an `Origin` with the header.
+WhiteNoise serves the static files without `Access-Control-Allow-Origin` (`WHITENOISE_ALLOW_ALL_ORIGINS = False`; its default is `*`): only the admin (and Swagger UI outside production) loads them, from this origin, and `CORS_ALLOWED_ORIGINS` stays the one list of origins that may read this host. `core/tests/http/test_cors.py` fails if a static file answers an `Origin` with the header.
 
 nginx sets its own, stricter policy for `/media/` ([NEXT-STEPS.md](NEXT-STEPS.md)).
