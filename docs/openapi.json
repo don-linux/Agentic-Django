@@ -648,6 +648,9 @@
             "type": "string"
           },
           "name": {
+            "examples": [
+              "Ada Lovelace"
+            ],
             "maxLength": 255,
             "title": "Name",
             "type": "string"
@@ -721,6 +724,9 @@
         "minProperties": 1,
         "properties": {
           "name": {
+            "examples": [
+              "Ada Lovelace"
+            ],
             "maxLength": 255,
             "title": "Name",
             "type": "string"

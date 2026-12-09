@@ -81,7 +81,7 @@ An input schema states every rule the model's `full_clean()` checks and a schema
   - URL: Pydantic's `HttpUrl` normalizes the value (a trailing `/`), so it is not stored as sent.
 - **`ModelSchema`** is not used: the contract would follow the model, so a model change would change required fields and types without a schema diff in the review, and it cannot use the types above without overriding each field. Write a `Schema` with explicit fields.
 - **Bulk and nested writes** are not offered: one request writes one resource, and a nested object in a request body is a related id. A list body would need an error location per item and a rule for partial failure.
-- **Examples** go on the field, `Field(examples=["ACME-1"])`, and Ninja publishes them. schemathesis sends them, so an example must be valid.
+- **Examples** go on the field, `Field(examples=["ACME-1"])`, and Ninja publishes them. schemathesis sends them, so an example must be valid. A field whose schema is set with `WithJsonSchema` puts them in that schema, as `UserUpdateIn.name` does; `test_the_published_name_example_is_accepted_and_stored` sends the user's one.
 
 ### Caching
 

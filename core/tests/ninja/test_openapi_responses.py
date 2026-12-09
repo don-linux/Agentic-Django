@@ -66,6 +66,7 @@ def test_read_only_and_non_nullable_fields_match_the_runtime() -> None:
     assert user["url"]["readOnly"] is True
     # null is a 400 string_type at runtime, so the request schema must not offer it.
     assert schemas["UserUpdateIn"]["properties"]["name"] == {
+        "examples": ["Ada Lovelace"],
         "maxLength": 255,
         "title": "Name",
         "type": "string",

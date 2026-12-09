@@ -41,11 +41,14 @@ router = Router(tags=["users"])
 # so Pydantic writes the message
 # (https://docs.pydantic.dev/latest/errors/validation_errors/#string_type).
 _STRING_TYPE: Final = "string_type"
+# Shown by Swagger UI and sent by schemathesis's examples phase, so it must be
+# valid (docs/api.md#related-objects-enums-and-other-types).
+NAME_EXAMPLE: Final = "Ada Lovelace"
 
 
 class UserOut(BaseSchema):
     id: UUID = Field(json_schema_extra={"readOnly": True})
-    name: str = Field(max_length=255)
+    name: str = Field(max_length=255, examples=[NAME_EXAMPLE])
     url: str = Field(json_schema_extra={"format": "uri", "readOnly": True})
 
     @staticmethod
@@ -72,7 +75,10 @@ class UserUpdateIn(PatchSchema):
     # (NinjaGenerateJsonSchema.default_schema encodes every non-None default):
     # vitalik/django-ninja#1655, tracked in docs/typing.md#tracked-upstream.
     name: Annotated[
-        str | None, WithJsonSchema({"type": "string", "maxLength": 255})
+        str | None,
+        WithJsonSchema(
+            {"type": "string", "maxLength": 255, "examples": [NAME_EXAMPLE]}
+        ),
     ] = Field(default=None, max_length=255)
 
     @field_validator("name", mode="before")

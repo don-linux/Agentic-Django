@@ -74,3 +74,18 @@ def test_a_superuser_without_staff_opens_the_docs(client: Client) -> None:
     token = session_token("docs-root@example.com", is_superuser=True, is_staff=False)
     response = client.get("/api/v1/schema/", headers={"X-Session-Token": token})
     assert response.status_code == HTTPStatus.OK
+
+
+def test_the_published_name_example_is_accepted_and_stored(
+    admin_client: Client, user_client: Client
+) -> None:
+    schemas = admin_client.get("/api/v1/schema/").json()["components"]["schemas"]
+    example = schemas["UserUpdateIn"]["properties"]["name"]["examples"][0]
+
+    response = user_client.patch(
+        "/api/v1/users/me/", {"name": example}, content_type="application/json"
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["name"] == example
+    assert schemas["UserOut"]["properties"]["name"]["examples"] == [example]
