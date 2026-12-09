@@ -3,7 +3,6 @@ from typing import ClassVar
 from allauth.account.models import EmailAddress
 from django.contrib.auth import forms as admin_forms
 from django.core.exceptions import ValidationError
-from django.forms import EmailField
 
 from .models import User
 
@@ -31,7 +30,6 @@ def _clean_unique_email(
 class UserAdminChangeForm(admin_forms.UserChangeForm):
     class Meta(admin_forms.UserChangeForm.Meta):
         model = User
-        field_classes: ClassVar = {"email": EmailField}
         error_messages: ClassVar = {
             "email": {"unique": "A user with this email already exists."},
         }
@@ -46,7 +44,6 @@ class UserAdminCreationForm(admin_forms.AdminUserCreationForm):
     class Meta(admin_forms.AdminUserCreationForm.Meta):
         model = User
         fields = ("email",)
-        field_classes: ClassVar = {"email": EmailField}
         error_messages: ClassVar = {
             "email": {"unique": "A user with this email already exists."},
         }
