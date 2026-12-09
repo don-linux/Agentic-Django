@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import time
+import logging
 from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
@@ -21,6 +21,9 @@ from apps.users.models import User
 from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
+from config.settings.base import build_valkey_cache
+from core import cache_backend
+from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
 from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
@@ -38,8 +41,8 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 ME_URL = "/api/v1/users/me/"
-# An outage answers fast: the connect timeouts bound it, not a hung socket.
-OUTAGE_ANSWER_SECONDS = 3
+# Seconds the hung Valkey tests wait per attempt.
+HUNG_VALKEY_TIMEOUT = 0.2
 CACHED_DB = "django.contrib.sessions.backends.cached_db"
 
 
@@ -365,45 +368,59 @@ def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
     assert not Session.objects.exists()
 
 
+def _hung_valkey(port: int) -> dict[str, Any]:
+    """The production CACHES entry, pointed at a Valkey that never answers."""
+    entry = build_valkey_cache(
+        url=f"redis://127.0.0.1:{port}", db=7, username="", password=""
+    )
+    options = entry["OPTIONS"]
+    assert isinstance(options, dict)
+    # Shorter than production's second, so the test waits less.
+    options["socket_connect_timeout"] = HUNG_VALKEY_TIMEOUT
+    options["socket_timeout"] = HUNG_VALKEY_TIMEOUT
+    return {"default": entry}
+
+
 @pytest.mark.django_db
-def test_readiness_is_503_quickly_when_valkey_hangs(
+def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
     client: Any, settings: Settings
 ) -> None:
-    with hanging_tcp_server() as port:
-        settings.CACHES = {
-            "default": {
-                "BACKEND": "core.cache_backend.ValkeyCache",
-                "LOCATION": f"redis://127.0.0.1:{port}/7",
-                "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2},
-            },
-        }
-        started = time.monotonic()
+    with hanging_tcp_server() as server:
+        settings.CACHES = _hung_valkey(server.port)
         response = client.get("/health/")
-        elapsed = time.monotonic() - started
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.content == b"cache unavailable\n"
-    assert elapsed < OUTAGE_ANSWER_SECONDS
+    # One attempt, given up at the socket timeout: the probe is not retried and
+    # does not wait for the server.
+    assert server.connections == 1
+    assert server.hung_up_on == 0
 
 
 @pytest.mark.django_db
-def test_the_api_is_served_quickly_when_valkey_hangs(
-    user_client: Client, settings: Settings
+def test_the_api_is_served_when_valkey_hangs_each_cache_call_waiting_once(
+    user_client: Client,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with hanging_tcp_server() as port:
-        settings.CACHES = {
-            "default": {
-                "BACKEND": "core.cache_backend.ValkeyCache",
-                "LOCATION": f"redis://127.0.0.1:{port}/7",
-                "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2},
-            },
-        }
-        started = time.monotonic()
+    # One warning per cache call that failed open, instead of one per 30 seconds.
+    monkeypatch.setattr(cache_backend, "outage_log", OutageLog(0))
+    with (
+        hanging_tcp_server() as server,
+        caplog.at_level(logging.WARNING, logger="core.cache"),
+    ):
+        settings.CACHES = _hung_valkey(server.port)
         response = user_client.get(ME_URL)
-        elapsed = time.monotonic() - started
+    failed_calls = [r for r in caplog.records if r.name == "core.cache"]
 
     assert response.status_code == HTTPStatus.OK
-    assert elapsed < 4 * 0.2 + 1.5
+    assert failed_calls
+    # A request costs one socket timeout per cache call, however busy the
+    # machine: one connection per call (a timeout is not retried), each given up
+    # by the client at its timeout rather than by the server.
+    assert server.connections == len(failed_calls)
+    assert server.hung_up_on == 0
 
 
 @pytest.mark.django_db
