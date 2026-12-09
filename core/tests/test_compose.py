@@ -163,6 +163,26 @@ def test_valkey_runs_without_capabilities_on_a_read_only_filesystem(
     assert valkey["pids_limit"] > 0
 
 
+@pytest.mark.parametrize("name", DJANGO_IMAGE_SERVICES)
+def test_django_image_runs_without_capabilities_on_a_read_only_filesystem(
+    production: dict[str, Any], name: str
+) -> None:
+    service = production[name]
+
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["cap_drop"] == ["ALL"]
+    assert service["read_only"] is True
+    # Docker reads 0 and -1 as "no limit".
+    assert service["pids_limit"] > 0
+    assert "mem_limit" in service
+
+
+def test_postgres_cannot_gain_privileges(production: dict[str, Any]) -> None:
+    # Postgres keeps its capabilities: its entrypoint chowns the data directory
+    # and drops to the postgres user.
+    assert production["postgres_db"]["security_opt"] == ["no-new-privileges:true"]
+
+
 def test_valkey_can_still_write_its_data_and_its_config(
     production: dict[str, Any],
 ) -> None:

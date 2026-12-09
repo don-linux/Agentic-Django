@@ -93,6 +93,24 @@ def test_signup_returns_json_and_sends_code(client: Client) -> None:
     assert _verification_code()
 
 
+def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
+    client.post(
+        SIGNUP_URL,
+        {
+            "email": "climber@example.com",
+            "password": PASSWORD,
+            "is_staff": True,
+            "is_superuser": True,
+            "is_active": False,
+        },
+        content_type="application/json",
+    )
+
+    user = User.objects.get(email="climber@example.com")
+    assert (user.is_staff, user.is_superuser, user.is_active) == (False, False, True)
+    assert not EmailAddress.objects.get(user=user).verified
+
+
 def test_signup_respects_closed_registration(settings, client: Client) -> None:
     settings.ACCOUNT_ALLOW_REGISTRATION = False
 

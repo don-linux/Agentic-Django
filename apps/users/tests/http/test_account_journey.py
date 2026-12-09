@@ -113,6 +113,23 @@ def test_a_logged_in_user_changes_the_password_and_logs_in_with_the_new_one() ->
     assert _login(user.email, NEW_PASSWORD).status_code == HTTPStatus.OK
 
 
+def test_a_password_change_ends_the_sessions_of_the_old_password() -> None:
+    user = verified_user("stolen-token@example.com")
+    stolen, own = log_in(user), log_in(user)
+
+    changed = Client().post(
+        CHANGE_URL,
+        {"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+        content_type="application/json",
+        HTTP_X_SESSION_TOKEN=own,
+    )
+
+    assert changed.status_code == HTTPStatus.OK, changed.content
+    for token in (stolen, own):
+        me = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+        assert me.status_code == HTTPStatus.UNAUTHORIZED
+
+
 def test_the_password_change_needs_the_current_password() -> None:
     user = verified_user("wrong-current@example.com")
     token = log_in(user)
