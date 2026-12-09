@@ -35,6 +35,10 @@ The gitleaks CLI is pinned by version and checksum and scans the full history. `
 
 The tests marked `valkey` fail, never skip, when the Valkey service is missing. Each pytest-xdist worker creates its own test database, `test_ci_gw0` and so on, on the PostgreSQL service; the service is discarded with the job ([development.md#parallel-runs](development.md#parallel-runs)).
 
+### Migration lint
+
+`scripts/check.sh test` runs `lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) on the local apps' migrations, after `makemigrations --check`. It reads the SQL of each migration and fails on what locks or breaks a live database: a `NOT NULL` column without a database default, a dropped or renamed column or table, an index built without `CONCURRENTLY`, a `RunPython` without a reverse. Fix the migration ([deploy.md#migrate](deploy.md#migrate)); third-party apps are not linted, since their migrations are not ours to change.
+
 ### Reversible migrations
 
 CI unapplies and reapplies each local app's migrations, so every `RunPython` needs a reverse, and a broken reverse is found here instead of during a rollback. `scripts/local_apps_with_migrations.py` lists the apps from disk, with no database. Locally, `scripts/check.sh reversible` runs the same loop with the test settings, and only against a throwaway database named `ci`, `test`, `ci_*` or `test_*`: unapplying `users` also unapplies every app that depends on it, so it refuses the dev database (`project_db`).

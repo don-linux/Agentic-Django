@@ -56,6 +56,8 @@ run_openapi() {
 run_test() {
     echo "== migrations"
     python manage.py makemigrations --check --dry-run
+    echo "== migration lint"
+    python manage.py lintmigrations --warnings-as-errors
     echo "== pytest"
     # One pytest-xdist worker per CPU core. Coverage follows the workers
     # (patch = ["subprocess"] in pyproject.toml), each to its own data file,

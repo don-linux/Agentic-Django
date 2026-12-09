@@ -6,6 +6,7 @@ See docs/settings.md#test.
 
 from .base import *  # noqa: F403
 from .base import INSTALLED_APPS
+from .base import LOCAL_APPS
 from .base import MIDDLEWARE
 from .base import NINJA_DEFAULT_THROTTLE_RATES
 from .base import build_headless_frontend_urls
@@ -83,3 +84,10 @@ ZEAL_RAISE = True
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
 ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+
+# scripts/check.sh test lints the local apps' migrations for operations that lock or
+# break a live database. See docs/deploy.md#migrate.
+INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
+MIGRATION_LINTER_OPTIONS = {
+    "include_apps": [name.rpartition(".")[2] for name in LOCAL_APPS],
+}

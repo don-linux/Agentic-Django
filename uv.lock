@@ -37,6 +37,15 @@ wheels = [
 ]
 
 [[package]]
+name = "appdirs"
+version = "1.4.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d7/d8/05696357e0311f5b5c316d7b95f46c669dd9c15aaeecbb48c7d0aeb88c40/appdirs-1.4.4.tar.gz", hash = "sha256:7d5d0167b2b1ba821647616af46a749d1c653740dd0d2415100fe26e27afdf41", size = 13470, upload-time = "2020-05-11T07:59:51.037Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3b/00/2344469e2084fb287c2e0b57b72910309874c3245463acd6cf5e3db69324/appdirs-1.4.4-py2.py3-none-any.whl", hash = "sha256:a841dacd6b99318a741b166adb07e19ee71a274450e68237b4650ca1055ab128", size = 9566, upload-time = "2020-05-11T07:59:49.499Z" },
+]
+
+[[package]]
 name = "argon2-cffi"
 version = "25.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -591,6 +600,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/6d/b3/ed0f54ed706ec0b54fd251cc0364a249c6cd6c6ec97f04dc34be5e929eac/django_extensions-4.1.tar.gz", hash = "sha256:7b70a4d28e9b840f44694e3f7feb54f55d495f8b3fa6c5c0e5e12bcb2aa3cdeb", size = 283078, upload-time = "2025-04-11T01:15:39.617Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/64/96/d967ca440d6a8e3861120f51985d8e5aec79b9a8bdda16041206adfe7adc/django_extensions-4.1-py3-none-any.whl", hash = "sha256:0699a7af28f2523bf8db309a80278519362cd4b6e1fd0a8cd4bf063e1e023336", size = 232980, upload-time = "2025-04-11T01:15:37.701Z" },
+]
+
+[[package]]
+name = "django-migration-linter"
+version = "7.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "appdirs" },
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/21/a5/e422badd802022c9e0743494a3818b10644219bac5d016bbb3c654f55745/django_migration_linter-7.0.0.tar.gz", hash = "sha256:e659aac2fc5f7241bc4e5a08e80eb764435da9f7cc7d1269bd84222f5550ba22", size = 48254, upload-time = "2026-11-15T16:49:52.174Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/72/8e/244479c37322fe5f457af246e75e033e381e95bdd8d22d85657b59dafa1a/django_migration_linter-7.0.0-py3-none-any.whl", hash = "sha256:62e9beb8255cf23a01d36dfd473f49445bcde3aed99582b66c76a3821853f154", size = 27973, upload-time = "2026-11-15T16:49:50.915Z" },
 ]
 
 [[package]]
@@ -1293,6 +1315,7 @@ dev = [
     { name = "celery-types" },
     { name = "coverage" },
     { name = "django-extensions" },
+    { name = "django-migration-linter" },
     { name = "django-storages", extra = ["s3"] },
     { name = "django-stubs", extra = ["compatible-mypy"] },
     { name = "django-upgrade" },
@@ -1342,6 +1365,7 @@ dev = [
     { name = "celery-types", specifier = "==0.26.0" },
     { name = "coverage", specifier = "==7.18.0" },
     { name = "django-extensions", specifier = "==4.1" },
+    { name = "django-migration-linter", specifier = "==7.0.0" },
     { name = "django-storages", extras = ["s3"], specifier = "==1.14.6" },
     { name = "django-stubs", extras = ["compatible-mypy"], specifier = "==6.1.2" },
     { name = "django-upgrade", specifier = "==1.33.0" },

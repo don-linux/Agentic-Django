@@ -94,6 +94,8 @@ docker compose -f docker/prod/compose.yaml run --rm django sh /app/docker/prod/m
 
 Migrations may run longer than a request, so they run without the statement timeout, but they still must not wait forever on a lock.
 
+While a migration runs, the previous release still serves requests, so a migration must work with both releases' code and must not hold a table lock for long. Add a column as nullable or with `db_default`, never as plain `NOT NULL`; build indexes on existing tables with `AddIndexConcurrently` in a migration with `atomic = False`; drop or rename a column only in a later release, after no running code reads it. CI checks this with the [migration lint](ci.md#migration-lint).
+
 To migrate once per deploy with the new image:
 
 ```bash

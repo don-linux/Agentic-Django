@@ -50,6 +50,8 @@ dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",
   "django-extensions==4.1",
+  # scripts/check.sh test: lintmigrations, migrations safe on a live database.
+  "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
   "django-stubs[compatible-mypy]==6.1.2",
   "django-upgrade==1.33.0",
