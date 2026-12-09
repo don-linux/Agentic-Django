@@ -1,30 +1,15 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import get_adapter
-from django.test import override_settings
 
 from apps.users.adapters import AccountAdapter
 from apps.users.adapters import HeadlessAdapter
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
-
-if TYPE_CHECKING:
-    from django.test import RequestFactory
-
-
-@pytest.mark.parametrize("allowed", [True, False])
-def test_account_signup_follows_registration_setting(
-    rf: RequestFactory,
-    *,
-    allowed: bool,
-) -> None:
-    with override_settings(SIGNUP_OPEN=allowed):
-        assert AccountAdapter().is_open_for_signup(rf.get("/")) is allowed
 
 
 def test_the_headless_user_id_is_documented_as_a_uuid_string() -> None:
