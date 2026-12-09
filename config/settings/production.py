@@ -207,6 +207,11 @@ LOGGING = {
     },
 }
 
+# No Swagger UI page in production: the Swagger UI bundle that Ninja ships is
+# outdated (DOMPurify), and clients read docs/openapi.json. Staff still get the
+# schema at /api/v1/schema/. See docs/decisions/0023-no-swagger-ui-in-production.md.
+API_DOCS_URL = None
+
 # Tools that generate code samples can use SERVERS to point to the correct domain
 NINJA_SERVERS = [
     {"url": f"https://{host.lstrip('.')}", "description": "Production server"}

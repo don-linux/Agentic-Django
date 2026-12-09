@@ -1,15 +1,15 @@
 # Accepted ZAP alerts (docker/zap/scan.sh -> zap-baseline.py and zap-api-scan.py -c).
-# Every line here documents an alert that was read and judged not to be a defect, or
-# a pending decision; none of them turns a real finding off. The reason for each is
-# in docs/zap.md#alerts. A rule that is not listed keeps ZAP's default: WARN, which
+# Every line here documents an alert that was read and judged not to be a defect;
+# none of them turns a real finding off. The reason for each is in
+# docs/zap.md#alerts. A rule that is not listed keeps ZAP's default: WARN, which
 # fails the scan. Columns, tab separated: rule id, action, (name) or URL regex.
 #
 # ZAP calls a link in a page "user controllable" when its query string comes back in
 # an attribute. Django escapes it, and the admin login's `next` is checked against
 # the allowed hosts before any redirect.
 10031	IGNORE	(User Controllable HTML Element Attribute (Potential XSS))
-# Unix-looking numbers: constants of the bundled Swagger UI, and `methods[].at` of
-# allauth's session, the time of the caller's own login.
+# Unix-looking numbers: `methods[].at` of allauth's session, the time of the
+# caller's own login.
 10096	IGNORE	(Timestamp Disclosure - Unix)
 # Informational: what ZAP learned about the site, not a weakness.
 10109	INFO	(Modern Web Application)
@@ -33,6 +33,3 @@
 # as sent, the API answers application/json with nosniff, and every place that
 # renders it (the admin, the emails) escapes it. LOW confidence by ZAP's own note.
 40014	IGNORE	(Cross Site Scripting Weakness (Persistent in JSON Response))
-# Pending a decision (docs/zap.md#swagger-ui-and-dompurify): Swagger UI 5.31.0 inside
-# django-ninja 1.8.0 bundles DOMPurify 3.2.6. Staff-only page, script-src 'self'.
-10003	WARN	(Vulnerable JS Library (Powered by Retire.js))	Swagger UI's DOMPurify, see docs/zap.md

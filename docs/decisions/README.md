@@ -26,6 +26,7 @@ Short records of why the template is the way it is, one decision per file (a lig
 | 0020 | A precondition is a required `If-Match`; a stale one is a 412, a removed operation a 410 | Superseded by [0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md); deleted, in the git history |
 | [0021](0021-three-type-checkers-each-for-what-only-it-checks.md) | Three type checkers, each for what only it checks: ty, mypy with the django-stubs plugin, and pyright | Accepted |
 | [0022](0022-the-template-ships-no-helper-its-endpoints-do-not-use.md) | The template ships no helper that its own endpoints do not use | Accepted |
+| [0023](0023-no-swagger-ui-in-production.md) | No Swagger UI page in production | Accepted |
 
 ## Writing one
 

@@ -95,8 +95,8 @@ chmod 644 "$ZAP_WORK"/certs/*
 compose up --detach --build --wait --wait-timeout 600
 compose --profile scan pull zap >/dev/null 2>&1 || true
 
-# A throwaway user (through the emailed code, like a client), a staff user for the
-# admin and Swagger, and the allauth spec, which the template does not serve.
+# Two throwaway users (through the emailed code, like a client), and the allauth
+# spec, which the template does not serve.
 compose exec -T django python - <<'PY' >"$ZAP_WORK/accounts.env"
 import json
 import re
@@ -106,14 +106,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import http.cookiejar
 
 import django
 
 django.setup()
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 
 ctx = ssl._create_unverified_context()
 API = "https://api.zap.test"
@@ -165,32 +163,10 @@ def new_user(prefix):
 api_token, user_id = new_user("zap-api")
 auth_token, _ = new_user("zap-auth")
 
-User = get_user_model()
-staff_email, staff_password = "zap-staff@zap.test", secrets.token_urlsafe(18)
-User.objects.create_superuser(email=staff_email, password=staff_password)
-jar = http.cookiejar.CookieJar()
-opener = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar)
-)
-login = f"{API}/{settings.ADMIN_URL}login/"
-html = opener.open(urllib.request.Request(login, headers=HOST)).read().decode()
-csrf = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', html).group(1)
-data = urllib.parse.urlencode(
-    {
-        "csrfmiddlewaretoken": csrf,
-        "username": staff_email,
-        "password": staff_password,
-        "next": f"/{settings.ADMIN_URL}",
-    }
-).encode()
-opener.open(urllib.request.Request(login, data, {"Referer": login, **HOST}))
-cookie = "; ".join(f"{c.name}={c.value}" for c in jar)
-assert "sessionid" in cookie
 print(f"API_TOKEN={api_token}")
 print(f"AUTH_TOKEN={auth_token}")
 print(f"USER_ID={user_id}")
 print(f"ADMIN_URL={settings.ADMIN_URL}")
-print(f"STAFF_COOKIE='{cookie}'")
 PY
 set -a
 # shellcheck disable=SC1091
@@ -248,8 +224,6 @@ SLOW="-config scanner.threadPerHost=1 -config scanner.delayInMs=120"
 ZAP_ENV=()
 zap baseline-site zap-baseline.py -t "https://$HOST/" -a -j -m 2
 zap baseline-admin zap-baseline.py -t "https://$HOST/$ADMIN_URL" -a -j -m 2
-ZAP_ENV=(-e ZAP_AUTH_HEADER=Cookie -e "ZAP_AUTH_HEADER_VALUE=$STAFF_COOKIE" -e "ZAP_AUTH_HEADER_SITE=$HOST")
-zap baseline-swagger zap-baseline.py -t "https://$HOST/api/v1/docs/" -a -j -m 2
 ZAP_ENV=(-e ZAP_AUTH_HEADER=X-Session-Token -e "ZAP_AUTH_HEADER_VALUE=$API_TOKEN" -e "ZAP_AUTH_HEADER_SITE=$HOST")
 zap api-ninja zap-api-scan.py -t /zap/wrk/ninja.json -f openapi -O "https://$HOST" -a \
   -z "$SLOW -config formhandler.fields.field(0).fieldId=id -config formhandler.fields.field(0).value=$USER_ID -config formhandler.fields.field(0).enabled=true"

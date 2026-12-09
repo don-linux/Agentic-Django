@@ -1,11 +1,11 @@
 # Agentic Django
 
-A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide). It is a pure JSON API for clients: no HTML API views, and no i18n (`USE_I18N` is off). Registration is open; accounts verify by email code. The Django admin and the staff schema UI at `/api/v1/docs/` are the only HTML pages.
+A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide). It is a pure JSON API for clients: no HTML API views, and no i18n (`USE_I18N` is off). Registration is open; accounts verify by email code. The Django admin and, outside production, the staff schema UI at `/api/v1/docs/` are the only HTML pages.
 
 ## What it ships
 
 - **Python 3.14** and **Django 6.1**, installed and locked with **uv**
-- **Django Ninja**, with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`)
+- **Django Ninja**, with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`, not in production)
 - Type checked with **ty** on the whole repository, **mypy** with the django-stubs plugin, and **pyright** in strict mode on the API layer and the Sentry hooks ([docs/typing.md](docs/typing.md))
 - **django-allauth** in headless mode: signup, login, email verification by code, and password reset over JSON
 - **PostgreSQL 19**

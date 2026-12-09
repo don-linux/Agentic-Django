@@ -12,14 +12,13 @@ The script, `docker/zap/scan.sh`, does this:
 
 - Writes `docker/prod/.env` from the example with generated secrets and the host `api.zap.test`, and refuses to run if that file already exists. It generates the nginx config from the sample in `docs/NEXT-STEPS.md` and a self-signed certificate for that host.
 - Builds the production image and starts the stack with Mailpit as the mail sink (`docker/zap/compose.yaml`, Compose project `zap`). No port is published: ZAP runs on the same network.
-- Creates two throwaway users through signup and the emailed code, and a staff user for the admin and Swagger UI.
-- Runs six scans with the official image `zaproxy/zap-stable`, pinned by tag and digest:
+- Creates two throwaway users through signup and the emailed code.
+- Runs five scans with the official image `zaproxy/zap-stable`, pinned by tag and digest:
 
 | Scan | Target | Kind |
 | --- | --- | --- |
 | `baseline-site` | `https://api.zap.test/` | passive, with the spider and the client spider |
 | `baseline-admin` | the admin login | passive |
-| `baseline-swagger` | `/api/v1/docs/`, as staff | passive |
 | `api-ninja` | `docs/openapi.json`, with a user's `X-Session-Token` | active |
 | `api-allauth-anonymous` | allauth's headless spec | active |
 | `api-allauth-authenticated` | allauth's headless spec, with a user's `X-Session-Token` | active |
@@ -43,11 +42,11 @@ Every alert the scans raised, and what was done with it. `.zap/rules.tsv` lists 
 | nginx version | `Server: nginx/<version>` | the `:80` redirect | Real, fixed in `9b1c1a9`: `server_tokens off` at the http level of the nginx sample, enforced by `scripts/checks/nginx_sample.py`. |
 | 90022, 100000 | Application error (500) | `GET /_allauth/app/v1/auth/password/reset` | Real, fixed in `c64d04f`: a wrong reset code answers the same `400 incorrect_code` for a known and an unknown address ([api.md](api.md)). |
 | Observation | No `Cache-Control: no-store` on a bodiless 405 | `GET /_allauth/app/v1/auth/reauthenticate`, signed in | Real: allauth marks only the answers of its own views, so a 405 from Django's `View` or a 404 for a path allauth does not route went out cacheable. `ApiNoStoreMiddleware` now covers `/_allauth/` as well as `/api/` ([api.md#caching](api.md#caching)). |
-| 10003 | Vulnerable JS library: DOMPurify 3.2.6 | Swagger UI bundle | Real, low exposure, decision pending ([Swagger UI and DOMPurify](#swagger-ui-and-dompurify)). |
+| 10003 | Vulnerable JS library: DOMPurify 3.2.6 | Swagger UI bundle | Real, fixed: production serves no Swagger UI page ([Swagger UI and DOMPurify](#swagger-ui-and-dompurify)). |
 | 40018 | SQL injection | login, reauthenticate, password reset | False positive ([below](#sql-injection-on-the-rate-limited-auth-endpoints)). |
 | 40014 | Persistent XSS in a JSON response | a user's `name` | False positive ([below](#persistent-xss-in-a-json-response)). |
 | 10031 | User controllable HTML element attribute | admin login `next` | False positive: Django escapes the value, and checks `next` against the allowed hosts before any redirect. |
-| 10096 | Timestamp disclosure | Swagger UI bundle, allauth session | False positive: constants inside the bundled Swagger UI, and the time of the caller's own login. |
+| 10096 | Timestamp disclosure | allauth session | False positive: the time of the caller's own login. |
 | 100001 | Unexpected content type | redirects and empty answers | False positive: a `text/html` redirect (`/api` to `/api/`) or a bodiless 405, with `X-Content-Type-Options: nosniff` where Django answers. |
 | 10109, 10111, 10112, 10104, 100000 | Modern web application, authentication request, session management, user agent fuzzer, client error | various | Informational: what ZAP learned about the site, not a weakness. |
 
@@ -65,20 +64,7 @@ ZAP's passive rules read the CSP header, but only a browser shows whether a page
 
 ## Swagger UI and DOMPurify
 
-Retire.js, inside ZAP, finds DOMPurify 3.2.6 in `swagger-ui-bundle.js`, which django-ninja 1.8.0 ships (Swagger UI 5.31.0), and lists advisories against it. It is a real outdated library, with low exposure here:
-
-- The page is staff-only (`docs_decorator=staff_docs_required`, [security.md#content-security-policy](security.md#content-security-policy)).
-- `script-src 'self'` stops a script injected from elsewhere from running.
-- Swagger UI's default `queryConfigEnabled` is `false`, so a URL cannot feed it a configuration.
-
-The options:
-
-1. Wait for django-ninja to ship a newer Swagger UI. Nothing to maintain, and the finding stays until then.
-2. Vendor a newer `swagger-ui-dist` (5.36.0 depends on DOMPurify 3.4.17 or later) as project static files that override Ninja's. It fixes the library now, and adds a file to update and to track for supply-chain risk.
-3. Turn the docs page off in production (`docs_url=None`). It removes the exposure and the page.
-4. Accept and document it: change the `.zap/rules.tsv` line for 10003 from WARN to IGNORE, with the reasons above.
-
-Until that is decided, the line stays at WARN, so the scheduled scan reports it every week.
+Retire.js, inside ZAP, found DOMPurify 3.2.6 in `swagger-ui-bundle.js`, which django-ninja 1.8.0 ships (Swagger UI 5.31.0). Even the newest `swagger-ui-dist` (5.36.0) bundles a DOMPurify with an open advisory, so production serves no Swagger UI page: `API_DOCS_URL` is `None` there, and Ninja registers no page ([ADR 0023](decisions/0023-no-swagger-ui-in-production.md)). The scan has no Swagger target, and rule 10003 keeps ZAP's default, WARN, so a vulnerable library on any page fails it.
 
 ## CI
 

@@ -576,7 +576,7 @@ Level in the second column; the requirement text is in the [official list](https
 | V13.4.2 | L2 | Met | `DEBUG = False` in production, asserted by `check --deploy`. |
 | V13.4.3 | L2 | Met | The nginx sample has no `autoindex`; Django serves no directory listing. |
 | V13.4.4 | L2 | Met | `TRACE` answers 405 on every route, probed. |
-| V13.4.5 | L2 | Met | Docs and schema are staff only; `/health/` reveals only up or down; no metrics endpoint. |
+| V13.4.5 | L2 | Met | The schema is staff only, and production serves no Swagger UI page ([ADR 0023](decisions/0023-no-swagger-ui-in-production.md)); `/health/` reveals only up or down; no metrics endpoint. |
 
 ### V14.1 Data Protection Documentation
 

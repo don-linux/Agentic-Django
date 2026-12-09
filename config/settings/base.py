@@ -601,6 +601,10 @@ NINJA_DESCRIPTION = (
 )
 NINJA_VERSION = "1.0.0"
 NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
+# Where Ninja serves its Swagger UI page (staff only), under /api/v1/; None
+# serves no page. production.py turns it off: the page loads a third-party bundle
+# that Ninja pins (ADR 0023). The schema at /api/v1/schema/ stays.
+API_DOCS_URL: str | None = "/docs/"
 # Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
 # most 100. core.api.pagination.MAX_PAGE caps the page number.
 NINJA_PAGINATION_CLASS = "core.api.pagination.PageNumberPagination"

@@ -49,7 +49,7 @@ Typing: ty, mypy (django-stubs plugin) and pyright all pass in `scripts/check.sh
 
 ## API
 
-[docs/api.md](docs/api.md). Staff-only Swagger: `/api/v1/docs/`. Or use Bruno.
+[docs/api.md](docs/api.md). Staff-only Swagger, not in production: `/api/v1/docs/`. Or use Bruno.
 
 API routes live under `/api/v1/`, use kebab-case static segments, and end in `/` (missing slash → 404, no redirect). `/_allauth/` has no trailing slash (a slash is 404). The admin still redirects. Thin views: validate, call one service or selector, return a schema. Expose `public_id` (UUIDv7) as string `id` and look objects up by it; integer pks never leave the server, including `/_allauth/` payloads. Scope list and detail lookups to the requester and test that another user's object is 404. Request schemas use Pydantic with `extra="forbid"` (unknown key → 400 `unknown_field`) and strict field types: `StrictFloat` and `StrictBool`; a datetime or a UUID in a body takes `UTCDateTime` or `PublicId` from [cookbook/request-types.md](docs/cookbook/request-types.md), added with the first such field; an integer, date or decimal in a body needs a type added first ([field types](docs/api.md#field-types)). Selectors own the query shape.
 

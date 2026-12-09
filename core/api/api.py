@@ -106,9 +106,9 @@ api = build_api(
     description=settings.NINJA_DESCRIPTION,
     version=settings.NINJA_VERSION,
     # Ninja's own schema (JSON) and Swagger views, staff-only through the
-    # documented docs_decorator (ADR 0014).
+    # documented docs_decorator (ADR 0014); no Swagger page in production (0023).
     openapi_url="/schema/",
-    docs_url="/docs/",
+    docs_url=settings.API_DOCS_URL,
     docs_decorator=staff_docs_required,
     servers=settings.NINJA_SERVERS,
 )
