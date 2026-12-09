@@ -190,7 +190,7 @@ An item from request validation carries Pydantic's error type as `code` and its 
 
 | Status | Example body | Notes |
 | --- | --- | --- |
-| 400 | `{"code": "parse_error", "detail": "Cannot parse request body"}` | Malformed body; field errors use `validation_error` (above) |
+| 400 | `{"code": "parse_error", "detail": "Cannot parse request body"}` | Malformed body; field errors use `validation_error` (above). With `DEBUG=True` Ninja appends the parser's message in parentheses to `detail`, as it does everywhere it raises this error; production never does |
 | 401 | `{"code": "not_authenticated", "detail": "Unauthorized"}` | Sent with `WWW-Authenticate: X-Session-Token` |
 | 403 | `{"code": "permission_denied", "detail": "Forbidden"}` | Authenticated but not allowed; a CSRF failure says `CSRF check Failed` |
 | 404 | `{"code": "not_found", "detail": "Not Found"}` | Also for objects owned by someone else |
