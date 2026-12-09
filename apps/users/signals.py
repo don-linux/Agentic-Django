@@ -30,6 +30,7 @@ from django.contrib.auth.signals import user_logged_out
 from django.contrib.auth.signals import user_login_failed
 
 from apps.users.selectors import user_public_id_by_email
+from core.access_denied import access_denied
 
 if TYPE_CHECKING:
     import uuid
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
 
     from allauth.account.models import EmailAddress
     from django.contrib.auth.base_user import AbstractBaseUser
+    from django.http import HttpRequest
 
 logger = logging.getLogger("apps.users.security")
 
@@ -57,6 +59,7 @@ SecurityEvent = Literal[
     "email_confirmed",
     "email_changed",
     "email_removed",
+    "permission_denied",
 ]
 
 # Failures are what an alert watches for; the rest is the audit trail.
@@ -67,6 +70,7 @@ _FAILURES: frozenset[SecurityEvent] = frozenset(
         "admin_locked_out",
         "email_verification_code_rejected",
         "password_reset_code_rejected",
+        "permission_denied",
     }
 )
 
@@ -164,9 +168,18 @@ def _on_email_removed(*, user: AbstractBaseUser, **_: object) -> None:
     log_security_event("email_removed", user_id=_public_id(user))
 
 
+def _on_access_denied(*, request: HttpRequest, **_: object) -> None:
+    log_security_event(
+        "permission_denied", user_id=_public_id(getattr(request, "user", None))
+    )
+
+
 def connect_receivers() -> None:
     """Connect the receivers above (UsersConfig.ready); the uids make it idempotent."""
     user_logged_in.connect(_on_login, dispatch_uid="security_event_login")
+    access_denied.connect(
+        _on_access_denied, dispatch_uid="security_event_permission_denied"
+    )
     user_logged_out.connect(_on_logout, dispatch_uid="security_event_logout")
     user_login_failed.connect(
         _on_login_failed, dispatch_uid="security_event_login_failed"

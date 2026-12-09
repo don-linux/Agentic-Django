@@ -357,6 +357,8 @@ MIDDLEWARE = [
     "core.middleware.HealthCheckMiddleware",
     # Right after the probe, so every logged request has an id.
     "core.middleware.RequestIdMiddleware",
+    # Sees the final status of every request, so each 403 becomes a security event.
+    "core.access_denied.AccessDeniedMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Outside CorsMiddleware and ApiDebugErrorMiddleware, so the responses they
