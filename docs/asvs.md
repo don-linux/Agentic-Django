@@ -60,7 +60,7 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 - **V6.3.3, multi-factor (decision).** Off by default; [auth/mfa.md](auth/mfa.md) turns it on. An L2 deployment that must offer a second factor should.
 - **V7.5.2, own sessions list (decision).** Needs `allauth.usersessions` (a migration, IP and user agent stored). Not added.
 - **V3.4.1, HSTS.** The default ramp starts at 60 s on purpose; the deployer raises it ([security.md#hsts](security.md#hsts)).
-- **SMTP without TLS.** `VerifiedSMTPEmailBackend` verifies when TLS is on; plain SMTP is still allowed (the Compose smoke test uses Mailpit without TLS). A deployment that sends mail off the host should refuse it.
+- **SMTP without TLS.** Django's SMTP backend verifies when TLS is on; plain SMTP is still allowed (the Compose smoke test uses Mailpit without TLS). A deployment that sends mail off the host should refuse it.
 
 ## Requirements
 
@@ -542,7 +542,7 @@ Level in the second column; the requirement text is in the [official list](https
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
 | V12.3.1 | L2 | Deployer | Sentry and the SMTP provider are reached over TLS; between containers on the Compose network PostgreSQL and Valkey are plain by default (`rediss://` is supported and guarded). Use TLS for a managed or remote database. |
-| V12.3.2 | L2 | Fixed | `1e339c5`: Django's SMTP backend used `smtplib`'s default context, which verifies nothing. `core.mail.VerifiedSMTPEmailBackend` verifies the certificate and production accepts only it. `core/tests/test_mail.py`. A `rediss://` Valkey must set `ssl_cert_reqs=required` (guard). |
+| V12.3.2 | L2 | Covered | Django 6.1's SMTP backend verifies the certificate and host name on TLS (`ssl.create_default_context()`); production accepts only it, and `core/tests/test_mail.py` proves both checks against a real STARTTLS server. A `rediss://` Valkey must set `ssl_cert_reqs=required` (guard). |
 | V12.3.3 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
 | V12.3.4 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
 
@@ -780,7 +780,7 @@ No public-key signature is issued or verified ([security.md#post-quantum-cryptog
 | nginx | Gunicorn | HTTP on `127.0.0.1`. |
 | Django, Celery | PostgreSQL | Password; plain on the Compose network. |
 | Django, Celery | Valkey | Password; plain on the Compose network, or `rediss://` with verification. |
-| Django | SMTP provider | STARTTLS or TLS with certificate verification (`core.mail`); credentials from the environment. |
+| Django | SMTP provider | STARTTLS or TLS with certificate verification (Django's SMTP backend); credentials from the environment. |
 | Django, Celery | Sentry (optional) | HTTPS; no PII. |
 | Operators | Admin | HTTPS, staff session, lockout. |
 

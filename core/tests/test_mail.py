@@ -74,7 +74,7 @@ def test_a_certificate_for_another_host_name_is_refused(
         _send(settings, host="127.0.0.1", port=port)
 
 
-def test_production_sends_through_the_verifying_backend() -> None:
+def test_production_sends_through_django_s_smtp_backend() -> None:
     mailers = load_production_settings("MAILERS")["MAILERS"]
 
     assert mailers["default"]["BACKEND"] == SMTP_BACKEND

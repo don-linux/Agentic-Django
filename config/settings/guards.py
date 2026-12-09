@@ -24,8 +24,9 @@ if TYPE_CHECKING:
 PLACEHOLDER = "change-me"
 PLACEHOLDER_COMPACT = "changeme"
 _SEPARATORS = re.compile(r"[-_\s]+")
-# Django's own SMTP backend verifies no certificate (core/mail.py).
-SMTP_BACKEND = "core.mail.VerifiedSMTPEmailBackend"
+# Django 6.1's SMTP backend verifies the server's certificate and host name on
+# TLS: with no client certificate its ssl_context is ssl.create_default_context().
+SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 # RFC 2606 / 6761 documentation names. Subdomains (app.example.com) count too.
 # .invalid and .test are left allowed: CI and the test helpers use them, and they
 # never resolve on the public internet.
