@@ -32,6 +32,7 @@ hosts_guard = partial(
     assert_production_hosts,
     allowed_hosts=["api.tests.invalid"],
     csrf_trusted_origins=["https://app.tests.invalid"],
+    cors_allowed_origins=[],
 )
 
 

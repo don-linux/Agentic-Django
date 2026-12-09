@@ -39,6 +39,7 @@ def test_loopback_and_compose_hosts_are_accepted() -> None:
         assert_local_targets(
             database_host=host,
             valkey_url="redis://localhost:6379",
+            celery_broker_url="",
             allow_remote=False,
         )
     for url in (
@@ -50,6 +51,7 @@ def test_loopback_and_compose_hosts_are_accepted() -> None:
         assert_local_targets(
             database_host="localhost",
             valkey_url=url,
+            celery_broker_url="",
             allow_remote=False,
         )
 
@@ -70,6 +72,7 @@ def test_a_remote_database_host_is_refused() -> None:
         assert_local_targets(
             database_host="prod.example.invalid",
             valkey_url=LOCAL_VALKEY,
+            celery_broker_url="",
             allow_remote=False,
         )
     assert "prod.example.invalid" not in str(excinfo.value)
@@ -81,7 +84,10 @@ def test_a_private_address_is_not_local(host: str) -> None:
     # A private network can be another machine's: only loopback is this one.
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_HOST"):
         assert_local_targets(
-            database_host=host, valkey_url=LOCAL_VALKEY, allow_remote=False
+            database_host=host,
+            valkey_url=LOCAL_VALKEY,
+            celery_broker_url="",
+            allow_remote=False,
         )
 
 
@@ -90,6 +96,7 @@ def test_a_remote_valkey_host_is_refused() -> None:
         assert_local_targets(
             database_host="localhost",
             valkey_url=REMOTE_VALKEY,
+            celery_broker_url="",
             allow_remote=False,
         )
     assert "prod-valkey.example.invalid" not in str(excinfo.value)

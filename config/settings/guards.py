@@ -159,8 +159,8 @@ def assert_production_secrets(
 def assert_production_hosts(
     *,
     allowed_hosts: Iterable[str],
-    csrf_trusted_origins: Iterable[str] = (),
-    cors_allowed_origins: Iterable[str] = (),
+    csrf_trusted_origins: Iterable[str],
+    cors_allowed_origins: Iterable[str],
 ) -> None:
     """
     Raise ImproperlyConfigured if production hosts are empty, wildcards, or examples.
@@ -489,8 +489,8 @@ def assert_local_targets(
     *,
     database_host: str,
     valkey_url: str,
+    celery_broker_url: str,
     allow_remote: bool,
-    celery_broker_url: str = "",
 ) -> None:
     """
     Raise ImproperlyConfigured if local settings would talk to a remote server.

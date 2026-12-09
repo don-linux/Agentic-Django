@@ -35,8 +35,14 @@ def test_example_and_empty_and_star_hosts_are_rejected() -> None:
         ["*.tests.invalid"],
     ):
         with pytest.raises(ImproperlyConfigured, match="DJANGO_ALLOWED_HOSTS"):
-            assert_production_hosts(allowed_hosts=hosts)
-    assert_production_hosts(allowed_hosts=[".tests.invalid"])
+            assert_production_hosts(
+                allowed_hosts=hosts, csrf_trusted_origins=[], cors_allowed_origins=[]
+            )
+    assert_production_hosts(
+        allowed_hosts=[".tests.invalid"],
+        csrf_trusted_origins=[],
+        cors_allowed_origins=[],
+    )
 
 
 def test_empty_from_and_example_org_and_http_frontend_are_rejected() -> None:
@@ -54,9 +60,12 @@ def test_cors_origins_with_slash_http_example_or_localhost_are_rejected() -> Non
     hosts = ["api.tests.invalid"]
     assert_production_hosts(
         allowed_hosts=hosts,
+        csrf_trusted_origins=[],
         cors_allowed_origins=["https://app.tests.invalid"],
     )
-    assert_production_hosts(allowed_hosts=hosts, cors_allowed_origins=[])
+    assert_production_hosts(
+        allowed_hosts=hosts, csrf_trusted_origins=[], cors_allowed_origins=[]
+    )
     for origin in (
         "https://app.tests.invalid/",
         "http://app.tests.invalid",
@@ -64,7 +73,11 @@ def test_cors_origins_with_slash_http_example_or_localhost_are_rejected() -> Non
         "http://localhost:3000",
     ):
         with pytest.raises(ImproperlyConfigured, match="CORS_ALLOWED_ORIGINS"):
-            assert_production_hosts(allowed_hosts=hosts, cors_allowed_origins=[origin])
+            assert_production_hosts(
+                allowed_hosts=hosts,
+                csrf_trusted_origins=[],
+                cors_allowed_origins=[origin],
+            )
 
 
 def test_hsts_preload_or_zero_max_age_is_rejected() -> None:
