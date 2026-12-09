@@ -92,22 +92,6 @@ def test_the_tls_message_shows_neither_the_url_nor_the_password() -> None:
     assert "cache.tests.invalid" not in message
 
 
-@pytest.mark.parametrize(
-    "url",
-    ["valkey://valkey:6379"],
-)
-def test_other_schemes_are_rejected(url: str) -> None:
-    _assert_rejected("VALKEY_URL must start with redis://", url=url)
-
-
-@pytest.mark.parametrize(
-    "url",
-    [f"redis://:{STRONG}@valkey:6379"],
-)
-def test_credentials_in_the_url_are_rejected(url: str) -> None:
-    _assert_rejected("VALKEY_URL must not contain credentials", url=url)
-
-
 def test_missing_password_is_rejected() -> None:
     _assert_rejected("VALKEY_PASSWORD is required", password="")
 

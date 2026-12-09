@@ -282,16 +282,10 @@ def assert_production_valkey(
     Raise ImproperlyConfigured if Valkey would run unprotected or misaddressed.
 
     Whoever can write to it runs code in Django and signs in as anyone (pickles and
-    sessions). See docs/security.md#valkey-access.
+    sessions). The URL's scheme and credentials are base.py's valkey_url(): it
+    refuses them first, in every environment. See docs/security.md#valkey-access.
     """
     problems = []
-    parts = urlsplit(url)
-    if parts.scheme not in VALKEY_SCHEMES:
-        problems.append(
-            "VALKEY_URL must start with redis:// or rediss:// (not valkey://).",
-        )
-    if "@" in parts.netloc:
-        problems.append("VALKEY_URL must not contain credentials: use VALKEY_PASSWORD.")
     if _is_unverified_tls(url):
         problems.append(
             "VALKEY_URL uses rediss:// without ssl_cert_reqs=required, or turns the "
