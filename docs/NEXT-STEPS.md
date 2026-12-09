@@ -282,10 +282,29 @@ sudo timedatectl set-ntp true   # systemd-timesyncd; or install chrony
 Backups are the operator's job; the template ships no tooling. The database is the Docker volume `{PROJECT_NAME}-prod_postgres_db_data`. Copying that volume while PostgreSQL runs can save a broken copy, so dump the database instead and keep the file off the VPS:
 
 ```bash
-30 3 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django project_db > /var/backups/project_db-$(date +\%F).sql
+30 3 * * * cd <path-to-checkout> && umask 077 && f=/var/backups/project_db-$(date +\%F).dump && docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc --exclude-table-data=django_session project_db > "$f.tmp" && mv "$f.tmp" "$f"
 ```
 
-It is one crontab line: cron has no line continuation, and it starts in the home folder, hence the `cd`. `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`, and `<path-to-checkout>` is the folder that holds this repository on the server. The `\%` keeps cron from reading `%` as a line break. Copy each `.sql` somewhere else.
+It is one crontab line: cron has no line continuation, and it starts in the home folder, hence the `cd`. `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`, and `<path-to-checkout>` is the folder that holds this repository on the server. The `\%` keeps cron from reading `%` as a line break. Copy each `.dump` somewhere else.
+
+- `umask 077`: only the owner can read the file. A dump holds every email, password hash and MFA secret.
+- `--exclude-table-data=django_session`: the table is kept, its rows are not. A session key is a sign-in (the `X-Session-Token` of the app clients), so a copied dump would otherwise sign its reader in as every active user. After a restore everyone signs in again.
+- `.tmp`, then `mv`: a dump that fails halfway is never mistaken for a backup.
+- `-Fc`: compressed, and `pg_restore` reads it.
+
+Delete old dumps on a schedule you can state, for example `find /var/backups -name 'project_db-*.dump' -mtime +30 -delete`, and apply it to the copies kept elsewhere. Anonymizing or deleting a user does not reach dumps already taken ([user-deletion/anonymize.md](user-deletion/anonymize.md)): the person's data is gone everywhere once the last dump older than the erasure expires.
+
+To restore, stop what writes, replace the database, and start again. The restored database comes back at the schema of the dump, so run the release that took it, or let `migrate` bring it forward:
+
+```bash
+docker compose -f docker/prod/compose.yaml stop django celery_worker celery_beat
+docker compose -f docker/prod/compose.yaml exec -T postgres_db dropdb -U django --force project_db
+docker compose -f docker/prod/compose.yaml exec -T postgres_db createdb -U django project_db
+docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U django -d project_db --exit-on-error < /var/backups/project_db-2026-01-31.dump
+docker compose -f docker/prod/compose.yaml up -d
+```
+
+`--exit-on-error` stops at the first error, so a restore that finishes is complete. Try it now and then on another machine: a backup that was never restored is not known to work.
 
 Valkey needs no backup. Its volume (`{PROJECT_NAME}-prod_valkey_data`) only saves a restart from losing the cached sessions and the task queue; sessions are also in PostgreSQL, and everything else in it is rebuilt or starts again. Losing it loses the tasks that were still queued.
 
