@@ -29,7 +29,7 @@ A project copies the template and keeps its code. Every module the template ship
 
 - Every test of the suite protects behaviour the template has, and an upgrade of Ninja, Django or Pydantic touches only code that something calls.
 - The first endpoint of a project that needs one of these cases costs more: its helper, tests and docs come with it. The area docs keep the pitfalls each one must handle.
-- CORS exposes only `Location` and `Retry-After`.
+- CORS exposes only the headers the template sends: `Location`, `Retry-After` and `X-Request-ID`.
 - Shipping one of these helpers again, without an endpoint of the template that uses it, needs a new record.
 
 ## Alternatives

@@ -2,7 +2,8 @@
 
 Cross-origin, a browser shows JavaScript only the CORS-safelisted response
 headers and those in Access-Control-Expose-Headers. The contract sends
-Location on a 201 and Retry-After on a 429.
+Location on a 201 and Retry-After on a 429, and every response carries the
+request id that the logs show.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import pytest
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.utils.module_loading import import_string
+
+from core.middleware import REQUEST_ID_HEADER
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,7 +37,19 @@ def test_a_browser_client_may_read_the_contract_headers(
     assert response.status_code == HTTPStatus.OK
     assert response["Access-Control-Allow-Origin"] == ORIGIN
     exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
-    assert sorted(exposed) == ["location", "retry-after"]
+    assert sorted(exposed) == ["location", "retry-after", "x-request-id"]
+
+
+@pytest.mark.django_db
+def test_a_browser_client_may_read_the_request_id(
+    user_client: Client, settings: Settings
+) -> None:
+    # The name the middleware sends is the one exposed, whatever its case.
+    settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
+    response = user_client.get("/api/v1/users/me/", headers={"Origin": ORIGIN})
+    exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
+    assert REQUEST_ID_HEADER in response
+    assert REQUEST_ID_HEADER.lower() in exposed
 
 
 # The allauth headless headers a browser client sends cross-origin.

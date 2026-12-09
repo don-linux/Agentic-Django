@@ -623,12 +623,14 @@ CORS_ALLOW_HEADERS = (
     "x-email-verification-key",
     "x-password-reset-key",
 )
-# Response headers of the contract that a browser client must read: Location on
-# a 201 and Retry-After on a 429. Cross-origin, a browser shows JavaScript only
-# the CORS-safelisted response headers and the ones listed here (Fetch standard).
+# Response headers a browser client must read: Location on a 201, Retry-After on
+# a 429, and X-Request-ID on every response, so a support report can quote the id
+# the logs carry. Cross-origin, a browser shows JavaScript only the
+# CORS-safelisted response headers and the ones listed here (Fetch standard).
 CORS_EXPOSE_HEADERS = (
     "Location",
     "Retry-After",
+    "X-Request-ID",
 )
 
 # For the admin and Swagger UI, which run with staff sessions. Neither allows
