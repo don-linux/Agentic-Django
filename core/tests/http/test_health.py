@@ -175,7 +175,7 @@ def test_liveness_rejects_post(client: Client) -> None:
     response = client.post("/health/live/")
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == "GET"
+    assert response.headers["Allow"] == "GET, HEAD"
     assert response.headers["Cache-Control"] == "no-store"
 
 
@@ -186,12 +186,33 @@ def test_liveness_ignores_disallowed_host(client: Client) -> None:
     assert response.content == b"ok\n"
 
 
+def test_head_answers_each_probe_as_get_does_without_the_body(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_cursor(*_args: object, **_kwargs: object) -> None:
+        message = "could not connect to server at postgres_db"
+        raise OperationalError(message)
+
+    ready = client.head("/health/")
+    live = client.head("/health/live/")
+    monkeypatch.setattr("core.middleware.connection.cursor", fail_cursor)
+    unavailable = client.head("/health/")
+
+    assert ready.status_code == HTTPStatus.OK
+    assert live.status_code == HTTPStatus.OK
+    assert unavailable.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    for response in (ready, live, unavailable):
+        assert response.content == b""
+        assert response.headers["Content-Type"] == "text/plain; charset=utf-8"
+        assert response.headers["Cache-Control"] == "no-store"
+
+
 def test_health_rejects_non_get_as_plain_text(client: Client) -> None:
     response = client.post("/health/")
     live = client.delete("/health/live/")
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == "GET"
+    assert response.headers["Allow"] == "GET, HEAD"
     assert response.headers["Content-Type"].startswith("text/plain")
     assert response.content == b""
     assert live.status_code == HTTPStatus.METHOD_NOT_ALLOWED

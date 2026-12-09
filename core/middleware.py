@@ -49,6 +49,7 @@ _CACHE_UNAVAILABLE = "cache unavailable\n"
 # (they answer before SecurityMiddleware), so nosniff is set here (ASVS 5.0 V3.4.4).
 _PROBE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 _PROBE_CONTENT_TYPE = "text/plain; charset=utf-8"
+_PROBE_METHODS = ("GET", "HEAD")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -81,11 +82,12 @@ class HealthCheckMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         if request.path not in (_HEALTH_PATH, _LIVE_PATH):
             return self.get_response(request)
-        if request.method != "GET":
+        # HEAD answers as GET does, without the body (the server drops it).
+        if request.method not in _PROBE_METHODS:
             # text/plain, like the successful probes; HttpResponseNotAllowed
             # defaults to text/html even with an empty body.
             return HttpResponseNotAllowed(
-                ["GET"],
+                _PROBE_METHODS,
                 content_type=_PROBE_CONTENT_TYPE,
                 headers=_PROBE_HEADERS,
             )

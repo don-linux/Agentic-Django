@@ -57,7 +57,11 @@ access_log_format = (
 
 
 # The request lines of the probes, without the protocol.
-_PROBE_REQUESTS = frozenset({"GET /health/", "GET /health/live/"})
+_PROBE_REQUESTS = frozenset(
+    f"{method} {path}"
+    for method in ("GET", "HEAD")
+    for path in ("/health/", "/health/live/")
+)
 
 
 class SkipHealthAccessLog(logging.Filter):

@@ -149,6 +149,7 @@ def test_gunicorn_access_log_drops_the_health_probe() -> None:
 
     assert not skip.filter(_access_record(_access_atoms("/health/")))
     assert not skip.filter(_access_record(_access_atoms("/health/live/")))
+    assert not skip.filter(_access_record(_access_atoms("/health/", method="HEAD")))
     assert skip.filter(_access_record(_access_atoms("/api/v1/users/me/")))
     assert skip.filter(_access_record(_access_atoms("/health/", method="POST")))
 
