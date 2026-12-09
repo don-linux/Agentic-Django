@@ -11,7 +11,7 @@ docker/zap/scan.sh [report-folder]     # needs docker, uv, python3 and openssl
 The script, `docker/zap/scan.sh`, does this:
 
 - Writes `docker/prod/.env` from the example with generated secrets and the host `api.zap.test`, and refuses to run if that file already exists. It generates the nginx config from the sample in `docs/NEXT-STEPS.md` and a self-signed certificate for that host.
-- Builds the production image and starts the stack with Mailpit as the mail sink (`docker/zap/compose.yaml`, Compose project `zap`). No port is published: ZAP runs on the same network.
+- Builds the production image and starts the stack with Mailpit as the mail sink (`docker/zap/compose.yaml`, Compose project `zap`). Production refuses plain SMTP, so Mailpit requires STARTTLS with a generated certificate that django alone trusts (`SSL_CERT_FILE`). No port is published: ZAP runs on the same network.
 - Creates two throwaway users through signup and the emailed code.
 - Runs five scans with the official image `zaproxy/zap-stable`, pinned by tag and digest:
 

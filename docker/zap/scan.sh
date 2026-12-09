@@ -63,7 +63,6 @@ values = {
     "VALKEY_PASSWORD": secrets.token_hex(24),
     "DJANGO_MAILER_HOST": "mailpit",
     "DJANGO_MAILER_PORT": "1025",
-    "DJANGO_MAILER_USE_TLS": "False",
     "DOCKER_PROD_DJANGO_UPLOADS_PATH": sys.argv[1],
     "DOCKER_PROD_USER_UID": str(os.getuid()),
     "DOCKER_PROD_USER_GID": str(os.getgid()),
@@ -90,6 +89,12 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$HOST" \
   -addext "subjectAltName=DNS:$HOST" \
   -keyout "$ZAP_WORK/certs/privkey.pem" -out "$ZAP_WORK/certs/fullchain.pem" 2>/dev/null
 chmod 644 "$ZAP_WORK"/certs/*
+# Mailpit's STARTTLS certificate, the one django trusts in this run.
+mkdir -p "$ZAP_WORK/mailpit"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=mailpit" \
+  -addext "subjectAltName=DNS:mailpit" \
+  -keyout "$ZAP_WORK/mailpit/key.pem" -out "$ZAP_WORK/mailpit/cert.pem" 2>/dev/null
+chmod 644 "$ZAP_WORK"/mailpit/*
 
 # The image is built here, as `compose up` would: the stack is the one to ship.
 compose up --detach --build --wait --wait-timeout 600

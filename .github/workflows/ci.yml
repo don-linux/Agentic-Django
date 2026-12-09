@@ -482,6 +482,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Production refuses plain SMTP, so Mailpit requires STARTTLS with this
+      # certificate for "mailpit", the only one django trusts in this run
+      # (docker/ci/compose-smoke.yaml). See docs/ci.md#compose-smoke.
+      - name: Generate Mailpit's TLS certificate
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mailpit-tls"
+          mkdir -p "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=mailpit" \
+            -addext "subjectAltName=DNS:mailpit" \
+            -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
+          chmod 644 "$dir"/*.pem
+          echo "MAILPIT_TLS_DIR=$dir" >> "$GITHUB_ENV"
+
       # docker/prod/.env from the example, with every secret generated for this
       # run. Nothing is printed: the values exist only in the runner.
       - name: Write docker/prod/.env with generated secrets
@@ -507,7 +521,6 @@ jobs:
               "VALKEY_PASSWORD": secrets.token_hex(24),
               "DJANGO_MAILER_HOST": "mailpit",
               "DJANGO_MAILER_PORT": "1025",
-              "DJANGO_MAILER_USE_TLS": "False",
               "DOCKER_PROD_DJANGO_UPLOADS_PATH": sys.argv[1],
               # The django user owns the uploads folder the runner created.
               "DOCKER_PROD_USER_UID": str(os.getuid()),

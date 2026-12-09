@@ -27,6 +27,19 @@ def test_a_loopback_mail_host_is_refused(host: str) -> None:
         email_guard(mailers=_smtp(host=host))
 
 
+def test_implicit_tls_passes() -> None:
+    email_guard(mailers=_smtp(use_tls=False, use_ssl=True))
+
+
+def test_production_refuses_plain_smtp() -> None:
+    # DJANGO_MAILER_USE_TLS defaults to True; turning it off without SSL is
+    # plain text, whatever the host.
+    with pytest.raises(SettingsRefusedError) as excinfo:
+        load_production_settings("MAILERS", env={"DJANGO_MAILER_USE_TLS": "False"})
+
+    assert "must be encrypted" in excinfo.value.stderr
+
+
 def test_a_relay_on_the_host_and_anymail_pass() -> None:
     email_guard(mailers=_smtp(host="host.docker.internal"))
     anymail: dict[str, Mailer] = {
@@ -48,7 +61,8 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
         ({"mailers": {"default": {"BACKEND": SMTP_BACKEND}}}, "DJANGO_MAILER_HOST"),
         # No default mailer sends nothing.
         ({"mailers": {}}, "MAILERS"),
-        ({"mailers": _smtp(use_ssl=True)}, "DJANGO_MAILER_USE_TLS"),
+        ({"mailers": _smtp(use_ssl=True)}, "cannot both be True"),
+        ({"mailers": _smtp(use_tls=False)}, "must be encrypted"),
         (
             {
                 "mailers": {

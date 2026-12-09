@@ -214,7 +214,8 @@ def assert_production_email(
     frontend_url: str,
 ) -> None:
     """
-    Raise ImproperlyConfigured if production email would not reach real users.
+    Raise ImproperlyConfigured if production email would not reach real users,
+    or would travel unencrypted.
 
     Verification is mandatory, so without working email nobody can finish signup.
     A loopback DJANGO_MAILER_HOST is refused too: inside the container it is
@@ -231,16 +232,7 @@ def assert_production_email(
             "not a console, file, memory or dummy backend.",
         )
     if backend == SMTP_BACKEND:
-        host = str(options.get("host") or "").strip()
-        if not host or is_placeholder_host(host):
-            problems.append(
-                "DJANGO_MAILER_HOST must be your provider's SMTP host, or a relay "
-                "the container can reach (not localhost: that is the container)."
-            )
-        if options.get("use_tls") and options.get("use_ssl"):
-            problems.append(
-                "DJANGO_MAILER_USE_TLS and DJANGO_MAILER_USE_SSL cannot both be True.",
-            )
+        problems += _smtp_problems(options)
     if not default_from_email.strip():
         problems.append("DJANGO_DEFAULT_FROM_EMAIL is required.")
     elif is_placeholder_location(default_from_email):
@@ -254,6 +246,29 @@ def assert_production_email(
     elif urlsplit(frontend_url.strip()).scheme != "https":
         problems.append("FRONTEND_URL must use https.")
     _raise_if_any(problems)
+
+
+def _smtp_problems(options: Mapping[str, object]) -> list[str]:
+    problems = []
+    host = str(options.get("host") or "").strip()
+    if not host or is_placeholder_host(host):
+        problems.append(
+            "DJANGO_MAILER_HOST must be your provider's SMTP host, or a relay "
+            "the container can reach (not localhost: that is the container)."
+        )
+    use_tls, use_ssl = options.get("use_tls"), options.get("use_ssl")
+    if use_tls and use_ssl:
+        problems.append(
+            "DJANGO_MAILER_USE_TLS and DJANGO_MAILER_USE_SSL cannot both be True.",
+        )
+    elif not (use_tls or use_ssl):
+        # Plain SMTP carries the codes that sign users in, and the provider's
+        # password, readable on the way (ASVS 5.0 12.3.1).
+        problems.append(
+            "Production SMTP must be encrypted: set DJANGO_MAILER_USE_TLS=True "
+            "(STARTTLS, port 587) or DJANGO_MAILER_USE_SSL=True (port 465).",
+        )
+    return problems
 
 
 def assert_production_valkey(

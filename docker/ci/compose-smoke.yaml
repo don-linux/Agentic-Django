@@ -7,8 +7,22 @@ services:
     image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports:
       - "127.0.0.1:8025:8025"
+    # Production refuses plain SMTP (docs/email.md), so Mailpit requires STARTTLS,
+    # with a certificate for the host name "mailpit" that the job generates.
+    environment:
+      MP_SMTP_TLS_CERT: /tls/cert.pem
+      MP_SMTP_TLS_KEY: /tls/key.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    volumes:
+      - ${MAILPIT_TLS_DIR:?the compose-smoke job sets it}:/tls:ro
 
   django:
+    # The one certificate django trusts in this run: Mailpit's. Python's ssl reads
+    # SSL_CERT_FILE instead of the system bundle.
+    environment:
+      SSL_CERT_FILE: /mailpit-tls/cert.pem
+    volumes:
+      - ${MAILPIT_TLS_DIR}/cert.pem:/mailpit-tls/cert.pem:ro
     depends_on:
       mailpit:
         condition: service_started

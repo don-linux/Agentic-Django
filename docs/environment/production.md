@@ -115,7 +115,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DJANGO_MAILER_PORT` | No | The protocol's port: 587 with TLS, 465 with SSL | SMTP port; the example sets `587`. Empty is the same as unset. |
 | `DJANGO_MAILER_USERNAME` | No | Empty | SMTP user. |
 | `DJANGO_MAILER_PASSWORD` | No | Empty | SMTP password. |
-| `DJANGO_MAILER_USE_TLS` | No | `True` | STARTTLS, for port 587. |
+| `DJANGO_MAILER_USE_TLS` | No | `True` | STARTTLS, for port 587. Production refuses it and `DJANGO_MAILER_USE_SSL` both off (plain SMTP). |
 | `DJANGO_MAILER_USE_SSL` | No | `False` | Implicit TLS, for port 465. |
 
 ### Passwords
