@@ -9,6 +9,9 @@ ends once it has been idle for SESSION_COOKIE_AGE or alive for
 SESSION_ABSOLUTE_AGE, whichever comes first. App clients reach their session
 through LifetimeSessionTokenStrategy, staff through SessionLifetimeMiddleware.
 See docs/security.md#session-lifetime.
+
+An app client's token is its session key, so the strategy also keeps that key
+through a SECRET_KEY rotation (rekey_password_hash).
 """
 
 from __future__ import annotations
@@ -20,7 +23,10 @@ from typing import override
 from allauth.headless.tokens.strategies.sessions import SessionTokenStrategy
 from allauth.usersessions.models import UserSession
 from django.conf import settings
+from django.contrib.auth import HASH_SESSION_KEY
 from django.contrib.auth import SESSION_KEY
+from django.contrib.auth import get_user_model
+from django.utils.crypto import constant_time_compare
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -72,6 +78,35 @@ def keep_alive(session: SessionBase) -> bool:
     return True
 
 
+def rekey_password_hash(session: SessionBase) -> None:
+    """
+    Re-sign the password hash of `session` with SECRET_KEY if a key in
+    SECRET_KEY_FALLBACKS signed it, keeping the session key.
+
+    Django's get_user() accepts such a session but moves it to a new session key.
+    The token of an app client is that key, and no API response tells the client
+    the new one: without this, rotating SECRET_KEY as docs/security.md describes
+    would sign every app client out on its next request. A hash no key verifies
+    (the password changed) is left for get_user() to refuse. Costs one query per
+    request only while SECRET_KEY_FALLBACKS is set.
+    """
+    session_hash = session.get(HASH_SESSION_KEY)
+    # login() stores the user's primary key as a string.
+    user_id = session.get(SESSION_KEY)
+    if not (
+        settings.SECRET_KEY_FALLBACKS
+        and isinstance(session_hash, str)
+        and isinstance(user_id, str)
+    ):
+        return
+    user = get_user_model()._default_manager.filter(pk=user_id).first()
+    if user is not None and any(
+        constant_time_compare(session_hash, fallback_hash)
+        for fallback_hash in user.get_session_auth_fallback_hash()
+    ):
+        session[HASH_SESSION_KEY] = user.get_session_auth_hash()
+
+
 def start_clock_on_login(*, request: HttpRequest, **_: object) -> None:
     """user_logged_in receiver: Django has just given the login a new session."""
     start_clock(request.session)
@@ -93,6 +128,7 @@ class LifetimeSessionTokenStrategy(SessionTokenStrategy):
         if not keep_alive(session):
             session.delete()
             return None
+        rekey_password_hash(session)
         if session.modified:
             session.save()
         return session

@@ -57,12 +57,12 @@ Compose bind-mounts the host file as it is, so it must be readable by the image'
 
 ## Rotating SECRET_KEY
 
-`SECRET_KEY` signs sessions (allauth's `X-Session-Token` is a session key), password reset tokens, and other signed values. Replacing it outright signs everyone out and invalidates pending links. To rotate it without that, for example after a leak:
+`SECRET_KEY` keys the hash that ties every signed-in session to its user's password (allauth's `X-Session-Token` is a session key), and every value signed with `django.core.signing`. The email verification and password reset codes are random codes kept in the pending flow's session, not signed values. Replacing the key outright signs everyone out. To rotate it without that, for example after a leak:
 
 1. Generate a new key.
 2. Set it as `DJANGO_SECRET_KEY` and move the old one to `DJANGO_SECRET_KEY_FALLBACKS` (comma separated if there are several).
-3. Deploy. New values are signed with the new key; values signed with the old key are still accepted.
-4. Wait at least `SESSION_ABSOLUTE_AGE` (two weeks by default, [session lifetime](#session-lifetime)) and the longest token lifetime you rely on (`PASSWORD_RESET_TIMEOUT`, three days by default).
+3. Deploy. New values are signed with the new key; values signed with the old key are still accepted. A session used now is re-signed with the new key, and keeps its key: an app's `X-Session-Token` does not change (`core.sessions.rekey_password_hash`; Django alone would move the session to a new key that no API response returns). While a fallback is set, each app request costs one more query.
+4. Wait at least `SESSION_ABSOLUTE_AGE` (two weeks by default, [session lifetime](#session-lifetime)): a session not used by then has ended anyway.
 5. Remove the old key from `DJANGO_SECRET_KEY_FALLBACKS` and deploy again.
 
 After a leak, a fallback also keeps whatever the attacker signed valid until it is removed. If that risk is higher than signing everyone out, skip the fallback.
