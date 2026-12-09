@@ -47,6 +47,9 @@ Replace `example.com`, the certificate paths and the `alias` path.
 # Per client IP, for the requests proxied to Django (see below the block). In the http
 # context: a file in sites-enabled/ is included there.
 limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=20r/s;
+# Also in the http context: every server below, the port 80 redirect and nginx's own
+# error pages included, answers `Server: nginx` without the version.
+server_tokens off;
 
 # Any other host name (a scanner that uses the IP, a stale DNS record) ends
 # here: nginx closes the connection, and Django never sees the request.
@@ -78,7 +81,6 @@ server {
 server {
     listen 443 ssl;
     server_name example.com;
-    server_tokens off;
 
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
