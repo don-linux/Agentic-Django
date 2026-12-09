@@ -206,11 +206,25 @@ def test_adding_confirming_and_removing_an_email_is_logged(
 
     account = str(user.public_id)
     assert [e for e in _security(events) if e[1] != "login"] == [
+        ("INFO", "reauthenticated", account),
         ("INFO", "email_added", account),
         ("INFO", "email_confirmed", account),
         ("INFO", "email_changed", account),
         ("INFO", "email_removed", account),
     ]
+
+
+def test_a_reauthentication_is_logged_once(events: pytest.LogCaptureFixture) -> None:
+    user = verified_user("again@example.com")
+    client = Client(headers={"X-Session-Token": log_in(user)})
+    events.clear()
+
+    reauthenticated = client.post(
+        REAUTH_URL, {"password": PASSWORD}, content_type="application/json"
+    )
+
+    assert reauthenticated.status_code == HTTPStatus.OK
+    assert _security(events) == [("INFO", "reauthenticated", str(user.public_id))]
 
 
 def test_a_wrong_verification_code_is_logged_for_its_account(

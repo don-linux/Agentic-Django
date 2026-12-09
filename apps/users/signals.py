@@ -14,6 +14,7 @@ import logging
 from typing import TYPE_CHECKING
 from typing import Literal
 
+from allauth.account.signals import authentication_step_completed
 from allauth.account.signals import email_added
 from allauth.account.signals import email_changed
 from allauth.account.signals import email_confirmed
@@ -60,6 +61,7 @@ SecurityEvent = Literal[
     "email_changed",
     "email_removed",
     "permission_denied",
+    "reauthenticated",
 ]
 
 # Failures are what an alert watches for; the rest is the audit trail.
@@ -136,6 +138,15 @@ def _on_password_reset_code_rejected(*, user: AbstractBaseUser, **_: object) -> 
     log_security_event("password_reset_code_rejected", user_id=_public_id(user))
 
 
+def _on_authentication_step(
+    *, user: AbstractBaseUser, reauthenticated: bool = False, **_: object
+) -> None:
+    # Every step of a login also sends this signal, and user_logged_in already
+    # covers the login: only a reauthentication is logged here.
+    if reauthenticated:
+        log_security_event("reauthenticated", user_id=_public_id(user))
+
+
 def _on_signup(*, user: AbstractBaseUser, **_: object) -> None:
     log_security_event("signup", user_id=_public_id(user))
 
@@ -181,6 +192,9 @@ def connect_receivers() -> None:
         _on_access_denied, dispatch_uid="security_event_permission_denied"
     )
     user_logged_out.connect(_on_logout, dispatch_uid="security_event_logout")
+    authentication_step_completed.connect(
+        _on_authentication_step, dispatch_uid="security_event_reauthenticated"
+    )
     user_login_failed.connect(
         _on_login_failed, dispatch_uid="security_event_login_failed"
     )
