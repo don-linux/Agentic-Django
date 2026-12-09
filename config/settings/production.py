@@ -129,7 +129,7 @@ if STORAGE_BACKEND == "s3":
 # mandatory, so without SMTP nobody can sign up.
 MAILERS: dict[str, Mailer] = {
     "default": {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "BACKEND": "core.mail.VerifiedSMTPEmailBackend",
         "OPTIONS": {
             "host": _env.DJANGO_MAILER_HOST,
             # Unset: the standard port for the protocol, 587 with TLS and 465 with SSL
