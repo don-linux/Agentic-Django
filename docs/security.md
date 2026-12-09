@@ -1,5 +1,7 @@
 # Security
 
+How each OWASP Top 10 and API Security Top 10 item is covered: [owasp.md](owasp.md).
+
 ## Production secrets
 
 The production container refuses to start while a secret still has an example or weak value (`config/settings/guards.py`, called at the end of `config/settings/production.py`):

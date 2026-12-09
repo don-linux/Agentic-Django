@@ -18,7 +18,8 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 - [api.md](api.md): HTTP conventions, errors, pagination, throttling, OpenAPI.
 - [typing.md](typing.md): ty, mypy and pyright, what each catches, suppressions, and the upstream workarounds.
 - [settings.md](settings.md): how the settings modules and env files are read.
-- [security.md](security.md): secrets, Valkey, Sentry, HTTPS.
+- [security.md](security.md): secrets, Valkey, Sentry, HTTPS, security events.
+- [owasp.md](owasp.md): each OWASP Top 10:2025 and API Security Top 10:2023 item, its control and its tests.
 - [auth/](auth/README.md): optional authentication features (MFA, phone, OAuth) and how to turn them on.
 - [user-deletion/](user-deletion/README.md): deactivating, anonymizing and deleting users.
 - [email.md](email.md): Mailpit, SMTP, templates, deliverability.
