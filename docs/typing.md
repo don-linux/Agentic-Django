@@ -95,7 +95,7 @@ Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: u
 
 ### Suppressions that stay
 
-`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, ShellCheck, hadolint or zizmor directive (in shell scripts, workflows and Dockerfiles), skip and xfail, and every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. Each one that stays, and why:
+`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, ShellCheck, hadolint or zizmor directive (in shell scripts, workflows and Dockerfiles), skip and xfail, every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, and every rule `lint.ignore` turns off everywhere, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. A per-file-ignores rule that hides no violation in the files its glob covers fails too: ruff reports an unused `noqa` (RUF100), not an unused per-file-ignores entry. Each one that stays, and why:
 
 | Suppression | Where | Why it stays |
 | --- | --- | --- |
@@ -106,8 +106,10 @@ Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: u
 | `N801` on `class cookieAuth` | `core/api/auth.py` | [Permanent](#permanent): Ninja names the security scheme after the class, with no attribute to set it. |
 | `INP001` | `docker/prod/gunicorn.conf.py`, `docker/prod/healthcheck.py` | Files gunicorn (`-c docker/prod/gunicorn.conf.py`) and the image's `HEALTHCHECK` run by path, not modules of a package. [INP001](https://docs.astral.sh/ruff/rules/implicit-namespace-package/)'s two fixes, an `__init__.py` or `namespace-packages`, would both declare `docker/prod` a package. |
 | `S108` on `/dev/shm` | `docker/prod/gunicorn.conf.py` (`worker_tmp_dir`) | gunicorn's documented setting for containers, where `/tmp` may be on disk: the heartbeat `os.fchmod` can block a worker on a disk-backed directory (gunicorn 27.0.1 `worker_tmp_dir`, and the [FAQ](https://gunicorn.org/faq/#how-do-i-avoid-blocking-in-osfchmod)). `docker/prod/compose.yaml` mounts `/tmp` as a tmpfs, but the image also runs without that compose file, and every container has `/dev/shm`. The file is made with `mkstemp`, so [S108](https://docs.astral.sh/ruff/rules/hardcoded-temp-file/)'s guessable name does not apply. |
-| `S101`, `ANN`, `S105`, `S106`, `S603`, `S607` | `**/tests/**`, `conftest.py` | pytest asserts; credentials made up for a test; fixed argv for the tests that need a new interpreter, compose or bash. |
-| `TC001`-`TC003` | `apps/*/api/**`, `core/api/**`, `*/tests/ninja/**` | Ninja and Pydantic read annotations at run time. |
+| `S101`, `ANN`, `S105`, `S106`, `S603`, `S607` | `**/tests/**`; `S101` also in `conftest.py` | pytest asserts; credentials made up for a test; fixed argv for the tests that need a new interpreter, compose or bash. |
+| `TC001`, `TC002` | `core/tests/ninja/**` | Ninja reads a view's annotations at run time. |
+| `COM812` | `lint.ignore` | Ruff's formatter adds the trailing commas, and [ruff's docs](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) ask to turn the rule off beside it; `ruff format` warns while it is on. |
+| `RUF012` | `lint.ignore` | Django reads class attributes (`ModelAdmin` options, `Meta`, `REQUIRED_FIELDS`) as lists and dicts by design. |
 | `ARG001`-`ARG003` | the files listed in `pyproject.toml` | A framework fixes the signature: Celery signals, django-axes, Ninja handlers, Django error handlers and validators, sentry-sdk hooks, pytest fixtures and hooks. |
 
 ### `Any` that stays
