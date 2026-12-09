@@ -12,6 +12,14 @@ or its row deleted: when that fails nothing has changed, and the session keeps
 working, during the outage and after, until the client retries.
 See docs/security.md#valkey-outages.
 
+A key Django could not have made (characters outside VALID_KEY_CHARS, or
+longer than the session_key column) is no session, the same as an unknown
+key, before the cache or the database sees it. Django checks only a key's
+length: a token or cookie with a space, a control character or 300 characters
+reached the cache, whose CacheKeyWarning ends the request (or floods the log
+with one warning per request), and a NUL reached PostgreSQL, a 500 on every
+page for that cookie (Django ticket #37478).
+
 The template serves WSGI only (config/wsgi.py): Django's async variants, which
 nothing calls, are left as they are.
 """
@@ -22,10 +30,31 @@ from typing import override
 
 from django.conf import settings
 from django.contrib.sessions.backends import cached_db
+from django.contrib.sessions.backends.base import VALID_KEY_CHARS
 from django.core.cache import caches
+
+# The session_key column of AbstractBaseSession (django_session).
+_KEY_MAX_LENGTH = 40
+
+
+def _is_well_formed(session_key: str | None) -> bool:
+    # A key Django could have made: get_random_string over VALID_KEY_CHARS.
+    return (
+        session_key is not None
+        and len(session_key) <= _KEY_MAX_LENGTH
+        and set(session_key) <= set(VALID_KEY_CHARS)
+    )
 
 
 class SessionStore(cached_db.SessionStore):
+    def __init__(self, session_key: str | None = None) -> None:
+        super().__init__(session_key if _is_well_formed(session_key) else None)
+
+    @override
+    def exists(self, session_key: str) -> bool:
+        # allauth looks an app token up with exists() before it opens the session.
+        return _is_well_formed(session_key) and super().exists(session_key)
+
     def _delete_cached_copy(self, session_key: str | None) -> None:
         # Raises during an outage, before anything else is touched.
         if session_key is not None:

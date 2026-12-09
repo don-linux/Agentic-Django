@@ -14,6 +14,7 @@ from django.contrib.sessions.models import Session
 from django.core.cache import caches
 from django.template import TemplateSyntaxError
 from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.users.models import User
@@ -53,6 +54,33 @@ def test_an_empty_session_token_is_401_with_authenticate_header(client: Client) 
         "code": "not_authenticated",
         "detail": "Unauthorized",
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "token",
+    ["abcdefgh ijklmnop", "a" * 300, "abcdefgh\x00"],
+    ids=["space", "too_long", "nul"],
+)
+def test_a_token_django_could_not_have_made_is_401(client: Client, token: str) -> None:
+    # Never looked up: the cache would warn about the key (an error here, a log
+    # line per request in production), and PostgreSQL refuses a NUL.
+    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_a_session_cookie_with_a_nul_is_no_session(
+    client: Client, settings: Settings
+) -> None:
+    # Django ticket #37478: http.cookies unquotes the escape into a NUL.
+    response = client.get(
+        reverse("admin:login"),
+        HTTP_COOKIE=f'{settings.SESSION_COOKIE_NAME}="AAAAAAAA\\000"',
+    )
+
+    assert response.status_code == HTTPStatus.OK
 
 
 @pytest.mark.django_db
