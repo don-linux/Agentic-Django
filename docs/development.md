@@ -93,6 +93,8 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
 | `workflow_refs` | A workflow checks out `github.base_ref` or `github.head_ref`, a branch that may be gone, instead of the pull request's `base.sha` or `head.sha` |
+| `action_pins` | A workflow or composite action `uses:` an action by tag instead of a full commit SHA, or a `docker://` image without a digest ([supply-chain.md#pins](supply-chain.md#pins)) |
+| `workflow_permissions` | A workflow has no top-level `permissions:` or grants write there, a workflow a pull request triggers grants a job any write scope, or a job with `id-token: write` builds from the `type=gha` cache ([supply-chain.md#pins](supply-chain.md#pins)) |
 | `nginx_sample` | The nginx sample in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) loses a directive production needs: the catch-all `default_server` that closes unknown host names, the per-IP `limit_req`, the `X-Forwarded-Proto` and `X-Forwarded-For` headers, the localhost-only `/health/`, or it pins `ssl_ecdh_curve`, which would drop the post-quantum hybrid key exchange ([cookbook/post-quantum.md](cookbook/post-quantum.md#tls-on-the-host)) |
 | `dockerfile_cache_order` | The layers of `docker/prod/Dockerfile` lose the order the build cache needs: `COPY . .`, code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic` |
 

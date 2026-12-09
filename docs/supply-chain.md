@@ -15,6 +15,13 @@ Dependabot waits seven days after a release before proposing it (`cooldown`), ex
 
 Not pinned beyond their version: the tools CI runs with `uvx` (pre-commit, pip-audit) and `npx` (the Bruno CLI) resolve their own dependencies when the job starts. Those jobs hold a read-only token and no secrets.
 
+### Pins
+
+Two repository checks keep the workflows this way ([development.md#repository-checks](development.md#repository-checks)):
+
+- `action_pins` fails on a `uses:` that is not a local action (`./...`), an action at a 40-character commit SHA, or a `docker://` image at a digest. A tag can be moved to other code by whoever controls the action's repository; a commit cannot.
+- `workflow_permissions` fails when a workflow has no top-level `permissions:` or grants write there, when a job grants any write scope in a workflow that `pull_request`, `pull_request_target` or `workflow_run` triggers, and when a job with `id-token: write` builds from the shared `type=gha` layer cache.
+
 ## SBOMs
 
 Every CI run keeps two [CycloneDX](https://cyclonedx.org/specification/overview/) SBOMs as artifacts for 30 days:

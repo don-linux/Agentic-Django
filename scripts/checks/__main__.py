@@ -26,6 +26,8 @@ CHECKS = (
     "list_indexes",
     "route_names",
     "workflow_refs",
+    "action_pins",
+    "workflow_permissions",
     "nginx_sample",
     "dockerfile_cache_order",
 )
