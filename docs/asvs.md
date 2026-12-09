@@ -31,7 +31,7 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 | V9 Self-contained Tokens | 0 | 0 | 0 | 0 | 0 | 7 |
 | V10 OAuth and OIDC | 0 | 0 | 0 | 0 | 0 | 29 |
 | V11 Cryptography | 13 | 0 | 0 | 0 | 0 | 1 |
-| V12 Secure Communication | 0 | 1 | 7 | 0 | 0 | 1 |
+| V12 Secure Communication | 1 | 0 | 7 | 0 | 0 | 1 |
 | V13 Configuration | 8 | 0 | 5 | 0 | 0 | 0 |
 | V14 Data Protection | 7 | 0 | 0 | 0 | 0 | 2 |
 | V15 Secure Coding and Architecture | 11 | 0 | 0 | 0 | 0 | 2 |

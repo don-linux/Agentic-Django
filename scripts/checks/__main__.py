@@ -22,6 +22,7 @@ CHECKS = (
     "type_checker_scopes",
     "bruno",
     "docs_anchors",
+    "asvs_counts",
     "env_reference",
     "list_indexes",
     "route_names",

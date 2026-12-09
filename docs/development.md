@@ -89,6 +89,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `type_checker_scopes` | A ty or pyright glob matches no file, the two scopes differ, a `core/api/` module is not strict, or a `# pyright:` comment sits where pyright never reads it |
 | `bruno` | A Bruno script writes a variable to a file (`bru.setEnvVar` and friends) |
 | `docs_anchors` | A `docs/<file>.md#<anchor>` pointer outside Markdown names a missing heading |
+| `asvs_counts` | The result and by-chapter tables of [asvs.md](asvs.md) disagree with its requirement rows |
 | `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
@@ -169,7 +170,7 @@ The root `conftest.py` marks every test under `tests/http/` with `http` and ever
 
 ## Mutation testing
 
-[mutmut](https://mutmut.readthedocs.io/) changes the code one small edit at a time (`<` for `<=`, a value for `None`, a call left out) and runs the tests that reach it. An edit no test notices is a surviving mutant: a line the suite runs but does not check. `scripts/check.sh mutmut` mutates `core`, `apps` and `config`, never tests or migrations, then lists the survivors; `scripts/check.sh mutmut "core.errors*"` runs only the mutants whose names match. It needs the PostgreSQL and Valkey of the tests, with the same variables (`DJANGO_SETTINGS_MODULE=config.settings.test`, `POSTGRES_*`, `VALKEY_URL`). A full run (2,245 mutants) took 13 minutes on 12 cores. `mutmut show <name>` prints one mutant as a diff and `mutmut browse` explores the results; `mutmut apply` writes a mutant into the working tree, so never run it on uncommitted work. In CI it runs only when started by hand ([ci.md#mutation-testing](ci.md#mutation-testing)).
+[mutmut](https://mutmut.readthedocs.io/) changes the code one small edit at a time (`<` for `<=`, a value for `None`, a call left out) and runs the tests that reach it. An edit no test notices is a surviving mutant: a line the suite runs but does not check. `scripts/check.sh mutmut` mutates `core`, `apps` and `config`, never tests or migrations, then lists the survivors; `scripts/check.sh mutmut "core.errors*"` runs only the mutants whose names match. It needs the PostgreSQL and Valkey of the tests, with the same variables (`DJANGO_SETTINGS_MODULE=config.settings.test`, `POSTGRES_*`, `VALKEY_URL`). A full run (about 2,700 mutants) takes tens of minutes on 12 cores. `mutmut show <name>` prints one mutant as a diff and `mutmut browse` explores the results; `mutmut apply` writes a mutant into the working tree, so never run it on uncommitted work. In CI it runs only when started by hand ([ci.md#mutation-testing](ci.md#mutation-testing)).
 
 `[tool.mutmut]` in `pyproject.toml` sets it up:
 
