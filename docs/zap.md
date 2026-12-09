@@ -42,6 +42,7 @@ Every alert the scans raised, and what was done with it. `.zap/rules.tsv` lists 
 | 10098 | Cross-domain misconfiguration (`Access-Control-Allow-Origin: *`) | `/static/` | Real, fixed in `e690609`: WhiteNoise no longer sends the header. |
 | nginx version | `Server: nginx/<version>` | the `:80` redirect | Real, fixed in `9b1c1a9`: `server_tokens off` at the http level of the nginx sample, enforced by `scripts/checks/nginx_sample.py`. |
 | 90022, 100000 | Application error (500) | `GET /_allauth/app/v1/auth/password/reset` | Real, fixed in `c64d04f`: a wrong reset code answers the same `400 incorrect_code` for a known and an unknown address ([api.md](api.md)). |
+| Observation | No `Cache-Control: no-store` on a bodiless 405 | `GET /_allauth/app/v1/auth/reauthenticate`, signed in | Real: allauth marks only the answers of its own views, so a 405 from Django's `View` or a 404 for a path allauth does not route went out cacheable. `ApiNoStoreMiddleware` now covers `/_allauth/` as well as `/api/` ([api.md#caching](api.md#caching)). |
 | 10003 | Vulnerable JS library: DOMPurify 3.2.6 | Swagger UI bundle | Real, low exposure, decision pending ([Swagger UI and DOMPurify](#swagger-ui-and-dompurify)). |
 | 40018 | SQL injection | login, reauthenticate, password reset | False positive ([below](#sql-injection-on-the-rate-limited-auth-endpoints)). |
 | 40014 | Persistent XSS in a JSON response | a user's `name` | False positive ([below](#persistent-xss-in-a-json-response)). |

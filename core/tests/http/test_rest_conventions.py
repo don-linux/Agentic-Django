@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpResponse
+from django.test import Client
 from django.test import override_settings
 from django.urls import path
 from django.views.decorators.cache import cache_control
@@ -14,7 +15,6 @@ from core.tests.accounts import token_for
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
-    from django.test import Client
 
     from apps.users.models import User
 
@@ -61,6 +61,31 @@ def test_api_responses_are_not_cacheable_by_default(
 
     response = client.get("/api/v1/users/me/", headers=headers)
 
+    cache_control = response.headers["Cache-Control"]
+    assert "no-store" in cache_control
+    assert "private" in cache_control
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status"),
+    [
+        # Answered by Django, not by an allauth view, so allauth's own never_cache
+        # does not run: a 405 from View.dispatch and a 404 for an unrouted path.
+        ("get", "/_allauth/app/v1/auth/reauthenticate", HTTPStatus.METHOD_NOT_ALLOWED),
+        ("get", "/_allauth/app/v1/not-routed", HTTPStatus.NOT_FOUND),
+        ("get", "/_allauth/browser/v1/config", HTTPStatus.NOT_FOUND),
+        ("delete", "/api/v1/users/me/", HTTPStatus.METHOD_NOT_ALLOWED),
+        ("get", "/api/v1/not-routed/", HTTPStatus.NOT_FOUND),
+    ],
+)
+def test_error_answers_of_the_api_and_allauth_are_not_cacheable(
+    user: User, method: str, path: str, status: HTTPStatus
+) -> None:
+    client = Client(headers={"X-Session-Token": token_for(user)})
+
+    response = getattr(client, method)(path)
+
+    assert response.status_code == status
     cache_control = response.headers["Cache-Control"]
     assert "no-store" in cache_control
     assert "private" in cache_control

@@ -183,6 +183,10 @@ class ApiCommonMiddleware(CommonMiddleware):
 _BODY_HEADERS = frozenset({"content-type", "content-length"})
 
 
+# The paths that answer JSON: Ninja's API and allauth headless.
+API_PREFIXES = ("/api/", "/_allauth/")
+
+
 class ApiDebugErrorMiddleware:
     """
     Keep JSON error bodies on /api/ and /_allauth/ even when DEBUG=True.
@@ -196,7 +200,6 @@ class ApiDebugErrorMiddleware:
     Django passes them.
     """
 
-    _JSON_PREFIXES = ("/api/", "/_allauth/")
     _HANDLERS: ClassVar[dict[int, Callable[[HttpRequest], HttpResponse]]] = {
         HTTPStatus.BAD_REQUEST: lambda request: errors.bad_request(
             request, BadRequest()
@@ -215,7 +218,7 @@ class ApiDebugErrorMiddleware:
         response = self.get_response(request)
         if not settings.DEBUG:
             return response
-        if not request.path_info.startswith(self._JSON_PREFIXES):
+        if not request.path_info.startswith(API_PREFIXES):
             return response
         handler = self._HANDLERS.get(response.status_code)
         if handler is None:
@@ -236,10 +239,11 @@ class ApiDebugErrorMiddleware:
 
 class ApiNoStoreMiddleware:
     """
-    Mark /api/ responses as non-cacheable unless the view set Cache-Control.
+    Mark /api/ and /_allauth/ responses non-cacheable unless the view set Cache-Control.
 
-    Shared caches do not treat X-Session-Token like Authorization.
-    See docs/api.md#caching.
+    Shared caches do not treat X-Session-Token like Authorization. allauth marks
+    the answers of its own views, but not a 405 from Django's View or a 404 for
+    a path it does not route. See docs/api.md#caching.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
@@ -247,7 +251,7 @@ class ApiNoStoreMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         response = self.get_response(request)
-        if request.path_info.startswith("/api/") and not response.has_header(
+        if request.path_info.startswith(API_PREFIXES) and not response.has_header(
             "Cache-Control",
         ):
             add_never_cache_headers(response)
