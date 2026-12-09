@@ -64,7 +64,7 @@ def test_an_http_error_answers_the_code_of_its_status() -> None:
     }
 
 
-@pytest.mark.parametrize("status", [HTTPStatus.IM_A_TEAPOT])
+@pytest.mark.parametrize("status", [HTTPStatus.CONFLICT, HTTPStatus.IM_A_TEAPOT])
 def test_a_status_without_one_registered_code_answers_error(status: HTTPStatus) -> None:
     response = _client(HttpError(status, "nope")).get("/err/")
 
