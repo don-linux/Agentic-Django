@@ -114,5 +114,5 @@ def test_production_schema_differs_only_by_allow_list(tmp_path: Path) -> None:
     )
     assert production["servers"][0]["url"] == "https://api.tests.invalid"
     assert production["components"]["securitySchemes"]["cookieAuth"]["name"] == (
-        "__Secure-sessionid"
+        "__Host-sessionid"
     )

@@ -739,7 +739,7 @@
       },
       "cookieAuth": {
         "type": "apiKey",
-        "description": "Staff session for the admin and Swagger only. The cookie name is SESSION_COOKIE_NAME (`sessionid` locally, `__Secure-sessionid` in production). PATCH, POST, PUT and DELETE also require CSRF.",
+        "description": "Staff session for the admin and Swagger only. The cookie name is SESSION_COOKIE_NAME (`sessionid` locally, `__Host-sessionid` in production). PATCH, POST, PUT and DELETE also require CSRF.",
         "in": "cookie",
         "name": "sessionid"
       }

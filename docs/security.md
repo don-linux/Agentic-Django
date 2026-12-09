@@ -106,7 +106,7 @@ On an outage `add` returns `True`, as on an empty cache; `False` would make alla
 
 ## HTTPS
 
-Production redirects HTTP to HTTPS (`DJANGO_SECURE_SSL_REDIRECT`, default true), names the cookies `__Secure-sessionid` and `__Secure-csrftoken` and marks them `Secure`, and trusts `X-Forwarded-Proto` from the host proxy (`SECURE_PROXY_SSL_HEADER`). That header is only safe while Gunicorn is reachable through the proxy alone ([deploy.md#proxy](deploy.md#proxy)).
+Production redirects HTTP to HTTPS (`DJANGO_SECURE_SSL_REDIRECT`, default true), names the cookies `__Host-sessionid` and `__Host-csrftoken` and marks them `Secure`, and trusts `X-Forwarded-Proto` from the host proxy (`SECURE_PROXY_SSL_HEADER`). That header is only safe while Gunicorn is reachable through the proxy alone ([deploy.md#proxy](deploy.md#proxy)). The `__Host-` prefix makes a browser refuse the cookie unless it is `Secure`, has `Path=/` and no `Domain`, so a sibling subdomain cannot set or overwrite it ([RFC 6265bis, cookie name prefixes](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis#name-cookie-name-prefixes)). Keep `SESSION_COOKIE_DOMAIN`, `CSRF_COOKIE_DOMAIN`, `SESSION_COOKIE_PATH` and `CSRF_COOKIE_PATH` at Django's defaults, or browsers drop the cookies.
 
 ### HSTS
 

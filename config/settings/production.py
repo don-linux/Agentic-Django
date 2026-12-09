@@ -73,9 +73,9 @@ FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 SECURE_SSL_REDIRECT = _env.DJANGO_SECURE_SSL_REDIRECT
 SESSION_COOKIE_SECURE = True
-SESSION_COOKIE_NAME = "__Secure-sessionid"
+SESSION_COOKIE_NAME = "__Host-sessionid"
 CSRF_COOKIE_SECURE = True
-CSRF_COOKIE_NAME = "__Secure-csrftoken"
+CSRF_COOKIE_NAME = "__Host-csrftoken"
 CSRF_TRUSTED_ORIGINS = _env.DJANGO_CSRF_TRUSTED_ORIGINS
 # Browsers cache it: keep 60 until HTTPS works everywhere. See docs/security.md#hsts.
 SECURE_HSTS_SECONDS = _env.DJANGO_SECURE_HSTS_SECONDS

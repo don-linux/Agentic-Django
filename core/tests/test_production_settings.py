@@ -429,9 +429,9 @@ def test_production_https_and_cookie_defaults() -> None:
     assert settings["SECURE_PROXY_SSL_HEADER"] == ["HTTP_X_FORWARDED_PROTO", "https"]
     assert settings["SECURE_SSL_REDIRECT"] is True
     assert settings["SESSION_COOKIE_SECURE"] is True
-    assert settings["SESSION_COOKIE_NAME"] == "__Secure-sessionid"
+    assert settings["SESSION_COOKIE_NAME"] == "__Host-sessionid"
     assert settings["CSRF_COOKIE_SECURE"] is True
-    assert settings["CSRF_COOKIE_NAME"] == "__Secure-csrftoken"
+    assert settings["CSRF_COOKIE_NAME"] == "__Host-csrftoken"
     assert settings["SECURE_HSTS_SECONDS"] == DEFAULT_HSTS_SECONDS
     assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is False
     assert settings["SECURE_HSTS_PRELOAD"] is False

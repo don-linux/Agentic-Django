@@ -46,7 +46,7 @@ def test_cookie_auth_documents_both_cookie_names() -> None:
     cookie = _schema()["components"]["securitySchemes"]["cookieAuth"]
     description = cookie["description"]
     assert "sessionid" in description
-    assert "__Secure-sessionid" in description
+    assert "__Host-sessionid" in description
 
 
 def test_user_out_documents_name_length_and_url_format() -> None:
