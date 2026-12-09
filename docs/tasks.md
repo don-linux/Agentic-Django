@@ -87,7 +87,7 @@ Work that must survive a broker outage (a charge, a partner's webhook) goes thro
   ```
 
 - **Health.** Its healthcheck asks the worker for a reply through the broker (`celery inspect ping`), so `docker compose ps` shows whether both are working. Docker reports an unhealthy container; it does not restart it.
-- **Logs.** `docker compose -f docker/prod/compose.yaml logs -f celery_worker` prints one JSON object per line, like the web process. A line written while a task runs carries `task_id`, `task_name` and the `request_id` of the request that enqueued it.
+- **Logs.** `docker compose -f docker/prod/compose.yaml logs -f celery_worker` prints one JSON object per line, like the web process. The exceptions are plain-text lines that are not logs: the system check's summary `start-worker.sh` prints, and Celery's notices when the worker stops (`worker: Hitting Ctrl+C again...`, `worker: Cold shutdown`). A line written while a task runs carries `task_id`, `task_name` and the `request_id` of the request that enqueued it.
 - **Stopping.** On `docker stop` (and so on every deploy) the worker lets running tasks finish for 20 seconds (`CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT`), then returns the unfinished ones to the queue. They run again from the start after the restart, which is why every task must be idempotent.
 
 Useful commands:
