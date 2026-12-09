@@ -21,9 +21,9 @@ Todo lo que identifica a un backend usa uno de estos valores, y el plan los sust
 | --- | --- | --- |
 | `project` | Slug Python | `pyproject.toml`, Bruno, el default de `DJANGO_CACHE_KEY_PREFIX` |
 | `Project` | Nombre visible | título y descripción de la API (`NINJA_TITLE`, `NINJA_DESCRIPTION`) |
-| `project-name` | Nombre de Docker y ruta de uploads | `PROJECT_NAME` de dev y prod, `devcontainer.json`, `DOCKER_PROD_DJANGO_UPLOADS_PATH=/srv/project-name/uploads` y los ejemplos `/srv/project-name` en compose, `docs/NEXT-STEPS.md`, `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md` |
+| `project-name` | Nombre de Docker y ruta de uploads | `PROJECT_NAME` de dev y prod, `devcontainer.json`, `DOCKER_PROD_DJANGO_UPLOADS_PATH=/srv/project-name/uploads` y los ejemplos `/srv/project-name` en compose, `docs/NEXT-STEPS.md`, `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md`, `docs/security.md`; la imagen `project-name-prod-django` de `docs/supply-chain.md` |
 | `example.com` | Dominio en *ejemplos y docs* | `docker/prod/.env.example`, `docs/NEXT-STEPS.md`. **No** es placeholder en el código de denylist (ver más abajo) |
-| `project_db` | Base de datos | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md` y `docs/ci.md` |
+| `project_db` | Base de datos | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md`, `docs/deploy.md` y `docs/ci.md` |
 | `admin@example.com` | `DJANGO_ADMINS` (comentado) | `docker/prod/.env.example` |
 
 Lo que es igual en todos los backends no es placeholder y no se toca: el paquete `config` (también `config.wsgi:application`), los servicios `django`, `celery_worker`, `celery_beat`, `postgres_db`, `valkey` y `mailpit`, `apps/`, `core/`, los nombres de archivo `compose.yaml`, los Dockerfiles y el CI.
@@ -87,7 +87,9 @@ El plan actualiza solo estas rutas.
 - `AGENTS.md`: borra el punto de `## Init` que manda a correr esta skill (`If pyproject.toml still says name = "project"...`) y, en `## Skills`, quita `— first, when name = "project"` (la skill sigue listada para renombrar más adelante).
 - `docs/NEXT-STEPS.md`: `example.com` pasa a `{dominio}`, `project_db` a `{db}` y `/srv/project-name` a `/srv/{docker}`, salvo en el paso «Personalize the placeholders», que describe esta skill y se queda igual
 - `docs/ci.md`: en «Reversible migrations», la base de dev de ejemplo (`project_db`) pasa a `{db}`
-- `docs/ARCHITECTURE.md`, `docs/files.md` y `docs/deploy.md`: el ejemplo `/srv/project-name` pasa a `/srv/{docker}`
+- `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md` y `docs/security.md`: el ejemplo `/srv/project-name` pasa a `/srv/{docker}`
+- `docs/deploy.md`: `project_db` pasa a `{db}` en los comandos de `pg_dump` y `pg_restore` y en la frase que los explica
+- `docs/supply-chain.md`: la imagen de ejemplo `project-name-prod-django` pasa a `{docker}-prod-django`
 - `docs/ARCHITECTURE.md`: la clave de ejemplo `project:1:health:ping` pasa a `{slug}:1:health:ping`
 - `docs/environment/production.md`: el default de `DJANGO_CACHE_KEY_PREFIX` (`project`) pasa a `{slug}`, como en `config/settings/base.py`
 - `docs/openapi.json`: no se edita a mano. Es generado y lleva `NINJA_TITLE` y `NINJA_DESCRIPTION`, así que se regenera en el Cierre; si no, `scripts/check.sh lint` falla al comparar el export con el archivo comprometido.
@@ -134,7 +136,10 @@ Después de editar, en este orden:
    - Los ejemplos de sintaxis que no nombran el producto: `ada@example.com` en `docs/development.md`, `api.example.com,www.example.com` en `docs/settings.md`, y el comentario `no example.com default` de `config/settings/production.py`
    - La línea de `docs/settings.md` que dice que los tests fijan los valores del template (`Project values are pinned to the template defaults`)
    - La sección `## Personalize` de `docs/development.md` (tabla y pasos manuales), el paso «Personalize the placeholders» de `docs/NEXT-STEPS.md` y la línea del checklist en `README.md`: describen esta skill
-   - `nobody@example.com` de `bruno/Cuentas/iniciar-sesion-invalido.yml` y `user@example.com` de `bruno/environments/seed.yml` (el usuario de `seed_dev`)
+   - El correo inexistente `nadie-${Date.now()}@example.com` de `bruno/Cuentas/iniciar-sesion-invalido.yml` y `user@example.com` de `bruno/environments/seed.yml` (el usuario de `seed_dev`)
+   - `checks@example.com` de `scripts/checks/list_indexes.py` (un usuario en memoria que el check nunca guarda) y `project["project"]` de `scripts/checks/production_imports.py` (la tabla `[project]` de `pyproject.toml`, no el nombre)
+   - «Project» o «project» como palabra en inglés, no como nombre: `Project views` en `docs/decisions/0014-the-schema-and-docs-are-ninja-s-own-views.md`, `Project code` en la tabla de checks de `docs/development.md` y `"project"` en `docs/owasp.md`
+   - El ejemplo `openssl s_client -connect example.com:443` de `docs/cookbook/post-quantum.md` y el ejemplo de contraseña de `docs/security.md#passwords` (`Pr0ject-2026!` contiene `Project`)
    - Los enlaces de ejemplo `https://example.com/docs/...` de las recetas de `docs/api.md` (deprecación)
    - Los comentarios de `docker/prod/.env.example` que explican la guarda (`every example.com / example.org / example.net`, `not example.com, not localhost`, `refuses example.com and localhost`)
    - Usuarios de `apps/users/management/commands/seed_dev.py` (`admin@example.com`, `user@example.com`) y las menciones de esos correos o de «no `example.com` o `localhost`» en los docs (documentan la guarda, no son el dominio del producto)
@@ -194,5 +199,5 @@ No incluyas estos cambios:
 - El paquete `config`
 - Correos de los tests y los casos de denylist
 - Skills en `.agents/skills` (salvo que esta misma skill se esté corrigiendo en el template)
-- Dockerfiles y `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan)
+- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan; `compose-smoke` lee el nombre de la imagen de `docker compose config`) y `docker/zap/` (`scan.sh` toma el host y la carpeta de uploads del ejemplo de nginx de `docs/NEXT-STEPS.md`)
 - `LICENSE`

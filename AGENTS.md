@@ -18,7 +18,7 @@ All shipped repository text is English. Surface list: [.agents/rules/only-englis
 
 This rule is proactive. When the user names a domain concept in Spanish or another language, translate it yourself into an English identifier before writing code, without asking for the English form and without a glossary. Follow existing models: short PascalCase types, snake_case fields, no filler such as `Model` or `Data` on the type. Example: "documentos casa" becomes `HouseDocument` (not `DocumentosCasa`, `HouseDocumentsModel`, or `Documentos_casa`). If several translations fit, pick one, use it consistently, and mention the choice when reporting the change. Do not add `docs/glossary.md`.
 
-Do not translate or rename the Spanish-by-design exceptions: the `bruno/` collection's request and folder names and console messages (URLs, JSON keys, and headers stay English; the personalize skill sets the collection name and the environment URLs), and [.agents/skills/personalize-django-template/SKILL.md](.agents/skills/personalize-django-template/SKILL.md). The conversation with the user, and planning write-ups, may be in another language.
+Do not translate or rename the Spanish-by-design exceptions: the `bruno/` collection's request and folder names and console messages (URLs, JSON keys, and headers stay English; the personalize skill sets the collection name; the environment URLs follow your dev ports), and [.agents/skills/personalize-django-template/SKILL.md](.agents/skills/personalize-django-template/SKILL.md). The conversation with the user, and planning write-ups, may be in another language.
 
 ## Layout
 
