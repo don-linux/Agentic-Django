@@ -4,6 +4,103 @@ How accounts can be attacked in this template, what stops each attack, and what 
 
 Sources: allauth's headless API specification (`allauth/headless/spec/doc/description.md`, shipped with the package and published at <https://docs.allauth.org/en/latest/headless/openapi-specification/>), and the OWASP [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) cheat sheets.
 
+## Data flow
+
+```mermaid
+flowchart LR
+  subgraph Internet["Untrusted: the Internet"]
+    App["App client<br/>(mobile, desktop, SPA)"]
+    Staff["Staff browser"]
+    Attacker["Attacker"]
+  end
+  subgraph Host["Host"]
+    Nginx["nginx<br/>TLS, limit_req"]
+    subgraph Django["Gunicorn: Django"]
+      Allauth["allauth headless<br/>/_allauth/app/v1/"]
+      Api["Ninja API<br/>/api/v1/"]
+      Admin["Django admin<br/>ADMIN_URL, axes"]
+    end
+    Valkey[("Valkey<br/>cached sessions,<br/>rate limits, axes")]
+    Postgres[("PostgreSQL<br/>users, addresses,<br/>django_session")]
+  end
+  Smtp["SMTP relay"]
+  Mailbox["Owner's mailbox"]
+
+  App -- "JSON + X-Session-Token" --> Nginx
+  Staff -- "session cookie + CSRF" --> Nginx
+  Attacker -. "same requests" .-> Nginx
+  Nginx -- "X-Forwarded-For" --> Django
+  Allauth --> Valkey
+  Allauth --> Postgres
+  Api --> Valkey
+  Admin --> Valkey
+  Allauth -- "codes, notifications" --> Smtp --> Mailbox
+  Mailbox -. "code typed into the app" .-> App
+```
+
+Trust boundaries:
+
+1. **Client to proxy.** Everything a client sends is untrusted: bodies, headers, `X-Session-Token`, `User-Agent`. TLS ends at nginx ([../deploy.md](../deploy.md)).
+2. **Proxy to Gunicorn.** Only the last `DJANGO_TRUSTED_PROXY_COUNT` entries of `X-Forwarded-For` are believed; allauth's rate limits, the API throttles and axes all count by that address ([../api.md#throttling](../api.md#throttling)).
+3. **Django to its stores.** Valkey and PostgreSQL hold live session keys in clear. Whoever reads either store can act as any signed-in user ([../security.md#valkey-access](../security.md#valkey-access)).
+4. **Django to the mailbox.** Verification and reset codes, and the notifications, travel by email. Control of the mailbox is control of the account: that is what password reset means.
+
+## Threats
+
+S, T, R, I, D, E: spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege. "Mitigated" means the template ships the control and a test proves it; "residual" is a risk the template accepts and the project may lower ([Residual risks](#residual-risks)).
+
+| ID | Flow | STRIDE | Threat | Mitigation | Tests | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| T1 | Session token | S | Guessing a token | A Django session key: 32 characters of `[a-z0-9]` from `secrets`, about 165 bits | Django's own | Mitigated |
+| T2 | Session token | I | Token stolen from the client's storage or from logs | Stored by the client ([Session tokens](#session-tokens)); never logged, filtered from Sentry ([../security.md#error-tracking](../security.md#error-tracking)); read from the header only, while a session cookie counts for staff only, with CSRF | `core/tests/test_sentry.py`, `core/tests/http/test_csrf_and_credentials.py` | Mitigated server side; client storage is the project's |
+| T3 | Session token | S, E | Stolen token used for long | Fixed lifetime of `SESSION_COOKIE_AGE` (two weeks) from login, not extended by use; ended by logout, password change, reset and deactivation | `apps/users/tests/http/test_account_journey.py`, `core/tests/http/test_negative_paths.py`, `apps/users/tests/services/test_user_deactivate.py` | Residual: no idle timeout |
+| T4 | Login, signup | S | Session fixation: a token issued before authentication, or planted by an attacker, becomes authenticated | Django's `login()` gives the session a new key; the old token answers 410 | `apps/users/tests/http/test_session_fixation.py` | Mitigated |
+| T5 | Login | S | Password guessing | allauth rate limits (`login` 30/min per IP, `login_failed` 10/min per IP and 5 per 5 minutes per address), Argon2id, password validators | `apps/users/tests/http/test_allauth_contract.py`, `apps/users/tests/http/test_security_events.py` | Mitigated |
+| T6 | Login | I | Account enumeration by answer or timing | Same answer for an unknown address and a wrong password; one password hash either way (allauth's and Django's backends hash a dummy password for an unknown address) | `core/tests/http/test_negative_paths.py` | Mitigated (probed: 93 ms against 94 ms, medians) |
+| T7 | Signup | I | Account enumeration by answer | Enumeration prevention: a taken address gets the same 401 `verify_email` answer and an "account already exists" email | `apps/users/tests/http/test_headless_auth.py` | Mitigated |
+| T8 | Signup | I | **Account enumeration by timing** | `AccountAdapter.send_account_already_exists_mail` hashes a throwaway password, so a taken address costs what a new account costs ([Signup](#signup)) | `apps/users/tests/http/test_signup_timing.py` | **Fixed** (was 26 ms vs 82 ms) |
+| T9 | Signup, reset, resend | D | Email bombing an address | Per-address caps: `confirm_email` 1 per 10 s and 10 per hour, `reset_password` 5 per minute and 20 per hour, two resends per flow | `apps/users/tests/http/test_rate_limits.py` | Residual: up to about 30 emails an hour per address |
+| T10 | Codes | S | Guessing a verification or reset code | 20^8 codes (about 2.6e10), three guesses per code, then the flow ends; verification codes last 15 minutes, reset codes 3 | `apps/users/tests/http/test_code_guessing.py` | Mitigated |
+| T11 | Codes | S | Reusing a code, or using it from another session | A code works once, and only in the session that asked for it | `apps/users/tests/http/test_code_guessing.py` | Mitigated |
+| T12 | Codes | R | Code guessing goes unseen | `email_verification_code_rejected` and `password_reset_code_rejected` logged at WARNING for the account ([../security.md#security-events](../security.md#security-events)) | `apps/users/tests/http/test_security_events.py` | **Fixed** (was not logged) |
+| T13 | Password reset | S | A reset leaves the attacker's sessions alive | A reset ends every session of the account | `apps/users/tests/http/test_account_recovery.py` | Mitigated |
+| T14 | Password reset | S | A reset code requested in another session still works after a reset | Lives at most 3 minutes, and only for whoever reads the mailbox | none | Residual |
+| T15 | Email change | E | **Account takeover by adding an address, making it primary and removing the old one** | Reauthentication by password before each step; the primary address hears of an added address, the old address of a new primary, and the account of a removed address, a password change and a reset ([Email change](#email-change)) | `apps/users/tests/http/test_reauthentication.py`, `apps/users/tests/http/test_notifications.py` | **Fixed** (the owner was told nothing) |
+| T16 | Email change | S | Claiming an address another account has | An address is verified once, for one account (`ACCOUNT_UNIQUE_EMAIL`); adding a taken address answers like a free one and sends its code to the address, which only its owner reads | `apps/users/tests/http/test_account_recovery.py` | Mitigated |
+| T17 | Password change | S | Changing the password with a stolen token | The current password is required; other sessions end, the current one gets a new token | `apps/users/tests/http/test_account_journey.py` | Mitigated |
+| T18 | Concurrent sessions | S, R | An attacker's session hides among the owner's | Every login is logged by account; a password change ends all other sessions | `apps/users/tests/http/test_security_events.py`, `apps/users/tests/http/test_account_journey.py` | Residual: no list of sessions |
+| T19 | Logout | S | Logout only forgets the token on the client | `DELETE /auth/session` deletes the session in PostgreSQL and Valkey; the token then answers 410 and the API 401 | `apps/users/tests/http/test_account_journey.py`, `core/tests/http/test_csrf_and_credentials.py` | Mitigated |
+| T20 | Browser flow | T | CSRF through a session cookie | `HEADLESS_CLIENTS = ("app",)`: allauth's browser client, the one that uses cookies, is not mounted; the API takes the cookie only from staff, with CSRF | `apps/users/tests/http/test_headless_auth.py`, `core/tests/http/test_csrf_and_credentials.py` | Mitigated |
+| T21 | Admin login | S | Password guessing on the admin | Secret `ADMIN_URL`; axes locks a username from one IP for 15 minutes after 5 failures; nginx limits each IP | `apps/users/tests/http/test_admin_lockout.py` | Residual: a distributed attack is only slowed |
+| T22 | Admin login | D | Locking a staff member out | Locks are per username and IP, never per username alone | `apps/users/tests/http/test_admin_lockout.py` | Mitigated |
+| T23 | Deactivation | E | A deactivated user keeps using a token | Deactivation deletes the user's sessions; a live session of an inactive user authenticates nobody | `apps/users/tests/services/test_user_deactivate.py`, `core/tests/http/test_negative_paths.py` | Mitigated |
+| T24 | Stores | I | Reading session keys from PostgreSQL, Valkey or a backup | Valkey requires a password; production refuses weak secrets | `core/tests/test_production_valkey_guard.py` | Residual: keys are stored in clear |
+
+## Session tokens
+
+allauth's app client keeps the session in an `X-Session-Token` header, not a cookie. The token is the Django session key. allauth's specification asks the client to store the token from `meta.session_token`, overwrite it whenever a response carries a new one, send it on every request, and drop it on a 410.
+
+Where the client stores it:
+
+- A mobile or desktop app: the platform's protected store (Keychain on iOS and macOS, Keystore-backed storage on Android, the OS credential store on desktop). Not plain preferences, files or `AsyncStorage`.
+- A single-page app in a browser: memory, or `sessionStorage` at most. Never `localStorage`: any script on the page reads it, so one XSS steals the session, and it outlives the tab ([OWASP: HTML5 Web Storage](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#html5-web-storage-api)). Since the token is readable by JavaScript, the frontend's own XSS defenses (a strict CSP, no `innerHTML` with user data) are what protect it. A browser frontend that should not hold the token at all needs allauth's browser client, which uses an `HttpOnly` cookie and CSRF; the template does not mount it ([ARCHITECTURE.md#authentication](../ARCHITECTURE.md#authentication)).
+
+Lifetime, rotation and revocation:
+
+- A session lasts `SESSION_COOKIE_AGE`, Django's default of two weeks, counted from the login. Requests do not extend it (`SESSION_SAVE_EVERY_REQUEST` is off), so a stolen token stops working two weeks after the login at the latest. There is no idle timeout.
+- The token changes at every authentication: signup verification, login and a password change hand out a new one ([Session fixation](#session-fixation)). Reauthentication keeps it: it only opens a 300-second window for email changes, for the client that already holds the token.
+- Logout, a password change or reset, deactivation and a `SECRET_KEY` rotation without fallback end sessions on the server ([../security.md#rotating-secret_key](../security.md#rotating-secret_key)).
+
+## Session fixation
+
+An attacker who gets a victim's app to use a token the attacker knows waits for the victim to log in with it. allauth hands any anonymous client a token (a reset request is enough), so the attack starts easily. It fails because Django's `login()` gives the session a new key when it authenticates: the response carries the new token and the old one answers 410. Probed with a token from a reset request planted before a login, and with the signup token after its code was verified.
+
+## Codes
+
+Verification and reset codes are 8 characters from a 20-letter alphabet with no vowels, so about 2.6e10 values. allauth ends the flow after three wrong guesses: the right code is refused afterwards, and the client must start again, which sends a new code within the email caps. A code works once, only within the session that asked for it, and expires after 15 minutes (verification) or 3 minutes (reset; the 3 minutes restart once the code is confirmed). An attacker who tries three codes per new flow, at the 20 resets an hour the caps allow, has one chance in about 4e8 per hour.
+
+Each wrong code is logged as a security event for the account it belonged to, so an alert can watch for guessing.
+
 ## Signup
 
 allauth's enumeration prevention answers a signup with a taken address like a new one: the same 401 with a pending `verify_email` flow, and an email to the address instead of an account. The answer gave nothing away, but its time did: a new account costs a password hash and the taken address did not, so with production's Argon2 cost a taken address answered in 26 ms and a new one in 82 ms (medians of 8, the ranges did not overlap). `AccountAdapter.send_account_already_exists_mail` now hashes a throwaway password, as allauth's login backend does for an unknown address. Measured again: 90 ms against 104 ms, with overlapping ranges. What remains are the two rows a new account inserts. An attacker gets at most 10 samples an hour per address (the `confirm_email` cap), too few to tell 14 ms apart through network jitter.
@@ -21,3 +118,23 @@ The template now sends account notifications (`ACCOUNT_EMAIL_NOTIFICATIONS = Tru
 - a removed address, a password change and a password reset, to the primary address.
 
 Each names the IP address and time of the change and tells the owner to reset the password, which ends every session. The notification does not stop the takeover: an owner who reads it in time takes the account back. Requiring a confirmation from the old address before a new one becomes primary, as the cheat sheet recommends, is not something allauth offers; MFA ([mfa.md](mfa.md)) is the stronger answer.
+
+## Concurrent sessions
+
+A user may be signed in on any number of devices. Logout ends only the session it is sent with; a password change ends all the others. Every login is a security event by account ([../security.md#security-events](../security.md#security-events)). The template does not list sessions to the user: allauth's `allauth.usersessions` app does (`GET` and `DELETE /_allauth/app/v1/auth/sessions`), with a table and routes the template does not install.
+
+## CSRF
+
+CSRF needs a credential the browser sends on its own: a cookie. The app client uses none, and the browser client, which does, is not mounted (`/_allauth/browser/v1/` is a 404). The one cookie the API reads is the staff session of the admin and Swagger, and Ninja then checks the CSRF token on every write ([../api.md#permissions-and-public-endpoints](../api.md#permissions-and-public-endpoints)). The admin is Django's, with its CSRF middleware.
+
+## Residual risks
+
+- **No idle timeout, two-week sessions.** A stolen token works until logout, a password change or two weeks after the login. For data worth more than that, set `SESSION_COOKIE_AGE` lower and let the app log in again, or add MFA.
+- **Client storage is the client's.** The server cannot see where a token is kept; follow [Session tokens](#session-tokens).
+- **Session keys in clear in the stores (T24).** Django stores the key, not a hash of it. Anyone who reads PostgreSQL, Valkey or a backup of either can use every live session. Keep both off the network, require the Valkey password, encrypt backups.
+- **No session list (T18).** A user who suspects a stolen token changes the password. Install `allauth.usersessions` to let users see and end sessions one by one.
+- **Pending reset codes (T14).** A reset does not cancel a code requested in another session; it expires within 3 minutes and only helps someone who already reads the mailbox.
+- **Mailbox takeover is account takeover.** Codes and notifications go to the address; MFA is the only defense against a stolen mailbox.
+- **Email volume (T9).** About 30 emails an hour can reach one address; alert on bounces and complaints ([../email.md#bounces-and-complaints](../email.md#bounces-and-complaints)).
+- **Admin guessing from many IPs (T21).** axes counts per username and IP; a secret `ADMIN_URL` and nginx's per-IP limit slow a distributed attack, they do not stop it. Put the admin behind a VPN or an IP allowlist if it matters.
+- **Notifications do not block (T15).** They tell the owner after the fact.
