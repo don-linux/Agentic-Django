@@ -105,6 +105,19 @@ def test_the_schema_refuses_an_accept_it_cannot_produce(
 
 
 @pytest.mark.django_db
+def test_the_docs_page_refuses_an_accept_it_cannot_produce(
+    client: Client, user_client: Client, admin_client: Client
+) -> None:
+    # The docs page is HTML only (_DOCS_ROUTES): JSON is a 406, before the staff
+    # check, for everyone.
+    url = reverse(DOCS)
+    for caller in (client, user_client, admin_client):
+        response = caller.get(url, headers={"Accept": "application/json"})
+        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
+        assert response.json() == NOT_ACCEPTABLE
+
+
+@pytest.mark.django_db
 def test_the_schema_is_the_committed_contract_as_json(admin_client: Client) -> None:
     # Ninja's openapi_json view: the same document as docs/openapi.json.
     response = admin_client.get(reverse(SCHEMA))

@@ -4,7 +4,7 @@ the 406 and 405 JSON bodies, HEAD and OPTIONS.
 
 The schema and the docs are Ninja's own views (core/api/api.py). The docs page
 is HTML: Accept: application/json on /docs/ is 406 even for an anonymous
-client (apps/users/tests/http/test_openapi.py).
+client (core/tests/ninja/test_schema.py).
 """
 
 from __future__ import annotations
