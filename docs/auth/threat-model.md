@@ -53,7 +53,7 @@ S, T, R, I, D, E: spoofing, tampering, repudiation, information disclosure, deni
 | --- | --- | --- | --- | --- | --- | --- |
 | T1 | Session token | S | Guessing a token | A Django session key: 32 characters of `[a-z0-9]` from `secrets`, about 165 bits | Django's own | Mitigated |
 | T2 | Session token | I | Token stolen from the client's storage or from logs | Stored by the client ([Session tokens](#session-tokens)); never logged, filtered from Sentry ([../security.md#error-tracking](../security.md#error-tracking)); read from the header only, while a session cookie counts for staff only, with CSRF | `core/tests/test_sentry.py`, `core/tests/http/test_csrf_and_credentials.py` | Mitigated server side; client storage is the project's |
-| T3 | Session token | S, E | Stolen token used for long | Fixed lifetime of `SESSION_COOKIE_AGE` (two weeks) from login, not extended by use; ended by logout, password change, reset and deactivation | `apps/users/tests/http/test_account_journey.py`, `core/tests/http/test_negative_paths.py`, `apps/users/tests/services/test_user_deactivate.py` | Residual: no idle timeout |
+| T3 | Session token | S, E | Stolen token used for long | Ends after 7 days without a request or 14 days after the login, whichever comes first ([../security.md#session-lifetime](../security.md#session-lifetime)); ended by logout, password change, reset and deactivation | `core/tests/http/test_session_lifetime.py`, `apps/users/tests/http/test_account_journey.py`, `core/tests/http/test_negative_paths.py`, `apps/users/tests/services/test_user_deactivate.py` | Mitigated; residual: a stolen token works up to 14 days if it keeps being used |
 | T4 | Login, signup | S | Session fixation: a token issued before authentication, or planted by an attacker, becomes authenticated | Django's `login()` gives the session a new key; the old token answers 410 | `apps/users/tests/http/test_session_fixation.py` | Mitigated |
 | T5 | Login | S | Password guessing | allauth rate limits (`login` 30/min per IP, `login_failed` 10/min per IP and 5 per 5 minutes per address), Argon2id, password validators | `apps/users/tests/http/test_allauth_contract.py`, `apps/users/tests/http/test_security_events.py` | Mitigated |
 | T6 | Login | I | Account enumeration by answer or timing | Same answer for an unknown address and a wrong password; one password hash either way (allauth's and Django's backends hash a dummy password for an unknown address) | `core/tests/http/test_negative_paths.py` | Mitigated (probed: 93 ms against 94 ms, medians) |
@@ -87,7 +87,7 @@ Where the client stores it:
 
 Lifetime, rotation and revocation:
 
-- A session lasts `SESSION_COOKIE_AGE`, Django's default of two weeks, counted from the login. Requests do not extend it (`SESSION_SAVE_EVERY_REQUEST` is off), so a stolen token stops working two weeks after the login at the latest. There is no idle timeout.
+- A session ends after `SESSION_COOKIE_AGE` (7 days) without a request, or `SESSION_ABSOLUTE_AGE` (14 days) after the login however active it is ([../security.md#session-lifetime](../security.md#session-lifetime)). A stolen token therefore stops working two weeks after the login at the latest, sooner if nobody uses it for a week.
 - The token changes at every authentication: signup verification, login and a password change hand out a new one ([Session fixation](#session-fixation)). Reauthentication keeps it: it only opens a 300-second window for email changes, for the client that already holds the token.
 - Logout, a password change or reset, deactivation and a `SECRET_KEY` rotation without fallback end sessions on the server ([../security.md#rotating-secret_key](../security.md#rotating-secret_key)).
 
@@ -129,7 +129,7 @@ CSRF needs a credential the browser sends on its own: a cookie. The app client u
 
 ## Residual risks
 
-- **No idle timeout, two-week sessions.** A stolen token works until logout, a password change or two weeks after the login. For data worth more than that, set `SESSION_COOKIE_AGE` lower and let the app log in again, or add MFA.
+- **Sessions of up to two weeks.** A stolen token that keeps being used works until logout, a password change or 14 days after the login. For data worth more than that, lower `SESSION_COOKIE_AGE` and `SESSION_ABSOLUTE_AGE` ([../security.md#session-lifetime](../security.md#session-lifetime)) and let the app log in again, or add MFA.
 - **Client storage is the client's.** The server cannot see where a token is kept; follow [Session tokens](#session-tokens).
 - **Session keys in clear in the stores (T24).** Django stores the key, not a hash of it. Anyone who reads PostgreSQL, Valkey or a backup of either can use every live session. Keep both off the network, require the Valkey password, encrypt backups.
 - **No session list (T18).** A user who suspects a stolen token changes the password. Install `allauth.usersessions` to let users see and end sessions one by one.

@@ -33,7 +33,7 @@ The guards in `config/settings/guards.py` import without any production variable
 1. Generate a new key.
 2. Set it as `DJANGO_SECRET_KEY` and move the old one to `DJANGO_SECRET_KEY_FALLBACKS` (comma separated if there are several).
 3. Deploy. New values are signed with the new key; values signed with the old key are still accepted.
-4. Wait at least `SESSION_COOKIE_AGE` (two weeks by default) and the longest token lifetime you rely on (`PASSWORD_RESET_TIMEOUT`, three days by default).
+4. Wait at least `SESSION_ABSOLUTE_AGE` (two weeks by default, [session lifetime](#session-lifetime)) and the longest token lifetime you rely on (`PASSWORD_RESET_TIMEOUT`, three days by default).
 5. Remove the old key from `DJANGO_SECRET_KEY_FALLBACKS` and deploy again.
 
 After a leak, a fallback also keeps whatever the attacker signed valid until it is removed. If that risk is higher than signing everyone out, skip the fallback.
@@ -45,6 +45,17 @@ Passwords are hashed with Argon2id (`core/hashers.py`), which quantum computers 
 ## Reauthentication
 
 `ACCOUNT_REAUTHENTICATION_REQUIRED` is on: adding, removing or promoting an email answers 401 with a pending `reauthenticate` flow until the client sends the password to `POST /_allauth/app/v1/auth/reauthenticate`, or an MFA code once the user has an authenticator. Reauthentication by an emailed code is off (`ACCOUNT_REAUTHENTICATION_METHODS`): the template ships no login-code email. A fresh login does not count; only an explicit reauthentication does, for `ACCOUNT_REAUTHENTICATION_TIMEOUT` (300 seconds). Without it, a stolen `X-Session-Token` could add an attacker's address, verify it, make it primary and then reset the password.
+
+## Session lifetime
+
+Each login is its own session: an `X-Session-Token` for an app, the session cookie for staff in the admin and Swagger. An account may hold any number of them at once, one per device or client. `core/sessions.py` ends a signed-in session at whichever limit comes first:
+
+- **Idle timeout:** `SESSION_COOKIE_AGE`, 7 days without a request.
+- **Absolute lifetime:** `SESSION_ABSOLUTE_AGE`, 14 days after the login, however active the session is. A reauthentication does not extend it; only a new login starts a new session.
+
+A session records its login time and the time it was last used. A request saves the last use at most once an hour (`SEEN_RESOLUTION`), so the idle timeout can end a session up to an hour early, and an active session costs one write an hour instead of one per request. An ended token answers 410 under `/_allauth/` (allauth's answer for an expired session) and 401 under `/api/`, and its row is deleted; an ended staff session is flushed before Django signs the request in. A session created before these limits existed starts counting both at its next use.
+
+Why these values: a phone app should not ask for the password every day, while a stolen token must stop working on its own. Two weeks is Django's default cookie age, so no session lives longer than it did before the limits; a week without use is enough to say a device was put away. Shorter limits suit an app that handles money or health data; change both settings in `config/settings/base.py`. The other ways a session ends: logout, a password change or reset (every session of the account), deactivation ([user-deletion/](user-deletion/README.md)), and rotating `SECRET_KEY` without a fallback (every session of every account).
 
 ## Error tracking
 

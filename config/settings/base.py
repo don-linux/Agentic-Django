@@ -175,6 +175,11 @@ CACHES = {
 # cached_db, never "cache" alone: a Valkey restart must sign nobody out.
 # See docs/ARCHITECTURE.md#caching.
 SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# A signed-in session ends after SESSION_COOKIE_AGE without a request (the idle
+# timeout) or SESSION_ABSOLUTE_AGE after its login, whichever comes first
+# (core/sessions.py). See docs/security.md#session-lifetime.
+SESSION_COOKIE_AGE = int(timedelta(days=7).total_seconds())
+SESSION_ABSOLUTE_AGE = int(timedelta(days=14).total_seconds())
 
 
 # Background tasks. The broker is database VALKEY_BROKER_DB of the same Valkey.
@@ -360,6 +365,8 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Ends a staff cookie session at the session limits, before it signs anyone in.
+    "core.sessions.SessionLifetimeMiddleware",
     # CommonMiddleware without trailing-slash redirects under /api/ (they are 404s).
     "core.middleware.ApiCommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -544,6 +551,9 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
 
 
 HEADLESS_ONLY = True
+# allauth's session tokens, ended at the session limits (core/sessions.py).
+SESSION_LIFETIME_STRATEGY = "core.sessions.LifetimeSessionTokenStrategy"
+HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
 HEADLESS_CLIENTS = ("app",)
 FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
