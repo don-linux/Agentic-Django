@@ -119,6 +119,9 @@ def test_head_answers_as_the_get(*, authenticated: bool) -> None:
     get = Client().get(PHONE_URL, headers=headers)
 
     assert head.status_code == get.status_code
+    assert head["Content-Type"] == get["Content-Type"]
+    assert get.content
+    assert head.content == b""
 
 
 def test_an_unknown_allauth_path_is_still_404() -> None:
