@@ -47,9 +47,14 @@ Replace `example.com`, the certificate paths and the `alias` path.
 # Per client IP, for the requests proxied to Django (see below the block). In the http
 # context: a file in sites-enabled/ is included there.
 limit_req_zone $binary_remote_addr zone=api_per_ip:10m rate=20r/s;
-# Also in the http context: every server below, the port 80 redirect and nginx's own
-# error pages included, answers `Server: nginx` without the version.
-server_tokens off;
+# TLS sessions, also in the http context: a client resumes before nginx reads the
+# host name, so a cache in the example.com server alone would never be used. Clients
+# resume from this cache, TLS 1.3 included. No session tickets: before nginx 1.23.2
+# one key encrypts every ticket until a restart, and the key rotation that a shared
+# cache turns on since then could forge sessions until 1.30.6 (CVE-2026-97629).
+ssl_session_cache shared:MozSSL:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
 
 # Any other host name (a scanner that uses the IP, a stale DNS record) ends
 # here: nginx closes the connection, and Django never sees the request.
@@ -57,12 +62,17 @@ server {
     listen 80 default_server;
     listen 443 ssl default_server;
     ssl_reject_handshake on;
+    server_tokens off;
     return 444;
 }
 
 server {
     listen 80;
     server_name example.com;
+    # `Server: nginx` without the version, on the redirect and nginx's own error
+    # pages. In each server, not the http context: Debian 13's nginx.conf already
+    # sets it there, and a second one stops nginx from starting.
+    server_tokens off;
 
     # A browser typing the address is sent to HTTPS. An API client is refused
     # instead: a redirect would leave the first request, with its token, already
@@ -84,11 +94,21 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    server_tokens off;
 
-    # No ssl_protocols or ssl_ecdh_curve, on purpose: nginx's defaults (TLS 1.2 and
-    # 1.3, and the key-exchange groups of the OpenSSL it links) already negotiate the
-    # post-quantum hybrid X25519MLKEM768 with OpenSSL 3.5 or newer, and fall back to
-    # X25519 without it. A pinned list would drop it: cookbook/post-quantum.md.
+    # Mozilla's "intermediate" TLS (guidelines 6.0). Here, not in the http context,
+    # where Debian and Ubuntu's nginx.conf already set them (Ubuntu 24.04 still lists
+    # TLS 1.0 and 1.1). TLS 1.2 only with forward-secret, authenticated ciphers:
+    # nginx's default list also takes CBC ciphers and, with an RSA certificate, RSA
+    # key exchange. TLS 1.3 keeps OpenSSL's ciphers.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    # No ssl_ecdh_curve, on purpose: the key-exchange groups of the OpenSSL nginx
+    # links already put the post-quantum hybrid X25519MLKEM768 first from OpenSSL 3.5
+    # on, and fall back to X25519 without it. A pinned list would drop it, or stop
+    # nginx on an older OpenSSL: cookbook/post-quantum.md.
+    # No ssl_stapling: Let's Encrypt certificates carry no OCSP URL since May 2025.
 
     # Hard cap per request; keep it >= the largest per-field upload limit. nginx
     # answers 413 itself, so the body is JSON like every other API error.

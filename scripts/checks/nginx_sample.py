@@ -6,8 +6,11 @@ forged client IP, exposes /health/, forwards unknown hosts to Django (each one a
 DisallowedHost error report), redirects API calls from HTTP to HTTPS (ASVS
 V4.1.2), lets failed credentials through uncounted, or names the nginx version
 in the Server header of the port 80 redirect and of nginx's own error pages
-(server_tokens off belongs in the http context). The sample also never pins the
-TLS key-exchange groups: nginx's own default is the OpenSSL list, which offers
+(server_tokens off in every server block), or accepts TLS 1.2 ciphers without
+forward secrecy and session tickets (Mozilla's intermediate configuration).
+Directives that Debian's or Ubuntu's nginx.conf already sets in the http context
+stay out of it: a duplicate stops nginx from starting. The sample also never pins
+the TLS key-exchange groups: nginx's own default is the OpenSSL list, which offers
 the post-quantum hybrid X25519MLKEM768 from OpenSSL 3.5 on
 (docs/cookbook/post-quantum.md).
 """
@@ -17,6 +20,12 @@ from __future__ import annotations
 from scripts.checks._files import read_text
 
 RULE = "keep the production directives, and pin no TLS groups, in the nginx sample"
+# Mozilla's intermediate TLS 1.2 ciphers (guidelines 6.0): ECDHE and AEAD only.
+INTERMEDIATE_CIPHERS = (
+    "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:"
+    "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"
+    "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
+)
 SAMPLE = "docs/NEXT-STEPS.md"
 REQUIRED = (
     # Unknown host names never reach Django.
@@ -41,13 +50,28 @@ REQUIRED = (
     "proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
     # The probes stay local.
     "location ^~ /health/ {\n        allow 127.0.0.1;\n        deny all;",
+    # TLS 1.2 only with forward-secret AEAD ciphers; TLS 1.0 and 1.1 never.
+    "ssl_protocols TLSv1.2 TLSv1.3;",
+    f"ssl_ciphers {INTERMEDIATE_CIPHERS};",
+    "ssl_prefer_server_ciphers off;",
 )
-# Directives of the http context, before the first server block, so that every
-# server inherits them.
+# Directives of the http context, before the first server block. A client resumes
+# a TLS session before nginx picks a server by name, so the cache is shared there.
 HTTP_CONTEXT = (
-    # The version stays out of every Server header, not only the API server's.
-    "server_tokens off;",
+    "ssl_session_cache shared:MozSSL:10m;",
+    "ssl_session_timeout 1d;",
+    # One ticket key per nginx start, or the rotation of CVE-2026-97629.
+    "ssl_session_tickets off;",
 )
+# Directives the http context of Debian's or Ubuntu's nginx.conf already sets; the
+# sample is included there, and a second one stops nginx ("is duplicate").
+DISTRIBUTION_HTTP_CONTEXT = (
+    "server_tokens",
+    "ssl_protocols",
+    "ssl_prefer_server_ciphers",
+)
+# In every server block: the version stays out of every Server header.
+EVERY_SERVER = "server_tokens off;"
 # Directives the sample leaves out: a pinned group list drops the hybrid group on
 # an OpenSSL that has it, and stops nginx from starting on one that does not.
 FORBIDDEN = ("ssl_ecdh_curve",)
@@ -66,12 +90,9 @@ def problems() -> list[str]:
     sample = None if text is None else _sample(text)
     if sample is None:
         return [f"{SAMPLE}: no nginx block under ## Nginx"]
-    directives = [
-        line.split(maxsplit=1)[0].rstrip(";")
-        for line in sample.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ]
-    http_context = sample.partition("\nserver {")[0]
+    directives = _directives(sample)
+    http_context, *servers = sample.split("\nserver {")
+    http_directives = _directives(http_context)
     return [
         *(
             f"{SAMPLE}: the nginx sample lacks {item!r}"
@@ -88,4 +109,32 @@ def problems() -> list[str]:
             for item in FORBIDDEN
             if item in directives
         ),
+        *(
+            f"{SAMPLE}: the nginx sample sets {item!r} before its first server "
+            "block, where Debian's nginx.conf already sets it"
+            for item in DISTRIBUTION_HTTP_CONTEXT
+            if item in http_directives
+        ),
+        *(
+            f"{SAMPLE}: server block {index} of the nginx sample lacks {EVERY_SERVER!r}"
+            for index, server in enumerate(servers, start=1)
+            if EVERY_SERVER not in _lines(_block(server))
+        ),
     ]
+
+
+def _directives(text: str) -> list[str]:
+    return [
+        line.split(maxsplit=1)[0].rstrip(";")
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def _lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines()]
+
+
+def _block(text: str) -> str:
+    """The server block that `text` starts with, up to its closing brace."""
+    return text.partition("\n}\n")[0]

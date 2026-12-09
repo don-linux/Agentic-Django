@@ -524,8 +524,8 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V12.1.1 | L1 | Deployer | TLS ends at the host's nginx; the sample keeps nginx's defaults (TLS 1.2 and 1.3, modern ciphers). Keep nginx and OpenSSL current ([NEXT-STEPS.md](NEXT-STEPS.md#nginx)). |
-| V12.1.2 | L2 | Deployer | TLS ends at the host's nginx; the sample keeps nginx's defaults (TLS 1.2 and 1.3, modern ciphers). Keep nginx and OpenSSL current ([NEXT-STEPS.md](NEXT-STEPS.md#nginx)). |
+| V12.1.1 | L1 | Deployer | TLS ends at the host's nginx; the sample sets Mozilla's intermediate configuration: TLS 1.2 and 1.3 only, enforced by `scripts/checks/nginx_sample.py`. Keep nginx and OpenSSL current ([NEXT-STEPS.md](NEXT-STEPS.md#nginx)). |
+| V12.1.2 | L2 | Deployer | TLS ends at the host's nginx; the sample allows only forward-secret AEAD ciphers on TLS 1.2 (Mozilla's intermediate list) and OpenSSL's TLS 1.3 suites, and lets the client pick among them, as Mozilla recommends when every suite is strong. Keep nginx and OpenSSL current ([NEXT-STEPS.md](NEXT-STEPS.md#nginx)). |
 | V12.1.3 | L2 | N/A | No client-certificate authentication. |
 
 ### V12.2 HTTPS Communication with External Facing Services
