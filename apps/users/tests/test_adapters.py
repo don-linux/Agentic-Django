@@ -15,7 +15,6 @@ from apps.users.tests.factories import UserFactory
 
 if TYPE_CHECKING:
     from django.test import RequestFactory
-    from pytest_django.fixtures import Settings
 
 
 @pytest.mark.parametrize("allowed", [True, False])
@@ -26,14 +25,6 @@ def test_account_signup_follows_registration_setting(
 ) -> None:
     with override_settings(ACCOUNT_ALLOW_REGISTRATION=allowed):
         assert AccountAdapter().is_open_for_signup(rf.get("/")) is allowed
-
-
-def test_signup_stays_open_when_the_setting_is_missing(
-    rf: RequestFactory, settings: Settings
-) -> None:
-    del settings.ACCOUNT_ALLOW_REGISTRATION
-
-    assert AccountAdapter().is_open_for_signup(rf.get("/")) is True
 
 
 def test_the_headless_user_id_is_documented_as_a_uuid_string() -> None:

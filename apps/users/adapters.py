@@ -33,7 +33,7 @@ _PHONE_DISABLED = (
 class AccountAdapter(DefaultAccountAdapter):
     @override
     def is_open_for_signup(self, request: HttpRequest) -> bool:
-        return getattr(settings, "ACCOUNT_ALLOW_REGISTRATION", True)
+        return settings.ACCOUNT_ALLOW_REGISTRATION
 
     @override
     def clean_email(self, email: str) -> str:
