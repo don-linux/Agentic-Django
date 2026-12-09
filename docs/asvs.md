@@ -59,7 +59,6 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 - **V6.3.3, multi-factor (decision).** Off by default; [auth/mfa.md](auth/mfa.md) turns it on. An L2 deployment that must offer a second factor should.
 - **V7.5.2, own sessions list (deviation).** `allauth.usersessions` lists and ends sessions ([security.md#session-list](security.md#session-list)), but allauth asks for no reauthentication before ending one. Upstream change needed; the headless view has no public hook for it.
 - **V3.4.1, HSTS.** The default ramp starts at 60 s on purpose; the deployer raises it ([security.md#hsts](security.md#hsts)).
-- **SMTP without TLS.** Django's SMTP backend verifies when TLS is on; plain SMTP is still allowed (the Compose smoke test uses Mailpit without TLS). A deployment that sends mail off the host should refuse it.
 
 ## Requirements
 
