@@ -81,12 +81,11 @@ class UserManager(BaseUserManager["User"]):
         self, email: str, password: str | None, **extra_fields: object
     ) -> User:
         """
-        Return an unsaved user with a normalized email and a hashed password.
+        Return an unsaved user with a hashed password.
+
+        User.save() normalizes the email and refuses an empty one, for every
+        write path, so the creators need not.
         """
-        email = self.normalize_email(email)
-        if not email:
-            msg = "The given email must be set"
-            raise ValueError(msg)
         user = self.model(email=email, **extra_fields)
         user.password = make_password(password)
         return user
