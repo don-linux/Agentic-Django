@@ -67,7 +67,7 @@ Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` 
 - Caches are in memory (`LocMemCache`, key prefix `test`), and `conftest.py` empties them before each test. Tests never reach a real Valkey, except the suite marked `valkey` (`core/tests/test_valkey_integration.py` and `core/tests/ninja/test_valkey_integration.py`), which uses the Valkey at `VALKEY_URL` on its own databases and key prefix.
 - Tasks run inline (`CELERY_TASK_ALWAYS_EAGER`) and the broker is `memory://`. Eager mode exists only here; production refuses it. A task's error is logged by the on-commit callback that publishes it, as in production, and `conftest.py` fails the test unless it checks the error ([development.md#test-fixtures](development.md#test-fixtures)).
 - `axes.W001` is silenced: `LocMemCache` is per process, which is fine for one test process. Every other environment uses Valkey, where the check stays on.
-- Passwords hash with MD5 for speed, mail uses the in-memory backend, and `WHITENOISE_AUTOREFRESH` is on.
+- Passwords hash with MD5 for speed, and mail uses the in-memory backend. `WHITENOISE_AUTOREFRESH` is on: the tests run without `collectstatic`, and WhiteNoise would otherwise warn, an error in the suite, that `staticfiles/` is missing.
 - Throttles stay on; a test that needs other rates patches them ([api.md#throttling](api.md#throttling)).
 - Project values are pinned to the template defaults: `TIME_ZONE`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, the email identity (`DEFAULT_FROM_EMAIL`, subject prefix, signature), and `SIGNUP_OPEN`. A new variable in `.env.example` is pinned here too, unless a project value cannot change what a test asserts.
 

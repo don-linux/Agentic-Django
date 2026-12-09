@@ -38,7 +38,9 @@ SECRET_KEY = (
     if _env.DJANGO_SECRET_KEY is None
     else _env.DJANGO_SECRET_KEY.get_secret_value()
 )
-# No scan of every static file at startup, which slows each test process.
+# WhiteNoise finds static files per request instead of scanning STATIC_ROOT at
+# startup: tests run without collectstatic, and a missing staticfiles/ is a
+# warning, which the suite turns into an error.
 WHITENOISE_AUTOREFRESH = True
 
 # Tests never reach a real Valkey, except the valkey suite.
@@ -75,7 +77,6 @@ NINJA_DEFAULT_THROTTLE_RATES = {
     "user": "10000/min",
 }
 
-MEDIA_URL = "http://media.testserver/"
 # Any test request that runs an N+1 query fails.
 # See docs/development.md#n-plus-one.
 INSTALLED_APPS = [*INSTALLED_APPS, "zeal"]
