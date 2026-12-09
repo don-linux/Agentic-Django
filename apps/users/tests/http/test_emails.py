@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from http import HTTPStatus
 from typing import Any
 
@@ -150,6 +151,27 @@ def test_an_smtp_failure_log_leaves_out_the_recipient(
     assert "SMTPRecipientsRefused" in caplog.text
     assert "smtp@example.com" not in caplog.text
     assert all(record.exc_info is None for record in caplog.records)
+
+
+def test_a_certificate_the_system_does_not_trust_does_not_fail_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    client: Client,
+) -> None:
+    # An OSError that is not an SMTPException: a provider whose certificate
+    # nobody vouches for (docs/email.md#how-it-works).
+    def untrusted(_backend: EmailBackend, _messages: object) -> int:
+        msg = "certificate verify failed: self-signed certificate"
+        raise ssl.SSLCertVerificationError(msg)
+
+    monkeypatch.setattr(EmailBackend, "send_messages", untrusted)
+
+    with caplog.at_level(logging.ERROR, logger="apps.users.adapters"):
+        payload = _signup(client)
+
+    assert _pending(payload, "verify_email")
+    assert "SSLCertVerificationError" in caplog.text
+    assert "self-signed" not in caplog.text
 
 
 @pytest.mark.usefixtures("no_confirm_email_limit")

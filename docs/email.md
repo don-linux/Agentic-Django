@@ -14,7 +14,7 @@ Verification is mandatory, so without working email nobody can finish signing up
 
 Failures and addressing:
 
-- Only SMTP and OS transport errors are swallowed; a template error still fails the request. The log line names the template and the error class, with no traceback: never log an email body (it holds the verification or reset code) or the recipient (`SMTPRecipientsRefused` carries it).
+- Only transport errors are swallowed: `smtplib.SMTPException` is an `OSError`, like a refused connection, a timeout or a certificate the system does not trust. A template error still fails the request. The log line names the template and the error class, with no traceback: never log an email body (it holds the verification or reset code) or the recipient (`SMTPRecipientsRefused` carries it).
 - Error emails must never raise while Django is already handling a 500, and with `MAILERS` defined `AdminEmailHandler` no longer passes `fail_silently` on its own, so the `admin-logging` mailer sets it.
 - `DJANGO_ADMINS` is a comma-separated list of addresses, each optionally `"Name" <email>` (no commas in names). In `docker/prod/.env`, quote the whole value for Compose.
 - Every account email shares `DJANGO_DEFAULT_FROM_EMAIL` and the subject prefix `DJANGO_EMAIL_SUBJECT_PREFIX`. allauth's prefix must be set, because without `django.contrib.sites` it has no site name to fall back to.

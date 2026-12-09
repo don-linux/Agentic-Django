@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import smtplib
 import typing
 from typing import override
 
@@ -30,6 +29,16 @@ logger = logging.getLogger(__name__)
 _PHONE_DISABLED = (
     "Phone numbers are not enabled in this template; see docs/auth/phone.md."
 )
+
+
+def _log_send_failure(template_prefix: str, error: OSError) -> None:
+    """
+    Log the error class only, never the traceback or the message.
+
+    The traceback of SMTPRecipientsRefused holds the address, and the body of the
+    email holds the code.
+    """
+    logger.error("Could not send %s email: %s", template_prefix, type(error).__name__)
 
 
 class AccountAdapter(DefaultAccountAdapter):
@@ -130,9 +139,9 @@ class AccountAdapter(DefaultAccountAdapter):
         context: dict[str, object],
     ) -> None:
         # A failed send is logged, not raised: the row already exists, so a 500 would
-        # claim the action failed. Only transport errors are caught. The log has the
-        # error class only: the body holds the code, and the traceback of
-        # SMTPRecipientsRefused holds the address. See docs/email.md#how-it-works.
+        # claim the action failed. Only transport errors are caught: smtplib's
+        # SMTPException is an OSError, like a refused connection, a timeout or a
+        # certificate the system does not trust. See docs/email.md#how-it-works.
         context = {
             # Defaults for base_message.txt; a value allauth already put in the
             # context wins. See docs/email.md#how-it-works.
@@ -142,10 +151,8 @@ class AccountAdapter(DefaultAccountAdapter):
         }
         try:
             super().send_mail(template_prefix, email, context)
-        except (smtplib.SMTPException, OSError) as error:
-            logger.error(  # noqa: TRY400
-                "Could not send %s email: %s", template_prefix, type(error).__name__
-            )
+        except OSError as error:
+            _log_send_failure(template_prefix, error)
 
 
 class HeadlessUser(typing.Protocol):

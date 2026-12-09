@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
+from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import get_adapter
 from django.test import override_settings
 
@@ -67,3 +68,30 @@ def test_the_adapter_stores_and_finds_no_phone() -> None:
     ):
         with pytest.raises(NotImplementedError, match=r"docs/auth/phone\.md"):
             call()
+
+
+def test_the_email_signature_defaults_give_way_to_what_allauth_put_in_the_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[dict[str, object]] = []
+
+    def capture(
+        _adapter: DefaultAccountAdapter,
+        _template_prefix: str,
+        _email: str,
+        context: dict[str, object],
+    ) -> None:
+        seen.append(context)
+
+    monkeypatch.setattr(DefaultAccountAdapter, "send_mail", capture)
+
+    AccountAdapter().send_mail("account/email/any", "a@example.com", {})
+    AccountAdapter().send_mail(
+        "account/email/any", "a@example.com", {"frontend_url": "https://allauth.test"}
+    )
+
+    defaults, given = seen
+    assert defaults["frontend_url"] == "http://localhost:3000"
+    assert defaults["email_signature_name"] == "Project"
+    assert given["frontend_url"] == "https://allauth.test"
+    assert given["email_signature_name"] == "Project"

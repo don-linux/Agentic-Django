@@ -8,15 +8,13 @@ Send through Celery when the email carries no secret and may wait: notifications
 # apps/users/tasks.py
 from __future__ import annotations
 
-import smtplib
-
 from celery import shared_task
 from django.core.mail import EmailMessage
 
 
 @shared_task(
     name="users.send_rendered_email",
-    autoretry_for=(smtplib.SMTPException, OSError),
+    autoretry_for=(OSError,),
     retry_backoff=True,
     retry_backoff_max=600,
     retry_jitter=True,

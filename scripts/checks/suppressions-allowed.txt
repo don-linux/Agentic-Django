@@ -7,7 +7,6 @@
 # `typing.Any:<file>` row counts the explicit `Any` of a production file. Why
 # each one stays: docs/typing.md#suppressions-that-stay.
 
-1 apps/users/adapters.py
 1 apps/users/management/commands/seed_dev.py
 2 config/settings/local.py
 1 config/settings/production.py
