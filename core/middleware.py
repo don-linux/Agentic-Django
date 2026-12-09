@@ -18,7 +18,6 @@ from typing import ClassVar
 from typing import override
 from weakref import WeakKeyDictionary
 
-from django.conf import settings
 from django.core.exceptions import BadRequest
 from django.core.exceptions import PermissionDenied
 from django.db import Error
@@ -187,17 +186,20 @@ _BODY_HEADERS = frozenset({"content-type", "content-length"})
 API_PREFIXES = ("/api/", "/_allauth/")
 
 
-class ApiDebugErrorMiddleware:
+class ApiJsonErrorMiddleware:
     """
-    Keep JSON error bodies on /api/ and /_allauth/ even when DEBUG=True.
+    Keep JSON error bodies on /api/ and /_allauth/, with DEBUG on or off.
 
     Under DEBUG, Django answers a 400, 404 or 500 with an HTML technical page
     instead of calling the URLconf's handler400/404/500. That is useful for the
     admin, but Bruno and clients against a local server would otherwise see
-    HTML for an unmatched UUID or an unknown API route. On those paths, an HTML
-    400, 403, 404 or 500 is replaced by what core.errors answers: the views
-    config/urls.py names as handler400/403/404/500, called with the exception
-    Django passes them.
+    HTML for an unmatched UUID or an unknown API route. With DEBUG off, allauth
+    answers a body it cannot decode with a bare 400 that has no body at all
+    (HttpResponseBadRequest in allauth.headless.internal.restkit.views). On
+    those paths, a 400, 403, 404 or 500 that is not JSON is replaced by what
+    core.errors answers: the views config/urls.py names as
+    handler400/403/404/500, called with the exception Django passes them. So
+    development and production answer the same body.
     """
 
     _HANDLERS: ClassVar[dict[int, Callable[[HttpRequest], HttpResponse]]] = {
@@ -216,8 +218,6 @@ class ApiDebugErrorMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         response = self.get_response(request)
-        if not settings.DEBUG:
-            return response
         if not request.path_info.startswith(API_PREFIXES):
             return response
         handler = self._HANDLERS.get(response.status_code)

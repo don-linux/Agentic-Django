@@ -4,7 +4,7 @@ Ninja's default exception handler answers a text/plain 500 with DEBUG on and
 re-raises with it off (ninja/errors.py, _default_exception). The API re-raises
 always (core.api.exceptions), so Django answers either way: a
 SuspiciousOperation is 400, anything else 500, both in JSON on /api/
-(ApiDebugErrorMiddleware with DEBUG on), and ATOMIC_REQUESTS rolls back.
+(ApiJsonErrorMiddleware with DEBUG on), and ATOMIC_REQUESTS rolls back.
 """
 
 from __future__ import annotations

@@ -22,7 +22,7 @@ from django.utils.module_loading import import_string
 
 from config import urls as project_urls
 from core import errors
-from core.middleware import ApiDebugErrorMiddleware
+from core.middleware import ApiJsonErrorMiddleware
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -170,7 +170,7 @@ def test_debug_technical_404_outside_the_api_stays_html(client: Client) -> None:
 def test_debug_html_errors_on_the_api_become_json(
     rf: RequestFactory, status: HTTPStatus, code: str
 ) -> None:
-    middleware = ApiDebugErrorMiddleware(
+    middleware = ApiJsonErrorMiddleware(
         lambda _request: HttpResponse("<html>debug</html>", status=status)
     )
 
@@ -193,7 +193,7 @@ def test_debug_middleware_leaves_json_and_non_debug_responses_alone(
     original = HttpResponse(
         body, status=HTTPStatus.NOT_FOUND, content_type=content_type
     )
-    middleware = ApiDebugErrorMiddleware(lambda _request: original)
+    middleware = ApiJsonErrorMiddleware(lambda _request: original)
 
     with override_settings(DEBUG=debug):
         assert middleware(rf.get("/api/v1/users/")) is original
@@ -216,3 +216,19 @@ def test_debug_json_errors_keep_the_cors_and_frame_headers(
         == "https://frontend.example.com"
     )
     assert response.headers["X-Frame-Options"] == "DENY"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("debug", [False, True])
+def test_a_body_allauth_cannot_decode_is_the_json_bad_request(
+    settings: Settings, *, debug: bool
+) -> None:
+    settings.DEBUG = debug
+
+    response = Client().post(
+        "/_allauth/app/v1/auth/login", "{not json", content_type="application/json"
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.headers["Content-Type"] == "application/json"
+    assert response.json() == {"code": "bad_request", "detail": "Bad Request"}

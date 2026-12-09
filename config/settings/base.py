@@ -361,11 +361,12 @@ MIDDLEWARE = [
     "core.access_denied.AccessDeniedMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
-    # Outside CorsMiddleware and ApiDebugErrorMiddleware, so the responses they
-    # build under /api/ (a CORS preflight, a DEBUG error as JSON) get it too.
+    # Outside CorsMiddleware and ApiJsonErrorMiddleware, so the responses they
+    # build under /api/ (a CORS preflight, an error made JSON) get it too.
     "core.middleware.ApiNoStoreMiddleware",
-    # After the response exists: rewrite HTML technical errors on the API when DEBUG.
-    "core.middleware.ApiDebugErrorMiddleware",
+    # After the response exists: a non-JSON error on the API (a DEBUG page, allauth's
+    # bodiless 400) becomes the JSON error body.
+    "core.middleware.ApiJsonErrorMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
