@@ -12,6 +12,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 
 from apps.users.managers import UserManager
+from apps.users.signals import credentials_user_id
+from apps.users.signals import log_security_event
 
 if typing.TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -37,6 +39,20 @@ class AccountAdapter(DefaultAccountAdapter):
         # reset. A password login does not call this: allauth's backend only
         # lowercases the address it looks up.
         return UserManager.normalize_email(super().clean_email(email))
+
+    @override
+    def pre_authenticate(self, request: HttpRequest, **credentials: object) -> None:
+        # allauth refuses a rate-limited login here, before any backend runs, so
+        # Django's user_login_failed never fires for it: the refusal is logged
+        # here (docs/security.md#security-events).
+        try:
+            super().pre_authenticate(request, **credentials)
+        except ValidationError:
+            log_security_event(
+                "login_rate_limited",
+                user_id=credentials_user_id(credentials),
+            )
+            raise
 
     # Phone support is off: the template stores no phone numbers. Refusing the
     # number in the form makes POST /account/phone a 400; every other phone

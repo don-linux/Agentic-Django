@@ -82,7 +82,7 @@ Never read `os.environ` in a settings module: `scripts/checks/env_reference.py` 
 
 `DJANGO_LOG_FORMAT` picks `json` (one object per line) or `text`. Celery must not take over logging (`CELERY_WORKER_HIJACK_ROOT_LOGGER = False`), and both the `celery` and the `celery.task` loggers need the handler, or task log lines are lost. The JSON formatter drops Celery's `data` attribute, which would attach task arguments to Celery's own log lines; the line already carries `task_id` and `task_name`.
 
-Request ids and `APP_RELEASE` in log lines: [ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment). Printing SQL: [development.md#sql-log](development.md#sql-log). What error reports hide: [security.md#exception-reports](security.md#exception-reports).
+Request ids and `APP_RELEASE` in log lines: [ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment). Printing SQL: [development.md#sql-log](development.md#sql-log). What error reports hide: [security.md#exception-reports](security.md#exception-reports). Account security events: [security.md#security-events](security.md#security-events).
 
 ## Templates
 
