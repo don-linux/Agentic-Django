@@ -24,8 +24,8 @@ COPY pyproject.toml uv.lock ./
 # See docs/files.md#s3-compatible-storage-optional.
 ARG UV_EXTRAS=""
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-project \
-        $(for extra in $UV_EXTRAS; do printf -- '--extra %s ' "$extra"; done)
+    set -- && for extra in $UV_EXTRAS; do set -- "$@" --extra "$extra"; done \
+    && uv sync --locked --no-dev --no-install-project "$@"
 
 
 # The image that runs. CI builds this stage without its layer cache, so the
@@ -95,7 +95,8 @@ LABEL org.opencontainers.image.revision="${APP_RELEASE}" \
       org.opencontainers.image.title="${APP_NAME}" \
       org.opencontainers.image.source="${APP_SOURCE_URL}"
 
-USER django
+# Numeric, so Kubernetes' runAsNonRoot can check it without reading /etc/passwd.
+USER ${USER_UID}:${USER_GID}
 
 EXPOSE 8000
 
