@@ -83,8 +83,11 @@ def test_update_me_budget(user_client: Client, django_assert_num_queries) -> Non
 def test_login_budget(
     budget_user: User, django_assert_max_num_queries, client: Client
 ) -> None:
-    # An upper bound: allauth internals may change across patch releases (13 today).
-    with django_assert_max_num_queries(14):
+    # An upper bound: allauth internals may change across patch releases (21
+    # today). 8 of them are allauth.usersessions recording the new session: the
+    # user's other rows, an UPDATE that finds none, then get_or_create's INSERT
+    # inside its savepoints (docs/security.md#session-list).
+    with django_assert_max_num_queries(22):
         client.post(
             LOGIN_URL,
             {"email": budget_user.email, "password": PASSWORD},
@@ -107,6 +110,8 @@ def test_admin_changelist_query_count_does_not_grow_with_users(
     assert_constant_queries: ConstantQueriesCheck,
 ) -> None:
     url = reverse("admin:users_user_changelist")
+    # The first view records the admin's session (SessionRecordMiddleware).
+    admin_client.get(url)
     assert_constant_queries(
         lambda: admin_client.get(url),
         lambda: UserFactory.create_batch(5),

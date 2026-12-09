@@ -5,6 +5,7 @@ from unittest import mock
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
+from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Group
@@ -62,9 +63,13 @@ def test_anonymize_removes_addresses_and_authenticators() -> None:
 
 def test_anonymize_signs_the_user_out_and_frees_the_email() -> None:
     user = _verified_user()
+    # What a login leaves behind (docs/security.md#session-list).
     store = SessionStore()
     store["_auth_user_id"] = str(user.pk)
     store.create()
+    UserSession.objects.create(
+        user=user, session_key=store.session_key, ip="127.0.0.1", user_agent="test"
+    )
 
     user_anonymize(user=user)
 

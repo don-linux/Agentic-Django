@@ -127,7 +127,7 @@ Each names the IP address and time of the change and tells the owner to reset th
 
 ## Concurrent sessions
 
-A user may be signed in on any number of devices. Logout ends only the session it is sent with; a password change ends all the others. Every login is a security event by account ([../security.md#security-events](../security.md#security-events)). The template does not list sessions to the user: allauth's `allauth.usersessions` app does (`GET` and `DELETE /_allauth/app/v1/auth/sessions`), with a table and routes the template does not install.
+A user may be signed in on any number of devices. Logout ends only the session it is sent with; a password change ends all the others. Every login is a security event by account ([../security.md#security-events](../security.md#security-events)). A user lists their sessions, with the IP address and user agent of each login, and ends any of them: `GET` and `DELETE /_allauth/app/v1/auth/sessions` from `allauth.usersessions` ([../security.md#session-list](../security.md#session-list)). Ending one asks for no reauthentication, so a stolen token can end the owner's other sessions; it cannot keep the owner out, who logs in again and changes the password.
 
 ## CSRF
 
@@ -138,7 +138,7 @@ CSRF needs a credential the browser sends on its own: a cookie. The app client u
 - **Sessions of up to two weeks.** A stolen token that keeps being used works until logout, a password change or 14 days after the login. For data worth more than that, lower `SESSION_COOKIE_AGE` and `SESSION_ABSOLUTE_AGE` ([../security.md#session-lifetime](../security.md#session-lifetime)) and let the app log in again, or add MFA.
 - **Client storage is the client's.** The server cannot see where a token is kept; follow [Session tokens](#session-tokens).
 - **Session keys in clear in the stores (T24).** Django stores the key, not a hash of it. Anyone who reads PostgreSQL, Valkey or a backup of either can use every live session. Keep both off the network, require the Valkey password, encrypt backups.
-- **No session list (T18).** A user who suspects a stolen token changes the password, or asks staff to run "Sign out selected users" in the admin, which ends every session of the account and keeps it active ([../security.md#session-lifetime](../security.md#session-lifetime)). Install `allauth.usersessions` to let users see and end sessions one by one.
+- **Ending a session needs no reauthentication (T18).** A user who suspects a stolen token sees it in the session list and ends it, or changes the password, or asks staff to run "Sign out selected users" ([../security.md#session-list](../security.md#session-list)). allauth does not ask for the password again before ending a session, so the thief can end the owner's other sessions too.
 - **Pending reset codes (T14).** A reset does not cancel a code requested in another session; it expires within 3 minutes and only helps someone who already reads the mailbox.
 - **Mailbox takeover is account takeover.** Codes and notifications go to the address; MFA is the only defense against a stolen mailbox.
 - **Email volume (T9).** About 30 emails an hour can reach one address; alert on bounces and complaints ([../email.md#bounces-and-complaints](../email.md#bounces-and-complaints)).

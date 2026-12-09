@@ -93,6 +93,19 @@ To end a user's sessions without deactivating the account, a staff member with `
 
 Why these values: a phone app should not ask for the password every day, while a stolen token must stop working on its own. Two weeks is Django's default cookie age, so no session lives longer than it did before the limits; a week without use is enough to say a device was put away. Both are within NIST SP 800-63B-4 for a password alone (AAL1: reauthenticate at least every 30 days, no inactivity limit). With MFA on, NIST's AAL2 asks for 24 hours overall and 1 hour of inactivity ([NIST: reauthentication](https://pages.nist.gov/800-63-4/sp800-63b/aal/)), and shorter limits suit an app that handles money or health data; change both settings in `config/settings/base.py`. The other ways a session ends: logout, a password change or reset (every session of the account), deactivation ([user-deletion/](user-deletion/README.md)), and rotating `SECRET_KEY` without a fallback (every session of every account).
 
+### Session list
+
+`allauth.usersessions` keeps one row per signed-in session, with the user, the IP address and the user agent of the login ([allauth: user sessions](https://docs.allauth.org/en/latest/usersessions/index.html)):
+
+- **A user lists and ends their own sessions:** `GET /_allauth/app/v1/auth/sessions`, and `DELETE` with the ids of the sessions to end. allauth asks for no reauthentication before ending one, which ASVS 7.5.2 wants ([asvs.md](asvs.md#decisions-and-deviations)).
+- **Signing a user out reads only that user's sessions.** `user_deactivate`, `user_sign_out` and `user_reactivate` end each session the rows name through allauth's adapter and the session engine, which drops the cached copy too. They used to decode every unexpired session of every user: 2.6 s for one sign-out with 50,000 sessions.
+- **Every session has its row.** allauth records each login it performs, which covers every app token. The admin logs in through Django, and Django gives a session a new key when its user changes the password there, so `core.sessions.SessionRecordMiddleware` records a signed-in cookie session once per key, from the response of the request that made it.
+- **No write per request.** `USERSESSIONS_TRACK_ACTIVITY` keeps allauth's default, off: it would update the row on every authenticated request. The IP address and user agent shown are those of the login, and "last seen" is the login time; when the session was really last used is in the session itself ([Session lifetime](#session-lifetime)).
+- **Rows of ended sessions** are removed when the list is read, at the user's next login, and daily by `clear_usersessions` ([NEXT-STEPS.md#expired-sessions](NEXT-STEPS.md#expired-sessions)).
+- The template does not add `django.contrib.humanize`, which allauth's install guide lists: only allauth's HTML pages use it, and `HEADLESS_ONLY` serves none.
+
+The IP address and user agent are personal data, kept while the session lives ([asvs.md#data-classification](asvs.md#data-classification)); anonymizing a user ends their sessions and deletes the rows.
+
 ## Error tracking
 
 Sentry is off unless `SENTRY_DSN` is set (`config/settings/production.py` calls `core.sentry.init_sentry`). When it is on:

@@ -9,8 +9,8 @@ The template audited against the [OWASP Application Security Verification Standa
 | Met | 127 | The template ships the control, with its test or its doc. |
 | Fixed | 13 | The audit found a gap and fixed it in code, with a test; the commit is named. |
 | Deployer | 17 | The control belongs to the host or the operator (TLS, proxy, logs, secrets store, egress); this page says what to do. |
-| Deviation | 2 | The requirement is not fully met and the cause is upstream (allauth); the risk and the pin are stated. |
-| Decision | 2 | A product choice the template does not make for you. |
+| Deviation | 3 | The requirement is not fully met and the cause is upstream (allauth); the risk and the pin are stated. |
+| Decision | 1 | A product choice the template does not make for you. |
 | N/A | 92 | The feature does not exist in the template (no uploads, no OAuth, no WebRTC), or it is off by default. |
 | **Total** | **253** | L1: 70, L2: 183 |
 
@@ -26,7 +26,7 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 | V4 API and Web Service | 1 | 2 | 1 | 0 | 0 | 6 |
 | V5 File Handling | 0 | 0 | 0 | 0 | 0 | 9 |
 | V6 Authentication | 21 | 3 | 1 | 1 | 1 | 8 |
-| V7 Session Management | 8 | 4 | 0 | 1 | 1 | 4 |
+| V7 Session Management | 8 | 4 | 0 | 2 | 0 | 4 |
 | V8 Authorization | 6 | 0 | 0 | 0 | 0 | 1 |
 | V9 Self-contained Tokens | 0 | 0 | 0 | 0 | 0 | 7 |
 | V10 OAuth and OIDC | 0 | 0 | 0 | 0 | 0 | 29 |
@@ -57,7 +57,7 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 - **V6.2.8, password whitespace (deviation).** allauth trims spaces around passwords. Nothing breaks, since signup and login trim alike, but a password's edge spaces do not count. Upstream change needed; the test in `apps/users/tests/http/test_password_whitespace.py` fails when it happens.
 - **V7.2.4, token on reauthentication (deviation).** allauth keeps the token on reauthentication.
 - **V6.3.3, multi-factor (decision).** Off by default; [auth/mfa.md](auth/mfa.md) turns it on. An L2 deployment that must offer a second factor should.
-- **V7.5.2, own sessions list (decision).** Needs `allauth.usersessions` (a migration, IP and user agent stored). Not added.
+- **V7.5.2, own sessions list (deviation).** `allauth.usersessions` lists and ends sessions ([security.md#session-list](security.md#session-list)), but allauth asks for no reauthentication before ending one. Upstream change needed; the headless view has no public hook for it.
 - **V3.4.1, HSTS.** The default ramp starts at 60 s on purpose; the deployer raises it ([security.md#hsts](security.md#hsts)).
 - **SMTP without TLS.** Django's SMTP backend verifies when TLS is on; plain SMTP is still allowed (the Compose smoke test uses Mailpit without TLS). A deployment that sends mail off the host should refuse it.
 
@@ -360,7 +360,7 @@ Level in the second column; the requirement text is in the [official list](https
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
 | V7.5.1 | L2 | Met | Changing email needs a fresh reauthentication; changing the password needs the current one. `apps/users/tests/http/test_reauthentication.py`. |
-| V7.5.2 | L2 | Decision | Users cannot list or end their own sessions: allauth's `usersessions` is not installed (a migration, and it stores IP and user agent). A user can sign out everywhere by changing the password. |
+| V7.5.2 | L2 | Deviation | `allauth.usersessions`: `GET` and `DELETE /_allauth/app/v1/auth/sessions` list and end the user's own sessions (`apps/users/tests/http/test_session_list.py`). allauth ends a session without asking for reauthentication; the requirement asks for it. |
 
 ### V7.6 Federated Re-authentication
 
@@ -791,12 +791,13 @@ Nothing else is contacted: the backend makes no outbound HTTP call.
 | --- | --- | --- |
 | Password | Secret | Never stored or logged; Argon2id hash; not in any response. |
 | Session token, emailed codes | Secret | Server-side session; header or body only; never logged; short lived. |
+| IP address and user agent of a login | Personal | `allauth.usersessions` row, shown to the user and to staff; deleted when the session ends or is anonymized ([security.md#session-list](security.md#session-list)). |
 | Email address | Personal | In the database and in mail; in logs never (accounts are logged by UUID); erasable by [anonymizing](user-deletion/anonymize.md). |
 | Name | Personal | Same as email. |
 | Public id, `date_joined`, `last_login` | Internal | Logged by UUID only. |
 | Staff flags and permissions | Internal | Admin only, superusers write. |
 
-Retention: a user row is kept until anonymized or deleted by an operator ([user-deletion/](user-deletion/README.md)); sessions are deleted when they end, and `clearsessions` removes expired rows ([NEXT-STEPS.md](NEXT-STEPS.md#expired-sessions)); logs follow the log pipeline's retention. Backups hold the same classes, need the same access control, and are deleted after 30 days ([NEXT-STEPS.md](NEXT-STEPS.md#backups)). A project adding sensitive data adds its row here and uses [encrypted fields](cookbook/encrypted-fields.md).
+Retention: a user row is kept until anonymized or deleted by an operator ([user-deletion/](user-deletion/README.md)); sessions and their `allauth.usersessions` rows are deleted when they end, and `clearsessions` and `clear_usersessions` remove expired ones ([NEXT-STEPS.md](NEXT-STEPS.md#expired-sessions)); logs follow the log pipeline's retention. Backups hold the same classes, need the same access control, and are deleted after 30 days ([NEXT-STEPS.md](NEXT-STEPS.md#backups)). A project adding sensitive data adds its row here and uses [encrypted fields](cookbook/encrypted-fields.md).
 
 ### Remediation timeframes
 
@@ -826,7 +827,7 @@ How findings reach the team:
 | --- | --- | --- |
 | Login, signup, change and reset password | Argon2id uses 100 MiB per hash by default | Password length cap, rate limits, `workers × threads` sizing and container memory limit ([deploy.md#capacity](deploy.md#capacity)). |
 | Lists | `COUNT(*)` and `OFFSET` | `page` capped at `MAX_PAGE`, `page_size` capped, throttles. |
-| Deactivating a user | Decodes every unexpired session | Operator action, in one transaction ([security.md#valkey-outages](security.md#valkey-outages)). |
+| Deactivating a user | Ends each of the user's sessions, found by their `allauth.usersessions` rows | Operator action, in one transaction ([security.md#valkey-outages](security.md#valkey-outages)). |
 | Admin search | Table scans | Prefix lookups only, no total count. |
 | Background tasks | CPU and memory | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT`, `max_memory_per_child` ([tasks.md](tasks.md)). |
 | Any request | A slow client or query | Gunicorn timeout (30 s), request line and header limits, PostgreSQL statement and idle-in-transaction timeouts, nginx `limit_req`. |

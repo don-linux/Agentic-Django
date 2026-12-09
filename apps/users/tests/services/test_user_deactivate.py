@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
+from allauth.usersessions.models import UserSession
 from django.contrib.sessions.backends.cached_db import KEY_PREFIX as SESSION_PREFIX
 from django.contrib.sessions.backends.cached_db import SessionStore
 from django.contrib.sessions.models import Session
@@ -37,11 +38,15 @@ DEAD_VALKEY = {
 
 
 def _session_for(user: User) -> str:
-    # What a login leaves behind: a session that names the user.
+    # What a login leaves behind: a session that names the user, and allauth's
+    # UserSession row for it (docs/security.md#session-list).
     store = SessionStore()
     store["_auth_user_id"] = str(user.pk)
     store.create()
     assert store.session_key is not None
+    UserSession.objects.create(
+        user=user, session_key=store.session_key, ip="127.0.0.1", user_agent="test"
+    )
     return store.session_key
 
 
@@ -139,10 +144,8 @@ def test_reactivate_rolls_back_when_full_clean_fails(user: User) -> None:
 def test_reactivate_drops_sessions_left_while_inactive(user: User) -> None:
     user_deactivate(user=user)
     # A login that raced with the deactivation and kept its session.
-    store = SessionStore()
-    store["_auth_user_id"] = str(user.pk)
-    store.create()
+    key = _session_for(user)
 
     user_reactivate(user=user)
 
-    assert not Session.objects.filter(session_key=store.session_key).exists()
+    assert not _signed_in(key)

@@ -31,7 +31,7 @@ The checklist after you copy this template, in order: personalize it, work on it
 2. **Put the TLS proxy in front** of `127.0.0.1:8000` ([Nginx](#nginx)).
 3. **Prove that email goes out** with `sendtestemail` ([deploy.md#env](deploy.md#env), [email.md#checklist](email.md#checklist)).
 4. **Ramp HSTS** once HTTPS works on every page ([security.md#hsts](security.md#hsts)).
-5. **Schedule `clearsessions` and the database dumps** ([Expired sessions](#expired-sessions), [Backups](#backups)).
+5. **Schedule `clearsessions`, `clear_usersessions` and the database dumps** ([Expired sessions](#expired-sessions), [Backups](#backups)).
 6. **Watch slow queries** on real data ([Slow queries](#slow-queries)).
 7. **With more than one django replica**, migrate once per deploy ([deploy.md#migrate](deploy.md#migrate)).
 
@@ -322,6 +322,12 @@ Every app login (`X-Session-Token`) is a row in `django_session`, and Django nev
 
 ```text
 15 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django python manage.py clearsessions
+```
+
+Remove the session list's rows of those sessions right after ([security.md#session-list](security.md#session-list)):
+
+```text
+30 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django python manage.py clear_usersessions
 ```
 
 `<path-to-checkout>` is the folder that holds this repository on the server. `clearsessions` only deletes rows whose `expire_date` has passed, so it is safe to run while the site is up. No scheduler container is needed; Celery beat is an optional compose profile ([tasks.md](tasks.md#periodic-tasks-beat)). The copy of a session in Valkey expires by itself.

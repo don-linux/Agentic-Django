@@ -14,6 +14,7 @@ from typing import TypedDict
 from typing import Unpack
 from typing import override
 
+from allauth.usersessions.models import UserSession
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from django.db import router
@@ -30,6 +31,11 @@ if TYPE_CHECKING:
     from django.core.management.base import CommandParser
 
     from apps.users.managers import UserQuerySet
+
+
+# The sign-out deletes these rows before the user goes, so they are listed in
+# the preview but never compared: a login since then changes them, not the data.
+SESSIONS = UserSession._meta.label
 
 
 class Options(TypedDict):
@@ -98,11 +104,15 @@ class Command(BaseCommand):
             # Rows other admins wrote about the user survive the delete.
             user_scrub_admin_history(user=user, label=anonymized_email(user=user))
             _, deleted = users.hard_delete()
-            if deleted != preview:
+            if _without_sessions(deleted) != _without_sessions(preview):
                 # The operator confirmed the preview, not these rows.
                 msg = "The rows to delete changed after the preview; nothing deleted."
                 raise CommandError(msg)
         self.stdout.write(self.style.SUCCESS(f"Deleted user {user.public_id}."))
+
+
+def _without_sessions(counts: dict[str, int]) -> dict[str, int]:
+    return {label: count for label, count in counts.items() if label != SESSIONS}
 
 
 def _rehearse(users: UserQuerySet, *, using: str) -> dict[str, int]:

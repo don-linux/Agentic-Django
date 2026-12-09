@@ -13,8 +13,10 @@ from http import HTTPStatus
 import pytest
 from allauth.account.signals import password_set
 from axes.signals import user_locked_out
+from django.contrib.sessions.backends.cached_db import SessionStore
 from django.core import mail
 from django.test import Client
+from django.test import RequestFactory
 from django.urls import reverse
 
 from apps.users.models import User
@@ -189,8 +191,13 @@ def test_a_password_set_is_logged(events: pytest.LogCaptureFixture) -> None:
     # one. The template cannot reach it until OAuth or MFA is on
     # (docs/email.md#templates), so the test sends allauth's signal itself.
     user = verified_user("passwordless@example.com")
+    # allauth sends it from a signed-in request; allauth.usersessions records
+    # that request's session.
+    request = RequestFactory().post("/")
+    request.user = user
+    request.session = SessionStore()
 
-    password_set.send(sender=User, request=None, user=user)
+    password_set.send(sender=User, request=request, user=user)
 
     assert _security(events) == [("INFO", "password_set", str(user.public_id))]
 

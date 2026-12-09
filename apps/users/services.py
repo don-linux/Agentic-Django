@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING
 
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
-from django.conf import settings
+from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
+from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.db.models import Q
-from django.db.models.functions import Now
 
 if TYPE_CHECKING:
     from apps.users.models import User
@@ -180,19 +178,12 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
 
 def _delete_sessions(*, user: User) -> None:
     """
-    Delete the user's unexpired sessions (X-Session-Token too), in the DB and cache.
+    End the user's sessions (X-Session-Token too), in the DB and cache.
 
-    Each one is decoded and deleted through the session engine: a queryset delete
-    would leave the cached_db copy, and the token would keep working. Inside the
-    caller's transaction, so a Valkey outage rolls the sign-out back.
-    See docs/security.md#valkey-outages.
+    allauth's UserSession rows name each session of the user, so no other
+    user's session is read. allauth's adapter ends each one through the session
+    engine: a queryset delete would leave the cached_db copy, and the token
+    would keep working. Inside the caller's transaction, so a Valkey outage
+    rolls the sign-out back. See docs/security.md#session-list.
     """
-    user_id = str(user.pk)
-    session_keys = [
-        session.session_key
-        for session in Session.objects.filter(expire_date__gt=Now()).iterator()
-        if session.get_decoded().get("_auth_user_id") == user_id
-    ]
-    session_store = import_module(settings.SESSION_ENGINE).SessionStore
-    for session_key in session_keys:
-        session_store(session_key=session_key).delete()
+    get_usersessions_adapter().end_sessions(UserSession.objects.filter(user=user))

@@ -202,6 +202,7 @@ for method, path in (
     ("post", "/_allauth/app/v1/account/password/change"),
     ("post", "/_allauth/app/v1/tokens/refresh"),
     ("delete", "/_allauth/app/v1/account/email"),
+    ("delete", "/_allauth/app/v1/auth/sessions"),
 ):
     spec["paths"].get(path, {}).pop(method, None)
 json.dump(spec, open(sys.argv[1], "w"))

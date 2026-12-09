@@ -314,6 +314,10 @@ THIRD_PARTY_APPS = [
     "allauth.account",
     "allauth.headless",
     "allauth.mfa",
+    # One row per signed-in session, by user: a user lists and ends their own
+    # sessions, and signing a user out reads only their rows.
+    # See docs/security.md#session-list.
+    "allauth.usersessions",
     "corsheaders",
     "ninja",
     "axes",
@@ -387,6 +391,8 @@ MIDDLEWARE = [
     "core.middleware.ApiCommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Records a signed-in cookie session (the admin's) once per session key.
+    "core.sessions.SessionRecordMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",

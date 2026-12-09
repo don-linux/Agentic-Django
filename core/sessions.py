@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from typing import override
 
 from allauth.headless.tokens.strategies.sessions import SessionTokenStrategy
+from allauth.usersessions.models import UserSession
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY
 
@@ -34,6 +35,8 @@ SEEN_AT = "_session_seen_at"
 # write an hour per active session instead of one per request. A session ends
 # up to this long before SESSION_COOKIE_AGE has passed since its last request.
 SEEN_RESOLUTION = 3600
+# The session key whose UserSession row this session already has.
+RECORDED_AS = "_session_recorded_as"
 
 
 def start_clock(session: SessionBase) -> None:
@@ -110,3 +113,33 @@ class SessionLifetimeMiddleware:
         if not keep_alive(request.session):
             request.session.flush()
         return self.get_response(request)
+
+
+class SessionRecordMiddleware:
+    """
+    Give a signed-in cookie session (the admin's) its allauth UserSession row.
+
+    allauth records a session when allauth logs the user in, which covers every
+    app token. The admin logs in through Django, and Django gives a session a
+    new key when its user changes the password there, so neither has a row
+    then. This middleware records the session once per key, after the view, so
+    the login request itself is recorded: no query on any other request, where
+    USERSESSIONS_TRACK_ACTIVITY would write one per request.
+    See docs/security.md#session-list.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        response = self.get_response(request)
+        session = request.session
+        user = request.user
+        if (
+            user.is_authenticated
+            and session.session_key
+            and session.get(RECORDED_AS) != session.session_key
+        ):
+            UserSession.objects.create_from_request(request, user=user, session=session)
+            session[RECORDED_AS] = session.session_key
+        return response
