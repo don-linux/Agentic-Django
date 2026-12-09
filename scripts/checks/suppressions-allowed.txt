@@ -27,6 +27,6 @@
 1 pyproject.toml[core/tests/ninja/test_validation_shape.py]
 1 pyproject.toml[core/tests/ninja/test_valkey_integration.py]
 1 pyproject.toml[core/tests/test_openapi_conformance.py]
-2 pyproject.toml[lint.ignore]
+1 pyproject.toml[lint.ignore]
 1 typing.Any:core/api/negotiation.py
 1 typing.Any:core/api/parsers.py

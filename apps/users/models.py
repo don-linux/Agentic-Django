@@ -85,7 +85,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     EMAIL_FIELD = "email"
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS: ClassVar[list[str]] = []
 
     objects: ClassVar[UserManager] = UserManager()
 
@@ -94,13 +94,13 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta(AbstractBaseUser.Meta, PermissionsMixin.Meta):
         verbose_name = "user"
         verbose_name_plural = "users"
-        constraints = [
+        constraints: ClassVar = [
             UniqueConstraint(Lower("email"), name="users_user_email_ci_uniq"),
         ]
         # The admin's prefix search (search_fields "^email", "^name") is an
         # istartswith: UPPER(column) LIKE 'TERM%', which only an index on
         # UPPER(column) with text_pattern_ops can serve (docs/ARCHITECTURE.md#indexes).
-        indexes = [
+        indexes: ClassVar = [
             Index(
                 OpClass(Upper("email"), name="text_pattern_ops"),
                 name="users_user_email_upper_idx",

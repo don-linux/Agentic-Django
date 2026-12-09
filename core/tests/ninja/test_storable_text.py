@@ -18,6 +18,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from ninja import Router
 from ninja.testing import TestClient
+from pydantic import Field
 from pydantic_core import PydanticCustomError
 from pydantic_core import PydanticKnownError
 
@@ -39,8 +40,8 @@ class _Child(InputSchema):
 
 class _Text(InputSchema):
     note: str = ""
-    tags: list[str] = []
-    labels: dict[str, str] = {}
+    tags: list[str] = Field(default_factory=list)
+    labels: dict[str, str] = Field(default_factory=dict)
     child: _Child | None = None
 
 

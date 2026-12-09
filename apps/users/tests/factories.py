@@ -57,5 +57,5 @@ class UserFactory(DjangoModelFactory[User]):
 
     class Meta:
         model = User
-        django_get_or_create = ["email"]
+        django_get_or_create = ("email",)
         skip_postgeneration_save = True

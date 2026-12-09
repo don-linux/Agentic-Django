@@ -80,15 +80,15 @@ class UserAdmin(auth_admin.UserAdmin):
         ),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
-    list_display = ["email", "name", "is_active", "is_superuser"]
-    list_filter = ["is_active", "is_staff", "is_superuser"]
+    list_display = ("email", "name", "is_active", "is_superuser")
+    list_filter = ("is_active", "is_staff", "is_superuser")
     # Prefixes, not icontains: a search for "%text%" reads every row of a table
     # that grows. User.Meta.indexes backs both prefixes (docs/ARCHITECTURE.md#indexes).
-    search_fields = ["^email", "^name"]
+    search_fields = ("^email", "^name")
     # No COUNT(*) of the whole table on every changelist page.
     show_full_result_count = False
-    actions = ["deactivate_users", "reactivate_users", "sign_out_users"]
-    ordering = ["id"]
+    actions = ("deactivate_users", "reactivate_users", "sign_out_users")
+    ordering = ("id",)
     add_fieldsets = (
         (
             None,
