@@ -6,8 +6,8 @@ The template audited against the [OWASP Application Security Verification Standa
 
 | Verdict | Count | Meaning |
 | --- | ---: | --- |
-| Met | 126 | The template ships the control, with its test or its doc. |
-| Fixed | 14 | The audit found a gap and fixed it in code, with a test; the commit is named. |
+| Met | 127 | The template ships the control, with its test or its doc. |
+| Fixed | 13 | The audit found a gap and fixed it in code, with a test; the commit is named. |
 | Deployer | 17 | The control belongs to the host or the operator (TLS, proxy, logs, secrets store, egress); this page says what to do. |
 | Deviation | 2 | The requirement is not fully met and the cause is upstream (allauth); the risk and the pin are stated. |
 | Decision | 2 | A product choice the template does not make for you. |
@@ -49,7 +49,6 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 | `399e5e1` | V16.3.2 | Every 403 is a `permission_denied` security event. |
 | `d29d4da` | V4.1.2 | The nginx sample no longer redirects the API from port 80. |
 | `e692059` | V3.4.4, V4.1.1 | `nosniff` and a charset on the health probes and on nginx's own JSON errors. |
-| `1e339c5` | V12.3.2 | SMTP verifies the server certificate; before, STARTTLS and TLS accepted any. |
 | `3856754`, `eec1b77` | V16.3.1 | Wrong verification or reset codes (found by the [threat model](auth/threat-model.md) too) and reauthentications are logged. |
 | `1946cfd` | V7.4.5 | Admin action "Sign out selected users". |
 
@@ -542,7 +541,7 @@ Level in the second column; the requirement text is in the [official list](https
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
 | V12.3.1 | L2 | Deployer | Sentry and the SMTP provider are reached over TLS; between containers on the Compose network PostgreSQL and Valkey are plain by default (`rediss://` is supported and guarded). Use TLS for a managed or remote database. |
-| V12.3.2 | L2 | Covered | Django 6.1's SMTP backend verifies the certificate and host name on TLS (`ssl.create_default_context()`); production accepts only it, and `core/tests/test_mail.py` proves both checks against a real STARTTLS server. A `rediss://` Valkey must set `ssl_cert_reqs=required` (guard). |
+| V12.3.2 | L2 | Met | Django 6.1's SMTP backend verifies the certificate and host name on TLS (`ssl.create_default_context()`); production accepts only it, and `core/tests/test_mail.py` proves both checks against a real STARTTLS server. A `rediss://` Valkey must set `ssl_cert_reqs=required` (guard). |
 | V12.3.3 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
 | V12.3.4 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
 
