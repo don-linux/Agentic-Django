@@ -796,7 +796,7 @@ Nothing else is contacted: the backend makes no outbound HTTP call.
 | Public id, `date_joined`, `last_login` | Internal | Logged by UUID only. |
 | Staff flags and permissions | Internal | Admin only, superusers write. |
 
-Retention: a user row is kept until anonymized or deleted by an operator ([user-deletion/](user-deletion/README.md)); sessions are deleted when they end, and `clearsessions` removes expired rows ([NEXT-STEPS.md](NEXT-STEPS.md#expired-sessions)); logs follow the log pipeline's retention. Backups hold the same classes and need the same access control ([NEXT-STEPS.md](NEXT-STEPS.md#backups)). A project adding sensitive data adds its row here and uses [encrypted fields](cookbook/encrypted-fields.md).
+Retention: a user row is kept until anonymized or deleted by an operator ([user-deletion/](user-deletion/README.md)); sessions are deleted when they end, and `clearsessions` removes expired rows ([NEXT-STEPS.md](NEXT-STEPS.md#expired-sessions)); logs follow the log pipeline's retention. Backups hold the same classes, need the same access control, and are deleted after 30 days ([NEXT-STEPS.md](NEXT-STEPS.md#backups)). A project adding sensitive data adds its row here and uses [encrypted fields](cookbook/encrypted-fields.md).
 
 ### Remediation timeframes
 

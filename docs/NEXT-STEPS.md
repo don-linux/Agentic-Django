@@ -292,7 +292,15 @@ It is one crontab line: cron has no line continuation, and it starts in the home
 - `.tmp`, then `mv`: a dump that fails halfway is never mistaken for a backup.
 - `-Fc`: compressed, and `pg_restore` reads it.
 
-Delete old dumps on a schedule you can state, for example `find /var/backups -name 'project_db-*.dump' -mtime +30 -delete`, and apply it to the copies kept elsewhere. Anonymizing or deleting a user does not reach dumps already taken ([user-deletion/anonymize.md](user-deletion/anonymize.md)): the person's data is gone everywhere once the last dump older than the erasure expires.
+Keep dumps for 30 days, and delete older ones every day, on the server and in every copy kept elsewhere:
+
+```bash
+45 3 * * * find /var/backups -name 'project_db-*.dump' -mtime +29 -delete
+```
+
+`-mtime +29` matches a file 30 or more whole days old, so no dump outlives 30 days. Thirty days is the period the GDPR gives for answering an erasure request ([Article 12(3)](https://gdpr-info.eu/art-12-gdpr/)). Anonymizing or deleting a user does not reach dumps already taken ([user-deletion/anonymize.md](user-deletion/anonymize.md)), so the person's data is gone everywhere once the last older dump expires, within that period. Until then the dump is "beyond use": it is only restored to recover from a loss, never read for anything else ([ICO: erasure and backups](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure/)). A longer period, for example monthly dumps kept for a year, must be stated in the privacy notice. Tell the person how long their data stays in backups when you answer the request.
+
+Keep the public ids of the users you anonymize or delete, with the date. After restoring a dump, run [`anonymize_user`](user-deletion/anonymize.md) again for each one erased after the dump's date: the restore brought their data back.
 
 To restore, stop what writes, replace the database, and start again. The restored database comes back at the schema of the dump, so run the release that took it, or let `migrate` bring it forward:
 
@@ -304,7 +312,7 @@ docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U dja
 docker compose -f docker/prod/compose.yaml up -d
 ```
 
-`--exit-on-error` stops at the first error, so a restore that finishes is complete. Try it now and then on another machine: a backup that was never restored is not known to work.
+`--exit-on-error` stops at the first error, so a restore that finishes is complete. Then anonymize again the users erased after the dump was taken (above). Try a restore now and then on another machine: a backup that was never restored is not known to work.
 
 Valkey needs no backup. Its volume (`{PROJECT_NAME}-prod_valkey_data`) only saves a restart from losing the cached sessions and the task queue; sessions are also in PostgreSQL, and everything else in it is rebuilt or starts again. Losing it loses the tasks that were still queued.
 

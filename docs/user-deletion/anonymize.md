@@ -19,4 +19,4 @@ The command calls `apps.users.services.user_anonymize(user=...)`, which runs in 
 
 The `public_id` and the integer pk stay, so foreign keys and API references remain valid. A project that stores more personal data about users (addresses, uploads, free text, rows in other apps) extends this service to erase it too, in the same transaction, and adds a test for each. A model whose admin history shows personal data joins the rows `user_scrub_admin_history` rewrites.
 
-It does not reach outside the database: application logs, error reports, backups and copies already sent to third parties follow their own retention.
+It does not reach outside the database: application logs, error reports, backups and copies already sent to third parties follow their own retention. Database dumps are kept 30 days, and a restored dump needs the erasures made after it applied again ([NEXT-STEPS.md#backups](../NEXT-STEPS.md#backups)).
