@@ -13,6 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
+from config.settings.env import BaseEnv
+from config.settings.env import LocalEnv
+from config.settings.env import ProductionEnv
+from config.settings.env import TestEnv
+
 if TYPE_CHECKING:
     from collections.abc import Generator
     from collections.abc import Mapping
@@ -45,6 +50,15 @@ _CLEARED_PREFIXES = (
     "VALKEY_",
     "CELERY_",
     "CORS_",
+)
+
+# And every variable a settings module reads, whatever its name (AXES_FAILURE_LIMIT,
+# APP_RELEASE, FRONTEND_URL).
+_SETTINGS_VARIABLES = frozenset().union(
+    *(
+        env_class.model_fields
+        for env_class in (BaseEnv, LocalEnv, TestEnv, ProductionEnv)
+    )
 )
 
 _SETTINGS_PACKAGE = "config.settings"
@@ -131,8 +145,7 @@ def _child_env(env: Mapping[str, str | None] | None) -> dict[str, str]:
     child_env = {
         key: value
         for key, value in os.environ.items()
-        if not key.startswith(_CLEARED_PREFIXES)
-        and key not in {"FRONTEND_URL", "DATABASE_URL"}
+        if not key.startswith(_CLEARED_PREFIXES) and key not in _SETTINGS_VARIABLES
     }
     child_env.update(PRODUCTION_ENV)
     # Local settings read the root .env unless this is empty: the developer's file

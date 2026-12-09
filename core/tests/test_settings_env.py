@@ -14,6 +14,7 @@ from config.settings.env import ProductionEnv
 from config.settings.env import read_env
 from config.settings.env import required
 from core.tests.production_settings import PRODUCTION_ENV
+from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 
 if TYPE_CHECKING:
@@ -273,3 +274,111 @@ def test_the_test_settings_keep_the_template_defaults_the_tests_assert() -> None
     )
 
     assert values == TEMPLATE_DEFAULTS
+
+
+# A value for each variable other than the one load_settings passes or the default.
+# A bool flips and a number adds one; these need a shape of their own.
+OTHER_VALUES = {
+    "APP_RELEASE": "abc1234",
+    "DJANGO_TIME_ZONE": "America/Mexico_City",
+    "DATABASE_URL": "postgres://url-user:url-password@db.tests.invalid:5432/url-db",
+    "POSTGRES_DB": "other",
+    "POSTGRES_USER": "other",
+    "POSTGRES_PASSWORD": "other-tests-only-db-password",
+    "POSTGRES_HOST": "db.tests.invalid",
+    "POSTGRES_PORT": "6543",
+    "VALKEY_URL": "redis://other.tests.invalid:6379",
+    "VALKEY_USERNAME": "cache-user",
+    "VALKEY_PASSWORD": "other-tests-only-valkey-password-" + "k" * 20,
+    "VALKEY_CACHE_DB": "2",
+    "DJANGO_CACHE_KEY_PREFIX": "acme",
+    "CELERY_BROKER_URL": "redis://localhost:6379/5",
+    "DJANGO_MEDIA_ROOT": "/srv/uploads",
+    "DJANGO_MEDIA_URL": "/files/",
+    "DJANGO_ADMINS": "ops@acme.invalid",
+    "DJANGO_DEFAULT_FROM_EMAIL": "Acme <noreply@acme.invalid>",
+    "DJANGO_SERVER_EMAIL": "errors@acme.invalid",
+    "DJANGO_EMAIL_SUBJECT_PREFIX": "[Acme] ",
+    "DJANGO_EMAIL_SIGNATURE_NAME": "Acme",
+    "FRONTEND_URL": "https://other.tests.invalid",
+    "DJANGO_THROTTLE_ANON_RATE": "30/min",
+    "DJANGO_THROTTLE_USER_RATE": "300/min",
+    "CORS_ALLOWED_ORIGINS": "https://other.tests.invalid",
+    "DJANGO_SECRET_KEY": "other-tests-only-secret-" + "k" * 40,
+    "DJANGO_SECRET_KEY_FALLBACKS": "old-tests-only-secret-" + "k" * 40,
+    "DJANGO_ALLOWED_HOSTS": "other.tests.invalid",
+    "DJANGO_CSRF_TRUSTED_ORIGINS": "https://staff.tests.invalid",
+    "DJANGO_STORAGE_BACKEND": "s3",
+    "DJANGO_AWS_STORAGE_BUCKET_NAME": "other-bucket",
+    "DJANGO_AWS_S3_REGION_NAME": "eu-west-1",
+    "DJANGO_AWS_S3_ENDPOINT_URL": "https://s3.tests.invalid",
+    "DJANGO_AWS_S3_CUSTOM_DOMAIN": "cdn.tests.invalid",
+    "DJANGO_MAILER_HOST": "smtp2.tests.invalid",
+    "DJANGO_MAILER_PORT": "2525",
+    "DJANGO_MAILER_USERNAME": "mailer",
+    "DJANGO_MAILER_PASSWORD": "mailer-password",
+    "DJANGO_ADMIN_URL": "other-admin/",
+    "SENTRY_ENVIRONMENT": "staging",
+    "SENTRY_TRACES_SAMPLE_RATE": "0.5",
+    # load_settings turns it on, as PRODUCTION_ENV names remote hosts.
+    "DJANGO_ALLOW_REMOTE_LOCAL": "false",
+}
+# The S3 options only count with the S3 backend; the Sentry ones only with a DSN,
+# and a DSN initializes the SDK for the whole process (core/tests/test_sentry.py).
+S3_VARIABLES = {
+    "DJANGO_AWS_STORAGE_BUCKET_NAME",
+    "DJANGO_AWS_S3_REGION_NAME",
+    "DJANGO_AWS_S3_ENDPOINT_URL",
+    "DJANGO_AWS_S3_CUSTOM_DOMAIN",
+}
+SENTRY_VARIABLES = {"SENTRY_DSN", "SENTRY_ENVIRONMENT", "SENTRY_TRACES_SAMPLE_RATE"}
+ENV_CLASSES: dict[str, type[BaseSettings]] = {
+    "config.settings.base": BaseEnv,
+    "config.settings.local": LocalEnv,
+    "config.settings.production": ProductionEnv,
+}
+
+
+def _other_value(env_class: type[BaseSettings], name: str) -> str:
+    if name in OTHER_VALUES:
+        return OTHER_VALUES[name]
+    field = env_class.model_fields[name]
+    if field.annotation is bool:
+        return str(not field.default).lower()
+    if field.annotation in {int, float}:
+        return str(field.default + 1)
+    if name == "DJANGO_LOG_FORMAT":
+        return "json" if field.default == "text" else "text"
+    msg = f"Give {name} a value in OTHER_VALUES."
+    raise AssertionError(msg)
+
+
+def _outcome(module: str, env: dict[str, str]) -> object:
+    """Every setting `module` ends up with, or the error that refuses `env`."""
+    try:
+        values = load_settings(module, "__dict__", env=env)["__dict__"]
+    except SettingsRefusedError as error:
+        return error.stderr.strip().rsplit("\n", 1)[-1]
+    return {name: value for name, value in values.items() if name.isupper()}
+
+
+@pytest.mark.parametrize(
+    ("module", "name"),
+    [
+        (module, name)
+        for module, env_class in ENV_CLASSES.items()
+        for name in env_class.model_fields
+        if name not in SENTRY_VARIABLES
+    ],
+)
+def test_every_variable_changes_what_its_module_ends_up_with(
+    module: str, name: str
+) -> None:
+    env_class = ENV_CLASSES[module]
+    baseline = {"DJANGO_STORAGE_BACKEND": "s3"} if name in S3_VARIABLES else {}
+    if name in S3_VARIABLES:
+        baseline["DJANGO_AWS_STORAGE_BUCKET_NAME"] = "bucket"
+
+    changed = _outcome(module, {**baseline, name: _other_value(env_class, name)})
+
+    assert changed != _outcome(module, baseline)
