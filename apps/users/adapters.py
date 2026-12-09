@@ -57,6 +57,23 @@ class AccountAdapter(DefaultAccountAdapter):
             raise
 
     @override
+    def authenticate(
+        self, request: HttpRequest, **credentials: object
+    ) -> AbstractBaseUser | None:
+        # allauth returns a deactivated account whose password matches, and its
+        # login then answers 401 instead of the 400 email_password_mismatch of a
+        # wrong password: an oracle for a deactivated account's password, which
+        # OWASP's authentication guidance asks to answer like any failure. None
+        # gives that answer. allauth hands back the failed-login allowance it
+        # took for a match; pre_authenticate takes it again, so the attempt
+        # counts like a wrong password (docs/auth/threat-model.md, T6).
+        user = super().authenticate(request, **credentials)
+        if user is None or user.is_active:
+            return user
+        self.pre_authenticate(request, **credentials)
+        return None
+
+    @override
     def send_account_already_exists_mail(self, email: str) -> None:
         # A signup with an address that has an account creates nothing, so
         # without this it skips the password hash a new account costs and

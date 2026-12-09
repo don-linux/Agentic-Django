@@ -152,19 +152,33 @@ def test_anonymous_get_of_user_detail_is_401(user: User, client: Client) -> None
     assert response.json()["code"] == "not_authenticated"
 
 
-@pytest.mark.django_db
-def test_inactive_user_cannot_log_in_and_reactivate_restores_it() -> None:
+# allauth's default login_failed limit: 5 attempts per 5 minutes per address.
+LOGIN_FAILURES_ALLOWED = 5
 
+
+def _password_login(email: str, password: str) -> dict[str, Any]:
+    response = Client().post(
+        LOGIN_URL,
+        {"email": email, "password": password},
+        content_type="application/json",
+    )
+    return {"status": response.status_code, "body": response.json()}
+
+
+@pytest.mark.django_db
+def test_a_deactivated_account_answers_its_password_like_a_wrong_one() -> None:
+    # OWASP's authentication guidance: one answer whether the password is wrong
+    # or the account is disabled, so the password of a deactivated account
+    # cannot be tested (docs/auth/threat-model.md, T6).
     user = verified_user("deactivated-login@example.com")
     user_deactivate(user=user)
 
-    denied = Client().post(
-        LOGIN_URL,
-        {"email": user.email, "password": PASSWORD},
-        content_type="application/json",
-    )
-    assert denied.status_code == HTTPStatus.UNAUTHORIZED
-    assert denied.json()["meta"]["is_authenticated"] is False
+    right = _password_login(user.email, PASSWORD)
+    wrong = _password_login(user.email, f"{PASSWORD}-wrong")
+
+    assert right == wrong
+    assert right["status"] == HTTPStatus.BAD_REQUEST
+    assert right["body"]["errors"][0]["code"] == "email_password_mismatch"
 
     user_reactivate(user=user)
     allowed = Client().post(
@@ -174,6 +188,21 @@ def test_inactive_user_cannot_log_in_and_reactivate_restores_it() -> None:
     )
     assert allowed.status_code == HTTPStatus.OK
     assert allowed.json()["meta"]["is_authenticated"] is True
+
+
+@pytest.mark.django_db
+def test_a_deactivated_accounts_password_counts_as_a_failed_login() -> None:
+    # allauth hands back the failed-login allowance for a matching password; a
+    # deactivated account's must count like a wrong one, or the attempt the
+    # limit does not count would tell which password matched.
+    user = verified_user("deactivated-limit@example.com")
+    user_deactivate(user=user)
+
+    for _ in range(LOGIN_FAILURES_ALLOWED):
+        _password_login(user.email, PASSWORD)
+    refused = _password_login(user.email, PASSWORD)
+
+    assert refused["body"]["errors"][0]["code"] == "too_many_login_attempts"
 
 
 @pytest.mark.django_db
