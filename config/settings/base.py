@@ -297,6 +297,8 @@ DJANGO_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.admin",
+    # Renders OpClass in index expressions (apps.users.models.User.Meta.indexes).
+    "django.contrib.postgres",
 ]
 THIRD_PARTY_APPS = [
     "allauth",

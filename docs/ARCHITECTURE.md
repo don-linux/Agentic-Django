@@ -68,7 +68,7 @@ Model details that the code relies on:
 - Use `exists()` for existence checks, `bulk_create`/`bulk_update`/`queryset.update()` for batches, and `iterator(chunk_size=2000)` for exports. Use `only()`/`defer()` only to skip wide columns (large text or JSON), and never on fields the output schema reads.
 - `request.user` is already loaded by authentication: do not query it again.
 - `full_clean()` in services also runs the unique and constraint checks (one indexed query each). Keep it as the backstop before the database constraints. A duplicate a client can send is checked first, in the service, and answered with 409 `already_exists` ([api.md#duplicates](api.md#duplicates)). `full_clean()` would answer 400 to a request the schema allows.
-- Admin for tables that can grow: `list_select_related` for FKs in `list_display`, `show_full_result_count = False`, `raw_id_fields` or `autocomplete_fields` for FKs to large tables (the default `<select>` loads every row), and `search_fields` with `=`/`^` prefixes or a trigram index instead of a plain `icontains` on large tables.
+- Admin for tables that can grow: `list_select_related` for FKs in `list_display`, `show_full_result_count = False`, `raw_id_fields` or `autocomplete_fields` for FKs to large tables (the default `<select>` loads every row), and `search_fields` with `=`/`^` prefixes backed by an index ([Indexes](#indexes)) or a trigram index instead of a plain `icontains` on large tables.
 - Every endpoint has a query budget, and every list a constant-query test (AGENTS.md, "Testing"); django-zeal fails N+1 queries in tests.
 
 ### Indexes
@@ -77,7 +77,8 @@ Model details that the code relies on:
 - Composite indexes follow the query: equality filters first, then the ordering columns in the same direction, then `id` as tie-breaker, e.g. `models.Index(fields=["owner", "-created_at", "-id"], name="inventory_item_owner_crt_idx")`. Name indexes `<app>_<model>_<cols>_idx`, abbreviating columns to stay within Django's 30-character limit.
 - `BaseModel` ([cookbook/base-model.md](cookbook/base-model.md)) does not index `created_at`; add an index per model only when a list orders or filters by it.
 - On large tables, add indexes with `AddIndexConcurrently` in a migration with `atomic = False`, so the table is not locked while the index builds.
-- Case-insensitive search on large tables needs a functional (`Lower(...)`) or trigram index; a plain `icontains` is a sequential scan.
+- Case-insensitive search on large tables needs a matching functional or trigram index; a plain `icontains` is a sequential scan. Django compiles `iexact`/`istartswith` (and an admin `^field` search) to `UPPER(column) LIKE 'TERM%'`, so a prefix search needs `models.Index(OpClass(Upper("column"), name="text_pattern_ops"), name=...)`: a plain or `Lower(...)` index on the column does not serve it. `core/tests/test_admin_search_indexes.py` checks every admin search against PostgreSQL's plan.
+- A `CREATE INDEX CONCURRENTLY` that fails (a lock timeout, a cancelled deploy) leaves an `INVALID` index behind and the rerun fails on its name: drop it (`DROP INDEX CONCURRENTLY <name>`) and migrate again.
 
 ## Caching
 
