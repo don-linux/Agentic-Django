@@ -11,6 +11,7 @@ import django
 # The modules that need Django import it at module level: set up first.
 CHECKS = (
     "artifacts",
+    "cache_clear",
     "suppressions",
     "removed_support",
     "public_apis",
