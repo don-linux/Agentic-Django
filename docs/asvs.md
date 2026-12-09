@@ -800,10 +800,25 @@ Retention: a user row is kept until anonymized or deleted by an operator ([user-
 
 ### Remediation timeframes
 
+The deadlines follow CISA's [BOD 26-04](https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk) (June 2026), which replaced the CVSS tiers of BOD 19-02 (critical in 15 days, high in 30) and the fixed dates of BOD 22-01. It binds US federal agencies only; the template adopts its table as a public, current baseline. A deadline depends on four facts: whether the component is reachable from the internet, whether the CVE is in CISA's [Known Exploited Vulnerabilities catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (KEV), and two values CISA adds to the CVE record (the "CISA ADP Vulnrichment" container): whether exploitation is automatable, and whether its technical impact is partial or total. A CVE without those values counts as automatable with total impact, the template's conservative choice. The table below is BOD 26-04's Table 1.
+
+Days are calendar days, counted from the first of: an alert or a red check that shows the vulnerability in a deployed version, or its addition to KEV. The deadline is the latest date for a release that removes the vulnerability (an upgrade, or a change that takes the component out of reach); sooner is better.
+
+| Component | KEV | Automatable, total | Automatable, partial | Not automatable, total | Not automatable, partial |
+| --- | --- | --- | --- | --- | --- |
+| Reachable from the internet: the Django image (the worker runs it too), nginx, anything a client's request reaches | Yes | 3 days, and check for compromise | 3 days | 3 days, and check for compromise | 14 days |
+| Reachable from the internet | No | 3 days | 14 days | 14 days | 60 days |
+| Internal: PostgreSQL, Valkey, and code that only the worker or CI runs | Yes | 3 days, and check for compromise | 14 days | 14 days | 14 days |
+| Internal | No | 60 days | 60 days | next scheduled upgrade | next scheduled upgrade |
+
+"Check for compromise" is BOD 26-04's forensic triage: after the fix, look in the logs and the data for signs that the vulnerability was used before it. A finding without a CVE (a bug in the project's own code, a ZAP alert) takes the row of its component, with automatable and impact judged by whoever triages it.
+
+How findings reach the team:
+
 - `pip-audit --strict` runs on every pull request and on `main`, so a known vulnerability in a locked package blocks a merge at once; it also runs every Monday ([ci.md#audit](ci.md#audit)).
 - Dependabot opens weekly updates; security updates ignore the 7-day cooldown ([ci.md#dependabot](ci.md#dependabot)).
-- Base images are scanned with Trivy ([ci.md#image-pins](ci.md#image-pins)).
-- A fix is released as soon as the audit job turns red. For a project that wants numbers, a reasonable policy is: critical within 3 days, high within 7, medium within 30, low at the next release; an advisory that does not apply is ignored by ID with a reason and an expiry date, never by turning the check off.
+- Base images are scanned with Trivy ([ci.md#image-pins](ci.md#image-pins)), and the running stack with ZAP every week ([zap.md](zap.md)).
+- An advisory that does not apply is ignored by ID with a reason and an expiry date, never by turning the check off.
 
 ### Resource-intensive functions
 
