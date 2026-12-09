@@ -173,16 +173,22 @@ print(f"AUTH_TOKEN={auth_token}")
 print(f"USER_ID={user_id}")
 print(f"ADMIN_URL={settings.ADMIN_URL}")
 PY
-set -a
-# shellcheck disable=SC1091
-. "$ZAP_WORK/accounts.env"
-set +a
+# Read as data, never sourced: no line the container printed runs as shell code.
+while IFS='=' read -r name value; do
+  case "$name" in
+    API_TOKEN | AUTH_TOKEN | USER_ID | ADMIN_URL) printf -v "$name" '%s' "$value" ;;
+    *)
+      echo "unexpected line in the accounts the stack printed: $name" >&2
+      exit 1
+      ;;
+  esac
+done <"$ZAP_WORK/accounts.env"
 
 # allauth serves its OpenAPI spec only when told to: this reads it from the code,
 # minus the operations that would end the scan's own session or change its account.
 cp docs/openapi.json "$ZAP_WORK/ninja.json"
 DJANGO_SETTINGS_MODULE=config.settings.test POSTGRES_DB=x POSTGRES_USER=x POSTGRES_PASSWORD=x \
-  uv run --locked --with pyyaml python - "$ZAP_WORK/allauth.json" <<'PY'
+  uv run --locked python - "$ZAP_WORK/allauth.json" <<'PY'
 import json
 import sys
 

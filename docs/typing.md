@@ -95,7 +95,7 @@ Ruff's `ANN401` refuses a parameter or a return typed `Any` outside the tests: u
 
 ### Suppressions that stay
 
-`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, skip and xfail, and every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. Each one that stays, and why:
+`scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, ShellCheck, hadolint or zizmor directive (in shell scripts, workflows and Dockerfiles), skip and xfail, and every rule a `[tool.ruff.lint.per-file-ignores]` glob turns off, against `scripts/checks/suppressions-allowed.txt`: a count may only go down. Each one that stays, and why:
 
 | Suppression | Where | Why it stays |
 | --- | --- | --- |

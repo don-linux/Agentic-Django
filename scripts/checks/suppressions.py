@@ -1,7 +1,8 @@
 """No new suppression: fix the cause instead (AGENTS.md, Suppressions).
 
-A suppression is a `noqa`, a type-checker ignore, a skipped, xfailed or
-deselected test, a rule a [tool.ruff.lint.per-file-ignores] entry turns off
+A suppression is a `noqa`, a type-checker ignore, a ShellCheck, hadolint or
+zizmor directive, a skipped, xfailed or deselected test, a rule a
+[tool.ruff.lint.per-file-ignores] entry turns off
 (counted as `pyproject.toml[<glob>]`), or an explicit `Any` in the code of
 apps/, config/ and core/ (counted as `typing.Any:<file>`; tests and migrations
 are free to use it). SUPPRESSIONS_ALLOWED lists the ones the
@@ -20,15 +21,22 @@ from scripts.checks import _toml
 from scripts.checks._files import read_text
 from scripts.checks._files import source_files
 
-RULE = "no new noqa, type-checker ignore, skip, xfail or --deselect; fix the cause"
+RULE = (
+    "no new noqa, type-checker ignore, linter directive, skip, xfail or "
+    "--deselect; fix the cause"
+)
 SUPPRESSION = re.compile(
     r"#\s*(ruff:\s*)?noqa\b"
     r"|#\s*(type|pyright|ty|mypy):\s*ignore\b"
     r"|\bpytest\.(mark\.)?(skip|skipif|xfail)\b"
     r"|\bpytest\.importorskip\b"
     r"|--deselect\b"
+    r"|#\s*shellcheck\s+disable="
+    r"|#\s*hadolint\s+ignore="
+    r"|#\s*zizmor:\s*ignore\b"
 )
 SCANNED_SUFFIXES = {".py", ".toml", ".cfg", ".ini", ".sh", ".yml", ".yaml"}
+SCANNED_NAMES = {"Dockerfile"}
 ALLOWED_FILE = BASE_DIR / "scripts" / "checks" / "suppressions-allowed.txt"
 THIS_FILE = "scripts/checks/suppressions.py"
 # The prose that explains the ignore syntax, not a suppression.
@@ -38,7 +46,9 @@ EXPLAINED = re.compile(r"^\s*#\s.*`#\s*(type|pyright|ty):\s*ignore")
 def counts() -> dict[str, int]:
     found: dict[str, int] = {}
     for name in source_files():
-        if PurePath(name).suffix not in SCANNED_SUFFIXES or name == THIS_FILE:
+        path = PurePath(name)
+        scanned = path.suffix in SCANNED_SUFFIXES or path.name in SCANNED_NAMES
+        if not scanned or name == THIS_FILE:
             continue
         text = read_text(name)
         if text is None:
