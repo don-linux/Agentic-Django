@@ -540,11 +540,22 @@ jobs:
       # layers the docker job exported (read only: one job writes the cache), with
       # the arguments and the name compose uses, and `up --no-build` below fails if
       # they ever drift apart. See docs/ci.md#compose-smoke.
-      - name: Read the runner's user and group id for the image
+      # The image name and APP_NAME come from compose itself, so they follow
+      # PROJECT_NAME after the personalize skill renames it.
+      - name: Read the runner's ids and the image compose expects
         id: runner
         run: |
+          set -euo pipefail
           echo "uid=$(id -u)" >> "$GITHUB_OUTPUT"
           echo "gid=$(id -g)" >> "$GITHUB_OUTPUT"
+          docker compose config --format json | python3 -c '
+          import json
+          import sys
+
+          django = json.load(sys.stdin)["services"]["django"]
+          print("image=" + django["image"])
+          print("app_name=" + django["build"]["args"]["APP_NAME"])
+          ' >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -554,10 +565,10 @@ jobs:
           context: .
           file: docker/prod/Dockerfile
           load: true
-          tags: project-name-prod-django
+          tags: ${{ steps.runner.outputs.image }}
           build-args: |
             APP_RELEASE=dev
-            APP_NAME=project-name
+            APP_NAME=${{ steps.runner.outputs.app_name }}
             USER_UID=${{ steps.runner.outputs.uid }}
             USER_GID=${{ steps.runner.outputs.gid }}
           cache-from: type=gha,scope=django-prod
