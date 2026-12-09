@@ -32,7 +32,8 @@ services:
     volumes:
       - ${ZAP_WORK:?run docker/zap/scan.sh}/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ${ZAP_WORK}/certs:/etc/nginx/certs:ro
-      - ${DOCKER_PROD_DJANGO_UPLOADS_PATH}/public:/srv/project-name/uploads/public:ro
+      # The alias of the nginx sample points here (docker/zap/scan.sh).
+      - ${DOCKER_PROD_DJANGO_UPLOADS_PATH}/public:/srv/uploads/public:ro
     networks:
       default:
         # The host name of the generated certificate and of DJANGO_ALLOWED_HOSTS.

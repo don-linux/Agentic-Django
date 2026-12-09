@@ -47,6 +47,7 @@ fi
 # printed; .test names are allowed only for tests, which is what this is.
 python3 - "$UPLOADS" <<'PY'
 import os
+import re
 import secrets
 import sys
 from pathlib import Path
@@ -76,11 +77,16 @@ for line in Path("docker/prod/.env.example").read_text().splitlines():
 lines += [f'{name}="{value}"' for name, value in values.items()]
 Path("docker/prod/.env").write_text("\n".join(lines) + "\n")
 
-# nginx: the sample of docs/NEXT-STEPS.md, with this host, the django service and
-# the generated certificate.
+# nginx: the sample of docs/NEXT-STEPS.md, with this host, the django service, the
+# generated certificate and the uploads folder docker/zap/compose.yaml mounts. The
+# host and the folder are read from the sample, which the personalize skill
+# rewrites.
 text = Path("docs/NEXT-STEPS.md").read_text()
 sample = text.partition("\n## Nginx\n")[2].partition("```nginx\n")[2].partition("```")[0]
-sample = sample.replace("example.com", "api.zap.test")
+host = re.search(r"^\s*server_name (?!_;)(\S+);", sample, re.MULTILINE).group(1)
+uploads = re.search(r"^\s*alias (\S+);", sample, re.MULTILINE).group(1)
+sample = sample.replace(host, "api.zap.test")
+sample = sample.replace(uploads, "/srv/uploads/public/")
 sample = sample.replace("http://127.0.0.1:8000", "http://django:8000")
 sample = sample.replace("/etc/letsencrypt/live/api.zap.test/", "/etc/nginx/certs/")
 Path(os.environ["ZAP_WORK"], "nginx.conf").write_text(sample)
