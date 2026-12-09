@@ -142,20 +142,20 @@ What Dependabot skips (the [tool pins](#tool-pins), the service images in `ci.ym
 
 ## Tool pins
 
-Dependabot does not bump these, so they move together, by hand:
+Dependabot does not bump these, so they move together, by hand. The `pins_agree` repository check (`scripts/checks/pins_agree.py`, in `scripts/check.sh lint`) fails while two copies of one differ, and when a copy it looks for is gone:
 
-- uv: `.github/actions/setup-python-env`, both Dockerfiles (`COPY --from`, which Dependabot does not update; the image is pinned by tag and digest, so update both, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`) and the uv pre-commit hook. Nothing checks that they agree: update all four together. The same action sets Python 3.14 (`UV_PYTHON`) and caches the uv-managed Python.
+- uv: `.github/actions/setup-python-env`, both Dockerfiles (`COPY --from`, which Dependabot does not update; the image is pinned by tag and digest, so update both, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`) and the uv pre-commit hook: update all four together. The same action sets Python 3.14 (`UV_PYTHON`) and caches the uv-managed Python.
 - gitleaks: the pre-commit hook and the version and checksum in `ci.yml`.
 - oasdiff: the version and checksum in `ci.yml` (`api-contract` job) and the command in [api.md#breaking-changes](api.md#breaking-changes).
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml` and `uv tool install pre-commit==<version>` in [development.md#pre-commit](development.md#pre-commit). It stays a uv tool, unlike pip-audit: its hooks run on the host, where a Docker setup has no project environment to hold it, and a group in `uv.lock` would leave the host's pin to drift from CI's.
-- lychee: `lycheeVersion` and the action SHA in `ci.yml`.
+- lychee: `lycheeVersion` and the action SHA in `ci.yml` and `links.yml`.
 - The Bruno CLI: `@usebruno/cli@<version>` in `ci.yml` and [development.md#bruno](development.md#bruno).
 
-Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). Merge the two together; nothing fails while they differ.
+Dependabot does bump ruff and django-upgrade, but twice: the pre-commit hook in the pre-commit pull request, and the `dev` group of `pyproject.toml` in a pull request of its own (they are left out of the grouped `python` one). `pins_agree` fails on each until the other is pushed to its branch: merge the two together.
 
 ## Image pins
 
-Each Dockerfile builds every stage on its first `FROM`, the only one Dependabot updates ([deploy.md#image](deploy.md#image)). The service images in `ci.yml` (Postgres and Valkey) must match both compose files: Dependabot does not update service images in workflows, so push the same tag for `ci.yml` to the branch of a Dependabot pull request that bumps the Postgres or Valkey image. Nothing fails when they differ.
+Each Dockerfile builds every stage on its first `FROM`, the only one Dependabot updates ([deploy.md#image](deploy.md#image)). The service images in `ci.yml` (Postgres and Valkey) must match both compose files: Dependabot does not update service images in workflows, so push the same tag and digest for `ci.yml` and `mutmut.yml` to the branch of a Dependabot pull request that bumps the Postgres or Valkey image. Dependabot moves an image in every compose file in one pull request (the `docker-compose` group, `docker/ci` included). The `pins_agree` check fails while any two references to one image differ, in any compose file, Dockerfile or workflow.
 
 ## ZAP
 

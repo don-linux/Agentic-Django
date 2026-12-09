@@ -40,6 +40,7 @@ updates:
 
   - package-ecosystem: 'docker-compose'
     directories:
+      - '/docker/ci'
       - '/docker/dev'
       - '/docker/prod'
       - '/docker/zap'
@@ -57,6 +58,12 @@ updates:
       - dependency-name: 'valkey/valkey'
         update-types:
           - 'version-update:semver-major'
+    # One pull request moves an image in every compose file at once; the
+    # repository checks fail while two copies differ (docs/ci.md#image-pins).
+    groups:
+      docker-compose:
+        patterns:
+          - '*'
 
   - package-ecosystem: 'uv'
     directory: '/'
@@ -70,9 +77,9 @@ updates:
         update-types:
           - 'minor'
           - 'patch'
-        # Their pre-commit hooks come in the pre-commit pull request, and
-        # core/tests/test_compose.py fails while the two pins differ: each gets
-        # its own pull request, to merge with its hook (docs/ci.md#tool-pins).
+        # Their pre-commit hooks come in the pre-commit pull request, and the
+        # repository checks fail while the two pins differ: each gets its own
+        # pull request, to merge with its hook (docs/ci.md#tool-pins).
         exclude-patterns:
           - 'ruff'
           - 'django-upgrade'

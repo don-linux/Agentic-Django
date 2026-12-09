@@ -7,7 +7,7 @@ What goes into the production image, how it is pinned, and how a deployer checks
 | Input | How it is pinned | Updated by |
 | --- | --- | --- |
 | Python packages | `uv.lock` with hashes; every install is `uv sync --locked` (CI and both Dockerfiles), so a lock that disagrees with `pyproject.toml` fails | Dependabot (`uv`) |
-| Base image, uv image, Postgres, Valkey, Mailpit | tag and `@sha256:` digest | Dependabot (`docker`, `docker-compose`); uv by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
+| Base image, uv image, Postgres, Valkey, Mailpit, nginx, ZAP | tag and `@sha256:` digest, the same in every file (`pins_agree`) | Dependabot (`docker`, `docker-compose`); uv by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
 | GitHub Actions | full commit SHA with the version as a comment ([GitHub: secure use](https://docs.github.com/en/actions/reference/security/secure-use)) | Dependabot (`github-actions`) |
 | gitleaks, oasdiff | version and SHA-256 checksum | by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
 
