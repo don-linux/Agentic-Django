@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from typing import Protocol
 from typing import override
 
+from allauth.usersessions.models import UserSession
 from django.contrib import admin
 from django.contrib import messages
 from django.contrib.auth import admin as auth_admin
@@ -14,6 +15,7 @@ from django.db import transaction
 from .forms import UserAdminChangeForm
 from .forms import UserAdminCreationForm
 from .models import User
+from .services import sessions_end
 from .services import user_deactivate
 from .services import user_primary_email_sync
 from .services import user_reactivate
@@ -198,3 +200,52 @@ class UserAdmin(auth_admin.UserAdmin):
                 request, f"Skipped {' and '.join(skipped)}{reason}.", messages.WARNING
             )
         self.message_user(request, f"{action.done} {count} user(s).", messages.SUCCESS)
+
+
+# allauth registers its own admin for the session list; this one replaces it.
+admin.site.unregister(UserSession)
+
+
+@admin.register(UserSession)
+class UserSessionAdmin(admin.ModelAdmin):
+    """
+    allauth's session list, read-only, where deleting a row ends its session.
+
+    allauth's admin searches user__username, which this user model does not
+    have: every search was a 500. Its delete removed the row and left the
+    session working, and then no sign-out found it, since they end the sessions
+    the rows name. Here a delete ends the session (services.sessions_end), and
+    only a superuser deletes, as only a superuser acts on staff in UserAdmin.
+    See docs/security.md#session-list.
+    """
+
+    list_display = ("user", "created_at", "last_seen_at", "ip", "user_agent")
+    search_fields = ("^user__email", "=ip")
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(
+        self, request: HttpRequest, obj: UserSession | None = None
+    ) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(
+        self, request: HttpRequest, obj: UserSession | None = None
+    ) -> bool:
+        return _is_superuser(request.user) and super().has_delete_permission(
+            request, obj
+        )
+
+    @override
+    def delete_model(self, request: HttpRequest, obj: UserSession) -> None:
+        sessions_end(sessions=UserSession.objects.filter(pk=obj.pk))
+
+    @override
+    def delete_queryset(
+        self, request: HttpRequest, queryset: QuerySet[UserSession]
+    ) -> None:
+        sessions_end(sessions=queryset)

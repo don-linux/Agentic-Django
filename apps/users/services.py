@@ -12,6 +12,8 @@ from django.db import transaction
 from django.db.models import Q
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from apps.users.models import User
 
 
@@ -186,4 +188,17 @@ def _delete_sessions(*, user: User) -> None:
     would keep working. Inside the caller's transaction, so a Valkey outage
     rolls the sign-out back. See docs/security.md#session-list.
     """
-    get_usersessions_adapter().end_sessions(UserSession.objects.filter(user=user))
+    sessions_end(sessions=UserSession.objects.filter(user=user))
+
+
+def sessions_end(*, sessions: QuerySet[UserSession]) -> None:
+    """
+    End these sessions, in the DB and cache, and delete their UserSession rows.
+
+    Through allauth's adapter and the session engine, so the cached copy goes
+    too. Deleting the rows alone would leave each session working, and no
+    sign-out would find it again. In one transaction: a Valkey outage rolls
+    the rows back with the sessions. See docs/security.md#session-list.
+    """
+    with transaction.atomic():
+        get_usersessions_adapter().end_sessions(sessions)
