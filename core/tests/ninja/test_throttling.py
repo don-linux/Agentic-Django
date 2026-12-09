@@ -10,6 +10,7 @@ from typing import override
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest  # runtime: Ninja signature
+from django.test import RequestFactory
 from django.test import override_settings
 from hypothesis import example
 from hypothesis import given
@@ -17,6 +18,7 @@ from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
 from ninja import Router
 from ninja.testing import TestClient
+from ninja.throttling import AnonRateThrottle
 from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
@@ -25,6 +27,7 @@ from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
 from core.api.throttling import ScopedThrottle
 from core.api.throttling import UserThrottle
+from core.net import get_client_ip
 from core.tests.ninja.support import client_get
 from core.tests.ninja.support import make_api
 from core.tests.production_settings import SettingsRefusedError
@@ -163,6 +166,19 @@ def test_production_shares_one_proxy_count(env: dict[str, str], expected: int) -
     assert production["TRUSTED_PROXY_COUNT"] == expected
     assert production["ALLAUTH_TRUSTED_PROXY_COUNT"] == expected
     assert production["NINJA_NUM_PROXIES"] == expected
+
+
+def test_a_throttle_taken_straight_from_ninja_finds_the_same_client() -> None:
+    # Ninja's own get_ident reads NINJA_NUM_PROXIES, bound when ninja.conf was
+    # imported; without it a throttle from ninja.throttling, as in Ninja's docs,
+    # would count a forged X-Forwarded-For.
+    request = RequestFactory().get(
+        "/",
+        headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7"},
+        REMOTE_ADDR="10.0.0.1",
+    )
+
+    assert AnonRateThrottle().get_ident(request) == get_client_ip(request)
 
 
 # The alphabet of a rate (docs/api.md#throttling): numbers with and without
