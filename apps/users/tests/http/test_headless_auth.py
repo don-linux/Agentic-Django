@@ -364,3 +364,30 @@ def test_login_and_session_identify_the_user_by_public_uuid(
         payload_user = response.json()["data"]["user"]
         assert payload_user["id"] == str(user.public_id)
         assert payload_user["id"] != user.pk
+
+
+def _wrong_key_check(email: str) -> tuple[int, dict]:
+    client = Client(raise_request_exception=False)
+    requested = client.post(
+        RESET_REQUEST_URL, {"email": email}, content_type="application/json"
+    )
+    response = client.get(
+        RESET_CONFIRM_URL,
+        HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
+        HTTP_X_PASSWORD_RESET_KEY="WRONG-CODE",
+    )
+    return response.status_code, response.json()
+
+
+def test_a_wrong_reset_code_answers_alike_for_a_known_and_an_unknown_address() -> None:
+    user = UserFactory.create(email="has-account@example.com")
+    EmailAddress.objects.create(
+        user=user, email=user.email, primary=True, verified=True
+    )
+
+    known = _wrong_key_check("has-account@example.com")
+    unknown = _wrong_key_check("no-account@example.com")
+
+    assert known[0] == HTTPStatus.BAD_REQUEST
+    assert unknown == known
+    assert known[1]["errors"][0]["code"] == "incorrect_code"
