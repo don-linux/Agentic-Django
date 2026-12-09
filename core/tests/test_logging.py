@@ -225,6 +225,24 @@ def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
     assert getattr(record, "request_id", None) == request_id
 
 
+def test_the_configured_console_handler_writes_the_request_id() -> None:
+    # Django applied settings.LOGGING at setup; every line, text or json, goes
+    # through its console handler.
+    (console,) = [
+        handler
+        for handler in logging.getLogger().handlers
+        if handler.get_name() == "console"
+    ]
+    record = _record()
+    token = request_id_var.set("rid-console")
+    try:
+        assert console.filter(record)
+    finally:
+        request_id_var.reset(token)
+
+    assert "rid-console" in console.format(record)
+
+
 @pytest.fixture
 def restore_logging() -> Iterator[None]:
     # The test configures the process's loggers as gunicorn's master does.
