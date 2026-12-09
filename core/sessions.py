@@ -181,6 +181,7 @@ class SessionRecordMiddleware:
             and session.session_key
             and session.get(RECORDED_AS) != session.session_key
         ):
-            UserSession.objects.create_from_request(request, user=user, session=session)
+            # request.user and request.session, which the condition checked.
+            UserSession.objects.create_from_request(request)
             session[RECORDED_AS] = session.session_key
         return response
