@@ -60,7 +60,7 @@ S, T, R, I, D, E: spoofing, tampering, repudiation, information disclosure, deni
 | T7 | Signup | I | Account enumeration by answer | Enumeration prevention: a taken address gets the same 401 `verify_email` answer and an "account already exists" email | `apps/users/tests/http/test_headless_auth.py` | Mitigated |
 | T8 | Signup | I | **Account enumeration by timing** | `AccountAdapter.send_account_already_exists_mail` hashes a throwaway password, so a taken address costs what a new account costs ([Signup](#signup)) | `apps/users/tests/http/test_signup_timing.py` | **Fixed** (was 26 ms vs 82 ms) |
 | T9 | Signup, reset, resend | D | Email bombing an address | Per-address caps: `confirm_email` 1 per 10 s and 10 per hour, `reset_password` 5 per minute and 20 per hour, two resends per flow | `apps/users/tests/http/test_rate_limits.py` | Residual: up to about 30 emails an hour per address |
-| T10 | Codes | S | Guessing a verification or reset code | 20^8 codes (about 2.6e10), three guesses per code, then the flow ends; verification codes last 15 minutes, reset codes 3 | `apps/users/tests/http/test_code_guessing.py` | Mitigated |
+| T10 | Codes | S | Guessing a verification or reset code | 20^8 codes (about 2.6e10), three guesses per code, then the flow ends; verification codes last 10 minutes, reset codes 3 | `apps/users/tests/http/test_code_guessing.py`, `apps/users/tests/http/test_verification_code_lifetime.py` | Mitigated |
 | T11 | Codes | S | Reusing a code, or using it from another session | A code works once, and only in the session that asked for it | `apps/users/tests/http/test_code_guessing.py` | Mitigated |
 | T12 | Codes | R | Code guessing goes unseen | `email_verification_code_rejected` and `password_reset_code_rejected` logged at WARNING for the account ([../security.md#security-events](../security.md#security-events)) | `apps/users/tests/http/test_security_events.py` | **Fixed** (was not logged) |
 | T13 | Password reset | S | A reset leaves the attacker's sessions alive | A reset ends every session of the account | `apps/users/tests/http/test_account_recovery.py` | Mitigated |
@@ -97,7 +97,7 @@ An attacker who gets a victim's app to use a token the attacker knows waits for 
 
 ## Codes
 
-Verification and reset codes are 8 characters from a 20-letter alphabet with no vowels, so about 2.6e10 values. allauth ends the flow after three wrong guesses: the right code is refused afterwards, and the client must start again, which sends a new code within the email caps. A code works once, only within the session that asked for it, and expires after 15 minutes (verification) or 3 minutes (reset; the 3 minutes restart once the code is confirmed). An attacker who tries three codes per new flow, at the 20 resets an hour the caps allow, has one chance in about 4e8 per hour.
+Verification and reset codes are 8 characters from a 20-letter alphabet with no vowels, so about 2.6e10 values. allauth ends the flow after three wrong guesses: the right code is refused afterwards, and the client must start again, which sends a new code within the email caps. A code works once, only within the session that asked for it, and expires after 10 minutes (verification, `ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT`) or 3 minutes (reset; the 3 minutes restart once the code is confirmed). An attacker who tries three codes per new flow, at the 20 resets an hour the caps allow, has one chance in about 4e8 per hour.
 
 Each wrong code is logged as a security event for the account it belonged to, so an alert can watch for guessing.
 

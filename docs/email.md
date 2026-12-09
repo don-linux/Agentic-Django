@@ -6,6 +6,7 @@ Verification is mandatory, so without working email nobody can finish signing up
 
 - allauth sends verification and password-reset codes synchronously, inside the request. That is on purpose: the code never sits in the Celery broker. To send email through Celery instead, see [Optional: sending email through Celery](#optional-sending-email-through-celery).
 - The request waits up to `DJANGO_MAILER_TIMEOUT` seconds (default 10) for each SMTP step.
+- A verification code works for 10 minutes (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT`) and a password-reset code for 3 (allauth's default), each for 3 attempts. Verifying the signup code signs the account in, and ASVS 5.0 V6.5.5 caps such a code at 10 minutes.
 - When SMTP fails, `apps.users.adapters.AccountAdapter` logs the error and the request still returns the normal pending flow. The client can ask for a new code at `POST /_allauth/app/v1/auth/email/verify/resend`, up to two times per flow; logging in again starts a new flow.
 - Error reports go to `DJANGO_ADMINS` (nobody by default, and nobody while `SENTRY_DSN` is set, since Sentry already reports errors) through the `admin-logging` mailer, which drops the message instead of failing when SMTP is down.
 - Development sends to Mailpit (<http://localhost:8025>), and tests use the in-memory backend.

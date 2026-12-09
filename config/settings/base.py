@@ -511,6 +511,10 @@ ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+# Verifying the signup code signs the account in, so it is an out-of-band
+# authentication code: 10 minutes at most (allauth's default is 15). See
+# docs/email.md#how-it-works.
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = 10 * 60
 ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
 # Two resends per pending flow, then 409. See docs/email.md#how-it-works.
 ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = True
