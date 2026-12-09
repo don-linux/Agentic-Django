@@ -13,7 +13,17 @@ What goes into the production image, how it is pinned, and how a deployer checks
 
 Dependabot waits seven days after a release before proposing it (`cooldown`), except for security updates ([ci.md#dependabot](ci.md#dependabot)). Known vulnerabilities are caught twice: `pip-audit` on the locked packages ([ci.md#audit](ci.md#audit)) and Trivy on the built image ([ci.md#docker-smoke](ci.md#docker-smoke)).
 
-Not pinned beyond their version: the tools CI runs with `uvx` (pre-commit, pip-audit) and `npx` (the Bruno CLI) resolve their own dependencies when the job starts. Those jobs hold a read-only token and no secrets.
+Not pinned beyond their version: the tools CI runs with `uvx` (pre-commit) and `npx` (the Bruno CLI) resolve their own dependencies when the job starts. Those jobs hold a read-only token and no secrets. pip-audit is locked with the packages it audits: it is the `audit` group of `uv.lock` ([ci.md#audit](ci.md#audit)).
+
+### Licenses
+
+The template is MIT. Every package production installs (`uv sync --no-dev --all-extras`) is under a permissive license (MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, PSF-2.0) except three, all compatible with shipping an MIT project that uses them unmodified:
+
+- `psycopg` and `psycopg-c`: LGPL-3.0-only. The image installs them as separate, replaceable packages; a project that changes their source must publish those changes under the LGPL.
+- `certifi` and part of `fido2`: MPL-2.0, which applies per file: only changes to those files must stay open.
+- `qrcode`: its metadata says "Other/Proprietary License", but the license file it ships is BSD-3-Clause.
+
+`License-Expression` or the classifiers in each installed package's `METADATA` say which license applies; re-check them when a new production dependency comes in.
 
 ### Pins
 
