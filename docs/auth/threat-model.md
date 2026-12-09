@@ -95,7 +95,7 @@ Lifetime, rotation and revocation:
 
 The template does not mount allauth's browser client because what it needs depends on where the frontend is served, which the template does not know. Mounting it (`HEADLESS_CLIENTS = ("browser", "app")`) also needs:
 
-- **The frontend and the API on one site.** The session is a cookie, so allauth asks for one domain with path routing, or subdomains that share the session cookie's domain (`SESSION_COOKIE_DOMAIN`, `CSRF_COOKIE_DOMAIN`) ([allauth: browser usage](https://docs.allauth.org/en/latest/headless/openapi-specification/#section/Browser-Usage)). A cookie with a `Domain` cannot keep the `__Host-` prefix production gives it ([MDN: cookie prefixes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#cookie_prefixes)), so subdomain routing gives up the prefix; one domain keeps it.
+- **The frontend and the API on one site.** The session is a cookie, so allauth asks for one domain with path routing, or subdomains that share the session cookie's domain (`SESSION_COOKIE_DOMAIN`, `CSRF_COOKIE_DOMAIN`) ([allauth: headless specification, section "Browser Usage"](https://docs.allauth.org/en/latest/headless/openapi-specification/)). A cookie with a `Domain` cannot keep the `__Host-` prefix production gives it ([MDN: cookie prefixes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie#cookie_prefixes)), so subdomain routing gives up the prefix; one domain keeps it.
 - **A CSRF cookie the frontend can read.** The frontend sends the token from the cookie, as allauth's React example does, so `CSRF_COOKIE_HTTPONLY` goes back to Django's default, `False`; Django notes the flag adds no protection ([Django: CSRF_COOKIE_HTTPONLY](https://docs.djangoproject.com/en/6.0/ref/settings/#csrf-cookie-httponly)). The frontend's origin goes in `DJANGO_CSRF_TRUSTED_ORIGINS`, and `CORS_ALLOW_CREDENTIALS = True` if it is another origin.
 - **The session cookie on `/api/v1/` for every user.** `cookieAuth` accepts only staff today ([../api.md#permissions-and-public-endpoints](../api.md#permissions-and-public-endpoints)); with Ninja's CSRF check it would serve any user, which changes the contract's security scheme and [ADR 0002](../decisions/0002-accounts-through-allauth-headless.md).
 
@@ -139,7 +139,7 @@ A user may be signed in on any number of devices. Logout ends only the session i
 
 ## CSRF
 
-CSRF needs a credential the browser sends on its own: a cookie. The app client uses none, and the browser client, which does, is not mounted (`/_allauth/browser/v1/` is a 404). The one cookie the API reads is the staff session of the admin and Swagger, and Ninja then checks the CSRF token on every write ([../api.md#permissions-and-public-endpoints](../api.md#permissions-and-public-endpoints)). The admin is Django's, with its CSRF middleware.
+CSRF needs a credential the browser sends on its own: a cookie. The app client uses none, and the browser client, which does, is not mounted (`/_allauth/browser/v1/` is a 404). The one cookie the API reads is the staff session of the admin and, outside production, of Swagger, and Ninja then checks the CSRF token on every write ([../api.md#permissions-and-public-endpoints](../api.md#permissions-and-public-endpoints)). The admin is Django's, with its CSRF middleware.
 
 ## Residual risks
 

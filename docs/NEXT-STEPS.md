@@ -201,7 +201,7 @@ The first `server` block answers every host name other than `example.com`, on bo
 
 Leave `proxy_request_buffering` on (the default): nginx buffers slow uploads, so they do not hold gunicorn threads.
 
-nginx serves `/media/` itself, so Django's security headers never reach those files, and uploads share the origin of the admin and Swagger. Without the headers above, an uploaded `.html` or `.svg` would run as a page on that origin (stored XSS against staff). For untrusted public uploads, prefer a separate media host such as `media.example.com`.
+nginx serves `/media/` itself, so Django's security headers never reach those files, and uploads share the origin of the admin. Without the headers above, an uploaded `.html` or `.svg` would run as a page on that origin (stored XSS against staff). For untrusted public uploads, prefer a separate media host such as `media.example.com`.
 
 API lists compress about 9:1, the cheapest latency win on mobile networks. `/_allauth/` stays uncompressed because its bodies carry the session token and echo user input, which compression would expose to a BREACH-style attack. Django's `GZipMiddleware` is not used: it would spend gunicorn worker CPU.
 
@@ -288,7 +288,7 @@ LIMIT 10;
 
 ## Server clock
 
-Containers use the host clock. TOTP codes (allauth MFA), token and verification-code expiry, and log ordering all depend on it, so keep it synchronized:
+Containers use the host clock. TOTP codes (once you turn on MFA), session and verification-code expiry, and log ordering all depend on it, so keep it synchronized:
 
 ```bash
 timedatectl status   # must show "System clock synchronized: yes"
@@ -307,7 +307,7 @@ Backups are the operator's job; the template ships no tooling. The database is t
 
 It is one crontab line: cron has no line continuation, and it starts in the home folder, hence the `cd`. `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`, and `<path-to-checkout>` is the folder that holds this repository on the server. The `\%` keeps cron from reading `%` as a line break. Copy each `.dump` somewhere else.
 
-- `umask 077`: only the owner can read the file. A dump holds every email, password hash and MFA secret.
+- `umask 077`: only the owner can read the file. A dump holds every email and password hash, and every MFA secret once MFA is on.
 - `--exclude-table-data=django_session`: the table is kept, its rows are not. A session key is a sign-in (the `X-Session-Token` of the app clients), so a copied dump would otherwise sign its reader in as every active user. After a restore everyone signs in again.
 - `.tmp`, then `mv`: a dump that fails halfway is never mistaken for a backup.
 - `-Fc`: compressed, and `pg_restore` reads it.

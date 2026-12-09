@@ -7,11 +7,11 @@
 
 The API publishes its OpenAPI document and a Swagger page for staff. Ninja 1.8.0 serves both through `NinjaAPI(openapi_url=..., docs_url=..., docs_decorator=...)`.
 
-Its Swagger template keeps the settings in a `<script type="application/json">` data block. It loads its init code from the static file `ninja/swagger-ui-init.js`, through `{% static %}`, so production serves it under its hashed name. It therefore needs no inline script under the CSP. The committed contract is JSON ([0019](0019-one-api-on-api-v1.md)).
+Its Swagger template keeps the settings in a `<script type="application/json">` data block. It loads its init code from the static file `ninja/swagger-ui-init.js`, through `{% static %}`. It therefore needs no inline script under the CSP. The committed contract is JSON ([0019](0019-one-api-on-api-v1.md)).
 
 ## Decision
 
-- **Ninja serves both.** `core.api.api` sets `openapi_url="/schema/"`, `docs_url="/docs/"` and `docs_decorator=staff_docs_required`.
+- **Ninja serves both.** `core.api.api` sets `openapi_url="/schema/"`, `docs_url=settings.API_DOCS_URL` (`"/docs/"`, and `None` in production: [0023](0023-no-swagger-ui-in-production.md)) and `docs_decorator=staff_docs_required`.
 - **The schema is JSON only.** It is the same document as `docs/openapi.json`, and any other `Accept` is 406.
 - **The docs are Ninja's Swagger page.**
 - **A staff gate.** `staff_docs_required` (`core/api/auth.py`) answers the API's JSON 401 and 403, and accepts the `X-Session-Token`. The guide's `staff_member_required` would redirect to the admin login.
