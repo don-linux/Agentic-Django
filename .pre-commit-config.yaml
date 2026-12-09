@@ -56,6 +56,19 @@ repos:
       # scans the whole history instead.
       - id: gitleaks
 
+  # Shell scripts (docker/, scripts/). Dependabot updates this rev.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  # Workflows and composite actions, offline audits (no GitHub token in CI's
+  # lint job). Dependabot updates this rev. See docs/supply-chain.md#pins.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
   # Markdown style. Dependabot updates this hook (unlike uv and gitleaks), and
   # CI runs it through the pre-commit step: this rev is the only pin.
   - repo: https://github.com/DavidAnson/markdownlint-cli2

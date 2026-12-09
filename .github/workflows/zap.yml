@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
 
       # uv reads allauth's OpenAPI spec from the locked dependencies.
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
 
       - name: Scan the production stack
         run: docker/zap/scan.sh "$RUNNER_TEMP/zap-reports"

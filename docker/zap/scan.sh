@@ -244,4 +244,8 @@ zap api-allauth-anonymous zap-api-scan.py -t /zap/wrk/allauth.json -f openapi -O
 ZAP_ENV=(-e ZAP_AUTH_HEADER=X-Session-Token -e "ZAP_AUTH_HEADER_VALUE=$AUTH_TOKEN" -e "ZAP_AUTH_HEADER_SITE=$HOST")
 zap api-allauth-authenticated zap-api-scan.py -t /zap/wrk/allauth.json -f openapi -O "https://$HOST" -a -z "$SLOW"
 
-exit "$status"
+# Conditional on purpose: ShellCheck takes a script that ends in an unconditional
+# exit for one whose EXIT trap never runs (koalaman/shellcheck#3385).
+if [ "$status" -ne 0 ]; then
+  exit "$status"
+fi

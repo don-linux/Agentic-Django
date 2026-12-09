@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
 
       # Only uv is needed here: the export reads uv.lock without installing anything.
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
         with:
           install-dependencies: "false"
 

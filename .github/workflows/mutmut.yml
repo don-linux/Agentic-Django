@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
 
       - name: Mutation testing
         run: uv run scripts/check.sh mutmut

@@ -107,7 +107,7 @@ Add a rule as a module with a `RULE` line and a `problems()` function, list it i
 
 ## Pre-commit
 
-Install the Git hooks once after cloning. They run on the host (ruff, django-upgrade, file hygiene, `uv lock`, gitleaks, markdownlint); ty, mypy, pyright and pytest stay in the container and CI:
+Install the Git hooks once after cloning. They run on the host (ruff, django-upgrade, file hygiene, `uv lock`, gitleaks, ShellCheck on the shell scripts, zizmor on the workflows, markdownlint); ty, mypy, pyright and pytest stay in the container and CI:
 
 ```bash
 uv tool install pre-commit==4.7.0

@@ -27,9 +27,9 @@ The template is MIT. Every package production installs (`uv sync --no-dev --all-
 
 ### Pins
 
-Two repository checks keep the workflows this way ([development.md#repository-checks](development.md#repository-checks)):
+The lint job's pre-commit step runs [zizmor](https://docs.zizmor.sh/) on every workflow and composite action (its offline audits: unpinned actions, template injection, credential persistence, cache poisoning, excessive permissions and more), and two repository checks keep the workflows this way ([development.md#repository-checks](development.md#repository-checks)):
 
-- `action_pins` fails on a `uses:` that is not a local action (`./...`), an action at a 40-character commit SHA, or a `docker://` image at a digest. A tag can be moved to other code by whoever controls the action's repository; a commit cannot.
+- `action_pins` fails on a `uses:` that is not an action of this repository named with GitHub's self-repository syntax (`$/...`), an action at a 40-character commit SHA, or a `docker://` image at a digest. A tag can be moved to other code by whoever controls the action's repository; a commit cannot. `$/` resolves to the commit that is running, while a workspace path (`./...`) runs whatever the job's files hold at that step ([GitHub changelog, 2026-07-30](https://blog.github.com/changelog/2026-07-30-reference-same-repository-actions-with-self-repository-syntax/); it needs runner 2.336.0 or newer on a self-hosted runner).
 - `workflow_permissions` fails when a workflow has no top-level `permissions:` or grants write there, when a job grants any write scope in a workflow that `pull_request`, `pull_request_target` or `workflow_run` triggers, and when a job with `id-token: write` builds from the shared `type=gha` layer cache.
 
 ## SBOMs
@@ -119,7 +119,7 @@ cosign sign --yes --key cosign.key --signing-config offline.json "$IMAGE"
 cosign verify --key cosign.pub --insecure-ignore-tlog=true "$IMAGE"
 ```
 
-Remove the registry, the builder and the key pair afterwards. The workflows are checked with [actionlint](https://github.com/rhysd/actionlint) and [zizmor](https://docs.zizmor.sh/).
+Remove the registry, the builder and the key pair afterwards. zizmor checks the workflows in CI ([Pins](#pins)). actionlint is not used: its last release (1.7.12, March 2026) rejects `$/` ([rhysd/actionlint#711](https://github.com/rhysd/actionlint/issues/711)).
 
 ## References
 

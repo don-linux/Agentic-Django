@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
 
       # gitleaks scans staged changes only; the secrets job scans the history.
       - name: Run pre-commit hooks
@@ -172,7 +172,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
 
       # The tests marked "valkey" fail, never skip, when the service above is missing.
       - name: Migrations and tests
@@ -700,7 +700,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
 
       - name: Migrate and seed the development users
         run: |
