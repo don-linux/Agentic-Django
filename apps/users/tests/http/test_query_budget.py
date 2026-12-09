@@ -9,6 +9,7 @@ throttles and the rate limits, so none of them adds a query.
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -44,6 +45,15 @@ def test_list_budget(user_client: Client, django_assert_num_queries) -> None:
     # The user, the page count, the page.
     with django_assert_num_queries(3):
         user_client.get("/api/v1/users/")
+
+
+def test_detail_budget(
+    user_client: Client, user: User, django_assert_num_queries
+) -> None:
+    # The user, then the object.
+    with django_assert_num_queries(2):
+        response = user_client.get(f"/api/v1/users/{user.public_id}/")
+    assert response.status_code == HTTPStatus.OK
 
 
 def test_update_budget(
