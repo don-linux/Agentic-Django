@@ -74,24 +74,3 @@ def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
     response = _call(method, "/account/phone")
 
     assert response.status_code == expected
-
-
-# A method with a body, OPTIONS and HEAD. PATCH, DELETE and TRACE take the
-# same path through allauth as one of them.
-# allauth answers every method it does not handle the same way: one stands for all.
-UNHANDLED_METHODS = ["put"]
-
-
-@pytest.mark.parametrize("method", UNHANDLED_METHODS)
-def test_anonymous_unhandled_phone_methods_are_401(method: str) -> None:
-    response = _call(method, "/account/phone")
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-
-@pytest.mark.parametrize("method", UNHANDLED_METHODS)
-def test_signed_in_unhandled_phone_methods_are_405(method: str) -> None:
-    response = _call(method, "/account/phone", _token())
-
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response["Allow"] == "GET, POST"

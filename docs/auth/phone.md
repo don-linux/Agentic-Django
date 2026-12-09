@@ -2,7 +2,7 @@
 
 allauth mounts its phone routes, but the template's `AccountAdapter` (`apps/users/adapters.py`) refuses every number in `clean_phone` and stores none.
 
-`config/urls.py` mounts `apps.users.views.PhoneView` on `account/phone` before allauth's include. allauth's own view answers 500 to a method other than `GET` or `POST` without a session; `PhoneView` answers 401 then, and 405 with a session. Keep it when phone numbers are on. Drop it once an allauth upgrade fixes `ManagePhoneView.dispatch`: `test_no_allauth_route_answers_500_to_an_anonymous_request` shows when.
+allauth's own `account/phone` view answers 500 to a method other than `GET` or `POST` without a session. `core.headless_methods.AllauthMethodMiddleware` answers those methods with 405 before the view runs, for every `/_allauth/` route ([api.md](../api.md#out-of-scope-_allauth)), so no override of the view is needed. `test_no_allauth_route_answers_500_to_an_anonymous_request` fails if that changes.
 
 To sign up or log in with a phone number and an SMS code:
 

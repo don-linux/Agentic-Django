@@ -7,21 +7,12 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.users.views import PasswordResetView
-from apps.users.views import PhoneView
 from config.api import api
 
 urlpatterns = [
     path(settings.ADMIN_URL, admin.site.urls),
-    # Before allauth's include, which mounts the same path: no 500 on methods
-    # allauth leaves unhandled. See docs/auth/phone.md.
-    *(
-        path(
-            f"_allauth/{client}/v1/account/phone",
-            PhoneView.as_api_view(client=Client(client)),
-        )
-        for client in settings.HEADLESS_CLIENTS
-    ),
-    # Same: no 500 for a reset requested for an unknown address (docs/api.md).
+    # Before allauth's include, which mounts the same path: no 500 for a reset
+    # requested for an unknown address (docs/api.md).
     *(
         path(
             f"_allauth/{client}/v1/auth/password/reset",

@@ -381,6 +381,9 @@ MIDDLEWARE = [
     # Inside every header middleware (CSP, no-store, CORS, X-Frame-Options), so its
     # 405, 406 and OPTIONS responses get the same headers as Ninja's.
     "core.api.negotiation.ApiContractMiddleware",
+    # The same 405 and OPTIONS for allauth's routes, before allauth reads the body
+    # (core/headless_methods.py).
+    "core.headless_methods.AllauthMethodMiddleware",
     # Last: turns an admin lockout into a 429 response.
     "axes.middleware.AxesMiddleware",
 ]
