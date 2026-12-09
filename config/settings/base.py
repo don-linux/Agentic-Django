@@ -347,6 +347,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"{_DJANGO_VALIDATORS}.CommonPasswordValidator"},
     {"NAME": f"{_DJANGO_VALIDATORS}.NumericPasswordValidator"},
     {"NAME": "core.password_validation.MaximumLengthValidator"},
+    # PASSWORD_CONTEXT_WORDS, below.
+    {"NAME": "core.password_validation.ContextWordsValidator"},
 ]
 
 MIDDLEWARE = [
@@ -498,6 +500,10 @@ EMAIL_SUBJECT_PREFIX = _env.DJANGO_EMAIL_SUBJECT_PREFIX
 ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 # Signature of the account emails (templates/account/email/base_message.txt).
 EMAIL_SIGNATURE_NAME = _env.DJANGO_EMAIL_SIGNATURE_NAME
+# Words no password may contain: the names of this service, which an attacker
+# tries first. Add the product's other names, the company's and the domain's.
+# See docs/security.md#passwords.
+PASSWORD_CONTEXT_WORDS: tuple[str, ...] = (EMAIL_SIGNATURE_NAME,)
 
 ACCOUNT_ALLOW_REGISTRATION = _env.DJANGO_ACCOUNT_ALLOW_REGISTRATION
 ACCOUNT_LOGIN_METHODS = {"email"}
