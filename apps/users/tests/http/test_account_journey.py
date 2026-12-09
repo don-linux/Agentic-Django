@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 
 import pytest
-from django.core import mail
 from django.test import Client
 
 from apps.users.models import User
+from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
@@ -27,13 +26,6 @@ ME_URL = "/api/v1/users/me/"
 NEW_PASSWORD = f"{PASSWORD}-changed"
 
 
-def _code() -> str:
-    body = str(mail.outbox[-1].body)
-    match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", body)
-    assert match is not None, body
-    return match.group(1)
-
-
 def test_sign_up_verify_log_in_edit_the_profile_and_log_out() -> None:
     client = Client()
     email = "journey@example.com"
@@ -44,7 +36,7 @@ def test_sign_up_verify_log_in_edit_the_profile_and_log_out() -> None:
     ).json()["meta"]["session_token"]
     verified = client.post(
         VERIFY_URL,
-        {"key": _code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=pending,
     )
@@ -159,7 +151,7 @@ def test_a_user_adds_an_email_verifies_it_makes_it_primary_and_logs_in_with_it()
         EMAIL_URL, {"email": "second@example.com"}, content_type="application/json"
     )
     verified = client.post(
-        VERIFY_URL, {"key": _code()}, content_type="application/json"
+        VERIFY_URL, {"key": emailed_code()}, content_type="application/json"
     )
     primary = client.patch(
         EMAIL_URL,

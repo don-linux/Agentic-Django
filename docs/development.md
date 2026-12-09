@@ -202,7 +202,7 @@ The shared fixtures live in the root `conftest.py`:
 - `no_email_rate_limits` lifts allauth's caps on verification and password reset emails, for a test that sends more of them than a user may.
 - `clock` (`core/tests/clock.py`) replaces `time.time()` with a value the test moves with `clock.advance(seconds)`, for limits counted in minutes or hours: allauth's rate limits, django-axes's counters and the in-memory cache all read it.
 
-`core/tests/accounts.py` makes the accounts: `verified_user(email)` creates a user whose primary email is verified, as after signup; `session_token(email)` also logs it in and returns its `X-Session-Token`; `token_for(user)` does the same for an existing user; `log_in(user)` logs a user in and fails the test unless the login succeeds; and `post_login(email, password)` sends the login and returns the response, for a test of a refused login.
+`core/tests/accounts.py` makes the accounts: `verified_user(email)` creates a user whose primary email is verified, as after signup; `session_token(email)` also logs it in and returns its `X-Session-Token`; `token_for(user)` does the same for an existing user; `log_in(user)` logs a user in and fails the test unless the login succeeds; `post_login(email, password)` sends the login and returns the response, for a test of a refused login; and `emailed_code()` reads the verification or reset code from the last email sent.
 
 A test that signs up, logs in or sets a password uses `PASSWORD` from `core/tests/credentials.py`. It is defined once, so ruff's hardcoded-password checks (S105, S106) need no `noqa` anywhere else. A test that needs a second password, such as a wrong or a new one, defines it next to the test.
 

@@ -7,14 +7,12 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from http import HTTPStatus
 
 import pytest
 from allauth.account.signals import password_set
 from axes.signals import user_locked_out
 from django.contrib.sessions.backends.cached_db import SessionStore
-from django.core import mail
 from django.test import Client
 from django.test import RequestFactory
 from django.urls import reverse
@@ -22,6 +20,7 @@ from django.urls import reverse
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.logging import JsonFormatter
+from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
@@ -59,13 +58,6 @@ def _security(events: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
         for r in events.records
         if r.name == LOGGER
     ]
-
-
-def _code() -> str:
-    body = str(mail.outbox[-1].body)
-    match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", body)
-    assert match is not None, body
-    return match.group(1)
 
 
 def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
@@ -261,7 +253,7 @@ def test_a_password_reset_is_logged(events: pytest.LogCaptureFixture) -> None:
 
     client.post(
         RESET_CONFIRM_URL,
-        {"key": _code(), "password": NEW_PASSWORD},
+        {"key": emailed_code(), "password": NEW_PASSWORD},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
     )
@@ -278,7 +270,7 @@ def test_adding_confirming_and_removing_an_email_is_logged(
     second = {"email": "second@example.com"}
 
     client.post(EMAIL_URL, second, content_type="application/json")
-    client.post(VERIFY_URL, {"key": _code()}, content_type="application/json")
+    client.post(VERIFY_URL, {"key": emailed_code()}, content_type="application/json")
     client.patch(
         EMAIL_URL, {**second, "primary": True}, content_type="application/json"
     )

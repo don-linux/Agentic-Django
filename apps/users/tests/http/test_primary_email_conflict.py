@@ -9,17 +9,16 @@ is refused. See docs/auth/threat-model.md#squatted-addresses and docs/api.md.
 from __future__ import annotations
 
 import logging
-import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.core import mail
 from django.test import Client
 
 from apps.users.models import User
 from apps.users.services import anonymized_email
+from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -33,12 +32,6 @@ EMAIL_URL = "/_allauth/app/v1/account/email"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 CLAIMED = "claimed@example.com"
 OWNER = "owner@example.com"
-
-
-def _code() -> str:
-    match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", str(mail.outbox[-1].body))
-    assert match is not None
-    return match.group(1)
 
 
 def _sign_up_without_verifying(email: str) -> User:
@@ -59,7 +52,7 @@ def _owner_verifies(clock: Clock, email: str) -> Client:
     clock.advance(11)
     client.post(EMAIL_URL, {"email": email}, content_type="application/json")
     verified = client.post(
-        VERIFY_URL, {"key": _code()}, content_type="application/json"
+        VERIFY_URL, {"key": emailed_code()}, content_type="application/json"
     )
     assert verified.status_code == HTTPStatus.OK, verified.content
     return client

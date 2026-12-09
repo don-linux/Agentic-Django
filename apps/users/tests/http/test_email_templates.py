@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 
 import pytest
@@ -12,6 +11,7 @@ from django.core import mail
 from django.test import Client
 
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
@@ -55,13 +55,6 @@ def _assert_headless_body(message: mail.EmailMessage) -> None:
     assert "Please Confirm Your Email Address" not in str(message.subject)
 
 
-def _code(message: mail.EmailMessage | None = None) -> str:
-    body = str((message or mail.outbox[-1]).body)
-    match = re.search(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", body)
-    assert match, body
-    return match.group(1)
-
-
 def _signup(client: Client, email: str) -> str:
     response = client.post(
         SIGNUP_URL,
@@ -77,7 +70,7 @@ def _signup_and_verify(email: str) -> tuple[Client, str]:
     token = _signup(client, email)
     verified = client.post(
         VERIFY_URL,
-        {"key": _code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=token,
     )
@@ -96,7 +89,7 @@ def test_signup_uses_the_project_verification_subject_and_signup_copy(
     assert "create an account" in str(message.body)
     assert "enter this code in the app" in str(message.body)
     assert "added this email address" not in str(message.body)
-    assert _code(message)
+    assert emailed_code(message)
 
 
 def test_add_email_uses_distinct_copy_not_the_signup_wording() -> None:

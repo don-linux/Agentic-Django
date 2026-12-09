@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
 
 from allauth.account.models import EmailAddress
+from django.core import mail
 from django.test import Client
 
 from apps.users.tests.factories import UserFactory
@@ -16,6 +18,8 @@ if TYPE_CHECKING:
     from apps.users.models import User
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
+# A verification or reset code on a line of its own, as the emails show it.
+CODE = re.compile(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$")
 
 
 def verified_user(email: str, *, password: str = PASSWORD, **fields: Any) -> User:
@@ -57,3 +61,11 @@ def token_for(user: User) -> str:
 def session_token(email: str, **fields: Any) -> str:
     """Create a user with a verified email, log it in and return its X-Session-Token."""
     return log_in(verified_user(email, **fields))
+
+
+def emailed_code(message: mail.EmailMessage | None = None) -> str:
+    """Return the code in `message`, by default the last email sent."""
+    body = str((message or mail.outbox[-1]).body)
+    match = CODE.search(body)
+    assert match is not None, body
+    return match.group(1)

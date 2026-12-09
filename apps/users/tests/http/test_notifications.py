@@ -17,6 +17,7 @@ from django.core import mail
 from django.test import Client
 from django.utils import timezone
 
+from core.tests.accounts import CODE
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -33,7 +34,6 @@ NEW_PASSWORD = f"{PASSWORD}-changed"
 OWNER = "owner@example.com"
 ADDED = "added@example.com"
 ATTACKER_AGENT = "Call +1 555 0100 to keep your account"
-CODE = re.compile(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$")
 
 
 def _to(address: str) -> list[mail.EmailMessage]:

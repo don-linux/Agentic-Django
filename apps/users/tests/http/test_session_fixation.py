@@ -8,13 +8,12 @@ token a client held before, or one an attacker planted, is dead afterwards
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 
 import pytest
-from django.core import mail
 from django.test import Client
 
+from core.tests.accounts import emailed_code
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
@@ -26,12 +25,6 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 ME_URL = "/api/v1/users/me/"
-
-
-def _code() -> str:
-    match = re.search(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$", str(mail.outbox[-1].body))
-    assert match is not None
-    return match.group(1)
 
 
 def _status(token: str, url: str = SESSION_URL) -> int:
@@ -48,7 +41,7 @@ def test_verifying_the_signup_code_issues_a_new_token_and_ends_the_old_one() -> 
 
     verified = Client().post(
         VERIFY_URL,
-        {"key": _code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=pending,
     )

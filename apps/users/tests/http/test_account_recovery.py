@@ -5,7 +5,6 @@ See docs/auth/threat-model.md#email-change.
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 
 import pytest
@@ -13,6 +12,7 @@ from allauth.account.models import EmailAddress
 from django.core import mail
 from django.test import Client
 
+from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -30,12 +30,6 @@ NEW_PASSWORD = f"{PASSWORD}-changed"
 WRONG_CODE = "AAAA-AAAA"
 
 
-def _code() -> str:
-    match = re.search(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$", str(mail.outbox[-1].body))
-    assert match is not None
-    return match.group(1)
-
-
 def test_a_reset_ends_every_session_of_the_account() -> None:
     user = verified_user("owner@example.com")
     stolen, own = log_in(user), log_in(user)
@@ -47,7 +41,7 @@ def test_a_reset_ends_every_session_of_the_account() -> None:
 
     reset = Client().post(
         RESET_URL,
-        {"key": _code(), "password": NEW_PASSWORD},
+        {"key": emailed_code(), "password": NEW_PASSWORD},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
     )

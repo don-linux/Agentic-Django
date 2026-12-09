@@ -8,13 +8,12 @@ docs/auth/threat-model.md#codes.
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
 
 import pytest
-from django.core import mail
 from django.test import Client
 
+from core.tests.accounts import emailed_code
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
@@ -30,17 +29,11 @@ WRONG_CODE = "AAAA-AAAA"
 MAX_ATTEMPTS = 3
 
 
-def _code() -> str:
-    match = re.search(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$", str(mail.outbox[-1].body))
-    assert match is not None
-    return match.group(1)
-
-
 def _reset_request(email: str) -> tuple[str, str]:
     response = Client().post(
         RESET_REQUEST_URL, {"email": email}, content_type="application/json"
     )
-    return response.json()["meta"]["session_token"], _code()
+    return response.json()["meta"]["session_token"], emailed_code()
 
 
 def _reset(token: str, code: str) -> int:
@@ -62,7 +55,7 @@ def test_the_third_wrong_verification_code_ends_the_flow() -> None:
         {"email": "new@example.com", "password": PASSWORD},
         content_type="application/json",
     )
-    token, code = signup.json()["meta"]["session_token"], _code()
+    token, code = signup.json()["meta"]["session_token"], emailed_code()
     client = Client(headers={"X-Session-Token": token})
 
     guesses = [

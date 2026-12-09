@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib
-import re
 from http import HTTPStatus
 
 import pytest
@@ -14,6 +13,7 @@ from django.urls import clear_url_caches
 import config.urls
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
@@ -24,13 +24,6 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 RESET_CONFIRM_URL = "/_allauth/app/v1/auth/password/reset"
 ORIGIN = "http://localhost:3000"
-
-
-def _verification_code() -> str:
-    body = str(mail.outbox[-1].body)
-    match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", body)
-    assert match is not None, body
-    return match.group(1)
 
 
 def _has_pending_flow(payload: dict, flow_id: str) -> bool:
@@ -90,7 +83,7 @@ def test_signup_returns_json_and_sends_code(client: Client) -> None:
     assert _pending_verify_email(payload)
     assert User.objects.filter(email="new-user@example.com").exists()
     assert len(mail.outbox) == 1
-    assert _verification_code()
+    assert emailed_code()
 
 
 def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
@@ -156,7 +149,7 @@ def test_verify_code_grants_api_access() -> None:
 
     verified = client.post(
         VERIFY_URL,
-        {"key": _verification_code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=token,
     )
@@ -238,7 +231,7 @@ def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> Non
     assert _has_pending_flow(requested_payload, "password_reset_by_code")
     reset_session_token = requested_payload["meta"]["session_token"]
     assert len(mail.outbox) == 1
-    code = _verification_code()
+    code = emailed_code()
 
     completed = client.post(
         RESET_CONFIRM_URL,
@@ -291,7 +284,7 @@ def test_mixed_case_signup_and_login() -> None:
 
     verified = client.post(
         VERIFY_URL,
-        {"key": _verification_code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=signup.json()["meta"]["session_token"],
     )
