@@ -32,12 +32,12 @@ def api_routes(
     return found
 
 
-def _routes(patterns: list[URLPattern | URLResolver], prefix: str = "") -> list[str]:
+def all_routes(patterns: list[URLPattern | URLResolver], prefix: str = "") -> list[str]:
     routes = []
     for pattern in patterns:
         route = prefix + str(pattern.pattern).removeprefix("^").removesuffix("$")
         if isinstance(pattern, URLResolver):
-            routes += _routes(pattern.url_patterns, route)
+            routes += all_routes(pattern.url_patterns, route)
         else:
             routes.append(route)
     return routes

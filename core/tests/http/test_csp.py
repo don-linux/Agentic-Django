@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from django.urls import reverse
 
-from core.tests.html_checks import _INLINE_SCRIPT
+from core.tests.html_checks import INLINE_SCRIPT
 
 if TYPE_CHECKING:
     from django.http import HttpResponseBase
@@ -44,7 +44,7 @@ def test_swagger_init_script_is_a_static_file(admin_client: Client) -> None:
     assert response.status_code == HTTPStatus.OK
     assert '<script src="/static/ninja/swagger-ui-init.js">' in html
     assert '<script type="application/json" id="swagger-settings">' in html
-    assert _INLINE_SCRIPT.search(html) is None
+    assert INLINE_SCRIPT.search(html) is None
     assert _policy(response)["script-src"] == "'self'"
 
 
@@ -57,7 +57,7 @@ def test_admin_pages_run_no_inline_script(admin_client: Client, user: User) -> N
         response = admin_client.get(reverse(name, args=args))
 
         assert response.status_code == HTTPStatus.OK, name
-        assert _INLINE_SCRIPT.search(response.content.decode()) is None, name
+        assert INLINE_SCRIPT.search(response.content.decode()) is None, name
 
 
 _STYLE_TAG = re.compile(

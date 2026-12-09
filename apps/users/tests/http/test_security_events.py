@@ -22,8 +22,8 @@ from django.urls import reverse
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.logging import JsonFormatter
-from core.tests.accounts import LOGIN_URL
 from core.tests.accounts import log_in
+from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
@@ -61,15 +61,6 @@ def _security(events: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
     ]
 
 
-def _login(email: str, password: str) -> int:
-    response = Client().post(
-        LOGIN_URL,
-        {"email": email, "password": password},
-        content_type="application/json",
-    )
-    return response.status_code
-
-
 def _code() -> str:
     body = str(mail.outbox[-1].body)
     match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", body)
@@ -82,7 +73,10 @@ def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
 ) -> None:
     user = verified_user("target@example.com")
 
-    assert _login("target@example.com", WRONG_PASSWORD) == HTTPStatus.BAD_REQUEST
+    assert (
+        post_login("target@example.com", WRONG_PASSWORD).status_code
+        == HTTPStatus.BAD_REQUEST
+    )
 
     assert _security(events) == [("WARNING", "login_failed", str(user.public_id))]
     (record,) = (r for r in events.records if r.name == LOGGER)
@@ -98,7 +92,10 @@ def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
 def test_a_failed_login_for_an_unknown_address_names_no_account(
     events: pytest.LogCaptureFixture,
 ) -> None:
-    assert _login("nobody@example.com", WRONG_PASSWORD) == HTTPStatus.BAD_REQUEST
+    assert (
+        post_login("nobody@example.com", WRONG_PASSWORD).status_code
+        == HTTPStatus.BAD_REQUEST
+    )
 
     assert _security(events) == [("WARNING", "login_failed", "-")]
 
@@ -122,7 +119,7 @@ def test_a_rate_limited_login_is_logged_apart_from_a_wrong_password(
     user = verified_user("sprayed@example.com")
 
     statuses = [
-        _login("sprayed@example.com", WRONG_PASSWORD)
+        post_login("sprayed@example.com", WRONG_PASSWORD).status_code
         for _ in range(LOGIN_FAILURES_ALLOWED + 1)
     ]
 

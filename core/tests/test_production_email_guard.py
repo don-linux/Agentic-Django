@@ -7,8 +7,8 @@ import pytest
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.guards import SMTP_BACKEND
-from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
+from core.tests.guard_values import smtp_mailers
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
@@ -24,11 +24,11 @@ def test_real_values_pass() -> None:
 def test_a_loopback_mail_host_is_refused(host: str) -> None:
     # In the container, loopback is the container itself: nothing answers SMTP.
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
-        email_guard(mailers=_smtp(host=host))
+        email_guard(mailers=smtp_mailers(host=host))
 
 
 def test_implicit_tls_passes() -> None:
-    email_guard(mailers=_smtp(use_tls=False, use_ssl=True))
+    email_guard(mailers=smtp_mailers(use_tls=False, use_ssl=True))
 
 
 def test_production_refuses_plain_smtp() -> None:
@@ -41,7 +41,7 @@ def test_production_refuses_plain_smtp() -> None:
 
 
 def test_a_relay_on_the_host_and_anymail_pass() -> None:
-    email_guard(mailers=_smtp(host="host.docker.internal"))
+    email_guard(mailers=smtp_mailers(host="host.docker.internal"))
     anymail: dict[str, Mailer] = {
         "default": {"BACKEND": "anymail.backends.postmark.EmailBackend"}
     }
@@ -57,12 +57,12 @@ def test_a_relay_on_the_host_and_anymail_pass() -> None:
 @pytest.mark.parametrize(
     ("overrides", "variable"),
     [
-        ({"mailers": _smtp(host="")}, "DJANGO_MAILER_HOST"),
+        ({"mailers": smtp_mailers(host="")}, "DJANGO_MAILER_HOST"),
         # An SMTP mailer without OPTIONS has no host either.
         ({"mailers": {"default": {"BACKEND": SMTP_BACKEND}}}, "DJANGO_MAILER_HOST"),
         # No default mailer sends nothing.
         ({"mailers": {}}, "MAILERS"),
-        ({"mailers": _smtp(use_ssl=True)}, "cannot both be True"),
+        ({"mailers": smtp_mailers(use_ssl=True)}, "cannot both be True"),
         ({"frontend_url": "https://app.example.com"}, "FRONTEND_URL"),
         ({"frontend_url": ""}, "FRONTEND_URL"),
     ],

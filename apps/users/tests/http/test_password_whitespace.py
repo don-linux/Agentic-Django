@@ -9,26 +9,16 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
-from django.test import Client
 
-from core.tests.accounts import LOGIN_URL
+from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
 
 
-def _login(email: str, password: str) -> HTTPStatus:
-    response = Client().post(
-        LOGIN_URL,
-        {"email": email, "password": password},
-        content_type="application/json",
-    )
-    return HTTPStatus(response.status_code)
-
-
 def test_spaces_around_a_password_are_trimmed_before_it_is_checked() -> None:
     user = verified_user("trimmed@example.com")
 
-    assert _login(user.email, PASSWORD) == HTTPStatus.OK
-    assert _login(user.email, f"  {PASSWORD}  ") == HTTPStatus.OK
+    assert post_login(user.email, PASSWORD).status_code == HTTPStatus.OK
+    assert post_login(user.email, f"  {PASSWORD}  ").status_code == HTTPStatus.OK

@@ -30,9 +30,9 @@ def page_number_api() -> NinjaAPI:
     return api
 
 
-def _list(api: NinjaAPI, query: str = ""):
+def list_page(api: NinjaAPI, query: str = ""):
     return TestClient(api).get(f"/{query}")
 
 
-def _create_users(count: int) -> None:
+def create_users(count: int) -> None:
     User.objects.bulk_create(User(email=f"user{n}@example.com") for n in range(count))

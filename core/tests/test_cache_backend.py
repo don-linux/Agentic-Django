@@ -25,9 +25,9 @@ from core.tests.cache_helpers import LOCATION
 from core.tests.cache_helpers import MAX_TTL
 from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import _backend
-from core.tests.cache_helpers import _login
-from core.tests.cache_helpers import _root_cause
+from core.tests.cache_helpers import caused_by
+from core.tests.cache_helpers import closed_port_backend
+from core.tests.cache_helpers import outage_session_token
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
@@ -48,7 +48,7 @@ def _silent_outage_log(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def dead() -> ValkeyCache:
     """A backend whose server is a closed port."""
-    return _backend(OPTIONS=DEAD_OPTIONS)
+    return closed_port_backend(OPTIONS=DEAD_OPTIONS)
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_key_without_timeout_gets_max_ttl() -> None:
-    backend = _backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
+    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
 
     assert backend.get_backend_timeout(None) == MAX_TTL
 
@@ -76,11 +76,11 @@ def test_a_key_without_timeout_gets_max_ttl() -> None:
 @pytest.mark.parametrize("max_ttl", [None, True, [3600]])
 def test_max_ttl_must_be_a_number_of_seconds(max_ttl: object) -> None:
     with pytest.raises(ImproperlyConfigured, match="MAX_TTL"):
-        _backend(MAX_TTL=max_ttl)
+        closed_port_backend(MAX_TTL=max_ttl)
 
 
 def test_explicit_and_default_timeouts_are_kept() -> None:
-    backend = _backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
+    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
 
     assert backend.get_backend_timeout() == DEFAULT_TTL
     assert backend.get_backend_timeout(ONE_MINUTE) == ONE_MINUTE
@@ -116,7 +116,7 @@ def test_counters_find_no_key(dead: ValkeyCache, method: str) -> None:
 
 
 def test_a_timeout_fails_open_and_other_errors_still_raise() -> None:
-    backend = _backend()
+    backend = closed_port_backend()
     # Django's RedisCache.get, which ValkeyCache.get wraps, raises what the
     # server answered.
     timeout = ValkeyTimeoutError("Timeout reading from socket")
@@ -216,7 +216,7 @@ def test_login_and_the_session_work_during_an_outage(
     # answers 429.
     monkeypatch.setattr(time, "sleep", no_sleep)
 
-    token = _login()
+    token = outage_session_token()
     me = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
 
     assert me.status_code == HTTPStatus.OK
@@ -225,7 +225,7 @@ def test_login_and_the_session_work_during_an_outage(
 @pytest.mark.django_db
 @pytest.mark.usefixtures("valkey_outage")
 def test_logout_fails_loudly_during_an_outage() -> None:
-    token = _login()
+    token = outage_session_token()
 
     # The cached copy of the session cannot be removed, so the logout must not
     # look done: the request fails (a 500 in production) and the client retries.
@@ -234,5 +234,5 @@ def test_logout_fails_loudly_during_an_outage() -> None:
     with pytest.raises(UpdateError) as excinfo:
         Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
 
-    assert _root_cause(excinfo.value, ValkeyConnectionError)
+    assert caused_by(excinfo.value, ValkeyConnectionError)
     assert not Session.objects.exists()

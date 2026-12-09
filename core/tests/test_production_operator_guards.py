@@ -7,9 +7,9 @@ from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.guards import assert_production_hosts
 from config.settings.guards import assert_production_hsts
-from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
 from core.tests.guard_values import secrets_guard
+from core.tests.guard_values import smtp_mailers
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
@@ -47,7 +47,7 @@ def test_empty_from_and_example_org_and_http_frontend_are_rejected() -> None:
     with pytest.raises(ImproperlyConfigured, match="FRONTEND_URL"):
         email_guard(frontend_url="http://app.tests.invalid")
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
-        email_guard(mailers=_smtp(host="smtp.example.org"))
+        email_guard(mailers=smtp_mailers(host="smtp.example.org"))
 
 
 def test_cors_origins_with_slash_http_example_or_localhost_are_rejected() -> None:

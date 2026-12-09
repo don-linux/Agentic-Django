@@ -29,7 +29,7 @@ from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import _login
+from core.tests.cache_helpers import outage_session_token
 from core.tests.credentials import PASSWORD
 from core.tests.sockets import hanging_tcp_server
 
@@ -381,7 +381,7 @@ def test_login_rejects_a_wrong_password_without_enumeration() -> None:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("valkey_outage")
 def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
-    token = _login()
+    token = outage_session_token()
     response = Client(raise_request_exception=False).delete(
         SESSION_URL, HTTP_X_SESSION_TOKEN=token
     )

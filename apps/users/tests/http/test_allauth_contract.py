@@ -14,7 +14,7 @@ import pytest
 from django.test import Client
 
 from core.tests.accounts import verified_user
-from core.tests.routes import _routes
+from core.tests.routes import all_routes
 from core.tests.routes import root_urlpatterns
 
 pytestmark = pytest.mark.django_db
@@ -73,7 +73,7 @@ def test_no_allauth_route_answers_500_to_an_anonymous_request() -> None:
     client = Client(raise_request_exception=False)
     routes = [
         route
-        for route in _routes(root_urlpatterns())
+        for route in all_routes(root_urlpatterns())
         if route.startswith("_allauth/") and "<" not in route
     ]
     methods = ("get", "post", "put", "patch", "delete", "options", "head", "trace")

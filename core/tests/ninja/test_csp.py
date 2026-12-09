@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from django.urls import reverse
 
-from core.tests.html_checks import _INLINE_SCRIPT
+from core.tests.html_checks import INLINE_SCRIPT
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -27,7 +27,7 @@ def test_swagger_ui_is_self_hosted_without_inline_script(admin_client: Client) -
     assert response.status_code == HTTPStatus.OK
     assert "/static/ninja/swagger-ui-bundle.js" in html
     assert "cdn." not in html
-    assert _INLINE_SCRIPT.search(html) is None
+    assert INLINE_SCRIPT.search(html) is None
     assert "<style" not in html
     policy = response["Content-Security-Policy"]
     assert "'self'" in _directive(policy, "script-src")

@@ -31,13 +31,18 @@ def verify_email(user: User) -> User:
     return user
 
 
-def log_in(user: User, password: str = PASSWORD) -> str:
-    """Log `user` in through allauth headless and return its X-Session-Token."""
-    response = Client().post(
+def post_login(email: str, password: str) -> Any:
+    """POST a login to allauth headless, as an app client does; return the response."""
+    return Client().post(
         LOGIN_URL,
-        {"email": user.email, "password": password},
+        {"email": email, "password": password},
         content_type="application/json",
     )
+
+
+def log_in(user: User, password: str = PASSWORD) -> str:
+    """Log `user` in through allauth headless and return its X-Session-Token."""
+    response = post_login(user.email, password)
     assert response.status_code == HTTPStatus.OK, response.content
     return response.json()["meta"]["session_token"]
 

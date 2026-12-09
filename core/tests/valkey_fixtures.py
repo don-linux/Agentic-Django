@@ -109,7 +109,7 @@ def valkey(
             f"{HOW_TO_START}",
         )
     yield backend
-    for key in _run_keys(valkey_client, run_prefix):
+    for key in run_keys(valkey_client, run_prefix):
         valkey_client.delete(key)
 
 
@@ -136,5 +136,5 @@ def _server_config(url: str) -> dict[str, Any]:
     )
 
 
-def _run_keys(client: Redis, run_prefix: str) -> list[str]:
+def run_keys(client: Redis, run_prefix: str) -> list[str]:
     return [key.decode() for key in client.scan_iter(match=f"{run_prefix}:*")]
