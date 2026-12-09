@@ -4,6 +4,7 @@ from io import StringIO
 
 import pytest
 from django.contrib.auth.hashers import make_password
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError
 
@@ -132,6 +133,21 @@ class TestEmailNormalizedOnEveryWrite:
 
         with pytest.raises(IntegrityError):
             twin.save()
+
+    def test_full_clean_checks_the_normalized_email(self) -> None:
+        # The email field's own unique check, not only the case-insensitive
+        # constraint, refuses a twin that differs in case: it names the field.
+        User.objects.create_user("clean-twin@example.com", PASSWORD)
+        twin = User(email="Clean-Twin@Example.COM")
+        twin.set_password(PASSWORD)
+
+        with pytest.raises(ValidationError) as refused:
+            twin.full_clean()
+
+        assert twin.email == "clean-twin@example.com"
+        assert refused.value.message_dict == {
+            "email": ["User with this Email address already exists."]
+        }
 
     def test_save_refuses_an_empty_email(self) -> None:
         with pytest.raises(ValueError, match="email must be set"):
