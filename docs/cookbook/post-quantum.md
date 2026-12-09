@@ -121,7 +121,7 @@ echo | openssl s_client -connect example.com:443 -servername example.com 2>&1 | 
 # Negotiated TLS1.3 group: X25519MLKEM768
 ```
 
-This was run on nginx 1.26.3 with OpenSSL 3.5.9: a default client negotiated `X25519MLKEM768`, a client limited to X25519 fell back to `X25519`, and a TLS 1.2 client still connected. Python's `ssl` in the production image (`python:3.14.10-slim`, OpenSSL 3.5.9) negotiated `X25519MLKEM768` against the same nginx; nginx's `$ssl_curve` log variable shows it per request (`0x11ec` is that group's code point).
+This was run on nginx 1.26.3 with OpenSSL 3.5.9: a default client negotiated `X25519MLKEM768`, a client limited to X25519 fell back to `X25519`, and a TLS 1.2 client still connected. Python's `ssl` in the production image negotiated `X25519MLKEM768` against the same nginx, and the image now on `python:3.14.11-slim` (OpenSSL 3.5.10) completes TLS 1.3 with a server limited to `X25519MLKEM768`; nginx's `$ssl_curve` log variable shows it per request (`0x11ec` is that group's code point).
 
 The certificate's signature is a separate matter. RSA and ECDSA certificates are not post-quantum, and moving to post-quantum ones depends on the CA and the browsers, outside the template; this review did not check whether any public CA issues them. A signature cannot be recorded now and forged into a past session later the way a key exchange can be decrypted, which is why key exchange moves first.
 
@@ -131,7 +131,7 @@ The bundled containers talk plain TCP inside the Compose network. When a managed
 
 - **Valkey** (`rediss://...?ssl_cert_reqs=required`, [deploy.md](../deploy.md#managed-postgresql-or-valkey)) has no group setting and uses OpenSSL's defaults. The pinned `valkey/valkey:9.2.1-alpine3.24` links OpenSSL 3.5.9 and negotiated `X25519MLKEM768` with a default client.
 - **PostgreSQL** defaults `ssl_groups` to `X25519:prime256v1` ([PostgreSQL 19 docs](https://www.postgresql.org/docs/19/runtime-config-connection.html#GUC-SSL-GROUPS)), so a connection is classical until the operator sets `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` on a server built with OpenSSL 3.5 or newer. The pinned `postgres:19.0-alpine3.24` negotiated `X25519` with the default and `X25519MLKEM768` with that setting. Keep the classical groups in the list so older clients still connect. Use `sslmode=verify-full` in `DATABASE_URL` either way.
-- **The clients** in the production image use its system OpenSSL, 3.5.9 (`libssl3t64` from Debian, shared by Python's `ssl` and by `libpq5`, which `psycopg` loads). Against a server limited to `ssl_groups = 'X25519MLKEM768'`, the image's `libpq` 17.12 connected over TLS 1.3, so it offers the hybrid group. **Managed providers** (SMTP, Sentry, S3, a managed database) decide on their side.
+- **The clients** in the production image use its system OpenSSL, 3.5.10 (`libssl3t64` from Debian, shared by Python's `ssl` and by `libpq5`, which `psycopg` loads). Against a server limited to `ssl_groups = 'X25519MLKEM768'`, the image's `libpq` 17.12 connected over TLS 1.3, so it offers the hybrid group. **Managed providers** (SMTP, Sentry, S3, a managed database) decide on their side.
 
 ## When to revisit
 

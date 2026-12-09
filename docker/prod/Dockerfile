@@ -1,6 +1,6 @@
 # One reference to the base image, pinned by tag and digest: Dependabot only
 # updates the first FROM of a multi-stage Dockerfile, so both stages build on it.
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS base
+FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS base
 
 FROM base AS builder
 
