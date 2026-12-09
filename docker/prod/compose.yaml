@@ -96,6 +96,9 @@ services:
       # A report may run one query for minutes; a request may not. Never 0: a
       # runaway query in a task would keep its connection forever.
       POSTGRES_STATEMENT_TIMEOUT_MS: "${CELERY_POSTGRES_STATEMENT_TIMEOUT_MS:-300000}"
+      # A task may wait on a slow service inside a transaction for longer than a
+      # request may.
+      POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS: "${CELERY_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS:-300000}"
       # TERM handled as QUIT: running tasks get CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT
       # seconds, then go back to the queue. See docs/tasks.md#the-worker-in-production.
       REMAP_SIGTERM: SIGQUIT

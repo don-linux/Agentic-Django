@@ -67,7 +67,12 @@ DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = (
 )
 
 
-def build_postgres_options(*, statement_timeout_ms: int, lock_timeout_ms: int) -> str:
+def build_postgres_options(
+    *,
+    statement_timeout_ms: int,
+    lock_timeout_ms: int,
+    idle_in_transaction_timeout_ms: int,
+) -> str:
     """
     Return the libpq `options` string for server-side timeouts (0 = no limit).
 
@@ -78,6 +83,10 @@ def build_postgres_options(*, statement_timeout_ms: int, lock_timeout_ms: int) -
         parts.append(f"-c statement_timeout={statement_timeout_ms}")
     if lock_timeout_ms > 0:
         parts.append(f"-c lock_timeout={lock_timeout_ms}")
+    if idle_in_transaction_timeout_ms > 0:
+        parts.append(
+            f"-c idle_in_transaction_session_timeout={idle_in_transaction_timeout_ms}"
+        )
     return " ".join(parts)
 
 

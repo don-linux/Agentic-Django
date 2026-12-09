@@ -60,6 +60,8 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `POSTGRES_CONNECT_TIMEOUT` | No | `5` | Seconds to wait for a connection (`/health/` then answers 503). |
 | `POSTGRES_STATEMENT_TIMEOUT_MS` | No | `30000` | Longest query of a request, in milliseconds; `0` is no limit. |
 | `POSTGRES_LOCK_TIMEOUT_MS` | No | `0` | Longest wait for a lock, in milliseconds; `0` is no limit. |
+| `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS` | No | `60000` | PostgreSQL ends a connection whose transaction has waited this long for its next query, in milliseconds; `0` is no limit. Above nginx's 35 s, so it only ends a transaction no request is still using. |
+| `POSTGRES_DISABLE_SERVER_SIDE_CURSORS` | No | `False` | `True` behind a pooler in transaction mode, such as PgBouncer ([deploy.md#pgbouncer](../deploy.md#pgbouncer)). |
 | `DJANGO_MIGRATE_LOCK_TIMEOUT_MS` | No | `10000` | Lock timeout of `migrate` on start, which runs without a statement timeout. |
 | `POSTGRES_LOG_MIN_DURATION_MS` | No | `500` | Statements slower than this go to the Postgres log; `-1` turns it off. |
 | `POSTGRES_SHARED_BUFFERS` | No | `128MB` | About 25% of the server's RAM. |
@@ -100,6 +102,7 @@ From `docker/prod/.env.example`, the only production env file. Compose reads it 
 | `DOCKER_PROD_CELERY_WORKER_STOP_GRACE_PERIOD` | No | `60s` | Time the worker gets on `stop` before SIGKILL. |
 | `CELERY_WORKER_LOG_LEVEL` | No | `INFO` | The worker's log level. |
 | `CELERY_POSTGRES_STATEMENT_TIMEOUT_MS` | No | `300000` | Statement timeout of the worker's connections, in milliseconds; never `0`. |
+| `CELERY_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS` | No | `300000` | Idle-in-transaction timeout of the worker's connections, in milliseconds. |
 
 ### Email
 

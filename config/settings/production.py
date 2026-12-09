@@ -48,11 +48,19 @@ ALLOWED_HOSTS = _env.DJANGO_ALLOWED_HOSTS
 DATABASES["default"]["CONN_MAX_AGE"] = _env.CONN_MAX_AGE
 # Persistent connections go stale when Postgres restarts; check before reusing one.
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = _env.CONN_HEALTH_CHECKS
-# A runaway query or a stuck lock must not hold a gunicorn thread forever.
-# start.sh migrates with no statement timeout and a lock timeout instead.
+# A pooler in transaction mode may give the next transaction another server
+# connection, where a server-side cursor of .iterator() does not exist.
+# See docs/deploy.md#pgbouncer.
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = (
+    _env.POSTGRES_DISABLE_SERVER_SIDE_CURSORS
+)
+# A runaway query, a stuck lock or a transaction left open must not hold a
+# gunicorn thread or a server connection forever. start.sh migrates with no
+# statement timeout and a lock timeout instead.
 _postgres_options = build_postgres_options(
     statement_timeout_ms=_env.POSTGRES_STATEMENT_TIMEOUT_MS,
     lock_timeout_ms=_env.POSTGRES_LOCK_TIMEOUT_MS,
+    idle_in_transaction_timeout_ms=_env.POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
 )
 if _postgres_options:
     DATABASES["default"].setdefault("OPTIONS", {})["options"] = _postgres_options

@@ -167,6 +167,9 @@ class ProductionEnv(EnvironmentVariables):
     CONN_HEALTH_CHECKS: bool = True
     POSTGRES_STATEMENT_TIMEOUT_MS: int = 30_000
     POSTGRES_LOCK_TIMEOUT_MS: int = 0
+    POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 60_000
+    # True behind a pooler in transaction mode, such as PgBouncer.
+    POSTGRES_DISABLE_SERVER_SIDE_CURSORS: bool = False
     # Required here: production must never fall back to base.py's localhost URL
     # or empty password.
     VALKEY_URL: str

@@ -51,6 +51,14 @@ services:
 
 Drop the lines of the service that stays bundled, and its `depends_on` entry comes back. Compose still reads the bundled services' variables, so keep `POSTGRES_DB`, `POSTGRES_USER`, a strong `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` set; Django reads the password of a managed Valkey from `VALKEY_PASSWORD` too. Check the result with `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.override.yaml config --services`.
 
+### PgBouncer
+
+Behind PgBouncer, or another pooler, in transaction mode, a connection is lent for one transaction, and the next one may get another server connection:
+
+- Set `POSTGRES_DISABLE_SERVER_SIDE_CURSORS=True`. A server-side cursor, which `QuerySet.iterator()` opens, lives on the connection that made it, so a later fetch on another connection fails ([Django: transaction pooling and server-side cursors](https://docs.djangoproject.com/en/6.1/ref/databases/#transaction-pooling-and-server-side-cursors)).
+- Set the role's timeouts in PostgreSQL instead of in Django. Django sends `statement_timeout`, `lock_timeout` and `idle_in_transaction_session_timeout` in the `options` startup parameter, and PgBouncer refuses a parameter it does not track ([PgBouncer: ignore_startup_parameters](https://www.pgbouncer.org/config.html#ignore_startup_parameters)). Set `POSTGRES_STATEMENT_TIMEOUT_MS`, `POSTGRES_LOCK_TIMEOUT_MS`, `POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS`, `DJANGO_MIGRATE_LOCK_TIMEOUT_MS` and the worker's two `CELERY_POSTGRES_*_TIMEOUT_MS` to `0`, and run once `ALTER ROLE app SET statement_timeout = '30s'; ALTER ROLE app SET idle_in_transaction_session_timeout = '60s';` ([PostgreSQL: ALTER ROLE](https://www.postgresql.org/docs/current/sql-alterrole.html)). The worker and `migrate` then share the request's limits; give them a role of their own for longer ones.
+- Keep Django's default of no prepared statements: `OPTIONS["prepare_threshold"]` stays unset ([Django: server-side parameters binding](https://docs.djangoproject.com/en/6.1/ref/databases/#server-side-parameters-binding)).
+
 ## Uploads
 
 Uploads live outside the repository, in `DOCKER_PROD_DJANGO_UPLOADS_PATH`, which is required (for example `/srv/project-name/uploads`), with a `public` folder, all owned by uid 1000, the image's user. The `mkdir` and `chown` are in [Start](#start); the host proxy serves `public` ([Proxy](#proxy)), and [NEXT-STEPS.md#the-uploads-folder](NEXT-STEPS.md#the-uploads-folder) has the checklist.

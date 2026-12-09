@@ -829,7 +829,7 @@ How findings reach the team:
 | Deactivating a user | Decodes every unexpired session | Operator action, in one transaction ([security.md#valkey-outages](security.md#valkey-outages)). |
 | Admin search | Table scans | Prefix lookups only, no total count. |
 | Background tasks | CPU and memory | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT`, `max_memory_per_child` ([tasks.md](tasks.md)). |
-| Any request | A slow client or query | Gunicorn timeout (30 s), request line and header limits, PostgreSQL statement timeout, nginx `limit_req`. |
+| Any request | A slow client or query | Gunicorn timeout (30 s), request line and header limits, PostgreSQL statement and idle-in-transaction timeouts, nginx `limit_req`. |
 
 An attacker who reaches one of these in volume meets the throttle of its scope first; an abuse that a throttle cannot see (many IPs) is the deployer's WAF or provider's job.
 
