@@ -45,6 +45,12 @@ class TestUserAdmin:
         assert bob.email.encode() in by_email.content
         assert alice.email.encode() not in by_email.content
 
+        # Prefixes only: text in the middle of a value would read every row
+        # (docs/ARCHITECTURE.md#indexes).
+        for middle in ("Lovelace", "search@example.com"):
+            found = admin_client.get(url, data={"q": middle})
+            assert alice.email.encode() not in found.content
+
     def test_add_creates_normalized_user_and_syncs_email_address(
         self,
         admin_client,
