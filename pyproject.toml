@@ -78,7 +78,6 @@ dev = [
   "mutmut==3.10.0",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
-  "pytest-sugar==1.1.1",
   "pytest-xdist==3.8.0",
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
