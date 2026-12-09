@@ -225,11 +225,11 @@ LOGGING = {
 # schema at /api/v1/schema/. See docs/decisions/0023-no-swagger-ui-in-production.md.
 API_DOCS_URL = None
 
-# Tools that generate code samples can use SERVERS to point to the correct domain
+# Tools that generate code samples can use SERVERS to point to the correct domain.
+# No host is '*': assert_production_hosts below refuses it.
 NINJA_SERVERS = [
     {"url": f"https://{host.lstrip('.')}", "description": "Production server"}
     for host in ALLOWED_HOSTS
-    if host != "*"
 ]
 
 # Optional: an empty SENTRY_DSN (read above, before LOGGING) disables it.
