@@ -74,7 +74,7 @@ S, T, R, I, D, E: spoofing, tampering, repudiation, information disclosure, deni
 | T21 | Admin login | S | Password guessing on the admin | Secret `ADMIN_URL`; axes locks a username from one IP for 15 minutes after 5 failures; nginx limits each IP | `apps/users/tests/http/test_admin_lockout.py` | Residual: a distributed attack is only slowed |
 | T22 | Admin login | D | Locking a staff member out | Locks are per username and IP, never per username alone | `apps/users/tests/http/test_admin_lockout.py` | Mitigated |
 | T23 | Deactivation | E | A deactivated user keeps using a token | Deactivation deletes the user's sessions; a live session of an inactive user authenticates nobody | `apps/users/tests/services/test_user_deactivate.py`, `core/tests/http/test_negative_paths.py` | Mitigated |
-| T24 | Stores | I | Reading session keys from PostgreSQL, Valkey or a backup | Valkey requires a password; production refuses weak secrets | `core/tests/test_production_valkey_guard.py` | Residual: keys are stored in clear |
+| T24 | Stores | I | Reading session keys from PostgreSQL, Valkey or a backup | Valkey requires a password; production refuses weak secrets; the daily dumps leave out the rows of every table with session keys ([NEXT-STEPS.md#backups](../NEXT-STEPS.md#backups)) | `core/tests/test_production_valkey_guard.py`, `core/tests/test_backups.py` | Residual: keys are stored in clear |
 
 ## Session tokens
 
@@ -145,7 +145,7 @@ CSRF needs a credential the browser sends on its own: a cookie. The app client u
 
 - **Sessions of up to two weeks.** A stolen token that keeps being used works until logout, a password change or 14 days after the login. For data worth more than that, lower `SESSION_COOKIE_AGE` and `SESSION_ABSOLUTE_AGE` ([../security.md#session-lifetime](../security.md#session-lifetime)) and let the app log in again, or add MFA.
 - **Client storage is the client's.** The server cannot see where a token is kept; follow [Session tokens](#session-tokens).
-- **Session keys in clear in the stores (T24).** Django stores the key, not a hash of it. Anyone who reads PostgreSQL, Valkey or a backup of either can use every live session. Keep both off the network, require the Valkey password, encrypt backups.
+- **Session keys in clear in the stores (T24).** Django stores the key, not a hash of it. Anyone who reads PostgreSQL, Valkey or a backup of either can use every live session. Keep both off the network, require the Valkey password, encrypt backups. The documented daily dump leaves out `django_session` and the session list's `usersessions_usersession`, which stores the same keys; the one-off dump before a PostgreSQL major upgrade keeps them ([deploy.md#postgresql-major-upgrade](../deploy.md#postgresql-major-upgrade)).
 - **Ending a session needs no reauthentication (T18).** A user who suspects a stolen token sees it in the session list and ends it, or changes the password, or asks staff to run "Sign out selected users" ([../security.md#session-list](../security.md#session-list)). allauth does not ask for the password again before ending a session, so the thief can end the owner's other sessions too.
 - **Pending reset codes (T14).** A reset does not cancel a code requested in another session; it expires within 3 minutes and only helps someone who already reads the mailbox.
 - **Mailbox takeover is account takeover.** Codes and notifications go to the address; MFA is the only defense against a stolen mailbox.

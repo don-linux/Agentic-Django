@@ -302,13 +302,13 @@ sudo timedatectl set-ntp true   # systemd-timesyncd; or install chrony
 Backups are the operator's job; the template ships no tooling. The database is the Docker volume `{PROJECT_NAME}-prod_postgres_db_data`. Copying that volume while PostgreSQL runs can save a broken copy, so dump the database instead and keep the file off the VPS:
 
 ```bash
-30 3 * * * cd <path-to-checkout> && umask 077 && f=/var/backups/project_db-$(date +\%F).dump && docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc --exclude-table-data=django_session project_db > "$f.tmp" && mv "$f.tmp" "$f"
+30 3 * * * cd <path-to-checkout> && umask 077 && f=/var/backups/project_db-$(date +\%F).dump && docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc --exclude-table-data=django_session --exclude-table-data=usersessions_usersession project_db > "$f.tmp" && mv "$f.tmp" "$f"
 ```
 
 It is one crontab line: cron has no line continuation, and it starts in the home folder, hence the `cd`. `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`, and `<path-to-checkout>` is the folder that holds this repository on the server. The `\%` keeps cron from reading `%` as a line break. Copy each `.dump` somewhere else.
 
 - `umask 077`: only the owner can read the file. A dump holds every email and password hash, and every MFA secret once MFA is on.
-- `--exclude-table-data=django_session`: the table is kept, its rows are not. A session key is a sign-in (the `X-Session-Token` of the app clients), so a copied dump would otherwise sign its reader in as every active user. After a restore everyone signs in again.
+- `--exclude-table-data`: the two tables that hold session keys are kept, their rows are not: `django_session`, and `usersessions_usersession`, the session list, which stores each key next to its IP address and browser. A session key is a sign-in (the `X-Session-Token` of the app clients), so a copied dump would otherwise sign its reader in as every active user. A model of your own with a `session_key` field joins the list: `core/tests/test_backups.py` fails until this line names its table. After a restore everyone signs in again (below).
 - `.tmp`, then `mv`: a dump that fails halfway is never mistaken for a backup.
 - `-Fc`: compressed, and `pg_restore` reads it.
 

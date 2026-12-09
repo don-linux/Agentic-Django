@@ -122,6 +122,7 @@ A new PostgreSQL major cannot read the previous one's data files. The image keep
 
 ```bash
 docker compose -f docker/prod/compose.yaml stop django celery_worker celery_beat
+umask 077   # the dump holds every password hash and session key
 docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc project_db > /var/backups/project_db-before-upgrade.dump
 docker compose -f docker/prod/compose.yaml stop postgres_db
 ```
@@ -137,6 +138,8 @@ docker compose -f docker/prod/compose.yaml up -d
 ```
 
 `18` is the old major, and `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`. The new `postgres_db` creates the role and the empty database from those variables, and `--exit-on-error` stops the restore at the first error, so one that finishes is complete. To roll back, stop the stack, check out the previous release, and move the cluster back with `mv /var/lib/postgresql/18/pre-upgrade /var/lib/postgresql/18/docker` in the same `run` form before `up -d`; whatever was written on the new major stays behind in its own directory (remove `/var/lib/postgresql/19` before trying again). Once the new major has run for a while, `docker compose -f docker/prod/compose.yaml run --rm --no-deps --user root --cap-add DAC_OVERRIDE --cap-add FOWNER --entrypoint rm postgres_db -rf /var/lib/postgresql/18` frees the space. Those one-off containers run as root with two capabilities because `postgres_db` itself has none and runs as the postgres user, and a volume first started by an older release has its major's directory owned by root. `pg_upgrade` needs both majors in one container, which the image does not ship; for a database too large to dump and restore within the downtime, see [Upgrading a PostgreSQL Cluster](https://www.postgresql.org/docs/current/upgrading.html).
+
+Unlike the daily dumps ([NEXT-STEPS.md#backups](NEXT-STEPS.md#backups)), this one keeps the session rows, so nobody is signed out by the upgrade, and with them every live sign-in: `umask 077` keeps it readable by its owner only, and once the new major has proven itself delete it (`/var/backups/project_db-before-upgrade.dump`). The daily cleanup there deletes it after 30 days anyway.
 
 The development stack has the same volume layout. Its data is disposable: `docker compose -f docker/dev/compose.yaml down -v` removes the database volume, the next `up` migrates an empty database, and `python manage.py seed_dev` adds the users back.
 
