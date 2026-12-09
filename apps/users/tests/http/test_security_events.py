@@ -186,6 +186,57 @@ def test_a_password_change_is_logged(events: pytest.LogCaptureFixture) -> None:
     assert ("INFO", "password_changed", str(user.public_id)) in _security(events)
 
 
+# allauth's change_password limit: 5 per minute per user.
+CHANGE_ATTEMPTS_ALLOWED = 5
+
+
+def test_a_wrong_current_password_is_logged_until_the_rate_limit(
+    events: pytest.LogCaptureFixture,
+) -> None:
+    user = verified_user("guesser@example.com")
+    client = Client(headers={"X-Session-Token": log_in(user)})
+    events.clear()
+
+    statuses = [
+        client.post(
+            CHANGE_URL,
+            {"current_password": WRONG_PASSWORD, "new_password": NEW_PASSWORD},
+            content_type="application/json",
+        ).status_code
+        for _ in range(CHANGE_ATTEMPTS_ALLOWED + 1)
+    ]
+
+    assert statuses == [HTTPStatus.BAD_REQUEST] * CHANGE_ATTEMPTS_ALLOWED + [
+        HTTPStatus.TOO_MANY_REQUESTS
+    ]
+    assert (
+        _security(events)
+        == [("WARNING", "current_password_rejected", str(user.public_id))]
+        * CHANGE_ATTEMPTS_ALLOWED
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"current_password": PASSWORD, "new_password": "short"},
+        {"new_password": NEW_PASSWORD},
+    ],
+    ids=["refused-new-password", "no-current-password"],
+)
+def test_a_change_refused_for_another_reason_is_not_a_wrong_current_password(
+    events: pytest.LogCaptureFixture, body: dict[str, str]
+) -> None:
+    user = verified_user("weak-change@example.com")
+    client = Client(headers={"X-Session-Token": log_in(user)})
+    events.clear()
+
+    refused = client.post(CHANGE_URL, body, content_type="application/json")
+
+    assert refused.status_code == HTTPStatus.BAD_REQUEST
+    assert _security(events) == []
+
+
 def test_a_password_set_is_logged(events: pytest.LogCaptureFixture) -> None:
     # allauth sends password_set when an account without a usable password sets
     # one. The template cannot reach it until OAuth or MFA is on

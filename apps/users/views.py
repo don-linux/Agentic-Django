@@ -5,15 +5,20 @@ from typing import override
 
 from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.headless.account.inputs import ResetPasswordInput
+from allauth.headless.account.views import ChangePasswordView
 from allauth.headless.account.views import ManageEmailView
 from allauth.headless.account.views import ResetPasswordView
 from allauth.headless.account.views import SignupView as AllauthSignupView
 from django.db import IntegrityError
 from django.db import transaction
 
+from apps.users.signals import log_security_event
+
 if TYPE_CHECKING:
+    from allauth.headless.account.inputs import ChangePasswordInput
     from django.http import HttpRequest
     from django.http import HttpResponse
+    from django.http import HttpResponseBase
 
 
 class PasswordResetView(ResetPasswordView):
@@ -110,3 +115,31 @@ class EmailView(ManageEmailView):
             "email", get_account_adapter().validation_error("email_taken")
         )
         return self.handle_invalid_input(self.input)
+
+
+class PasswordChangeView(ChangePasswordView):
+    """
+    allauth's account/password/change view, with a security event for a wrong
+    current password.
+
+    A wrong current password is a failed sign-in by whoever holds the session
+    token, guessing the password the change asks for. allauth sends no signal
+    for it, so guessing at its change_password rate (5 a minute per user) left
+    no security event. See docs/security.md#security-events.
+    """
+
+    @override
+    def handle(
+        self, request: HttpRequest, *args: object, **kwargs: object
+    ) -> HttpResponseBase:
+        response = super().handle(request, *args, **kwargs)
+        # Unset when the rate limit refused the request before any input.
+        submitted: ChangePasswordInput | None = getattr(self, "input", None)
+        if submitted is not None and submitted.has_error(
+            "current_password", "enter_current_password"
+        ):
+            log_security_event(
+                "current_password_rejected",
+                user_id=getattr(request.user, "public_id", None),
+            )
+        return response

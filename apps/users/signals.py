@@ -62,6 +62,7 @@ SecurityEvent = Literal[
     "email_removed",
     "permission_denied",
     "reauthenticated",
+    "current_password_rejected",
     "unverified_account_anonymized",
 ]
 
@@ -73,6 +74,7 @@ _FAILURES: frozenset[SecurityEvent] = frozenset(
         "admin_locked_out",
         "email_verification_code_rejected",
         "password_reset_code_rejected",
+        "current_password_rejected",
         "permission_denied",
     }
 )

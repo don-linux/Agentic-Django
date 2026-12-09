@@ -7,6 +7,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 
 from apps.users.views import EmailView
+from apps.users.views import PasswordChangeView
 from apps.users.views import PasswordResetView
 from apps.users.views import SignupView
 from config.api import api
@@ -35,6 +36,14 @@ urlpatterns = [
         path(
             f"_allauth/{client}/v1/auth/signup",
             SignupView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: a wrong current password is a security event (docs/security.md).
+    *(
+        path(
+            f"_allauth/{client}/v1/account/password/change",
+            PasswordChangeView.as_api_view(client=Client(client)),
         )
         for client in settings.HEADLESS_CLIENTS
     ),
