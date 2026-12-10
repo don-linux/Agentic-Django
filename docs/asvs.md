@@ -40,17 +40,17 @@ Evidence points to files and symbols, not line numbers, which drift; every test 
 
 ## Gaps fixed by this audit
 
-| Commit | Requirements | Change |
-| --- | --- | --- |
-| `4a59f16` | V3.3.3 | Production cookies renamed to `__Host-sessionid` and `__Host-csrftoken`. |
-| `fe08c84` | V7.1.1, V7.3.1, V7.3.2 | Idle (7 days) and absolute (14 days) session timeouts for tokens and staff cookies. |
-| `67512b9` | V6.1.2, V6.2.11 | `ContextWordsValidator` and the documented `PASSWORD_CONTEXT_WORDS`. |
-| `eb28d37` | V6.5.5 | Email verification code lifetime from 15 to 10 minutes. |
-| `399e5e1` | V16.3.2 | Every 403 is a `permission_denied` security event. |
-| `d29d4da` | V4.1.2 | The nginx sample no longer redirects the API from port 80. |
-| `e692059` | V3.4.4, V4.1.1 | `nosniff` and a charset on the health probes and on nginx's own JSON errors. |
-| `3856754`, `eec1b77` | V16.3.1 | Wrong verification or reset codes (found by the [threat model](auth/threat-model.md) too) and reauthentications are logged. |
-| `1946cfd` | V7.4.5 | Admin action "Sign out selected users". |
+| Requirements | Change |
+| --- | --- |
+| V3.3.3 | Production cookies renamed to `__Host-sessionid` and `__Host-csrftoken`. |
+| V7.1.1, V7.3.1, V7.3.2 | Idle (7 days) and absolute (14 days) session timeouts for tokens and staff cookies. |
+| V6.1.2, V6.2.11 | `ContextWordsValidator` and the documented `PASSWORD_CONTEXT_WORDS`. |
+| V6.5.5 | Email verification code lifetime from 15 to 10 minutes. |
+| V16.3.2 | Every 403 is a `permission_denied` security event. |
+| V4.1.2 | The nginx sample no longer redirects the API from port 80. |
+| V3.4.4, V4.1.1 | `nosniff` and a charset on the health probes and on nginx's own JSON errors. |
+| V16.3.1 | Wrong verification or reset codes (found by the [threat model](auth/threat-model.md) too) and reauthentications are logged. |
+| V7.4.5 | Admin action "Sign out selected users". |
 
 ## Decisions and deviations
 
@@ -151,7 +151,7 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V3.2.1 | L1 | Met | `Content-Type` on every body, `nosniff` everywhere (fixed in `e692059` for the health probes and nginx's own errors), a CSP; `/media/` has a sandbox CSP and forced download. |
+| V3.2.1 | L1 | Met | `Content-Type` on every body, `nosniff` everywhere (fixed by this audit for the health probes and nginx's own errors), a CSP; `/media/` has a sandbox CSP and forced download. |
 | V3.2.2 | L1 | N/A | The template ships no browser client. |
 
 ### V3.3 Cookie Setup
@@ -160,7 +160,7 @@ Level in the second column; the requirement text is in the [official list](https
 | --- | --- | --- | --- |
 | V3.3.1 | L1 | Met | Production cookies are `Secure` with the `__Host-` prefix (`config/settings/production.py`). `core/tests/http/test_host_prefix_cookies.py`. |
 | V3.3.2 | L2 | Met | `SameSite=Lax` on the session and CSRF cookies, set explicitly in `config/settings/base.py`; app clients use a header, not a cookie. |
-| V3.3.3 | L2 | Fixed | `4a59f16`: the cookies were `__Secure-`; they are now `__Host-sessionid` and `__Host-csrftoken`. |
+| V3.3.3 | L2 | Fixed | The cookies were `__Secure-`; they are now `__Host-sessionid` and `__Host-csrftoken`. |
 | V3.3.4 | L2 | Met | `SESSION_COOKIE_HTTPONLY` and `CSRF_COOKIE_HTTPONLY`; the session token of an app is a header, held by the client. |
 
 ### V3.4 Browser Security Mechanism Headers
@@ -170,7 +170,7 @@ Level in the second column; the requirement text is in the [official list](https
 | V3.4.1 | L1 | Deployer | Django sends HSTS on every response and production enforces a valid ramp from 60 s ([security.md#hsts](security.md#hsts)); the one-year, `includeSubDomains` step is the deployer's, after HTTPS works on every subdomain. |
 | V3.4.2 | L1 | Met | A fixed list of origins, no credentials, no regex, only `/api/` and `/_allauth/`. `core/tests/http/test_cors.py`. |
 | V3.4.3 | L2 | Met | `SECURE_CSP` on every Django response. `core/tests/http/test_csp.py`, `core/tests/ninja/test_csp.py`. |
-| V3.4.4 | L2 | Fixed | `e692059`: `/health/` answered without `nosniff` and the sample nginx's 413, 429 and port-80 JSON bodies had none. |
+| V3.4.4 | L2 | Fixed | `/health/` answered without `nosniff` and the sample nginx's 413, 429 and port-80 JSON bodies had none. |
 | V3.4.5 | L2 | Met | `Referrer-Policy: same-origin` (Django's default), probed. |
 | V3.4.6 | L2 | Met | CSP `frame-ancestors 'none'` and `X-Frame-Options: DENY`; nginx repeats both on `/media/`. |
 
@@ -195,8 +195,8 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V4.1.1 | L1 | Fixed | `e692059`: health probes answered `text/plain` with no charset. `application/json` needs none (RFC 8259) and counts as correct. |
-| V4.1.2 | L2 | Fixed | `d29d4da`: the nginx sample redirected `/api/` and `/_allauth/` from port 80 to HTTPS; it now refuses them with a JSON error and redirects only browser pages. |
+| V4.1.1 | L1 | Fixed | Health probes answered `text/plain` with no charset. `application/json` needs none (RFC 8259) and counts as correct. |
+| V4.1.2 | L2 | Fixed | The nginx sample redirected `/api/` and `/_allauth/` from port 80 to HTTPS; it now refuses them with a JSON error and redirects only browser pages. |
 | V4.1.3 | L2 | Met | Client IP and scheme come from the proxy under `TRUSTED_PROXY_COUNT`; nginx sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. `core/tests/test_net.py`. |
 
 ### V4.2 HTTP Message Structure Validation
@@ -255,7 +255,7 @@ Level in the second column; the requirement text is in the [official list](https
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
 | V6.1.1 | L1 | Met | [Authentication controls](#authentication-controls) below. |
-| V6.1.2 | L2 | Fixed | `67512b9`: a documented, enforced list: `PASSWORD_CONTEXT_WORDS` ([security.md](security.md#passwords)). |
+| V6.1.2 | L2 | Fixed | A documented, enforced list: `PASSWORD_CONTEXT_WORDS` ([security.md](security.md#passwords)). |
 | V6.1.3 | L2 | Met | [Authentication pathways](#authentication-pathways) below. |
 
 ### V6.2 Password Security
@@ -272,7 +272,7 @@ Level in the second column; the requirement text is in the [official list](https
 | V6.2.8 | L1 | Deviation | allauth's headless inputs are Django `CharField` with `strip=True`, so spaces around a password are dropped on signup, login, change and reset (consistently, so nobody is locked out). allauth has no setting for it; the fix is upstream. `apps/users/tests/http/test_password_whitespace.py` pins it. |
 | V6.2.9 | L2 | Met | Passwords up to 256 characters are accepted (`MaximumLengthValidator`). |
 | V6.2.10 | L2 | Met | No periodic change, no composition resets. |
-| V6.2.11 | L2 | Fixed | `67512b9`: `ContextWordsValidator` enforces the documented list; before it, the product's own name passed. |
+| V6.2.11 | L2 | Fixed | `ContextWordsValidator` enforces the documented list; before it, the product's own name passed. |
 | V6.2.12 | L2 | Met | The top 20,000 of the Pwned Passwords corpus ([security.md](security.md#passwords)); the full corpus needs an outside call per signup. |
 
 ### V6.3 General Authentication Security
@@ -301,7 +301,7 @@ Level in the second column; the requirement text is in the [official list](https
 | V6.5.2 | L2 | N/A | Lookup secrets exist only with MFA recovery codes, which are not enabled. |
 | V6.5.3 | L2 | Met | allauth generates codes with Django's `get_random_string` (the `secrets` module). |
 | V6.5.4 | L2 | Met | Codes are 8 letters from a 20-letter alphabet, about 34 bits. |
-| V6.5.5 | L2 | Fixed | `eb28d37`: the email verification code lived 15 minutes; it is now 10 (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT`). Reset is 3 minutes. `apps/users/tests/http/test_verification_code_lifetime.py`. |
+| V6.5.5 | L2 | Fixed | The email verification code lived 15 minutes; it is now 10 (`ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT`). Reset is 3 minutes. `apps/users/tests/http/test_verification_code_lifetime.py`. |
 
 ### V6.6 Out-of-Band authentication mechanisms
 
@@ -324,7 +324,7 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V7.1.1 | L2 | Fixed | `fe08c84`: there was no idle or absolute limit. Documented in [security.md#session-lifetime](security.md#session-lifetime): 7 days idle, 14 absolute. |
+| V7.1.1 | L2 | Fixed | There was no idle or absolute limit. Documented in [security.md#session-lifetime](security.md#session-lifetime): 7 days idle, 14 absolute. |
 | V7.1.2 | L2 | Met | [Concurrent sessions](#concurrent-sessions) below. |
 | V7.1.3 | L2 | N/A | No federated sessions. |
 
@@ -341,8 +341,8 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V7.3.1 | L2 | Fixed | `fe08c84`: idle 7 days, absolute 14 days, enforced for tokens and staff cookies. `core/tests/http/test_session_lifetime.py`. |
-| V7.3.2 | L2 | Fixed | `fe08c84`: idle 7 days, absolute 14 days, enforced for tokens and staff cookies. `core/tests/http/test_session_lifetime.py`. |
+| V7.3.1 | L2 | Fixed | Idle 7 days, absolute 14 days, enforced for tokens and staff cookies. `core/tests/http/test_session_lifetime.py`. |
+| V7.3.2 | L2 | Fixed | Idle 7 days, absolute 14 days, enforced for tokens and staff cookies. `core/tests/http/test_session_lifetime.py`. |
 
 ### V7.4 Session Termination
 
@@ -352,7 +352,7 @@ Level in the second column; the requirement text is in the [official list](https
 | V7.4.2 | L1 | Met | `user_deactivate` deletes the user's sessions in the same transaction, and a token of an inactive user is refused. `apps/users/tests/services/test_user_deactivate.py`. |
 | V7.4.3 | L2 | Met | A password change or reset ends every other session (Django's session auth hash). `apps/users/tests/http/test_account_journey.py`, `apps/users/tests/http/test_account_recovery.py`. |
 | V7.4.4 | L2 | N/A | The template ships no UI; `DELETE /_allauth/app/v1/auth/session` is the logout. |
-| V7.4.5 | L2 | Fixed | `1946cfd`: the admin could only deactivate an account. "Sign out selected users" ends the sessions and keeps the account; rotating `SECRET_KEY` ends everyone's. |
+| V7.4.5 | L2 | Fixed | The admin could only deactivate an account. "Sign out selected users" ends the sessions and keeps the account; rotating `SECRET_KEY` ends everyone's. |
 
 ### V7.5 Defenses Against Session Abuse
 
@@ -649,8 +649,8 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V16.3.1 | L2 | Fixed | `3856754` and `eec1b77`: wrong verification or reset codes and reauthentications were not logged; logins, failures and rate limits already were. The closing [OWASP pass](owasp.md#closing-probe) added a wrong current password at a password change (`current_password_rejected`). `apps/users/tests/http/test_security_events.py`. |
-| V16.3.2 | L2 | Fixed | `399e5e1`: a 403 left no trace. `AccessDeniedMiddleware` logs `permission_denied` for every one. `apps/users/tests/http/test_access_denied_events.py`. |
+| V16.3.1 | L2 | Fixed | Wrong verification or reset codes and reauthentications were not logged; logins, failures and rate limits already were. The closing [OWASP pass](owasp.md#closing-probe) added a wrong current password at a password change (`current_password_rejected`). `apps/users/tests/http/test_security_events.py`. |
+| V16.3.2 | L2 | Fixed | A 403 left no trace. `AccessDeniedMiddleware` logs `permission_denied` for every one. `apps/users/tests/http/test_access_denied_events.py`. |
 | V16.3.3 | L2 | Met | Refused access, lockouts, rate-limited logins, wrong passwords and wrong codes are security events. Rejected input (400) and throttling (429) are in the Gunicorn access line, with status, path and request id. |
 | V16.3.4 | L2 | Met | Unhandled errors are `django.request` ERROR and a Sentry event; a cache outage logs a WARNING; an SMTP certificate failure now raises and is logged. |
 

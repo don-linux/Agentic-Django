@@ -91,6 +91,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `test_modules` | A `test_*.py` module holds no test, or a support module under `tests/` defines a `test_*` function or `Test*` class that pytest never collects |
 | `type_checker_scopes` | A ty or pyright glob matches no file, the two scopes differ, a `core/api/` module is not strict, or a `# pyright:` comment sits where pyright never reads it |
 | `bruno` | A Bruno script writes a variable to a file (`bru.setEnvVar` and friends), a request has no assertion on `res.status`, or two requests of a folder share a `seq` |
+| `commit_refs` | A Markdown file cites a commit by its hash, which points at nothing in a project made from the template or after a squash merge |
 | `docs_anchors` | A `docs/<file>.md#<anchor>` pointer outside Markdown names a missing heading |
 | `asvs_counts` | The result and by-chapter tables of [asvs.md](asvs.md) disagree with its requirement rows |
 | `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
