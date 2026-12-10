@@ -12,6 +12,14 @@ or its row deleted: when that fails nothing has changed, and the session keeps
 working, during the outage and after, until the client retries.
 See docs/security.md#valkey-outages.
 
+A cached copy alone signs a token in, and a session ended inside a transaction
+(sessions_end) loses its row for other connections only at the commit: a
+request with that key in between reads the row and caches it again, and the
+ended session works on, missing from the session list. So the cached copy goes
+once more after the commit, and a copy cached from the row is dropped when the
+row is gone by the time it is in the cache.
+See docs/security.md#session-list.
+
 A key Django could not have made (characters outside VALID_KEY_CHARS, or
 longer than the session_key column) is no session, the same as an unknown
 key, before the cache or the database sees it. Django checks only a key's
@@ -26,12 +34,15 @@ nothing calls, are left as they are.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import override
 
 from django.conf import settings
 from django.contrib.sessions.backends import cached_db
 from django.contrib.sessions.backends.base import VALID_KEY_CHARS
 from django.core.cache import caches
+from django.db import router
+from django.db import transaction
 
 # The session_key column of AbstractBaseSession (django_session).
 _KEY_MAX_LENGTH = 40
@@ -62,13 +73,37 @@ class SessionStore(cached_db.SessionStore):
             cache.delete(self.cache_key_prefix + session_key)
 
     @override
+    def load(self) -> dict[str, object]:
+        cache = caches[settings.SESSION_CACHE_ALIAS]
+        copy = cache.get(self.cache_key)
+        if copy is not None:
+            return copy
+        # Read from the row and cached again. Checked after the copy exists: a
+        # delete committed since the read finds this copy gone or leaves the
+        # row gone for this check.
+        data = super().load()
+        if (
+            data
+            and not self.model.objects.filter(session_key=self.session_key).exists()
+        ):
+            self._delete_cached_copy(self.session_key)
+            # Neither copy nor row now: Django's answer for an unknown key.
+            return super().load()
+        return data
+
+    @override
     def delete(self, session_key: str | None = None) -> None:
-        self._delete_cached_copy(
-            self.session_key if session_key is None else session_key
-        )
+        key = self.session_key if session_key is None else session_key
+        self._delete_cached_copy(key)
         # Django's order next: the row, then the cache again, which also removes
         # a copy that a request loaded from the row in between.
         super().delete(session_key)
+        # And after the commit of a surrounding transaction, until which other
+        # requests still read the row (at once without one).
+        transaction.on_commit(
+            partial(self._delete_cached_copy, key),
+            using=router.db_for_write(self.model),
+        )
 
     @override
     def flush(self) -> None:

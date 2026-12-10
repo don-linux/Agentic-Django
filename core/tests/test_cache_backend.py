@@ -32,6 +32,7 @@ from core.tests.cache_helpers import closed_port_backend
 from core.tests.cache_helpers import outage_session_token
 
 if TYPE_CHECKING:
+    from pytest_django import DjangoAssertNumQueries
     from pytest_django.fixtures import Settings
 
 DEFAULT_TTL = 300
@@ -253,3 +254,16 @@ def test_a_key_as_long_as_the_session_column_still_opens_its_session() -> None:
 
     assert SessionStore().exists(key)
     assert SessionStore(key).load() == {"kept": True}
+
+
+@pytest.mark.django_db
+def test_a_cached_session_opens_without_the_database(
+    django_assert_num_queries: DjangoAssertNumQueries,
+) -> None:
+    # The row is read, and checked again, only when the copy is missing.
+    store = SessionStore()
+    store["kept"] = True
+    store.save()
+
+    with django_assert_num_queries(0):
+        assert SessionStore(store.session_key).load() == {"kept": True}
