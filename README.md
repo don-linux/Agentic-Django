@@ -39,6 +39,15 @@ For the people and agents who change it:
 - A **Bruno** collection with the account journey in order: sign up, verify, log in, profile, users, sessions, change password, log out, reset password
 - `AGENTS.md` and three agent skills (`personalize-django-template`, `add-model-endpoint`, `maintain-django-template`)
 
+## Tests
+
+A template with about 1,100 tests looks heavy. Most of them check what a project must not break when it changes a setting, a dependency or a deploy, not business logic the template does not have.
+
+![Tests by area: production and configuration guards 292 (26%), infrastructure 245 (22%), API contract 205 (18%), accounts and sessions 195 (17%), security 103 (9%), admin 66 (6%), dev tooling 19 (2%)](docs/assets/tests-by-area.svg)
+
+- **Production and configuration guards** and **infrastructure** (48%): the settings that refuse to start in production when a secret, host, TLS link or hasher is wrong, and the cache, Celery, email, logging, Sentry, Docker and health plumbing that fails silently when misconfigured.
+- **API contract** and **accounts and sessions** (35%): the OpenAPI schema, error body, content negotiation and user endpoints stay what the docs promise, and signup, login, verification codes, sessions and account removal behave the same under races and abuse.
+
 ## Run it
 
 With Docker Compose installed, from a fresh clone:
