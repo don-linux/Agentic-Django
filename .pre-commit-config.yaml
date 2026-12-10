@@ -1,5 +1,5 @@
 # Fast checks on every commit. Install once: see docs/development.md#pre-commit.
-# ty, mypy, pyright and pytest stay in the dev container and CI. Keep the ruff,
+# ty, mypy and pytest stay in the dev container and CI. Keep the ruff,
 # django-upgrade, uv and gitleaks revs equal to pyproject.toml, the uv version in
 # .github/actions/setup-python-env and the CI gitleaks job.
 repos:

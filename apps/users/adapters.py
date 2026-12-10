@@ -217,7 +217,7 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
     @override
     def user_as_dataclass(self, user: AbstractBaseUser) -> HeadlessUser:
         # DefaultHeadlessAdapter types `user` as AbstractBaseUser. Narrowing the
-        # parameter to User is an incompatible override for ty and pyright.
+        # parameter to User is an incompatible override for ty.
         data = super().user_as_dataclass(user)
         public_id = getattr(user, "public_id", None)
         return dataclasses.replace(data, id=str(public_id) if user.pk else None)

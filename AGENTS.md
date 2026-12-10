@@ -43,9 +43,9 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 ```
 
 - Tests marked `valkey` need the dev-stack Valkey (`pytest -m "not valkey"` skips them); Valkey writes go through the `valkey` fixture, whose `run_prefix` isolates xdist workers ([parallel runs](docs/development.md#parallel-runs)). `scripts/check.sh test` runs `-n auto`; bare `pytest` is one process.
-- Typing: ty, mypy (django-stubs) and pyright all run in lint, each for what only it checks ([docs/typing.md](docs/typing.md)). pyright is strict on `apps/*/api/`, `core/api/`, `core/sentry.py` only (except `auth.py`, [permanent](docs/typing.md#permanent)): no `Unknown` ([strict-api](docs/typing.md#strict-api)).
+- Typing: ty and mypy (django-stubs plugin) both run in lint ([docs/typing.md](docs/typing.md)).
 - Annotate every model field with its django-stubs generic; mark overrides `@override` ([overrides](docs/typing.md#overrides)).
-- Prefer a real type to a suppression. Suppressions are rule-scoped per checker (`# ty: ignore[rule]`, `# type: ignore[code]`, `# pyright: ignore[rule]`; mypy's first on a shared line); a lasting one goes in [typing.md#upstream-workarounds](docs/typing.md#upstream-workarounds).
+- Prefer a real type to a suppression. Suppressions are rule-scoped per checker (`# ty: ignore[rule]`, `# type: ignore[code]`; mypy's first on a shared line); a lasting one goes in [typing.md#upstream-workarounds](docs/typing.md#upstream-workarounds).
 
 ## API
 
