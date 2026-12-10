@@ -74,8 +74,6 @@ dev = [
   "hypothesis==6.170.28",
   "import-linter==2.17",
   "mypy==2.4.1",
-  # Mutation testing, run by hand or by the manual workflow: [tool.mutmut] below.
-  "mutmut==3.10.0",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-xdist==3.8.0",
@@ -195,7 +193,6 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 "core/password_validation.py" = [ "ARG002" ]
 # pytest and pytest-django inject fixtures and call hooks by parameter name.
 "conftest.py" = [ "S101", "ARG001" ]
-"core/tests/mutmut_databases.py" = [ "ARG003" ]
 "core/tests/test_openapi_conformance.py" = [ "ARG001" ]
 # Ninja finds the request by the name `request` and reads the other parameters
 # of a view as the inputs it declares.
@@ -307,8 +304,6 @@ missing-type-argument = "error"
 
 [tool.mypy]
 python_version = "3.14"
-# `mypy .` skips what Git ignores: the mutants/ copy of the source that
-# scripts/check.sh mutmut leaves would be a second "apps" package.
 exclude_gitignore = true
 check_untyped_defs = true
 disallow_untyped_defs = true
@@ -423,41 +418,3 @@ ignore_imports = [
   # Under TYPE_CHECKING only: the manager annotates what it returns.
   "apps.*.managers -> apps.*.models",
 ]
-
-
-# Mutation testing: scripts/check.sh mutmut, docs/development.md#mutation-testing.
-# mutmut copies the source and these files into mutants/ and runs the tests there.
-[tool.mutmut]
-source_paths = [ "core", "apps", "config" ]
-do_not_mutate = [ "**/tests/**", "**/migrations/**" ]
-# What the tests read besides the source: mutmut adds pyproject.toml and uv.lock.
-also_copy = [
-  ".devcontainer",
-  ".env.example",
-  "AGENTS.md",
-  "conftest.py",
-  "docker",
-  "docs",
-  "manage.py",
-  "scripts",
-  "templates",
-]
-# A fork server imports pytest and Django once and forks a clean worker per
-# mutant; a plain fork would hand every worker the stats run's open PostgreSQL
-# connections.
-process_isolation = "forkserver"
-pytest_add_cli_args = [
-  # A test database per mutant worker (core/tests/mutmut_databases.py).
-  "-p",
-  "core.tests.mutmut_databases",
-  # The workers run at the same time: none writes .pytest_cache.
-  "-p",
-  "no:cacheprovider",
-  # The xdist stats run imports mutmut's own worker plugin before pytest can
-  # rewrite its asserts. Only that warning, and only in mutmut's runs: the
-  # suite keeps filterwarnings = ["error"].
-  "-W",
-  "ignore:Module already imported so cannot be rewritten; mutmut:pytest.PytestAssertRewriteWarning",
-]
-pytest_add_cli_args_clean_run = [ "-n", "auto" ]
-pytest_add_cli_args_stats_run = [ "-n", "auto" ]

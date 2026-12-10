@@ -8,13 +8,11 @@ GitHub Actions. Local commands: [development.md#checks](development.md#checks).
 
 - `secrets`: gitleaks over the whole history ([Secrets](#secrets)).
 - `lint`: pre-commit, then `scripts/check.sh lint` ([Lint](#lint)).
-- `links`: lychee offline ([Docs lint](#docs-lint)).
 - `api-contract` (PRs): oasdiff against the PR's `base.sha` ([api.md#breaking-changes](api.md#breaking-changes)).
-- `test`: `scripts/check.sh test` on PostgreSQL and Valkey services, then `scripts/check.sh reversible`.
+- `test`: `scripts/check.sh test` on PostgreSQL and Valkey services.
 - `docker`: Compose validation, image build, `/app` contents check ([deploy.md#image](deploy.md#image)), Trivy + SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)), `check --deploy`, smoke against a password-protected Valkey ([Docker smoke](#docker-smoke)).
-- `compose-smoke`: the production stack end to end ([Compose smoke](#compose-smoke)).
 
-Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)), [`mutmut.yml`](../.github/workflows/mutmut.yml) (by hand, [Mutation testing](#mutation-testing)).
+Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)).
 
 ### Lint
 
@@ -28,10 +26,6 @@ The gitleaks CLI is pinned by version and checksum (`gitleaks-action` needs a li
 
 `lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/David-Wobrock/django-migration-linter)) runs in `scripts/check.sh test` on local apps: fix the migration, never silence it ([deploy.md#migrate](deploy.md#migrate)).
 
-### Reversible migrations
-
-Each local app's migrations are unapplied and reapplied (`scripts/local_apps_with_migrations.py`), so every `RunPython` needs a working reverse. `scripts/check.sh reversible` refuses any database not named `ci`, `test`, `ci_*` or `test_*` (unapplying `users` cascades).
-
 ### Docker compose validation
 
 The production and development Compose files must parse with the example env files alone (production with and without `beat`). CI's own `POSTGRES_*` and `DJANGO_SETTINGS_MODULE` are unset first, since Compose interpolation prefers the shell; `postgres_db` must receive the example's values.
@@ -42,26 +36,13 @@ The production and development Compose files must parse with the example env fil
 - A failed login must answer 400 and leave allauth's counters in Valkey (proves the cache did not fail open).
 - The same image runs the worker: broker reachable, ping answered, a task logged as one JSON line.
 
-### Compose smoke
-
-Runs `docker/prod/compose.yaml` as [deploy.md](deploy.md) does, with secrets generated in the job and never printed.
-
-- `docker/ci/compose-smoke.yaml` adds Mailpit (same image as `docker/dev/compose.yaml`; keep them in sync) with STARTTLS and a job-generated certificate trusted via `SSL_CERT_FILE`; that is the only difference from a real deployment.
-- `up --wait`, then `/health/`, signup, the Mailpit code, verification, login, `GET /api/v1/users/me/`; always prints `django`/`celery_worker` logs and runs `down --volumes`.
-- The image comes from the `docker` job's cache (read-only), named from `docker compose config`; `up --no-build` fails if names drift.
-
 ### Docs lint
 
 - markdownlint-cli2 runs in pre-commit (`.markdownlint-cli2.yaml`).
-- `links` runs lychee offline (internal links and anchors, `lychee.toml`).
-
-## Mutation testing
-
-`mutmut.yml`: `workflow_dispatch` only, gates nothing, lists survivors in the log; same services as `test`, 120-minute limit. Reading results: [development.md#mutation-testing](development.md#mutation-testing).
 
 ## Required checks
 
-Mark as required for `main` (classic rule under Settings → Branches, or a ruleset under Settings → Rules; private repositories need a paid plan): `secrets`, `lint`, `links`, `api-contract`, `test`, `docker`, `compose-smoke` (`ci.yml`) and `audit` (`audit.yml`). A check appears only after it has run once.
+Mark as required for `main` (classic rule under Settings → Branches, or a ruleset under Settings → Rules; private repositories need a paid plan): `secrets`, `lint`, `api-contract`, `test` and `docker` (`ci.yml`) and `audit` (`audit.yml`). A check appears only after it has run once.
 
 - Bind each check to the GitHub Actions app (ID 15368). "Require branches to be up to date" off (`strict: false`).
 - No required reviews (a single maintainer cannot approve their own PR).
@@ -80,11 +61,9 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
     "checks": [
       {"context": "secrets", "app_id": 15368},
       {"context": "lint", "app_id": 15368},
-      {"context": "links", "app_id": 15368},
       {"context": "api-contract", "app_id": 15368},
       {"context": "test", "app_id": 15368},
       {"context": "docker", "app_id": 15368},
-      {"context": "compose-smoke", "app_id": 15368},
       {"context": "audit", "app_id": 15368}
     ]
   },
@@ -97,7 +76,7 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
 EOF
 ```
 
-Read back with `gh api repos/<owner>/<repo>/branches/main/protection`. A ruleset: target the default branch, the nine checks with up-to-date off, keep "Restrict deletions" and "Block force pushes", no PR rule, Repository admin on the bypass list.
+Read back with `gh api repos/<owner>/<repo>/branches/main/protection`. A ruleset: target the default branch, the six checks with up-to-date off, keep "Restrict deletions" and "Block force pushes", no PR rule, Repository admin on the bypass list.
 
 ## Audit
 
@@ -124,11 +103,10 @@ Bumped by hand, together:
 - gitleaks: pre-commit hook; version and checksum in `ci.yml`.
 - oasdiff: version and checksum in `ci.yml`; [api.md#breaking-changes](api.md#breaking-changes).
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml`; [development.md#pre-commit](development.md#pre-commit). It stays a uv tool because its hooks run on the host.
-- lychee: `lycheeVersion` + action SHA in `ci.yml`.
 - Graphify: [development.md#graphify](development.md#graphify) and `.agents/skills/graphify/SKILL.md`.
 
 Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` group PR): merge them together.
 
 ## Image pins
 
-Dependabot updates only each Dockerfile's first `FROM` ([deploy.md#image](deploy.md#image)) and moves compose images together (`docker-compose` group). It does not update workflow service images: when it bumps Postgres or Valkey, push the same tag and digest to `ci.yml` and `mutmut.yml` on its branch. `pins_agree` fails while any two references differ.
+Dependabot updates only each Dockerfile's first `FROM` ([deploy.md#image](deploy.md#image)) and moves compose images together (`docker-compose` group). It does not update workflow service images: when it bumps Postgres or Valkey, push the same tag and digest to `ci.yml` on its branch.

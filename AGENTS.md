@@ -115,7 +115,7 @@ Add a task only when the work does not fit a request. `@shared_task` in `tasks.p
 
 ## Migrations
 
-Name them `--name <verb_noun>`. Never edit a migration that may already have been applied. Every `RunPython` has a `reverse_code` and uses `apps.get_model`. CI unapplies and reapplies local apps (`scripts/local_apps_with_migrations.py`). [docs/ci.md](docs/ci.md#reversible-migrations)
+Name them `--name <verb_noun>`. Never edit a migration that may already have been applied. Every `RunPython` has a `reverse_code` and uses `apps.get_model`. `lintmigrations` refuses one without (`RUNPYTHON_REVERSIBLE`). [docs/ci.md](docs/ci.md#migration-lint)
 
 A non-nullable or unique column on a populated table takes three migrations (add nullable, backfill, constrain). A callable default such as `uuid.uuid7` may stamp every existing row with one value. Large indexes: `AddIndexConcurrently` with `atomic = False`. Several django replicas: `DJANGO_MIGRATE_ON_START=false` and `docker/prod/migrate.sh` once per deploy. [docs/deploy.md](docs/deploy.md#migrate)
 

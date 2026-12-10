@@ -39,9 +39,9 @@ Headless signup:
 
 `scripts/check.sh` is the one entry point, locally and in CI (with `config.settings.test` unless the shell exports another module; the test part needs PostgreSQL):
 
-- `lint`: ruff, [repository checks](#repository-checks), ty/mypy/pyright ([typing.md](typing.md)), `lint-imports` ([ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the `docs/openapi.json` drift check (`openapi` runs only that).
+- `lint`: ruff, [repository checks](#repository-checks), ty and mypy ([typing.md](typing.md)), `lint-imports` ([ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the `docs/openapi.json` drift check (`openapi` runs only that).
 - `test`: missing-migration check, migration lint, pytest in parallel with coverage.
-- No argument: both. `reversible`: [ci.md#reversible-migrations](ci.md#reversible-migrations). `mutmut`: [below](#mutation-testing).
+- No argument: both.
 - Not everything CI runs ([ci.md#workflows](ci.md#workflows)). Without Docker: `uv run --env-file .env scripts/check.sh` ([without-docker.md#checks](development/without-docker.md#checks)).
 
 ## Repository checks
@@ -119,19 +119,6 @@ Never call the ORM under `asyncio.run`: it uses another connection outside the t
 - `core/tests/test_openapi_conformance.py`: schemathesis client, `transactional_db` ([api.md#contract-conformance](api.md#contract-conformance)).
 - Shared helpers live in support modules (`core/tests/routes.py`, `cache_helpers.py`, `valkey_fixtures.py`), never in `test_*.py`. The `api-framework-in-api-layer` contract keeps Ninja out of `tests/http/`.
 - `conftest.py` marks `tests/http/` with `http` and `tests/ninja/` with `ninja` (`pytest -m http`).
-
-## Mutation testing
-
-[mutmut](https://mutmut.readthedocs.io/) via `scripts/check.sh mutmut [pattern]` mutates `core`, `apps`, `config` and lists survivors. Needs the test PostgreSQL and Valkey and their variables. A full run takes about 25 minutes on 8 cores. Never `mutmut apply` on uncommitted work. CI runs it only by hand ([ci.md#mutation-testing](ci.md#mutation-testing)).
-
-- `[tool.mutmut]`: copies into `mutants/` (gitignored); `process_isolation = "forkserver"` (plain fork would inherit DB connections); `-p core.tests.mutmut_databases` gives each mutant worker its own database (`test_<name>_m<slot>`); one `-W ignore` for mutmut's own xdist plugin import.
-- Blind spots: functions under any decorator but `@staticmethod`/`@classmethod` (`@override`, tasks, receivers, validators, `@transaction.atomic` services, Ninja views) are not mutated; check them with hand mutants. Import-time code never sees the mutant; recheck such a survivor from `mutants/`:
-
-```bash
-MUTANT_UNDER_TEST=<name> python -m pytest -x -p core.tests.mutmut_databases -p no:cacheprovider
-```
-
-- `--- Logging error ---` tracebacks during a run are harmless.
 
 ## Test fixtures
 

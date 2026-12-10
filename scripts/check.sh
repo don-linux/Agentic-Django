@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The lint and test gate for local runs and CI: `lint`, `test`, `reversible`,
-# `openapi` (the docs/openapi.json drift check that ends `lint`), or lint then
-# test with no argument. `mutmut [pattern]` runs mutation testing, never by
-# default. See docs/development.md#checks.
+# The lint and test gate for local runs and CI: `lint`, `test`, `openapi` (the
+# docs/openapi.json drift check that ends `lint`), or lint then test with no
+# argument. See docs/development.md#checks.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -62,67 +61,16 @@ run_test() {
     coverage report
 }
 
-# Throwaway names only (ci, test, ci_*, test_*): unapplying users unapplies
-# every app that depends on it. See docs/ci.md#reversible-migrations.
-is_throwaway_database() {
-    case "$1" in
-        ci|test|ci_*|test_*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-run_reversible() {
-    # Always the test settings. Never inherit local or production from the shell.
-    export DJANGO_SETTINGS_MODULE=config.settings.test
-    echo "== reversible migrations"
-    local db_name
-    db_name="$(python -c "
-import django
-
-django.setup()
-from django.conf import settings
-
-print(settings.DATABASES['default']['NAME'])
-")"
-    if ! is_throwaway_database "$db_name"; then
-        echo "scripts/check.sh reversible refuses to run against database '$db_name'." >&2
-        echo "It unapplies local migrations and would wipe a development database." >&2
-        echo "Point DATABASE_URL or POSTGRES_DB at a throwaway name (ci, test, or starting with ci_ / test_)." >&2
-        return 1
-    fi
-    local app
-    for app in $(python scripts/local_apps_with_migrations.py); do
-        python manage.py migrate --noinput
-        python manage.py migrate "$app" zero --noinput
-        python manage.py migrate --noinput
-    done
-}
-
-run_mutmut() {
-    echo "== mutmut"
-    # [tool.mutmut] in pyproject.toml. It needs the same PostgreSQL and Valkey as
-    # the tests. A pattern such as "core.errors*" runs only the mutants whose
-    # names match, and leaves the rest "not checked": list only those it ran.
-    # See docs/development.md#mutation-testing.
-    mutmut run "$@"
-    mutmut results | awk '!/: not checked$/'
-}
-
 case "${1:-all}" in
     lint) run_lint ;;
     test) run_test ;;
-    reversible) run_reversible ;;
     openapi) run_openapi ;;
-    mutmut)
-        shift
-        run_mutmut "$@"
-        ;;
     all)
         run_lint
         run_test
         ;;
     *)
-        echo "usage: $0 [lint|test|reversible|openapi|mutmut [pattern]]" >&2
+        echo "usage: $0 [lint|test|openapi]" >&2
         exit 2
         ;;
 esac

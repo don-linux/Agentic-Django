@@ -40,7 +40,6 @@ updates:
 
   - package-ecosystem: 'docker-compose'
     directories:
-      - '/docker/ci'
       - '/docker/dev'
       - '/docker/prod'
     schedule:

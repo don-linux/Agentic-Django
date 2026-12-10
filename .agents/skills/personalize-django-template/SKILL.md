@@ -86,7 +86,6 @@ El plan actualiza solo estas rutas.
 - `README.md`: sustituye el título por `# {Nombre}` y el primer párrafo por `Backend for {dominio}` (o `Backend for {Nombre}` si el dominio está pendiente). El resto del README no se reescribe.
 - `AGENTS.md`: borra el punto de `## Init` que manda a correr esta skill (`If pyproject.toml still says name = "project"...`) y, en `## Skills`, quita `— first, when name = "project"` (la skill sigue listada para renombrar más adelante).
 - `docs/NEXT-STEPS.md`: `example.com` pasa a `{dominio}`, `project_db` a `{db}` y `/srv/project-name` a `/srv/{docker}`, salvo en el paso «Personalize the placeholders», que describe esta skill y se queda igual
-- `docs/ci.md`: en «Reversible migrations», la base de dev de ejemplo (`project_db`) pasa a `{db}`
 - `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md` y `docs/security.md`: el ejemplo `/srv/project-name` pasa a `/srv/{docker}`
 - `docs/deploy.md`: `project_db` pasa a `{db}` en los comandos de `pg_dump` y `pg_restore` y en la frase que los explica
 - `docs/supply-chain.md`: la imagen de ejemplo `project-name-prod-django` pasa a `{docker}-prod-django`
@@ -197,5 +196,5 @@ No incluyas estos cambios:
 - El paquete `config`
 - Correos de los tests y los casos de denylist
 - Skills en `.agents/skills` (salvo que esta misma skill se esté corrigiendo en el template)
-- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan; `compose-smoke` lee el nombre de la imagen de `docker compose config`)
+- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan)
 - `LICENSE`

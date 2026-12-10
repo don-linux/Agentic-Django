@@ -79,7 +79,7 @@ docker buildx imagetools inspect "$IMAGE" --format '{{ json .Provenance }}' > pr
 
 `cosign verify` fails for unsigned images or a different workflow, repository, ref or digest ([Sigstore: verifying](https://docs.sigstore.dev/cosign/verifying/verify/), [gh attestation verify](https://cli.github.com/manual/gh_attestation_verify)). Provenance records build arguments, so they are never secrets.
 
-Run it with the production Compose file under the name Compose expects ([ci.md#compose-smoke](ci.md#compose-smoke) does the same); the image has UID/GID 1000:
+Run it with the production Compose file under the name Compose expects; the image has UID/GID 1000:
 
 ```bash
 docker pull "$IMAGE"
