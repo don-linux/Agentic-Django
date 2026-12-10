@@ -24,14 +24,24 @@ class EmailOut(Schema):
     email: str
 
 
-def page_number_api() -> NinjaAPI:
+def page_number_api(*, bare: bool = False) -> NinjaAPI:
+    """A list paginated by PageNumberPagination, or by a bare @paginate."""
     api = build_api(urls_namespace="pag-page-number", auth=None, throttle=[])
     router = Router()
 
-    @router.get("/", response=list[EmailOut], auth=None)
-    @paginate(PageNumberPagination)
-    def listing(request: HttpRequest) -> QuerySet[User]:
-        return User.objects.order_by("pk")
+    if bare:
+
+        @router.get("/", response=list[EmailOut], auth=None)
+        @paginate
+        def bare_listing(request: HttpRequest) -> QuerySet[User]:
+            return User.objects.order_by("pk")
+
+    else:
+
+        @router.get("/", response=list[EmailOut], auth=None)
+        @paginate(PageNumberPagination)
+        def listing(request: HttpRequest) -> QuerySet[User]:
+            return User.objects.order_by("pk")
 
     api.add_router("/", router)
     return api
