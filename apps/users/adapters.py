@@ -3,6 +3,8 @@ from __future__ import annotations
 import dataclasses
 import logging
 import typing
+from email.utils import make_msgid
+from email.utils import parseaddr
 from typing import override
 
 from allauth.account import app_settings as account_settings
@@ -20,6 +22,7 @@ from apps.users.signals import log_security_event
 
 if typing.TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
+    from django.core.mail import EmailMessage
     from django.http import HttpRequest
 
 
@@ -130,6 +133,26 @@ class AccountAdapter(DefaultAccountAdapter):
         self, user: AbstractBaseUser, phone: str, code: str, **kwargs: object
     ) -> None:
         raise NotImplementedError(_PHONE_DISABLED)
+
+    @override
+    def render_mail(
+        self,
+        template_prefix: str,
+        email: str | list[str],
+        context: dict[str, object],
+        headers: dict[str, str] | None = None,
+    ) -> EmailMessage:
+        # Auto-Submitted: auto-generated (RFC 3834, 5) tells autoresponders not to
+        # answer. Django names the Message-ID after the host, which in a
+        # container is its random id: the From domain is a real domain instead
+        # (RFC 5322, 3.6.4). See docs/email.md#how-it-works.
+        sender_domain = parseaddr(self.get_from_email())[1].rpartition("@")[2]
+        headers = {
+            "Auto-Submitted": "auto-generated",
+            "Message-ID": make_msgid(domain=sender_domain),
+            **(headers or {}),
+        }
+        return super().render_mail(template_prefix, email, context, headers)
 
     @override
     def send_mail(

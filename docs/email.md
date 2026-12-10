@@ -18,6 +18,7 @@ Failures and addressing:
 - Error emails must never raise while Django is already handling a 500, and with `MAILERS` defined `AdminEmailHandler` no longer passes `fail_silently` on its own, so the `admin-logging` mailer sets it.
 - `DJANGO_ADMINS` is a comma-separated list of addresses, each optionally `"Name" <email>` (no commas in names). In `docker/prod/.env`, quote the whole value for Compose.
 - Every account email shares `DJANGO_DEFAULT_FROM_EMAIL` and the subject prefix `DJANGO_EMAIL_SUBJECT_PREFIX`. allauth's prefix must be set, because without `django.contrib.sites` it has no site name to fall back to.
+- Every account email carries `Auto-Submitted: auto-generated`, so vacation replies and other autoresponders do not answer it ([RFC 3834, section 5](https://www.rfc-editor.org/rfc/rfc3834#section-5)), and a `Message-ID` on the domain of `DJANGO_DEFAULT_FROM_EMAIL`. Django would name it after the host, which in a container is the container's random id rather than a domain ([RFC 5322, section 3.6.4](https://www.rfc-editor.org/rfc/rfc5322#section-3.6.4)); a provider's API may still replace it.
 - The context keys `email_signature_name` and `frontend_url` are defaults for `base_message.txt`; a value allauth already put in the context wins.
 
 What production checks:

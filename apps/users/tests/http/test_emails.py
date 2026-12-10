@@ -169,6 +169,20 @@ def test_a_certificate_the_system_does_not_trust_does_not_fail_the_request(
     assert "self-signed" not in caplog.text
 
 
+def test_account_emails_are_marked_automatic_and_named_after_the_sender() -> None:
+    response = Client().post(
+        SIGNUP_URL,
+        {"email": "headers@example.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    (message,) = mail.outbox
+    headers = message.message()
+    assert headers["Auto-Submitted"] == "auto-generated"
+    assert headers["Message-ID"].endswith("@example.com>")
+
+
 @pytest.mark.usefixtures("no_email_rate_limits")
 def test_verification_code_can_be_resent(
     monkeypatch: pytest.MonkeyPatch,
