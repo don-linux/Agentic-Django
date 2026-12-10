@@ -20,8 +20,9 @@ def test_an_admin_url_under_an_app_route_is_rejected(admin_url: str) -> None:
         secrets_guard(admin_url=admin_url)
 
 
-@pytest.mark.parametrize("admin_url", ["staff-7f3k/"])
-def test_an_admin_url_beside_the_app_routes_is_accepted(admin_url: str) -> None:
+def test_an_admin_url_beside_the_app_routes_is_accepted() -> None:
+    admin_url = "staff-7f3k/"
+
     secrets_guard(admin_url=admin_url)
 
 

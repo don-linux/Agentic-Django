@@ -55,25 +55,13 @@ def test_a_user_has_no_phone() -> None:
     assert response.json()["data"] == []
 
 
-@pytest.mark.parametrize(
-    ("route", "authenticated"),
-    [("/auth/phone/verify", False)],
-)
-def test_verification_without_a_pending_flow_is_409(
-    route: str,
-    *,
-    authenticated: bool,
-) -> None:
-    response = _call("post", route, _token() if authenticated else None)
+def test_verification_without_a_pending_flow_is_409() -> None:
+    response = _call("post", "/auth/phone/verify")
 
     assert response.status_code == HTTPStatus.CONFLICT
 
 
-@pytest.mark.parametrize(
-    ("method", "expected"),
-    [("get", HTTPStatus.UNAUTHORIZED)],
-)
-def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
-    response = _call(method, "/account/phone")
+def test_anonymous_phone_management() -> None:
+    response = _call("get", "/account/phone")
 
-    assert response.status_code == expected
+    assert response.status_code == HTTPStatus.UNAUTHORIZED

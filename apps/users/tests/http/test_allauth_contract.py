@@ -26,18 +26,10 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("get", SESSION_URL),
-    ],
-)
 def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
     client: Client,
-    method: str,
-    path: str,
 ) -> None:
-    response = getattr(client, method)(f"{path}/", {}, content_type="application/json")
+    response = client.get(f"{SESSION_URL}/", {}, content_type="application/json")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers

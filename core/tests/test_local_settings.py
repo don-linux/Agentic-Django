@@ -79,9 +79,10 @@ def test_a_remote_database_host_is_refused() -> None:
     assert "DJANGO_ALLOW_REMOTE_LOCAL" in str(excinfo.value)
 
 
-@pytest.mark.parametrize("host", ["10.0.0.5"])
-def test_a_private_address_is_not_local(host: str) -> None:
+def test_a_private_address_is_not_local() -> None:
     # A private network can be another machine's: only loopback is this one.
+    host = "10.0.0.5"
+
     with pytest.raises(ImproperlyConfigured, match="POSTGRES_HOST"):
         assert_local_targets(
             database_host=host,

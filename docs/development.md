@@ -87,6 +87,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `on_delete` | A foreign key cascades without an entry in `CASCADE_ALLOWED` |
 | `field_annotations` | A model field has no generic annotation ([typing.md](typing.md#model-field-annotations)) |
 | `test_imports` | A test module imports another, a module outside `tests/ninja/` imports from one, or the root `conftest.py` imports `ninja` |
+| `parametrize_cases` | A `@pytest.mark.parametrize` lists a single case: write a plain test |
 | `test_modules` | A `test_*.py` module holds no test, or a support module under `tests/` defines a `test_*` function or `Test*` class that pytest never collects |
 | `type_checker_scopes` | A ty or pyright glob matches no file, the two scopes differ, a `core/api/` module is not strict, or a `# pyright:` comment sits where pyright never reads it |
 | `bruno` | A Bruno script writes a variable to a file (`bru.setEnvVar` and friends), a request has no assertion on `res.status`, or two requests of a folder share a `seq` |
@@ -102,7 +103,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `nginx_sample` | The nginx sample in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) loses a directive production needs: the catch-all `default_server` that closes unknown host names, the per-IP `limit_req`, the `X-Forwarded-Proto`, `X-Forwarded-For` and `X-Request-ID` headers, the localhost-only `/health/`, the refusal (instead of a redirect) of `/api/` and `/_allauth/` on port 80, `server_tokens off` in every server block (the version stays out of the `Server` header of the port 80 redirect and nginx's error pages), Mozilla's intermediate TLS (TLS 1.2 and 1.3, forward-secret AEAD ciphers for TLS 1.2, a shared session cache and no session tickets), sets in the http context a directive that Debian's or Ubuntu's `nginx.conf` already sets there (nginx would refuse the duplicate and not start), or it pins `ssl_ecdh_curve`, which would drop the post-quantum hybrid key exchange ([cookbook/post-quantum.md](cookbook/post-quantum.md#tls-on-the-host)) |
 | `dockerfile_cache_order` | The layers of `docker/prod/Dockerfile` lose the order the build cache needs: `COPY . .`, code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic` |
 
-Add a rule as a module with a `RULE` line and a `problems()` function, list it in `scripts/checks/__main__.py`, and break it once by hand to see it fail.
+Add a rule as a module with a `RULE` line and a `problems()` function (`scripts/checks/__main__.py` runs every module of the package whose name does not start with `_`), and break it once by hand to see it fail.
 
 ## Type checking
 
@@ -165,6 +166,8 @@ Tests are grouped by what they depend on, so the API framework can change withou
 - `apps/<app>/tests/ninja/` and `core/tests/ninja/`: tests of Django Ninja itself, such as schemas, routers, exception handlers, paginators, throttle classes, parsers and the OpenAPI schema. `core/tests/ninja/fixtures.py` implements `trusted_proxies`.
 - `apps/<app>/tests/services/`, `apps/<app>/tests/selectors/` and the rest of `apps/<app>/tests/` and `core/tests/`: framework-neutral tests of models, services, selectors, settings, the cache, tasks and tooling.
 - `core/tests/test_openapi_conformance.py`: the API against its OpenAPI contract, with requests schemathesis generates and sends through the WSGI application ([api.md#contract-conformance](api.md#contract-conformance)). It is not under `http/`: the client is schemathesis's, not `django.test.Client`, and the test commits to the database (`transactional_db`), since the WSGI handler closes the connection of a test transaction.
+
+A `@pytest.mark.parametrize` lists two cases or more; one case is a plain test (`scripts/checks/parametrize_cases.py`).
 
 A helper that several test modules use lives in a support module (`core/tests/routes.py`, `core/tests/cache_helpers.py`, `core/tests/valkey_fixtures.py`), never in a `test_*.py`: a test module never imports another one. `scripts/checks/test_imports.py` enforces it, and also fails when a module outside `tests/ninja/` imports from one. The `api-framework-in-api-layer` import contract keeps `ninja` out of every test package outside `tests/ninja/`; the root `conftest.py` belongs to no package, so `scripts/checks/test_imports.py` checks it.
 

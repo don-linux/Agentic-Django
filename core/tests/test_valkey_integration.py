@@ -88,13 +88,11 @@ def test_add_is_atomic_and_incr_keeps_the_ttl(
 # value and timeout it was given.
 
 
-@pytest.mark.parametrize("method", ["set"])
 def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
     valkey: ValkeyCache,
     valkey_client: Redis,
-    method: str,
 ) -> None:
-    getattr(valkey, method)("key", "value", timeout=None)
+    valkey.set("key", "value", timeout=None)
 
     assert _close_to(_ttl(valkey_client, valkey, "key"), valkey.max_ttl)
 

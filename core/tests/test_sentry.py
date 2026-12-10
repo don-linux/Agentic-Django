@@ -373,16 +373,10 @@ def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
     assert request["query_string"] == [["token", FILTERED], ["page", "2"]]
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        (
-            '{"password": "hunter-two", "name": "Ada"}',
-            {"password": FILTERED, "name": "Ada"},
-        ),
-    ],
-)
-def test_scrub_event_filters_a_raw_json_body(raw: str, expected: object) -> None:
+def test_scrub_event_filters_a_raw_json_body() -> None:
+    raw = '{"password": "hunter-two", "name": "Ada"}'
+    expected = {"password": FILTERED, "name": "Ada"}
+
     assert (
         json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
     )
@@ -408,9 +402,10 @@ def test_scrub_event_keeps_blank_form_fields_and_brackets_as_written() -> None:
     assert request["data"] == "a=&password=[Filtered]"
 
 
-@pytest.mark.parametrize("raw", ["a=b&c"])
-def test_scrub_event_filters_a_raw_body_it_cannot_read(raw: str) -> None:
+def test_scrub_event_filters_a_raw_body_it_cannot_read() -> None:
     # Neither JSON nor a form: nothing shows that it holds no secret.
+    raw = "a=b&c"
+
     assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
 
 
@@ -527,29 +522,19 @@ def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     assert [secret for secret in SECRETS if secret in sent] == []
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        # A password that contains "@": everything up to the last one goes.
-        (
-            f"postgres://app:p@ss-{DB_SECRET}@db.tests.invalid:5432/app",
-            f"postgres://{FILTERED}@db.tests.invalid:5432/app",
-        ),
-    ],
-)
-def test_scrub_event_masks_the_credentials_of_a_url(text: str, expected: str) -> None:
+def test_scrub_event_masks_the_credentials_of_a_url() -> None:
+    # A password that contains "@": everything up to the last one goes.
+    text = f"postgres://app:p@ss-{DB_SECRET}@db.tests.invalid:5432/app"
+    expected = f"postgres://{FILTERED}@db.tests.invalid:5432/app"
+
     assert _scrubbed({"message": text}) == {"message": expected}
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        # An "@" after the host is not a credential: in the path, the query or
-        # the fragment, each right after the host.
-        "https://app.tests.invalid/users/ada@tests.invalid",
-    ],
-)
-def test_scrub_event_keeps_text_without_url_credentials(text: str) -> None:
+def test_scrub_event_keeps_text_without_url_credentials() -> None:
+    # An "@" after the host is not a credential: in the path, the query or
+    # the fragment, each right after the host.
+    text = "https://app.tests.invalid/users/ada@tests.invalid"
+
     assert _scrubbed({"message": text}) == {"message": text}
 
 

@@ -92,16 +92,10 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        # No --confirm at all: its default matches no email.
-        ("--noinput",),
-    ],
-)
-def test_noinput_without_a_matching_email_deletes_nothing(
-    args: tuple[str, ...],
-) -> None:
+def test_noinput_without_a_matching_email_deletes_nothing() -> None:
+    # No --confirm at all: its default matches no email.
+    args = ("--noinput",)
+
     user = _user_with_history()
 
     # The preview deletes in a transaction that rolls back: the rows stay.

@@ -54,13 +54,9 @@ def test_valkey_url_sets_the_database_and_keeps_scheme_and_query(
     assert valkey_url(base_url, db) == expected
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        f"redis://:{VALKEY_SECRET}@valkey:6379",
-    ],
-)
-def test_valkey_url_refuses_credentials_without_echoing_them(base_url: str) -> None:
+def test_valkey_url_refuses_credentials_without_echoing_them() -> None:
+    base_url = f"redis://:{VALKEY_SECRET}@valkey:6379"
+
     with pytest.raises(ImproperlyConfigured, match="VALKEY_PASSWORD") as excinfo:
         valkey_url(base_url, 0)
 
@@ -68,15 +64,11 @@ def test_valkey_url_refuses_credentials_without_echoing_them(base_url: str) -> N
     assert "cache-user" not in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        "valkey://valkey:6379",
-    ],
-)
-def test_valkey_url_refuses_schemes_the_clients_do_not_speak(base_url: str) -> None:
+def test_valkey_url_refuses_schemes_the_clients_do_not_speak() -> None:
     # redis-py and Celery's transport only know redis:// and rediss://; the
     # server is Valkey, but "fixing" the scheme to valkey:// breaks both.
+    base_url = "valkey://valkey:6379"
+
     with pytest.raises(ImproperlyConfigured, match="redis://"):
         valkey_url(base_url, 0)
 
@@ -124,8 +116,9 @@ def test_every_cache_entry_gets_a_ttl() -> None:
     assert config["VERSION"] == 1
 
 
-@pytest.mark.parametrize("value", [0])
-def test_positive_seconds_refuses_zero_or_less(value: int) -> None:
+def test_positive_seconds_refuses_zero_or_less() -> None:
+    value = 0
+
     with pytest.raises(ImproperlyConfigured, match="DJANGO_CACHE_TIMEOUT"):
         positive_seconds("DJANGO_CACHE_TIMEOUT", value)
 

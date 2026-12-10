@@ -45,8 +45,9 @@ def test_errors_built_outside_ninja_are_compact_utf8_json() -> None:
     )
 
 
-@pytest.mark.parametrize("code", ["Bad Code"])
-def test_application_error_rejects_codes_that_are_not_snake_case(code: str) -> None:
+def test_application_error_rejects_codes_that_are_not_snake_case() -> None:
+    code = "Bad Code"
+
     with pytest.raises(ValueError, match="snake_case"):
         ApplicationError("Message.", code=code)
 

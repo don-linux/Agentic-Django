@@ -20,9 +20,10 @@ def test_real_values_pass() -> None:
     email_guard()
 
 
-@pytest.mark.parametrize("host", ["localhost"])
-def test_a_loopback_mail_host_is_refused(host: str) -> None:
+def test_a_loopback_mail_host_is_refused() -> None:
     # In the container, loopback is the container itself: nothing answers SMTP.
+    host = "localhost"
+
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
         email_guard(mailers=smtp_mailers(host=host))
 

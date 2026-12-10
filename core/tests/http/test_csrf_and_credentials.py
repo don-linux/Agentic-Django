@@ -146,14 +146,12 @@ def test_a_bad_token_falls_back_to_the_session_cookie_and_its_csrf_token() -> No
     assert response.json()["name"] == "Fallback"
 
 
-@pytest.mark.parametrize("token", [BAD_TOKEN])
-def test_a_write_without_valid_credentials_is_401_not_a_csrf_403(
-    token: str | None,
-) -> None:
-    headers = {"X-Session-Token": token} if token else {}
-
+def test_a_write_without_valid_credentials_is_401_not_a_csrf_403() -> None:
     response = _csrf_client().patch(
-        ME_URL, {"name": "Nobody"}, content_type="application/json", headers=headers
+        ME_URL,
+        {"name": "Nobody"},
+        content_type="application/json",
+        headers={"X-Session-Token": BAD_TOKEN},
     )
 
     _assert_401(response)

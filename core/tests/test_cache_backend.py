@@ -89,10 +89,9 @@ def test_writes_fail_open_without_raising(dead: ValkeyCache) -> None:
     assert dead.set_many({"one": 1, "two": 2}) == ["one", "two"]
 
 
-@pytest.mark.parametrize("method", ["incr"])
-def test_counters_find_no_key(dead: ValkeyCache, method: str) -> None:
+def test_counters_find_no_key(dead: ValkeyCache) -> None:
     with pytest.raises(ValueError, match="not found"):
-        getattr(dead, method)("key")
+        dead.incr("key")
 
 
 def test_a_timeout_fails_open_and_other_errors_still_raise() -> None:
@@ -140,27 +139,20 @@ def test_an_outage_is_logged_once_per_interval(
     assert "127.0.0.1:1" in message
 
 
-@pytest.mark.parametrize(
-    "key",
-    ["users.user:v1:42"],
-)
-def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache, key: str) -> None:
+def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache) -> None:
     # A value or a session that could not be removed must not look removed.
+    key = "users.user:v1:42"
+
     with pytest.raises(ValkeyConnectionError):
         dead.delete(key)
 
 
-@pytest.mark.parametrize(
-    "key",
-    [
-        "allauth:rl:allauth.account:login:30/60/ip:ip:127.0.0.1:lock",
-    ],
-)
 def test_rate_limit_bookkeeping_deletes_fail_open(
     dead: ValkeyCache,
-    key: str,
 ) -> None:
     # allauth and django-axes delete these keys on every login.
+    key = "allauth:rl:allauth.account:login:30/60/ip:ip:127.0.0.1:lock"
+
     assert dead.delete(key) is False
 
 

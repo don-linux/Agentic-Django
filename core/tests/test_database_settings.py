@@ -20,33 +20,17 @@ URL_PASSWORD = "url-pass"
 RESERVED_CHARACTERS = "p@ss:w/#"
 
 
-@pytest.mark.parametrize(
-    ("statement_ms", "lock_ms", "idle_ms", "expected"),
-    [
-        (
-            1,
-            1,
-            1,
-            (
-                "-c statement_timeout=1 -c lock_timeout=1"
-                " -c idle_in_transaction_session_timeout=1"
-            ),
-        ),
-    ],
-)
-def test_postgres_options_send_every_positive_timeout(
-    statement_ms: int,
-    lock_ms: int,
-    idle_ms: int,
-    expected: str,
-) -> None:
+def test_postgres_options_send_every_positive_timeout() -> None:
     options = build_postgres_options(
-        statement_timeout_ms=statement_ms,
-        lock_timeout_ms=lock_ms,
-        idle_in_transaction_timeout_ms=idle_ms,
+        statement_timeout_ms=1,
+        lock_timeout_ms=1,
+        idle_in_transaction_timeout_ms=1,
     )
 
-    assert options == expected
+    assert options == (
+        "-c statement_timeout=1 -c lock_timeout=1"
+        " -c idle_in_transaction_session_timeout=1"
+    )
 
 
 def test_production_bounds_connections_and_queries() -> None:

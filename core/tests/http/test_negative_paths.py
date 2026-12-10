@@ -279,13 +279,12 @@ def test_a_broken_email_template_is_not_swallowed(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("password", "code"),
-    [("short", "password_too_short")],
-)
-def test_signup_rejects_a_short_or_common_password(
-    client: Client, password: str, code: str
+def test_signup_rejects_a_short_password(
+    client: Client,
 ) -> None:
+    password = "short"
+    code = "password_too_short"
+
     response = client.post(
         SIGNUP_URL,
         {"email": "weak@example.com", "password": password},

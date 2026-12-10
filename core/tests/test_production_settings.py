@@ -157,14 +157,8 @@ def test_example_or_empty_allowed_hosts_are_rejected(
     _assert_hosts_rejected("DJANGO_ALLOWED_HOSTS", allowed_hosts=allowed_hosts)
 
 
-@pytest.mark.parametrize(
-    "allowed_hosts",
-    [
-        ["api.tests.invalid"],
-    ],
-)
-def test_real_or_reserved_test_hosts_pass(allowed_hosts: list[str]) -> None:
-    hosts_guard(allowed_hosts=allowed_hosts)
+def test_a_reserved_test_host_passes() -> None:
+    hosts_guard(allowed_hosts=["api.tests.invalid"])
 
 
 @pytest.mark.parametrize(
@@ -235,27 +229,19 @@ def test_hosts_in_value_finds_the_host_of_a_host_an_origin_or_an_address(
         assert hosts_in_value(value) == [host]
 
 
-@pytest.mark.parametrize(
-    "csrf_trusted_origins",
-    [
-        ["https://example.com"],
-    ],
-)
-def test_example_csrf_origins_are_rejected(
-    csrf_trusted_origins: list[str],
-) -> None:
+def test_example_csrf_origins_are_rejected() -> None:
+    csrf_trusted_origins = ["https://example.com"]
+
     _assert_hosts_rejected(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
         csrf_trusted_origins=csrf_trusted_origins,
     )
 
 
-@pytest.mark.parametrize(
-    "origin",
-    ["https://app.tests.invalid?x=1"],
-)
-def test_an_origin_with_a_query_or_a_fragment_is_refused(origin: str) -> None:
+def test_an_origin_with_a_query_or_a_fragment_is_refused() -> None:
     # A browser's Origin header never carries either, so it would never match.
+    origin = "https://app.tests.invalid?x=1"
+
     hosts_guard(csrf_trusted_origins=["https://app.tests.invalid"])
     _assert_hosts_rejected(
         "with no trailing slash or path", csrf_trusted_origins=[origin]

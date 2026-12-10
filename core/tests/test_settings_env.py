@@ -40,17 +40,14 @@ def production_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
     return monkeypatch
 
 
-@pytest.mark.parametrize(
-    ("raw", "items"),
-    [
-        # Items are stripped on both sides, and empty ones dropped: between two
-        # commas, and a value of spaces alone.
-        (" a ,b ", ["a", "b"]),
-    ],
-)
 def test_a_list_is_comma_separated(
-    monkeypatch: pytest.MonkeyPatch, raw: str, items: list[str]
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Items are stripped on both sides, and empty ones dropped: between two
+    # commas, and a value of spaces alone.
+    raw = " a ,b "
+    items = ["a", "b"]
+
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", raw)
 
     origins = read_env(BaseEnv).CORS_ALLOWED_ORIGINS
@@ -58,11 +55,12 @@ def test_a_list_is_comma_separated(
     assert origins == items
 
 
-@pytest.mark.parametrize("raw", ["ok"])
 def test_any_other_boolean_is_refused_by_name_without_its_value(
-    monkeypatch: pytest.MonkeyPatch, raw: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # django-environ read every one of these as False, or "ok" as True, silently.
+    raw = "ok"
+
     monkeypatch.setenv("DJANGO_SIGNUP_OPEN", raw)
 
     with pytest.raises(ImproperlyConfigured) as excinfo:
