@@ -63,7 +63,7 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | Check | Fails when |
 | --- | --- |
 | `cache_clear` | `cache.clear()` outside `conftest.py` |
-| `suppressions` | a test is skipped, xfailed or deselected |
+| `suppressions` | a `noqa`, a type-checker ignore, a skip, xfail or `--deselect`, or a per-file-ignores rule or exclusion goes above `suppressions-allowed.txt`, or an entry there is stale ([typing.md#suppressions](typing.md#suppressions)) |
 | `public_apis` | code imports a dependency's private API |
 | `production_imports` | production loads a dev-only package |
 | `layers` | a service or selector takes positional or HTTP arguments |

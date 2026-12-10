@@ -39,6 +39,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - Fix the type first: `isinstance`, an annotation, a declared reverse accessor, `cast()` for a library returning `Any`.
 - If a suppression is unavoidable, it names its rule (`# ty: ignore[rule]`, `# type: ignore[code]`, `# pyright: ignore[rule]`; mypy's first when a line needs several); blanket and unused ones fail ruff and the checkers.
 - `ANN401` refuses `Any` parameters and returns: use `object`, a `ParamSpec`, or `TypedDict` + `Unpack`.
+- `scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, linter directive, skipped or deselected test, per-file-ignores rule, file exclusion and explicit production `Any` against [suppressions-allowed.txt](../scripts/checks/suppressions-allowed.txt). A count may only go down, and an entry that is no longer needed fails too.
 
 ### Permanent
 
@@ -51,6 +52,9 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 | `INP001`, `S108` | `docker/prod/gunicorn.conf.py` | Read by path; heartbeat file on `/dev/shm` |
 | `S101`, `S105`, `S106`, `S603` | tests | pytest asserts, fake credentials |
 | `COM812` | `lint.ignore` | [Conflicts with the formatter](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) |
+| `ARG001`–`ARG003` | files listed in `pyproject.toml` | The framework passes the argument by name (error handlers, password validators, pytest fixtures, Ninja `request`) |
+| `*/migrations/*.py` | `extend-exclude` | Generated; django-migration-linter checks them |
+| `Any` | `core/api/negotiation.py`, `core/api/parsers.py` | Ninja and Pydantic type the value as `Any`; narrowed where it is read |
 
 ## Strict API
 
