@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.db import IntegrityError
+from django.db.models.signals import pre_save
 from django.test import Client
 
 from apps.users.models import User
@@ -25,6 +27,7 @@ from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from core.tests.clock import Clock
+    from core.tests.responses import ClientResponse
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 REAUTH_URL = "/_allauth/app/v1/auth/reauthenticate"
@@ -58,11 +61,10 @@ def _owner_verifies(clock: Clock, email: str) -> Client:
     return client
 
 
-def _make_primary(client: Client, email: str) -> int:
-    response = client.patch(
+def _make_primary(client: Client, email: str) -> ClientResponse:
+    return client.patch(
         EMAIL_URL, {"email": email, "primary": True}, content_type="application/json"
     )
-    return response.status_code
 
 
 @pytest.mark.django_db(transaction=True)
@@ -84,7 +86,7 @@ def test_an_unused_account_that_claimed_the_address_is_anonymized(
     ]
     assert ("unverified_account_anonymized", str(squatter.public_id)) in events
     # The address is free: the owner can sign in with it.
-    assert _make_primary(client, CLAIMED) == HTTPStatus.OK
+    assert _make_primary(client, CLAIMED).status_code == HTTPStatus.OK
     assert User.objects.get(email=CLAIMED).email == CLAIMED
     assert User.objects.get(email=CLAIMED) != squatter
 
@@ -100,12 +102,40 @@ def test_a_primary_address_an_account_in_use_signs_in_with_is_refused_whole(
     User.objects.filter(pk=claimant.pk).update(is_staff=True)
     client = _owner_verifies(clock, CLAIMED)
 
-    status = _make_primary(client, CLAIMED)
+    response = _make_primary(client, CLAIMED)
 
-    assert status == HTTPStatus.BAD_REQUEST
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert [(e["param"], e["code"]) for e in response.json()["errors"]] == [
+        ("email", "email_taken")
+    ]
     owner = User.objects.get(email=OWNER)
     primary = EmailAddress.objects.get(user=owner, primary=True)
     assert primary.email == OWNER
     claimant.refresh_from_db()
     assert claimant.email == CLAIMED
     assert claimant.is_active
+
+
+def _refuse_the_claimed_address(instance: User, **_kwargs: object) -> None:
+    if instance.email == CLAIMED:
+        msg = "another constraint"
+        raise IntegrityError(msg)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_integrity_error_of_another_constraint_is_not_answered_as_email_taken(
+    clock: Clock,
+) -> None:
+    # Only a violation of User.email's unique constraints means the address is
+    # taken; any other error stays a 500 instead of a misleading 400.
+    client = _owner_verifies(clock, CLAIMED)
+    client.raise_request_exception = False
+    pre_save.connect(_refuse_the_claimed_address, sender=User)
+    try:
+        response = _make_primary(client, CLAIMED)
+    finally:
+        pre_save.disconnect(_refuse_the_claimed_address, sender=User)
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    owner = User.objects.get(email=OWNER)
+    assert EmailAddress.objects.get(user=owner, primary=True).email == OWNER

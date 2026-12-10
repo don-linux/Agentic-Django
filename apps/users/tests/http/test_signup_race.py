@@ -8,7 +8,9 @@ from http import HTTPStatus
 import pytest
 from allauth.account.models import EmailAddress
 from django.core import mail
+from django.db import IntegrityError
 from django.db import connection
+from django.db.models.signals import pre_save
 from django.test import Client
 
 from apps.users.models import User
@@ -79,3 +81,26 @@ def test_a_second_signup_for_a_taken_address_answers_alike() -> None:
     ]
 
     assert statuses == [HTTPStatus.UNAUTHORIZED, HTTPStatus.TOO_MANY_REQUESTS]
+
+
+def _refuse_every_address(**_kwargs: object) -> None:
+    msg = "another constraint"
+    raise IntegrityError(msg)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_integrity_error_of_another_constraint_fails_the_signup_whole() -> None:
+    # Only a lost race for the address is validated again; any other error is a
+    # 500 that leaves no account behind.
+    pre_save.connect(_refuse_every_address, sender=EmailAddress)
+    try:
+        response = Client(raise_request_exception=False).post(
+            SIGNUP_URL,
+            {"email": "other@example.com", "password": PASSWORD},
+            content_type="application/json",
+        )
+    finally:
+        pre_save.disconnect(_refuse_every_address, sender=EmailAddress)
+
+    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert not User.objects.exists()
