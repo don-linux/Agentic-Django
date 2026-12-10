@@ -31,12 +31,13 @@ def _cached(_request: HttpRequest) -> HttpResponse:
 urlpatterns = [path("api/v1/cached/", _cached), *project_urls.urlpatterns]
 
 
+@pytest.mark.parametrize("path", ["/api/v1/users/me", "/api/v1/schema"])
 def test_api_path_without_trailing_slash_is_404_not_a_redirect(
-    user_client: Client,
+    user_client: Client, path: str
 ) -> None:
     # A POST, the case docs/api.md#paths gives: a redirect would make most
-    # clients repeat it as a GET.
-    response = user_client.post("/api/v1/users/me", {}, content_type="application/json")
+    # clients repeat it as a GET. Every /api/ path, not only one router's.
+    response = user_client.post(path, {}, content_type="application/json")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers
