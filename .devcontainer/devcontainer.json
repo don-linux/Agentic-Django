@@ -25,27 +25,14 @@
         }
       },
       "extensions": [
-        "github.github-vscode-theme",
-        "miguelsolorio.fluent-icons",
-        "PKief.material-icon-theme",
         "astral-sh.ty",
         "ms-python.python",
         "ms-python.debugpy",
         "ms-python.vscode-python-envs",
         "ms-python.mypy-type-checker",
         "charliermarsh.ruff",
-        "ms-azuretools.vscode-docker",
-        "anysphere.remote-containers",
-        "ms-azuretools.vscode-containers",
         "redhat.vscode-yaml",
-        "github.vscode-github-actions",
-        "GitHub.vscode-pull-request-github",
-        "microsoft.cursor-pgsql",
-        "cweijan.vscode-database-client2",
-        "coderabbit.coderabbit-vscode",
-        "anysphere.remote-ssh",
-        "aykutsarac.jsoncrack-vscode",
-        "mguellsegarra.highlight-on-copy"
+        "github.vscode-github-actions"
       ]
     }
   }
