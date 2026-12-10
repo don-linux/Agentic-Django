@@ -20,6 +20,7 @@ from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
+from apps.users.models import User
 from core import cache_backend
 from core.cache_backend import RETRY_AFTER
 from core.cache_backend import WARNING_INTERVAL
@@ -33,6 +34,7 @@ from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
 from core.tests.cache_helpers import closed_port_backend
 from core.tests.cache_helpers import outage_session_token
+from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from pytest_django import DjangoAssertNumQueries
@@ -40,6 +42,7 @@ if TYPE_CHECKING:
 
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
+PASSWORD_CHANGE_URL = "/_allauth/app/v1/account/password/change"
 
 
 @pytest.fixture(autouse=True)
@@ -406,6 +409,30 @@ def test_a_logout_that_fails_during_an_outage_changes_nothing(
     assert during.status_code == HTTPStatus.OK
     assert after.status_code == HTTPStatus.OK
     assert SESSION_KEY in Session.objects.get(session_key=token).get_decoded()
+
+
+@pytest.mark.django_db
+def test_a_password_change_that_fails_during_an_outage_changes_nothing(
+    settings: Settings, request: pytest.FixtureRequest
+) -> None:
+    token = outage_session_token()
+    in_service = settings.CACHES
+    request.getfixturevalue("valkey_outage")
+
+    # Keeping the session signed in replaces its key, and the old key's cached
+    # copy cannot be removed: the change must not look done, nor be half done.
+    change = Client(raise_request_exception=False).post(
+        PASSWORD_CHANGE_URL,
+        {"current_password": PASSWORD, "new_password": "A-new-pass-phrase-42"},
+        content_type="application/json",
+        HTTP_X_SESSION_TOKEN=token,
+    )
+    settings.CACHES = in_service
+    after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+
+    assert change.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
+    assert User.objects.get(email="outage@example.com").check_password(PASSWORD)
+    assert after.status_code == HTTPStatus.OK
 
 
 @pytest.mark.django_db

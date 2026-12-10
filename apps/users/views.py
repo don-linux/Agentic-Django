@@ -136,7 +136,20 @@ class PasswordChangeView(ChangePasswordView):
     token, guessing the password the change asks for. allauth sends no signal
     for it, so guessing at its change_password rate (5 a minute per user) left
     no security event. See docs/security.md#security-events.
+
+    The change runs in a transaction. allauth saves the new password, then
+    replaces the session's key, which fails when the old key's cached copy
+    cannot be removed (a Valkey outage): the 500 left the new password in force
+    and, once Valkey was back, every session ended. Now it changes nothing. See
+    docs/security.md#valkey-outages.
     """
+
+    @override
+    def post(
+        self, request: HttpRequest, *args: object, **kwargs: object
+    ) -> HttpResponse:
+        with transaction.atomic():
+            return super().post(request, *args, **kwargs)
 
     @override
     def handle(
