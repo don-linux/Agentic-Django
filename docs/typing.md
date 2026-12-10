@@ -65,7 +65,6 @@ Blanket and unused suppressions fail ruff (PGH003, PGH004, RUF100), mypy and ty;
 | --- | --- | --- |
 | `F403` (`from .base import *`) | `config/settings/{local,production,test}.py` | Django reads settings as one module's globals; naming each would duplicate `base.py`. |
 | `S104` (`"0.0.0.0"`) | `config/settings/local.py` `ALLOWED_HOSTS` | A Host header, not a bind: `runserver 0.0.0.0:8000` prints that URL and a browser sends it. |
-| `S105` (`DEFAULT_PASSWORD`) | `seed_dev.py` | Documented dev password; the command refuses non-DEBUG unless given `--allow-non-debug` and its own `--password`. |
 | `N801` (`class cookieAuth`) | `core/api/auth.py` | [Permanent](#permanent). |
 | `INP001` | `docker/prod/gunicorn.conf.py` | Read by path, not a package; both fixes would make `docker/prod` a package, and moving it into `config` would bust the image's `collectstatic` layer. |
 | `S108` (`/dev/shm`) | `gunicorn.conf.py` `worker_tmp_dir` | [gunicorn FAQ](https://gunicorn.org/faq/#how-do-i-avoid-blocking-in-osfchmod): heartbeat on a disk-backed `/tmp` can block; the image may run without the compose tmpfs. Made with `mkstemp`. |

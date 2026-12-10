@@ -123,7 +123,7 @@ docker compose -f docker/prod/compose.yaml up -d
 - Later, free space: the same `run` form with `--entrypoint rm postgres_db -rf /var/lib/postgresql/18`. (Root with two capabilities because `postgres_db` has none and older volumes are root-owned.)
 - The dump holds session rows and password hashes: delete it once the new major is proven (the [daily cleanup](NEXT-STEPS.md#backups) removes it after 30 days).
 - Too large to dump within the downtime: [Upgrading a PostgreSQL Cluster](https://www.postgresql.org/docs/current/upgrading.html).
-- Dev data is disposable: `docker compose -f docker/dev/compose.yaml down -v`, then `seed_dev`.
+- Dev data is disposable: `docker compose -f docker/dev/compose.yaml down -v`.
 
 ## Gunicorn
 

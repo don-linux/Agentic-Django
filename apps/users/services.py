@@ -58,16 +58,14 @@ def user_reactivate(*, user: User) -> User:
 
 
 @transaction.atomic
-def user_primary_email_sync(*, user: User, verify: bool = False) -> None:
+def user_primary_email_sync(*, user: User) -> None:
     """
     Make `user.email` the user's primary allauth address.
 
-    For writes that set User.email outside allauth (the admin, seed_dev). Another
-    primary address is deleted; an existing address with this email is promoted
-    as it is, and a new one is created verified, since staff typed it. With
-    verify=True an existing address is verified too (seed_dev vouches for its
-    users). Returns nothing: allauth ships no types, so its models would bring
-    Any into this layer.
+    For writes that set User.email outside allauth (the admin). Another primary
+    address is deleted; an existing address with this email is promoted as it
+    is, and a new one is created verified, since staff typed it. Returns nothing:
+    allauth ships no types, so its models would bring Any into this layer.
     """
     EmailAddress.objects.filter(user=user, primary=True).exclude(
         email=user.email,
@@ -77,15 +75,9 @@ def user_primary_email_sync(*, user: User, verify: bool = False) -> None:
         email=user.email,
         defaults={"primary": True, "verified": True},
     )
-    update_fields: list[str] = []
     if not email_address.primary:
         email_address.primary = True
-        update_fields.append("primary")
-    if verify and not email_address.verified:
-        email_address.verified = True
-        update_fields.append("verified")
-    if update_fields:
-        email_address.save(update_fields=update_fields)
+        email_address.save(update_fields=["primary"])
 
 
 ANONYMIZED_EMAIL_DOMAIN = "anonymized.invalid"

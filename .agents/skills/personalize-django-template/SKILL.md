@@ -141,7 +141,6 @@ Después de editar, en este orden:
    - El ejemplo `openssl s_client -connect example.com:443` de `docs/cookbook/post-quantum.md` y el ejemplo de contraseña de `docs/security.md#passwords` (`Pr0ject-2026!` contiene `Project`)
    - Los enlaces de ejemplo `https://example.com/docs/...` de las recetas de `docs/api.md` (deprecación)
    - Los comentarios de `docker/prod/.env.example` que explican la guarda (`every example.com / example.org / example.net`, `not example.com, not localhost`, `refuses example.com and localhost`)
-   - Usuarios de `apps/users/management/commands/seed_dev.py` (`admin@example.com`, `user@example.com`) y las menciones de esos correos o de «no `example.com` o `localhost`» en los docs (documentan la guarda, no son el dominio del producto)
 
    El barrido respeta `.gitignore`, así que no abre `.env` ni `docker/dev/.env`: el paso 3 comprueba el nombre del stack de dev. Cualquier otra coincidencia de `project-name`, `project_db` o `/srv/project-name` sí es un placeholder que faltó. Un hit de `example.com` / `Project` en la denylist o en tests no se reescribe.
 

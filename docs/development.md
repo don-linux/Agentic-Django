@@ -31,10 +31,6 @@ Headless signup:
 
 `python manage.py createsuperuser` makes a staff account for `/admin/` (and the staff-only `/api/v1/docs/`). `/` redirects to the admin only with `DEBUG=True`.
 
-## Seed dev
-
-`python manage.py seed_dev` (idempotent) creates `admin@example.com` (superuser) and `user@example.com`, password `dev-password-123`. Apps add demo data in `apps/<app>/seed.py` (`seed_dev()`); reference data belongs in a data migration. Outside DEBUG it needs `--allow-non-debug` and your own `--password`; never for production.
-
 ## Bruno
 
 [`bruno/`](../bruno/README.md): requests for trying the account flow and the users API by hand, in journey order. No tests or assertions; only the session token is captured, with `bru.setVar` (memory only, [ADR 0007](decisions/0007-bruno-runtime-variables.md)).

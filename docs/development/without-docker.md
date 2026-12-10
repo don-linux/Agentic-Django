@@ -19,11 +19,10 @@ Django runs directly on your machine with `config.settings.local`. You run Postg
    uv sync --locked
    ```
 
-3. Create the tables and the demo users:
+3. Create the tables:
 
    ```bash
    uv run python manage.py migrate
-   uv run python manage.py seed_dev
    ```
 
 ## Run
@@ -32,7 +31,7 @@ Django runs directly on your machine with `config.settings.local`. You run Postg
 uv run python manage.py runserver 127.0.0.1:8000
 ```
 
-The API answers on <http://localhost:8000>; check it with `curl http://localhost:8000/health/`. The account flow, `seed_dev` users and Bruno are in [../development.md](../development.md#accounts).
+The API answers on <http://localhost:8000>; check it with `curl http://localhost:8000/health/`. The account flow and Bruno are in [../development.md](../development.md#accounts).
 
 ## Checks
 

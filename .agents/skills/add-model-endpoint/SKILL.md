@@ -200,14 +200,10 @@ http:
         value: "@file(escritura.pdf)"
 ```
 
-Tag `smoke` only for a basic authenticated list (or an unauthenticated 401) that
-is safe after `seed_dev`. Do not tag the upload if it needs a fixture file the
-smoke job does not ship.
-
 ## 11. Optional extras
 
 - **Admin:** if the model is edited in Django admin, use `list_select_related` for FKs in `list_display`, `show_full_result_count = False` on large tables, and `raw_id_fields` or `autocomplete_fields` instead of a `<select>` that loads every row. See [ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance).
-- **Seed data:** demo rows go in `seed_dev()` inside `apps/<app>/seed.py` (DEBUG only, idempotent). Reference data that every environment needs goes in a data migration, not in the seed.
+- **Demo data:** create it through the API (the Bruno folder) or the admin. Reference data that every environment needs goes in a data migration.
 - **Domain invariants:** if the new model introduces a rule the data must always satisfy, add a bullet to the Domain invariants section of AGENTS.md (where it is enforced, and which test proves it).
 
 ## 12. Close-out
