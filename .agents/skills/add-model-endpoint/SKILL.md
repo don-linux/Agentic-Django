@@ -5,7 +5,7 @@ description: Add a domain model and its /api/v1 endpoint using this template's l
 
 # Add a model and its API endpoint
 
-Follow this checklist in order. Mandatory rules stay in [AGENTS.md](../../../AGENTS.md); this skill is the recipe. The "why" and the numbers (TTLs, page sizes, rates) live in the linked docs — do not copy them back into AGENTS.md or into this file.
+Follow this checklist in order. Rules: [AGENTS.md](../../../AGENTS.md); reasons and numbers: the linked docs (do not copy them here).
 
 Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
 
@@ -21,7 +21,7 @@ If the work is only a background job, a file upload, or an opt-in recipe (append
 
 ## Before writing code
 
-1. Translate any Spanish (or other non-English) domain name yourself into an English identifier, consistent with existing models. Example: "documentos casa" → `HouseDocument`, route `/api/v1/house-documents/`, table/app style `house_documents` / a short English plural app such as `documents` — not `DocumentosCasa`. There is no glossary; do not ask the user to pre-register the term, and do not create `docs/glossary.md`. Rule: [AGENTS.md](../../../AGENTS.md) Language and [.agents/rules/only-english-code.md](../../rules/only-english-code.md).
+1. Translate non-English domain names yourself ([AGENTS.md](../../../AGENTS.md) Language): "documentos casa" → `HouseDocument`, route `/api/v1/house-documents/`, a short English plural app such as `documents`.
 2. Pick the app (`apps/<app>/`) or create one. Layout: `models.py`, `services.py` (writes), `selectors.py` (reads), `api/views.py` (its schemas and operations; split out `api/schemas.py` only when it grows), `tests/` (`tests/services/`, `tests/selectors/`, `tests/http/` for the HTTP contract, `tests/ninja/` only for tests that need Django Ninja itself, plus `test_models.py` when the model has real behaviour), and `tests/factories.py` (one factory-boy factory per model; no JSON fixtures). `AppConfig.name` must be `"apps.<app>"` (never bare `"<app>"`), and `"apps.<app>"` must be listed in `LOCAL_APPS` (`config/settings/base.py`). Import signals from `AppConfig.ready()` when the app has receivers. Shared helpers stay in `core/`; do not put domain code there.
 3. Read [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#layers), [performance](../../../docs/ARCHITECTURE.md#performance), [indexes](../../../docs/ARCHITECTURE.md#indexes), [caching](../../../docs/ARCHITECTURE.md#caching), and [docs/api.md](../../../docs/api.md) (`#paths`, `#representation`, `#throttling`, `#error-codes`, `#pagination`).
 4. Show a short plan (English names, model fields, routes, who may see a row, whether the read is cached, whether a write starts a task) and wait for confirmation if the user asked for a plan first. Do not break the Domain invariants listed in `AGENTS.md`.
@@ -39,7 +39,6 @@ In `apps/<app>/models.py`:
 - Records that must persist are deactivated, not deleted, unless the on-delete policy already covers a true child row.
 - File and image fields store a name that `upload_to` generates (never the client filename), have an extension allow-list and a size limit, and must not accept unsanitized HTML/SVG. Why: [files.md#names](../../../docs/files.md#names).
 - Sensitive values follow the encryption recipe in [security.md#recipe-encrypting-sensitive-fields](../../../docs/security.md#recipe-encrypting-sensitive-fields) only when the project opts in.
-- No `gettext_lazy`. End-user strings are plain English (`USE_I18N = False`).
 - Default list ordering that is not the primary key, every ordering a client may choose, and every list filter must be indexed. Name indexes `<app>_<model>_<cols>_idx`. `BaseModel.created_at` is **not** indexed: `order_by("id")` is safe; `order_by("-created_at")` needs a named index. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes).
 
 Do not expose the integer primary key anywhere in the API.
