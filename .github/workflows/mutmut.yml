@@ -25,8 +25,9 @@ env:
 jobs:
   mutmut:
     runs-on: ubuntu-latest
-    # A full run takes tens of minutes on 12 local cores; the runner has 4.
-    timeout-minutes: 60
+    # A full run took 24 minutes on 8 cores (2,935 mutants), so about 50 on the
+    # runner's 4: twice that leaves room for the suite to grow. See docs/ci.md.
+    timeout-minutes: 120
     env:
       VALKEY_URL: redis://localhost:6379
     services:
