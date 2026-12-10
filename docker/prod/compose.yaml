@@ -64,8 +64,7 @@ services:
     tmpfs:
       - /tmp:size=256m,mode=1777
     pids_limit: 512
-    # Above the login-burst peak in docs/deploy.md#capacity (about 1.2 GB with
-    # the Argon2 defaults and 3 workers x 3 threads) plus the /tmp tmpfs.
+    # Above the login-burst peak in docs/deploy.md#capacity plus the /tmp tmpfs.
     mem_limit: "${DOCKER_PROD_DJANGO_MEM_LIMIT:-1536m}"
     # Longer than gunicorn's graceful_timeout (25s by default), so in-flight
     # requests finish before Docker sends SIGKILL.
@@ -87,8 +86,7 @@ services:
     env_file:
       - .env
     environment:
-      # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # Wins over env_file, as on the django service.
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
@@ -164,8 +162,7 @@ services:
     env_file:
       - .env
     environment:
-      # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # Wins over env_file, as on the django service.
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
@@ -294,7 +291,7 @@ services:
     # and nowhere else.
     read_only: true
     # A few threads, one child while it rewrites the append-only file, and the
-    # healthcheck: the measured peak is far below this.
+    # healthcheck.
     pids_limit: 64
     # About twice maxmemory: rewriting the append-only file forks the process.
     mem_limit: "${DOCKER_PROD_VALKEY_MEM_LIMIT:-512m}"
