@@ -15,7 +15,7 @@ GitHub Actions. Local commands: [development.md#checks](development.md#checks).
 - `compose-smoke`: the production stack end to end ([Compose smoke](#compose-smoke)).
 - `bruno`: smoke requests against `runserver` ([Bruno smoke](#bruno-smoke)).
 
-Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)), [`links.yml`](../.github/workflows/links.yml) (external links, Mondays), [`mutmut.yml`](../.github/workflows/mutmut.yml) (by hand, [Mutation testing](#mutation-testing)), [`zap.yml`](../.github/workflows/zap.yml) ([ZAP](#zap)).
+Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)), [`mutmut.yml`](../.github/workflows/mutmut.yml) (by hand, [Mutation testing](#mutation-testing)).
 
 ### Lint
 
@@ -54,7 +54,7 @@ Runs `docker/prod/compose.yaml` as [deploy.md](deploy.md) does, with secrets gen
 ### Docs lint
 
 - markdownlint-cli2 runs in pre-commit (`.markdownlint-cli2.yaml`).
-- `links` runs lychee offline (internal links and anchors, `lychee.toml`); `links.yml` checks external URLs weekly as a heads-up, not a merge gate. Both pin `lycheeVersion` next to the action SHA; bump together.
+- `links` runs lychee offline (internal links and anchors, `lychee.toml`).
 - `scripts/checks/docs_anchors.py` checks `docs/<file>.md#<anchor>` pointers outside Markdown.
 
 ### Bruno smoke
@@ -108,7 +108,7 @@ Read back with `gh api repos/<owner>/<repo>/branches/main/protection`. A ruleset
 
 ## Audit
 
-`audit.yml` runs on PRs, pushes to `main` and every Monday. `uv export` reads `uv.lock` (all extras and groups) with hashes; pip-audit is the `audit` group, run isolated (`uv run --isolated --only-group audit`) so it is locked, bumped by Dependabot and audited itself. Locally:
+`audit.yml` runs on PRs and pushes to `main`. `uv export` reads `uv.lock` (all extras and groups) with hashes; pip-audit is the `audit` group, run isolated (`uv run --isolated --only-group audit`) so it is locked, bumped by Dependabot and audited itself. Locally:
 
 ```bash
 uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt -o /tmp/requirements.txt
@@ -131,7 +131,7 @@ Bumped by hand, together; `scripts/checks/pins_agree.py` fails while copies diff
 - gitleaks: pre-commit hook; version and checksum in `ci.yml`.
 - oasdiff: version and checksum in `ci.yml`; [api.md#breaking-changes](api.md#breaking-changes).
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml`; [development.md#pre-commit](development.md#pre-commit). It stays a uv tool because its hooks run on the host.
-- lychee: `lycheeVersion` + action SHA in `ci.yml` and `links.yml`.
+- lychee: `lycheeVersion` + action SHA in `ci.yml`.
 - Bruno CLI: `ci.yml`; [development.md#bruno](development.md#bruno).
 - Graphify: [development.md#graphify](development.md#graphify) and `.agents/skills/graphify/SKILL.md`.
 
@@ -140,7 +140,3 @@ Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` gro
 ## Image pins
 
 Dependabot updates only each Dockerfile's first `FROM` ([deploy.md#image](deploy.md#image)) and moves compose images together (`docker-compose` group). It does not update workflow service images: when it bumps Postgres or Valkey, push the same tag and digest to `ci.yml` and `mutmut.yml` on its branch. `pins_agree` fails while any two references differ.
-
-## ZAP
-
-`zap.yml` runs `docker/zap/scan.sh` (production stack behind the nginx sample, [zap.md](zap.md)) on Wednesdays at 14:00 UTC and by hand, not on PRs (about half an hour). `contents: read`, token dropped. Fails on any alert [`.zap/rules.tsv`](../.zap/rules.tsv) does not document.

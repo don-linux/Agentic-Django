@@ -191,7 +191,7 @@ AES-256-GCM at rest plus a search hash: [cookbook/encrypted-fields.md](cookbook/
 Django's built-in CSP (`SECURE_CSP` in `base.py`) protects the staff HTML pages: the admin and, outside production, Swagger UI.
 
 - `default-src 'self'`, `script-src 'self'`, `object-src 'none'`, no `<base>`, forms to self, `frame-ancestors 'none'`, `img-src 'self' data:` (Swagger icons).
-- `style-src 'self' 'nonce-…'`, never `'unsafe-inline'`: Django 6.1's admin puts the nonce on its tags when `django.template.context_processors.csp` is on ([release notes](https://docs.djangoproject.com/en/6.1/releases/6.1/#csp)); verified in a browser ([zap.md#csp-in-a-browser](zap.md#csp-in-a-browser)).
+- `style-src 'self' 'nonce-…'`, never `'unsafe-inline'`: Django 6.1's admin puts the nonce on its tags when `django.template.context_processors.csp` is on ([release notes](https://docs.djangoproject.com/en/6.1/releases/6.1/#csp)); verified in a browser.
 - Swagger: Ninja's view keeps settings in a JSON data block and loads assets from `/static/ninja/`; never from a CDN ([ADR 0023](decisions/0023-no-swagger-ui-in-production.md)).
 - Another policy for one view: `csp_override({...})` (replaces the whole policy); one inline script: `CSP.NONCE` in `script-src` + `nonce="{{ csp_nonce }}"`.
 - `core/tests/http/test_csp.py` and `core/tests/ninja/test_csp.py` pin the policies.

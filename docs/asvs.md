@@ -817,7 +817,7 @@ How findings reach the team:
 
 - `pip-audit --strict` runs on every pull request and on `main`, so a known vulnerability in a locked package blocks a merge at once; it also runs every Monday ([ci.md#audit](ci.md#audit)).
 - Dependabot opens weekly updates; security updates ignore the 7-day cooldown ([ci.md#dependabot](ci.md#dependabot)).
-- Base images are scanned with Trivy ([ci.md#image-pins](ci.md#image-pins)), and the running stack with ZAP every week ([zap.md](zap.md)).
+- Base images are scanned with Trivy ([ci.md#image-pins](ci.md#image-pins)), and the running stack was scanned with ZAP ([evidence](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/zap.md)).
 - An advisory that does not apply is ignored by ID with a reason and an expiry date, never by turning the check off.
 
 ### Resource-intensive functions

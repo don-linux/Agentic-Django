@@ -199,5 +199,5 @@ No incluyas estos cambios:
 - El paquete `config`
 - Correos de los tests y los casos de denylist
 - Skills en `.agents/skills` (salvo que esta misma skill se esté corrigiendo en el template)
-- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan; `compose-smoke` lee el nombre de la imagen de `docker compose config`) y `docker/zap/` (`scan.sh` toma el host y la carpeta de uploads del ejemplo de nginx de `docs/NEXT-STEPS.md`)
+- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan; `compose-smoke` lee el nombre de la imagen de `docker compose config`)
 - `LICENSE`

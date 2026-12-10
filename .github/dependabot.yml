@@ -43,7 +43,6 @@ updates:
       - '/docker/ci'
       - '/docker/dev'
       - '/docker/prod'
-      - '/docker/zap'
     schedule:
       interval: 'weekly'
     cooldown:

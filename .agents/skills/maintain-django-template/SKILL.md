@@ -108,7 +108,7 @@ digest ghcr.io astral-sh/uv 0.13.12              # e.g. the uv image
 | uv | `.github/actions/setup-python-env/action.yml`, `COPY --from` in both Dockerfiles (tag and digest), the `uv-pre-commit` hook |
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`, the version in `docs/api.md#breaking-changes`; check that the ids in `.github/oasdiff-levels.txt` still exist (an unknown id fails the run) |
-| lychee | `lycheeVersion` in `ci.yml` and `links.yml` (with the action SHA), the comment in `lychee.toml` |
+| lychee | `lycheeVersion` in `ci.yml` (with the action SHA), the comment in `lychee.toml` |
 | Bruno CLI | `@usebruno/cli@` in `ci.yml` and `docs/development.md` |
 | Graphify (optional) | `graphifyy==` in `docs/development.md#graphify` and `.agents/skills/graphify/SKILL.md` (twice) |
 | pip-audit | the `audit` group in `pyproject.toml` and `uv.lock` (Dependabot bumps it with the other packages) |

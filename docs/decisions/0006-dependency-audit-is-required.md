@@ -9,7 +9,7 @@ A known vulnerability in a locked dependency must block a merge, and a failing c
 
 ## Decision
 
-`.github/workflows/audit.yml` runs `pip-audit` on the locked versions on pull requests, pushes to `main` and every Monday, and is a required check. A failure is fixed by bumping the pin. An advisory that does not apply is ignored by its ID only, with `--ignore-vuln <ID>`, a reason and an expiry date. See [ci.md#audit](../ci.md#audit).
+`.github/workflows/audit.yml` runs `pip-audit` on the locked versions on pull requests and pushes to `main`, and is a required check. A failure is fixed by bumping the pin. An advisory that does not apply is ignored by its ID only, with `--ignore-vuln <ID>`, a reason and an expiry date. See [ci.md#audit](../ci.md#audit).
 
 ## Consequences
 

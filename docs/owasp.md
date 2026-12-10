@@ -2,7 +2,7 @@
 
 What in the template answers each item of the [OWASP Top 10:2025](https://owasp.org/Top10/2025/) and of the [OWASP API Security Top 10:2023](https://owasp.org/API-Security/editions/2023/en/0x11-t10/), and the tests that prove it. "Covered" means the template ships the control; "project" means the risk comes with code the template does not ship, and the line says where to start. Audited in December 2026 against Django 6.1, Django Ninja 1.8, django-allauth 65.23 and django-axes 9.1. The ASVS 5.0 column names the chapters and requirements whose verdicts [asvs.md](asvs.md) gives at level 2.
 
-The OWASP Application Security Verification Standard, requirement by requirement: [asvs.md](asvs.md). The threats to the account flows: [auth/threat-model.md](auth/threat-model.md). A dynamic scan of the running stack: [zap.md](zap.md).
+The OWASP Application Security Verification Standard, requirement by requirement: [asvs.md](asvs.md). The threats to the account flows: [auth/threat-model.md](auth/threat-model.md). A dynamic scan of the running stack: [zap.md](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/zap.md).
 
 ## Top 10:2025
 
@@ -36,7 +36,7 @@ The OWASP Application Security Verification Standard, requirement by requirement
 
 ## Closing probe
 
-The last pass attacked the production stack: the image of `docker/prod/compose.yaml` behind the nginx of [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx), over TLS, with Mailpit for the codes, as `docker/zap/scan.sh` builds it ([zap.md](zap.md)). What it tried, and what came back:
+The last pass attacked the production stack: the image of `docker/prod/compose.yaml` behind the nginx of [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx), over TLS, with Mailpit for the codes, as the ZAP scan built it ([zap.md](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/zap.md)). What it tried, and what came back:
 
 | Attack | Result |
 | --- | --- |

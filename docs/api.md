@@ -349,7 +349,7 @@ allauth's format: `{"status": 400, "errors": [{"code", "message", "param"}]}`. C
 - No trailing slash; a slash is a 404 in the `/api/v1/` envelope.
 - Malformed body → 400 `bad_request` in the `/api/v1/` body (`ApiJsonErrorMiddleware`; allauth sends none).
 - `core.headless_methods.AllauthMethodMiddleware` answers 405/`OPTIONS`/`HEAD` like `/api/v1/` before allauth validates the body (otherwise a `PUT` to `auth/login` counted a failed login).
-- `HEADLESS_SERVE_SPECIFICATION` is off; allauth's own spec is inaccurate for generating clients. `docker/zap/scan.sh` generates it for tests ([zap.md](zap.md)).
+- `HEADLESS_SERVE_SPECIFICATION` is off; allauth's own spec is inaccurate for generating clients.
 - MFA installed with no authenticator type: TOTP and recovery-code routes 404 ([auth/mfa.md](auth/mfa.md)). Phone off: `POST account/phone` 400 `phone_not_supported`, verify routes 409 ([auth/phone.md](auth/phone.md)).
 - `GET auth/password/reset` answers 400 `incorrect_code` alike for known and unknown addresses (`apps.users.views.PasswordResetView`, mounted before allauth's include). Remove when allauth's `ResetPasswordView.get` stops 500ing for unknown addresses: `test_a_wrong_reset_code_answers_alike_for_a_known_and_an_unknown_address` shows when.
 - Concurrent signups for one address create one account; the loser gets allauth's "taken" answer, not a 500 (`SignupView` in a transaction; `apps/users/tests/http/test_signup_race.py`).

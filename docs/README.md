@@ -22,7 +22,6 @@ A map of this template's documentation, one topic per file. Mandatory rules for 
 - [supply-chain.md](supply-chain.md): pins, SBOMs, and the opt-in workflow that publishes a signed image with provenance; how to verify one.
 - [owasp.md](owasp.md): each OWASP Top 10:2025 and API Security Top 10:2023 item, its control and its tests.
 - [asvs.md](asvs.md): the OWASP ASVS 5.0 Level 1 and 2 requirements one by one, with the gaps the audit fixed and the documents ASVS asks for.
-- [zap.md](zap.md): the dynamic scan of the production stack with OWASP ZAP, its alerts and the accepted ones.
 - [auth/](auth/README.md): optional authentication features (MFA, phone, OAuth) and how to turn them on.
 - [user-deletion/](user-deletion/README.md): deactivating, anonymizing and deleting users.
 - [email.md](email.md): Mailpit, SMTP, templates, deliverability.

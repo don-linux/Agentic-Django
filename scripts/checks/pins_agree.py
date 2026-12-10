@@ -53,10 +53,7 @@ TOOL_PINS: dict[str, tuple[tuple[str, str], ...]] = {
         (".github/workflows/ci.yml", r'OASDIFF_VERSION:\s*"([^"]+)"'),
         ("docs/api.md", r"\(oasdiff ([0-9][^,\s]*), the version in `ci.yml`\)"),
     ),
-    "lychee": (
-        (".github/workflows/ci.yml", r"lycheeVersion:\s*(\S+)"),
-        (".github/workflows/links.yml", r"lycheeVersion:\s*(\S+)"),
-    ),
+    "lychee": ((".github/workflows/ci.yml", r"lycheeVersion:\s*(\S+)"),),
     "graphify": (
         (".agents/skills/graphify/SKILL.md", r"graphifyy==([^`\s]+)"),
         (".agents/skills/graphify/SKILL.md", r"Pin ([0-9][^,\s]*), the version tested"),

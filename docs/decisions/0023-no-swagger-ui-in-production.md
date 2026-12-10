@@ -16,11 +16,9 @@
 ## Consequences
 
 - `core/tests/test_production_api_docs.py` fails if production mounts the page or stops mounting the schema.
-- The weekly ZAP scan no longer scans a Swagger page; a vulnerable JavaScript library on any other page fails it ([zap.md](../zap.md)).
-- A project that wants the page in production sets `API_DOCS_URL` there and takes on the bundle's advisories, by vendoring a newer `swagger-ui-dist` or accepting them in `.zap/rules.tsv`, in a new record.
+- A project that wants the page in production sets `API_DOCS_URL` there and takes on the bundle's advisories, by vendoring a newer `swagger-ui-dist`, in a new record.
 
 ## Alternatives
 
 - **Vendor a newer `swagger-ui-dist`** as project static files that override Ninja's. Rejected: even the newest bundle has an open DOMPurify advisory, and the vendored file is one more dependency to track by hand.
-- **Accept the finding in `.zap/rules.tsv`.** Rejected: it keeps a known vulnerable library on a page that staff sessions open.
 - **Wait for django-ninja to update the bundle.** Rejected: the page stays exposed until then, and the next advisory starts the wait again.
