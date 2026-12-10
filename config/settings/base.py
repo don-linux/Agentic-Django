@@ -29,9 +29,7 @@ if TYPE_CHECKING:
 django_stubs_ext.monkeypatch()
 
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
-# Every environment variable a settings module reads is a typed field of its
-# class in config/settings/env.py: BaseEnv here, and LocalEnv, TestEnv and
-# ProductionEnv in local.py, test.py and production.py.
+# Typed env classes: config/settings/env.py (docs/settings.md#environment-variables).
 _env = read_env(BaseEnv)
 
 DEBUG = _env.DJANGO_DEBUG
@@ -260,7 +258,7 @@ CELERY_TASK_PUBLISH_RETRY_POLICY = {
 # The worker keeps Django's LOGGING (one JSON object per line in production)
 # instead of replacing the root handler with Celery's plain-text one.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
-# Both turn into the default in Celery 6; left unset, each logs a warning.
+# Set explicitly: left unset, Celery logs a deprecation warning for each.
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
 # No result backend: the outcome of a task lives in the model it updates.
@@ -352,7 +350,7 @@ PASSWORD_HASHERS = [
     # moved from a project on Django's settings.
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
-# Argon2 cost. Defaults are Django 6.1's (time 2, 102400 KiB, parallelism 8). Each
+# Argon2 cost, at Django's defaults (time 2, 102400 KiB, parallelism 8). Each
 # concurrent hash allocates ARGON2_MEMORY_COST_KIB; on a 1-2 GB server consider the
 # OWASP minimum (19456 KiB, time 2, parallelism 1). See docs/deploy.md#capacity.
 ARGON2_TIME_COST = _env.DJANGO_ARGON2_TIME_COST
@@ -614,11 +612,10 @@ HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 # ALLAUTH_TRUSTED_PROXY_COUNT and NINJA_NUM_PROXIES from DJANGO_TRUSTED_PROXY_COUNT.
 TRUSTED_PROXY_COUNT = 0
 
-# The API's title, description, version and servers: core/api/api.py passes
-# them to NinjaAPI. Ninja reads the other NINJA_* settings itself (ninja/conf.py
-# in 1.8.0): the paginator of a @paginate without a class, the proxy count of
-# its own get_ident (the template's throttles use core.net), and the throttle
-# rates.
+# The API's title, description, version and servers: core/api/api.py passes them to
+# NinjaAPI. Ninja reads the other NINJA_* settings itself (ninja/conf.py): the paginator
+# of a @paginate without a class, the proxy count of its own get_ident (the template's
+# throttles use core.net), and the throttle rates.
 NINJA_TITLE = "Project API"
 NINJA_DESCRIPTION = (
     "The Project JSON API. Account endpoints under /_allauth/ belong to "

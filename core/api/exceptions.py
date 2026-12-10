@@ -273,9 +273,9 @@ class _ErrorHandlers:
         )
 
     def on_throttled(self, request: HttpRequest, exc: Throttled) -> HttpResponse:
-        # When a throttle refuses the request, Operation._check_throttles calls
-        # this handler and then sets Retry-After on its response (ninja/operation.py
-        # in 1.8.0). Set it here too, the same way, for a Throttled raised directly.
+        # When a throttle refuses the request, Operation._check_throttles calls this
+        # handler and then sets Retry-After on its response (ninja/operation.py). Set it
+        # here too, the same way, for a Throttled raised directly.
         response = self._json(
             request,
             error_body(THROTTLED_CODE, str(exc)),

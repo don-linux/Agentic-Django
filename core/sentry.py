@@ -54,8 +54,8 @@ SENSITIVE_KEYS = frozenset(
 # A name that contains one of these holds a secret, in any part of an event.
 SENSITIVE_NAME_PARTS = ("password", "token", "secret")
 # Names that hold a secret or tell who a client is, matched whole and ignoring case
-# in any part of an event: the denylists of sentry-sdk's own scrubber (which the SDK
-# no longer ships), spelled with underscores and hyphens, plus the headers and body
+# in any part of an event: the denylists of sentry-sdk's legacy scrubber,
+# spelled with underscores and hyphens, plus the headers and body
 # fields above.
 SENSITIVE_NAMES = (
     frozenset(

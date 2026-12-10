@@ -1,4 +1,4 @@
-"""No new suppression: fix the cause instead (AGENTS.md, Suppressions).
+"""No new suppression: fix the cause instead (docs/typing.md#upstream-workarounds).
 
 A suppression is a `noqa`, a type-checker ignore, a ShellCheck, hadolint or
 zizmor directive, a skipped, xfailed or deselected test, a rule a
