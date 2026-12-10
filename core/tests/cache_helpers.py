@@ -30,12 +30,3 @@ def closed_port_backend(**params: object) -> ValkeyCache:
 
 def outage_session_token() -> str:
     return session_token("outage@example.com")
-
-
-def caused_by(error: BaseException, expected: type[BaseException]) -> bool:
-    current: BaseException | None = error
-    while current is not None:
-        if isinstance(current, expected):
-            return True
-        current = current.__cause__ or current.__context__
-    return False
