@@ -272,6 +272,17 @@ class TestUsersAPI:
                 "validation, not 0",
             },
         ),
+        # A body that is not an object keeps Pydantic's own error: PatchSchema
+        # only answers too_short for {}.
+        (
+            "me",
+            "[]",
+            {
+                "code": "model_attributes_type",
+                "detail": "Input should be a valid dictionary or object to "
+                "extract fields from",
+            },
+        ),
     ],
 )
 def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
