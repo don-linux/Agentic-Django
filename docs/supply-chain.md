@@ -12,7 +12,7 @@ What goes into the production image, how it is pinned, and how to verify a publi
 | gitleaks, oasdiff | version and SHA-256 checksum | by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
 
 - Dependabot waits 7 days except for security updates ([ci.md#dependabot](ci.md#dependabot)). Vulnerabilities are caught by `pip-audit` on the lock ([ci.md#audit](ci.md#audit)) and Trivy on the image ([ci.md#docker-smoke](ci.md#docker-smoke)).
-- Not pinned beyond their version: `uvx pre-commit` and `npx` Bruno CLI in CI (read-only token, no secrets).
+- Not pinned beyond their version: `uvx pre-commit` in CI (read-only token, no secrets).
 
 ### Licenses
 

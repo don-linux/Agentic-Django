@@ -13,7 +13,6 @@ GitHub Actions. Local commands: [development.md#checks](development.md#checks).
 - `test`: `scripts/check.sh test` on PostgreSQL and Valkey services, then `scripts/check.sh reversible`.
 - `docker`: Compose validation, image build, `/app` contents check ([deploy.md#image](deploy.md#image)), Trivy + SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)), `check --deploy`, smoke against a password-protected Valkey ([Docker smoke](#docker-smoke)).
 - `compose-smoke`: the production stack end to end ([Compose smoke](#compose-smoke)).
-- `bruno`: smoke requests against `runserver` ([Bruno smoke](#bruno-smoke)).
 
 Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)), [`mutmut.yml`](../.github/workflows/mutmut.yml) (by hand, [Mutation testing](#mutation-testing)).
 
@@ -56,17 +55,13 @@ Runs `docker/prod/compose.yaml` as [deploy.md](deploy.md) does, with secrets gen
 - markdownlint-cli2 runs in pre-commit (`.markdownlint-cli2.yaml`).
 - `links` runs lychee offline (internal links and anchors, `lychee.toml`).
 
-### Bruno smoke
-
-Migrates, runs `seed_dev`, starts `runserver`, runs the `smoke` requests with the `seed` environment ([development.md#bruno](development.md#bruno)). No email, so no Mailpit.
-
 ## Mutation testing
 
 `mutmut.yml`: `workflow_dispatch` only, gates nothing, lists survivors in the log; same services as `test`, 120-minute limit. Reading results: [development.md#mutation-testing](development.md#mutation-testing).
 
 ## Required checks
 
-Mark as required for `main` (classic rule under Settings → Branches, or a ruleset under Settings → Rules; private repositories need a paid plan): `secrets`, `lint`, `links`, `api-contract`, `test`, `docker`, `compose-smoke`, `bruno` (`ci.yml`) and `audit` (`audit.yml`). A check appears only after it has run once.
+Mark as required for `main` (classic rule under Settings → Branches, or a ruleset under Settings → Rules; private repositories need a paid plan): `secrets`, `lint`, `links`, `api-contract`, `test`, `docker`, `compose-smoke` (`ci.yml`) and `audit` (`audit.yml`). A check appears only after it has run once.
 
 - Bind each check to the GitHub Actions app (ID 15368). "Require branches to be up to date" off (`strict: false`).
 - No required reviews (a single maintainer cannot approve their own PR).
@@ -90,7 +85,6 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
       {"context": "test", "app_id": 15368},
       {"context": "docker", "app_id": 15368},
       {"context": "compose-smoke", "app_id": 15368},
-      {"context": "bruno", "app_id": 15368},
       {"context": "audit", "app_id": 15368}
     ]
   },
@@ -131,7 +125,6 @@ Bumped by hand, together:
 - oasdiff: version and checksum in `ci.yml`; [api.md#breaking-changes](api.md#breaking-changes).
 - pre-commit: `uvx pre-commit@<version>` in `ci.yml`; [development.md#pre-commit](development.md#pre-commit). It stays a uv tool because its hooks run on the host.
 - lychee: `lycheeVersion` + action SHA in `ci.yml`.
-- Bruno CLI: `ci.yml`; [development.md#bruno](development.md#bruno).
 - Graphify: [development.md#graphify](development.md#graphify) and `.agents/skills/graphify/SKILL.md`.
 
 Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` group PR): merge them together.

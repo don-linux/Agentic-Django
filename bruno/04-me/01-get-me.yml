@@ -1,0 +1,12 @@
+info:
+  name: 01 Get me
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/users/me/"
+  auth: inherit
+
+settings:
+  encodeUrl: true

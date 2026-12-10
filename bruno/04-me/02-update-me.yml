@@ -1,0 +1,18 @@
+info:
+  name: 02 Update me
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/v1/users/me/"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Ada Lovelace"
+      }
+
+settings:
+  encodeUrl: true

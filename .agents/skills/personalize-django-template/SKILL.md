@@ -136,7 +136,6 @@ Después de editar, en este orden:
    - Los ejemplos de sintaxis que no nombran el producto: `ada@example.com` en `docs/development.md`, `api.example.com,www.example.com` en `docs/settings.md`, y el comentario `no example.com default` de `config/settings/production.py`
    - La línea de `docs/settings.md` que dice que los tests fijan los valores del template (`Project values are pinned to the template defaults`)
    - La sección `## Personalize` de `docs/development.md` (tabla y pasos manuales), el paso «Personalize the placeholders» de `docs/NEXT-STEPS.md` y la línea del checklist en `README.md`: describen esta skill
-   - El correo inexistente `nadie-${Date.now()}@example.com` de `bruno/Cuentas/iniciar-sesion-invalido.yml` y `user@example.com` de `bruno/environments/seed.yml` (el usuario de `seed_dev`)
    - `checks@example.com` de `scripts/checks/list_indexes.py` (un usuario en memoria que el check nunca guarda) y `project["project"]` de `scripts/checks/production_imports.py` (la tabla `[project]` de `pyproject.toml`, no el nombre)
    - «Project» o «project» como palabra en inglés, no como nombre: `Project views` en `docs/decisions/0014-the-schema-and-docs-are-ninja-s-own-views.md`, `Project code` en la tabla de checks de `docs/development.md` y `"project"` en `docs/owasp.md`
    - El ejemplo `openssl s_client -connect example.com:443` de `docs/cookbook/post-quantum.md` y el ejemplo de contraseña de `docs/security.md#passwords` (`Pr0ject-2026!` contiene `Project`)
@@ -187,7 +186,7 @@ Al cerrar, lista lo que el usuario decide y la skill no puede derivar. No lo edi
 
 - Secretos de producción: `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD` y `VALKEY_PASSWORD`, en un `docker/prod/.env` copiado del ejemplo
 - SMTP real: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME` y `DJANGO_MAILER_PASSWORD`
-- Puertos de `docker/dev/.env`, si va a correr junto a otros backends. `baseUrl` y `mailpitUrl` de `bruno/environments/local.yml` y `seed.yml` tienen que usar `DOCKER_DEV_DJANGO_PORT` y `DOCKER_DEV_MAILPIT_UI_PORT`
+- Puertos de `docker/dev/.env`, si va a correr junto a otros backends. `baseUrl` de `bruno/environments/local.yml` tiene que usar `DOCKER_DEV_DJANGO_PORT`
 - `POSTGRES_DB` en el `.env` de la raíz y en `docker/prod/.env`, si ya existen
 - El dominio y `DJANGO_ADMINS`, si quedaron sin respuesta
 - Llenar «Domain invariants» en `AGENTS.md` con el responsable del producto, antes de crear apps de dominio. No crees `docs/glossary.md`.

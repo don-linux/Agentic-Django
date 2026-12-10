@@ -1,0 +1,7 @@
+info:
+  name: 07 Change password
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit

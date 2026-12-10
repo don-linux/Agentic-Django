@@ -37,16 +37,7 @@ Headless signup:
 
 ## Bruno
 
-`bruno/` (Spanish request names) covers the account flow, the users API and the health probes (`Sistema`); every request asserts status and body. Environments: `seed` (the seed user; requests tagged `smoke` run headless locally and in CI, [ci.md#bruno-smoke](ci.md#bruno-smoke)) and `local` (manual, including signup).
-
-```bash
-python manage.py seed_dev
-cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
-```
-
-- Runs on the host (needs Node.js; the dev image has none). A `toBrunoAuth` warning is Bruno's own and harmless.
-- Environment files hold only fixed values. Captured values (token, user id, reset session) use `bru.setVar` (memory only), never `bru.setEnvVar`, which writes the file ([ADR 0007](decisions/0007-bruno-runtime-variables.md); `scripts/checks/bruno.py`). After reopening Bruno or switching environment, run "Iniciar sesión" again.
-- Signup, verification and reset stay manual: "Verificar correo" and "Confirmar restablecimiento" prompt for the Mailpit code, so runners skip them. "Reenviar código" waits out allauth's 10-second resend limit.
+[`bruno/`](../bruno/README.md): requests for trying the account flow and the users API by hand, in journey order. No tests or assertions; only the session token is captured, with `bru.setVar` (memory only, [ADR 0007](decisions/0007-bruno-runtime-variables.md)).
 
 ## Checks
 
@@ -70,7 +61,6 @@ cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 | `layers` | A public service/selector takes positional or transport arguments, or imports HTTP code |
 | `on_delete` | A FK cascades without a `CASCADE_ALLOWED` entry |
 | `field_annotations` | A model field lacks its generic annotation ([typing.md](typing.md#model-field-annotations)) |
-| `bruno` | A Bruno script writes variables to disk, or a request asserts nothing |
 | `env_reference` | A variable the stack reads is in no env example |
 | `list_indexes` | A list operation lacks a `LIST_SELECTORS` entry or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |

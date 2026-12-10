@@ -5,15 +5,15 @@
 
 ## Context
 
-Bruno 4 writes `bru.setEnvVar` values into `bruno/environments/*.yml`, so a smoke run would leave session tokens and ids in tracked files.
+Bruno 4 writes `bru.setEnvVar` values into `bruno/environments/*.yml`, so a run would leave session tokens and ids in tracked files.
 
 ## Decision
 
-Scripts store what they capture with `bru.setVar` (runtime variables, kept in memory). Environment files hold only fixed values. `scripts/checks/bruno.py` fails on `bru.setEnvVar`. See [development.md#bruno](../development.md#bruno).
+Scripts store what they capture with `bru.setVar` (runtime variables, kept in memory). Environment files hold only fixed values. See [development.md#bruno](../development.md#bruno).
 
 ## Consequences
 
-- A Bruno run leaves `bruno/` unchanged, locally and in CI.
+- A Bruno run leaves `bruno/` unchanged.
 
 ## Alternatives
 

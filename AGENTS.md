@@ -17,7 +17,7 @@ Mandatory rules and links only. The "why" is in `docs/`, and the reasons for eac
 All shipped repository text is English ([surface list](.agents/rules/only-english-code.md), keep in lockstep). No `gettext_lazy`, translation files or `LocaleMiddleware`.
 
 - Translate a Spanish (or other) domain term yourself into an English identifier, without asking and without a glossary (`docs/glossary.md` is banned). Follow existing models: short PascalCase types, snake_case fields, no `Model`/`Data` filler. "documentos casa" → `HouseDocument` (not `DocumentosCasa`, `HouseDocumentsModel`). If several fit, pick one, use it consistently, mention it in the report.
-- Spanish by design, do not translate: `bruno/` request/folder names and console messages (URLs, JSON keys, headers stay English; the personalize skill sets the collection name) and [the personalize skill](.agents/skills/personalize-django-template/SKILL.md). Conversation and planning may use any language.
+- Spanish by design, do not translate: [the personalize skill](.agents/skills/personalize-django-template/SKILL.md). Conversation and planning may use any language.
 
 ## Layout
 
@@ -26,7 +26,7 @@ All shipped repository text is English ([surface list](.agents/rules/only-englis
 ## Skills
 
 - [.agents/skills/personalize-django-template](.agents/skills/personalize-django-template/SKILL.md) — first, when `name = "project"`.
-- `.agents/skills/add-model-endpoint` — model, selector, schemas, Ninja operations, router, error tests, Bruno request.
+- `.agents/skills/add-model-endpoint` — model, selector, schemas, Ninja operations, router, error tests, a Bruno request.
 - `.agents/skills/maintain-django-template` — read-only audit of outdated dependencies, images, hooks, actions, tool pins and end-of-life dates, then a tiered upgrade plan; upgrades only after approval.
 - Optional `.agents/skills/graphify`: local use only; see **Graphify**.
 

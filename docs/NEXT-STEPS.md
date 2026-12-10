@@ -8,7 +8,7 @@ The checklist after you copy this template, in order: personalize it, work on it
 2. **Personalize the placeholders.** Run the `personalize-django-template` skill. `project`, `Project`, `project-name`, `example.com` and `project_db` still appear in settings, Compose, email and the schema ([development.md#personalize](development.md#personalize)).
 3. **Bring the stack up**, with Docker or without it ([development/](development/README.md)). With Docker, the dev containers run as a non-root user, `django`, with `HOST_UID` and `HOST_GID` from `docker/dev/.env` (1000 by default). On Linux, if `id -u` or `id -g` prints something else, set them first. After changing them, rebuild with `docker compose -f docker/dev/compose.yaml up -d --build` ([with-docker.md#running-as-root](development/with-docker.md#running-as-root)).
 4. **Install the Git hooks** on the host ([development.md#pre-commit](development.md#pre-commit)).
-5. **Try the account flow.** Sign up, read the code in Mailpit, verify, and run the Bruno smoke requests after `seed_dev` ([development.md#accounts](development.md#accounts), [development.md#bruno](development.md#bruno)).
+5. **Try the account flow.** Run the [Bruno collection](../bruno/README.md) top to bottom: sign up, verify with the code from Mailpit, log in, and try the users API.
 6. **Write your domain invariants** in `AGENTS.md`, with the product owner, before creating domain apps.
 
 ## CI

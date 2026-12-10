@@ -1,0 +1,18 @@
+info:
+  name: 02 End a session
+  type: http
+  seq: 2
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/_allauth/app/v1/auth/sessions"
+  auth: inherit
+  body:
+    type: json
+    data: |-
+      {
+        "sessions": ["{{?Session id (from 01 List sessions)}}"]
+      }
+
+settings:
+  encodeUrl: true

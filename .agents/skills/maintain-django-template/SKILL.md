@@ -109,7 +109,6 @@ digest ghcr.io astral-sh/uv 0.13.12              # e.g. the uv image
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`, the version in `docs/api.md#breaking-changes`; check that the ids in `.github/oasdiff-levels.txt` still exist (an unknown id fails the run) |
 | lychee | `lycheeVersion` in `ci.yml` (with the action SHA), the comment in `lychee.toml` |
-| Bruno CLI | `@usebruno/cli@` in `ci.yml` and `docs/development.md` |
 | Graphify (optional) | `graphifyy==` in `docs/development.md#graphify` and `.agents/skills/graphify/SKILL.md` (twice) |
 | pip-audit | the `audit` group in `pyproject.toml` and `uv.lock` (Dependabot bumps it with the other packages) |
 | markdownlint-cli2 | the pre-commit hook (Dependabot bumps it) and the comment in `.markdownlint-cli2.yaml` (by hand) |
@@ -118,7 +117,6 @@ digest ghcr.io astral-sh/uv 0.13.12              # e.g. the uv image
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }
 latest astral-sh/uv; latest gitleaks/gitleaks; latest lycheeverse/lychee    # lychee tags read lychee-vX.Y.Z
 latest oasdiff/oasdiff    # checksum: the release's checksums.txt, line linux_amd64.tar.gz
-npm view @usebruno/cli version
 curl -fsSL https://pypi.org/pypi/graphifyy/json | jq -r .info.version
 ```
 
@@ -202,7 +200,7 @@ Add the open Dependabot pull requests, and anything you could not check and why.
 
    A schema diff after a django-ninja, pydantic or django-allauth bump is a change in the API: commit it with that upgrade and say so in the report. A django-ninja bump may need changes under `tests/ninja/` only; a failure under `tests/http/` is a change in the HTTP contract: report it and never edit the assertion to make it pass ([docs/development.md](../../../docs/development.md#test-layout)). After a Django or PostgreSQL bump, also run `scripts/check.sh reversible` against a throwaway database ([docs/ci.md](../../../docs/ci.md#reversible-migrations)).
 7. A deprecation warning fails the suite (`filterwarnings = ["error"]`). Fix the call; add a narrow `ignore:` entry only for a third-party warning, with a link to the issue.
-8. Run the Bruno smoke ([docs/development.md](../../../docs/development.md#bruno)) after any bump of Django, django-ninja, django-allauth or the images.
+8. After any bump of Django, django-ninja, django-allauth or the images, run the [Bruno collection](../../../bruno/README.md) by hand.
 9. Push, open the pull request and wait for every CI job, `audit` included. Report per commit: component, from → to, what you read, and what changed besides the pin.
 
 ### Python minor release

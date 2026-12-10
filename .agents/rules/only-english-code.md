@@ -26,4 +26,3 @@ Exceptions, Spanish by design:
 
 - The conversation with the user.
 - `.agents/skills/personalize-django-template/SKILL.md`, written for the agent that runs it.
-- The `bruno/` collection's file names, folder names, request display names (`info.name`, folder `name`) and console messages. They are written for the human testing the API, so agents never translate or rename them. The URLs, JSON keys and headers that Bruno sends are the API's English identifiers, and the personalize skill sets the collection's own name (`bruno/opencollection.yml`) and the environments' URLs.

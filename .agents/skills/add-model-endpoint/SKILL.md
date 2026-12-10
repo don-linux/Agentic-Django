@@ -175,11 +175,9 @@ Fix N+1 queries in the selector (`select_related` / `prefetch_related`); do not 
 
 ## 10. Bruno request
 
-Add a request next to the existing collection. Names, folder names, `info.name`, and console messages stay in **Spanish** (do not rename anything already in `bruno/`). URLs, JSON keys, and headers stay the API's English identifiers.
+Add the new resource's requests as a numbered folder after the existing ones (`bruno/NN-<resource>/`, `folder.yml` with the same `seq`), one numbered request per action in usage order (`01-list-<resources>.yml`, `02-create-<resource>.yml`, …). English names; `auth: inherit`; no tests, assertions or scripts. A value a person types or copies is a prompt variable (`{{?<Resource> id (from 01 List)}}`). Pattern: `bruno/05-users/`.
 
-Pattern: `bruno/Cuentas/perfil.yml` and `actualizar-perfil.yml` (`{{baseUrl}}/api/v1/.../`, trailing slash, `auth: inherit`, assertions on status and the shape of `id` as a string). Put a new resource in its own Spanish folder with a `folder.yml`. Tag a smoke request with `tags: [smoke]` only when it is a basic happy path that is safe to run after `seed_dev`. If the endpoint is not for accounts, do not drop it in `Cuentas/`. Also add a denied or unauthenticated request when that is meaningful (`perfil-sin-sesion.yml` is the pattern). A script that captures a value (an id, a token) stores it with `bru.setVar`, never `bru.setEnvVar`: Bruno 4 saves that into `bruno/environments/*.yml`, and `scripts/checks/bruno.py` fails. A value a person types, such as a code from Mailpit, is a prompt variable (`{{?Código de verificación de Mailpit}}`). How the collection is organised: [development.md#bruno](../../../docs/development.md#bruno).
-
-For an upload, add a request in the new Spanish folder with a multipart body.
+For an upload, add a request in the new folder with a multipart body.
 URLs and field names stay English. This YAML shape matches the existing
 collection's `http.body` style:
 
@@ -242,6 +240,5 @@ Keep this skill for the HTTP surface. For the task itself follow [tasks.md#writi
 - Enqueue a task or send email / invalidate cache inside `atomic` without `on_commit`.
 - Pass `throttle=` without `AnonThrottle()` and `UserThrottle()`.
 - Add `gettext_lazy`, HTML API pages, or a `docs/glossary.md`.
-- Translate or rename the Spanish request names, folder names or console messages under `bruno/`.
 - Change coverage `fail_under` (it stays at 98).
 - Copy decisions from some other product's domain; this recipe is generic.

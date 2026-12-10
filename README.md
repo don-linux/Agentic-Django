@@ -13,8 +13,8 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 - **Celery**, wired, with a worker that runs by default. The only shipped task is `core.ping`; there are no business tasks
 - **Gunicorn** and **WhiteNoise** in production
 - **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, and Mailpit) and production (the same stack without Mailpit; TLS stays on a host proxy). An optional Dev Container uses the dev compose file
-- A **Bruno** collection for the API (request names in Spanish)
-- **GitHub Actions** CI: secrets scan, lint, link check, API contract, tests, production image, production-stack smoke test, Bruno smoke, and a dependency audit; mutation testing and image publishing run on their own ([docs/ci.md](docs/ci.md))
+- A **Bruno** collection for trying the API by hand
+- **GitHub Actions** CI: secrets scan, lint, link check, API contract, tests, production image, production-stack smoke test, and a dependency audit; mutation testing and image publishing run on their own ([docs/ci.md](docs/ci.md))
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
 
 ## Run it
