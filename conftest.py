@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -14,12 +15,12 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import token_for
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
-    import logging
     from collections.abc import Callable
     from collections.abc import Iterator
 
@@ -124,6 +125,13 @@ def no_email_rate_limits(settings: Settings) -> None:
         "confirm_email": None,
         "reset_password": None,
     }
+
+
+@pytest.fixture
+def security_events(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """caplog, recording the account security events at INFO."""
+    caplog.set_level(logging.INFO, logger=SECURITY_LOGGER)
+    return caplog
 
 
 @pytest.fixture

@@ -20,6 +20,8 @@ if TYPE_CHECKING:
     from core.tests.responses import ClientResponse
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
+# The logger of account security events (docs/security.md#security-events).
+SECURITY_LOGGER = "apps.users.security"
 # A verification or reset code on a line of its own, as the emails show it.
 CODE = re.compile(r"(?m)^([A-Z0-9]{4}-[A-Z0-9]{4})$")
 

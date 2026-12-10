@@ -6,7 +6,6 @@ See docs/security.md#security-events.
 from __future__ import annotations
 
 import json
-import logging
 from http import HTTPStatus
 
 import pytest
@@ -20,6 +19,7 @@ from django.urls import reverse
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.logging import JsonFormatter
+from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import post_login
@@ -28,7 +28,6 @@ from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
 
-LOGGER = "apps.users.security"
 WRONG_PASSWORD = "Wrong-H0rse-Battery"
 NEW_PASSWORD = f"{PASSWORD}-changed"
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
@@ -46,22 +45,16 @@ LOGIN_FAILURES_ALLOWED = 5
 ADMIN_FAILURE_LIMIT = 5
 
 
-@pytest.fixture
-def events(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
-    caplog.set_level(logging.INFO, logger=LOGGER)
-    return caplog
-
-
-def _security(events: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
+def _security(security_events: pytest.LogCaptureFixture) -> list[tuple[str, str, str]]:
     return [
         (r.levelname, r.__dict__["security_event"], r.__dict__["user_id"])
-        for r in events.records
-        if r.name == LOGGER
+        for r in security_events.records
+        if r.name == SECURITY_LOGGER
     ]
 
 
 def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     user = verified_user("target@example.com")
 
@@ -70,8 +63,10 @@ def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
         == HTTPStatus.BAD_REQUEST
     )
 
-    assert _security(events) == [("WARNING", "login_failed", str(user.public_id))]
-    (record,) = (r for r in events.records if r.name == LOGGER)
+    assert _security(security_events) == [
+        ("WARNING", "login_failed", str(user.public_id))
+    ]
+    (record,) = (r for r in security_events.records if r.name == SECURITY_LOGGER)
     line = JsonFormatter().format(record)
     fields = json.loads(line)
     assert fields["security_event"] == "login_failed"
@@ -82,31 +77,33 @@ def test_a_failed_login_names_the_account_and_nothing_a_client_sent(
 
 
 def test_a_failed_login_for_an_unknown_address_names_no_account(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     assert (
         post_login("nobody@example.com", WRONG_PASSWORD).status_code
         == HTTPStatus.BAD_REQUEST
     )
 
-    assert _security(events) == [("WARNING", "login_failed", "-")]
+    assert _security(security_events) == [("WARNING", "login_failed", "-")]
 
 
-def test_a_login_and_a_logout_are_logged(events: pytest.LogCaptureFixture) -> None:
+def test_a_login_and_a_logout_are_logged(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
     user = verified_user("member@example.com")
     token = log_in(user)
 
     Client(headers={"X-Session-Token": token}).delete(SESSION_URL)
 
     account = str(user.public_id)
-    assert _security(events) == [
+    assert _security(security_events) == [
         ("INFO", "login", account),
         ("INFO", "logout", account),
     ]
 
 
 def test_a_rate_limited_login_is_logged_apart_from_a_wrong_password(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     user = verified_user("sprayed@example.com")
 
@@ -117,12 +114,12 @@ def test_a_rate_limited_login_is_logged_apart_from_a_wrong_password(
 
     assert statuses == [HTTPStatus.BAD_REQUEST] * (LOGIN_FAILURES_ALLOWED + 1)
     account = str(user.public_id)
-    assert _security(events) == [
+    assert _security(security_events) == [
         ("WARNING", "login_failed", account)
     ] * LOGIN_FAILURES_ALLOWED + [("WARNING", "login_rate_limited", account)]
 
 
-def test_an_admin_lockout_is_logged(events: pytest.LogCaptureFixture) -> None:
+def test_an_admin_lockout_is_logged(security_events: pytest.LogCaptureFixture) -> None:
     staff = UserFactory.create(
         email="staff@example.com", password=PASSWORD, is_staff=True
     )
@@ -134,23 +131,23 @@ def test_an_admin_lockout_is_logged(events: pytest.LogCaptureFixture) -> None:
         )
 
     account = str(staff.public_id)
-    logged = _security(events)
+    logged = _security(security_events)
     assert logged.count(("WARNING", "login_failed", account)) == ADMIN_FAILURE_LIMIT
     assert logged.count(("WARNING", "admin_locked_out", account)) == 1
 
 
 def test_an_admin_lockout_without_a_username_names_no_account(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     # axes sends username=None when the failed login named nobody.
     user_locked_out.send(
         sender=None, request=None, username=None, ip_address="127.0.0.1"
     )
 
-    assert _security(events) == [("WARNING", "admin_locked_out", "-")]
+    assert _security(security_events) == [("WARNING", "admin_locked_out", "-")]
 
 
-def test_a_signup_is_logged(events: pytest.LogCaptureFixture) -> None:
+def test_a_signup_is_logged(security_events: pytest.LogCaptureFixture) -> None:
     Client().post(
         SIGNUP_URL,
         {"email": "new@example.com", "password": PASSWORD},
@@ -158,10 +155,10 @@ def test_a_signup_is_logged(events: pytest.LogCaptureFixture) -> None:
     )
 
     user = User.objects.get(email="new@example.com")
-    assert _security(events) == [("INFO", "signup", str(user.public_id))]
+    assert _security(security_events) == [("INFO", "signup", str(user.public_id))]
 
 
-def test_a_password_change_is_logged(events: pytest.LogCaptureFixture) -> None:
+def test_a_password_change_is_logged(security_events: pytest.LogCaptureFixture) -> None:
     user = verified_user("changer@example.com")
     client = Client(headers={"X-Session-Token": log_in(user)})
 
@@ -172,7 +169,9 @@ def test_a_password_change_is_logged(events: pytest.LogCaptureFixture) -> None:
     )
 
     assert changed.status_code == HTTPStatus.OK, changed.content
-    assert ("INFO", "password_changed", str(user.public_id)) in _security(events)
+    assert ("INFO", "password_changed", str(user.public_id)) in _security(
+        security_events
+    )
 
 
 # allauth's change_password limit: 5 per minute per user.
@@ -180,11 +179,11 @@ CHANGE_ATTEMPTS_ALLOWED = 5
 
 
 def test_a_wrong_current_password_is_logged_until_the_rate_limit(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     user = verified_user("guesser@example.com")
     client = Client(headers={"X-Session-Token": log_in(user)})
-    events.clear()
+    security_events.clear()
 
     statuses = [
         client.post(
@@ -199,7 +198,7 @@ def test_a_wrong_current_password_is_logged_until_the_rate_limit(
         HTTPStatus.TOO_MANY_REQUESTS
     ]
     assert (
-        _security(events)
+        _security(security_events)
         == [("WARNING", "current_password_rejected", str(user.public_id))]
         * CHANGE_ATTEMPTS_ALLOWED
     )
@@ -214,19 +213,19 @@ def test_a_wrong_current_password_is_logged_until_the_rate_limit(
     ids=["refused-new-password", "no-current-password"],
 )
 def test_a_change_refused_for_another_reason_is_not_a_wrong_current_password(
-    events: pytest.LogCaptureFixture, body: dict[str, str]
+    security_events: pytest.LogCaptureFixture, body: dict[str, str]
 ) -> None:
     user = verified_user("weak-change@example.com")
     client = Client(headers={"X-Session-Token": log_in(user)})
-    events.clear()
+    security_events.clear()
 
     refused = client.post(CHANGE_URL, body, content_type="application/json")
 
     assert refused.status_code == HTTPStatus.BAD_REQUEST
-    assert _security(events) == []
+    assert _security(security_events) == []
 
 
-def test_a_password_set_is_logged(events: pytest.LogCaptureFixture) -> None:
+def test_a_password_set_is_logged(security_events: pytest.LogCaptureFixture) -> None:
     # allauth sends password_set when an account without a usable password sets
     # one. The template cannot reach it until OAuth or MFA is on
     # (docs/email.md#templates), so the test sends allauth's signal itself.
@@ -239,10 +238,10 @@ def test_a_password_set_is_logged(events: pytest.LogCaptureFixture) -> None:
 
     password_set.send(sender=User, request=request, user=user)
 
-    assert _security(events) == [("INFO", "password_set", str(user.public_id))]
+    assert _security(security_events) == [("INFO", "password_set", str(user.public_id))]
 
 
-def test_a_password_reset_is_logged(events: pytest.LogCaptureFixture) -> None:
+def test_a_password_reset_is_logged(security_events: pytest.LogCaptureFixture) -> None:
     user = verified_user("forgetful@example.com")
     client = Client()
     requested = client.post(
@@ -258,11 +257,13 @@ def test_a_password_reset_is_logged(events: pytest.LogCaptureFixture) -> None:
         HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
     )
 
-    assert _security(events) == [("INFO", "password_reset", str(user.public_id))]
+    assert _security(security_events) == [
+        ("INFO", "password_reset", str(user.public_id))
+    ]
 
 
 def test_adding_confirming_and_removing_an_email_is_logged(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     user: User = verified_user("first@example.com")
     client = Client(headers={"X-Session-Token": log_in(user)})
@@ -279,7 +280,7 @@ def test_adding_confirming_and_removing_an_email_is_logged(
     )
 
     account = str(user.public_id)
-    assert [e for e in _security(events) if e[1] != "login"] == [
+    assert [e for e in _security(security_events) if e[1] != "login"] == [
         ("INFO", "reauthenticated", account),
         ("INFO", "email_added", account),
         ("INFO", "email_confirmed", account),
@@ -288,28 +289,32 @@ def test_adding_confirming_and_removing_an_email_is_logged(
     ]
 
 
-def test_a_reauthentication_is_logged_once(events: pytest.LogCaptureFixture) -> None:
+def test_a_reauthentication_is_logged_once(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
     user = verified_user("again@example.com")
     client = Client(headers={"X-Session-Token": log_in(user)})
-    events.clear()
+    security_events.clear()
 
     reauthenticated = client.post(
         REAUTH_URL, {"password": PASSWORD}, content_type="application/json"
     )
 
     assert reauthenticated.status_code == HTTPStatus.OK
-    assert _security(events) == [("INFO", "reauthenticated", str(user.public_id))]
+    assert _security(security_events) == [
+        ("INFO", "reauthenticated", str(user.public_id))
+    ]
 
 
 def test_a_wrong_verification_code_is_logged_for_its_account(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     signup = Client().post(
         SIGNUP_URL,
         {"email": "typo@example.com", "password": PASSWORD},
         content_type="application/json",
     )
-    events.clear()
+    security_events.clear()
 
     rejected = Client().post(
         VERIFY_URL,
@@ -320,13 +325,13 @@ def test_a_wrong_verification_code_is_logged_for_its_account(
 
     assert rejected.status_code == HTTPStatus.BAD_REQUEST, rejected.content
     user = User.objects.get(email="typo@example.com")
-    assert _security(events) == [
+    assert _security(security_events) == [
         ("WARNING", "email_verification_code_rejected", str(user.public_id)),
     ]
 
 
 def test_a_wrong_password_reset_code_is_logged_for_its_account(
-    events: pytest.LogCaptureFixture,
+    security_events: pytest.LogCaptureFixture,
 ) -> None:
     user = verified_user("guessed@example.com")
     requested = Client().post(
@@ -334,7 +339,7 @@ def test_a_wrong_password_reset_code_is_logged_for_its_account(
         {"email": "guessed@example.com"},
         content_type="application/json",
     )
-    events.clear()
+    security_events.clear()
 
     rejected = Client().post(
         RESET_CONFIRM_URL,
@@ -344,6 +349,6 @@ def test_a_wrong_password_reset_code_is_logged_for_its_account(
     )
 
     assert rejected.status_code == HTTPStatus.BAD_REQUEST, rejected.content
-    assert _security(events) == [
+    assert _security(security_events) == [
         ("WARNING", "password_reset_code_rejected", str(user.public_id)),
     ]

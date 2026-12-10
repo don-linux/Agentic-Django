@@ -8,7 +8,6 @@ is refused. See docs/auth/threat-model.md#squatted-addresses and docs/api.md.
 
 from __future__ import annotations
 
-import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -18,6 +17,7 @@ from django.test import Client
 
 from apps.users.models import User
 from apps.users.services import anonymized_email
+from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -67,9 +67,8 @@ def _make_primary(client: Client, email: str) -> int:
 
 @pytest.mark.django_db(transaction=True)
 def test_an_unused_account_that_claimed_the_address_is_anonymized(
-    clock: Clock, caplog: pytest.LogCaptureFixture
+    clock: Clock, security_events: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="apps.users.security")
     squatter = _sign_up_without_verifying(CLAIMED)
 
     client = _owner_verifies(clock, CLAIMED)
@@ -80,8 +79,8 @@ def test_an_unused_account_that_claimed_the_address_is_anonymized(
     assert not EmailAddress.objects.filter(user=squatter).exists()
     events = [
         (r.__dict__["security_event"], r.__dict__["user_id"])
-        for r in caplog.records
-        if r.name == "apps.users.security"
+        for r in security_events.records
+        if r.name == SECURITY_LOGGER
     ]
     assert ("unverified_account_anonymized", str(squatter.public_id)) in events
     # The address is free: the owner can sign in with it.
