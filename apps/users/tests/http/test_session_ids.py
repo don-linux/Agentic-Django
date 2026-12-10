@@ -166,9 +166,12 @@ def test_last_seen_is_listed_only_when_allauth_tracks_it(
     settings.USERSESSIONS_TRACK_ACTIVITY = tracked
     client = _client(log_in(verified_user("tracked@example.com")))
 
-    [session] = client.get(SESSIONS_URL).json()["data"]
+    content = client.get(SESSIONS_URL).json()
+    [session] = content["data"]
 
-    assert ("last_seen_at" in session) is tracked
+    assert content["status"] == HTTPStatus.OK
+    # A timestamp, like created_at, when listed.
+    assert (type(session.get("last_seen_at")) is float) is tracked
     assert set(session) - {"last_seen_at"} == {
         "user_agent",
         "ip",

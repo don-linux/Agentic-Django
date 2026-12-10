@@ -72,6 +72,7 @@ def test_private_network_hosts(host: str) -> None:
         "mydb.abc123.eu-west-1.rds.amazonaws.com",
         "8.8.8.8",
         "2606:4700:4700::1111",
+        "[2606:4700:4700::1111]",
     ],
 )
 def test_hosts_that_may_be_across_the_internet(host: str) -> None:

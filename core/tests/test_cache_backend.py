@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
 from django.contrib.auth import SESSION_KEY
+from django.contrib.sessions.backends.base import VALID_KEY_CHARS
 from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
 from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
+from django.utils import timezone
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
@@ -231,3 +234,22 @@ def test_a_session_whose_cached_copy_cannot_be_deleted_keeps_its_row(
         SessionStore(token).delete()
 
     assert Session.objects.filter(session_key=token).exists()
+
+
+SESSION_KEY_COLUMN_LENGTH = 40
+
+
+@pytest.mark.django_db
+def test_a_key_as_long_as_the_session_column_still_opens_its_session() -> None:
+    # django_session.session_key holds 40 characters, here every one Django
+    # draws keys from; only a longer key or another character is one Django
+    # could not have made (test_a_token_django_could_not_have_made_is_401).
+    key = VALID_KEY_CHARS.ljust(SESSION_KEY_COLUMN_LENGTH, "a")
+    Session.objects.create(
+        session_key=key,
+        session_data=SessionStore().encode({"kept": True}),
+        expire_date=timezone.now() + timedelta(minutes=1),
+    )
+
+    assert SessionStore().exists(key)
+    assert SessionStore(key).load() == {"kept": True}
