@@ -174,11 +174,11 @@ class SessionsView(AuthenticatedAPIView):
 
     allauth names a session by the primary key of its UserSession row, an
     integer that counts every session every account ever opened: it shows how
-    many logins the service has had and how fast it grows, which ADR 0003 keeps
-    off the wire. The id is a keyed hash of the session key instead, the same
-    for a session on every request and unguessable without it. The payload and
-    the 400 for an id that is not the caller's are allauth's. See
-    docs/security.md#session-list.
+    many logins the service has had and how fast it grows, which
+    docs/DECISIONS.md#accounts-and-data keeps off the wire. The id is a keyed hash of
+    the session key instead, the same for a session on every request and unguessable
+    without it. The payload and the 400 for an id that is not the caller's are
+    allauth's. See docs/security.md#session-list.
     """
 
     def get(self, request: HttpRequest) -> HttpResponse:

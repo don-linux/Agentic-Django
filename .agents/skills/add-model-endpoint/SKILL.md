@@ -5,17 +5,15 @@ description: Add a domain model and its /api/v1 endpoint using this template's l
 
 # Add a model and its API endpoint
 
-Follow this checklist in order. Rules: [AGENTS.md](../../../AGENTS.md); reasons and numbers: the linked docs (do not copy them here).
+Follow this checklist in order. Rules: [AGENTS.md](../../../AGENTS.md); reasons: the linked docs.
 
-Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
-
-`User` is a special case: it builds on `AbstractBaseUser` and `PermissionsMixin` (not `AbstractUser`; see `docs/decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md`) and declares its own `public_id`. **New domain models inherit `core.models.BaseModel`.** They do not copy User's inheritance.
+Worked example: `apps/users/` and the router mount in `config/api.py`. `User` is special (it builds on `AbstractBaseUser`, see [DECISIONS.md#accounts-and-data](../../../docs/DECISIONS.md#accounts-and-data)); **new domain models inherit `core.models.BaseModel`**.
 
 ## When to run
 
 Run when the user wants a new persisted resource exposed under `/api/v1/`.
 
-If `pyproject.toml` still has `name = "project"` **and** the user is starting a product from this template, stop and run [personalize-django-template](../personalize-django-template/SKILL.md) first. If they explicitly asked to add a model on this still-generic tree (for example while editing the template itself), continue.
+If `pyproject.toml` still has `name = "project"` and the user is starting a product, run [personalize-django-template](../personalize-django-template/SKILL.md) first.
 
 If the work is only a background job, a file upload, or an opt-in recipe (append-only table, audit log, field encryption), follow the area doc instead of this whole checklist, then return here for any HTTP surface.
 
@@ -51,8 +49,6 @@ python manage.py makemigrations <app> --name <verb_noun>
 
 Example name: `create_house_document`. Never edit a migration that may already have been applied; add a new one. Every `RunPython` has a `reverse_code` (`migrations.RunPython.noop` when reversing is meaningless) and uses `apps.get_model`, never a direct model import. A non-nullable or unique column on a populated table takes three migrations: add it nullable (and not unique), backfill in batches, then set `null=False` (and the unique constraint). A callable default such as `uuid.uuid7` may stamp every existing row with one value; do not rely on it to backfill unique ids. Indexes on large tables use `AddIndexConcurrently` in a migration with `atomic = False`. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes), [ci.md#migration-lint](../../../docs/ci.md#migration-lint). `lintmigrations` refuses a `RunPython` without `reverse_code`.
 
-`core/tests/test_migrations_script.py` checks that the script lists every app of `LOCAL_APPS` that has migration files, found from the app registry. Do not hardcode a new app label in that test.
-
 ## 3. Services (writes)
 
 In `apps/<app>/services.py` (naming and signature rules: [ARCHITECTURE.md#services-and-selectors](../../../docs/ARCHITECTURE.md#services-and-selectors)):
@@ -82,7 +78,7 @@ The template caches no reads ([ARCHITECTURE.md#caching](../../../docs/ARCHITECTU
 
 ## 5. Schemas
 
-In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). pyright checks `apps/<app>/api/` in strict mode, and ty refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md#strict-api](../../../docs/typing.md#strict-api)):
+In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). ty refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md](../../../docs/typing.md#what-each-one-catches)):
 
 - Output schemas subclass `core.api.schemas.BaseSchema`; input schemas subclass `core.api.schemas.InputSchema`, so an unknown body key is a 400 with code `unknown_field`, not a silent ignore ([Ninja: schemas](https://django-ninja.dev/guide/schemas/)). Every other field error keeps Pydantic's own type and message (`missing`, `string_type`, `string_too_long`…): do not translate them ([api.md#error-body](../../../docs/api.md#error-body)).
 - Expose `public_id` as `id`, a string, read-only: `id: UUID = Field(json_schema_extra={"readOnly": True})` with a `resolve_id(obj) -> UUID` static method that returns `obj.public_id` ([Ninja: resolvers](https://django-ninja.dev/guide/schemas/#resolvers)). Mark every other server-set field `readOnly` the same way.
@@ -134,19 +130,7 @@ Global anon/user throttles are already on. For a sensitive or expensive operatio
 
 The `response=` maps and `openapi_extra=response_docs(...)` from step 6 are what document the new paths, error bodies and headers ([api.md#error-responses-in-openapi](../../../docs/api.md#error-responses-in-openapi)). Swagger lives at `/api/v1/docs/` (staff). `core/tests/ninja/test_openapi_responses.py` checks every operation declares a 2xx and the common errors and that each status seen at run time is declared.
 
-After any API change, regenerate the committed contract with test settings (never hand-edit `docs/openapi.json`).
-
-From the host, using the dev compose service (the command writes `docs/openapi.json` as your host user, whatever `HOST_UID` the container runs with):
-
-```bash
-docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-```
-
-If you are already inside the container, or on a host with the toolchain (`uv run`, as CI does):
-
-```bash
-python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-```
+After any API change, regenerate `docs/openapi.json` with the command in step 12; never hand-edit it.
 
 `scripts/check.sh lint` and `core/tests/ninja/test_openapi_contract.py` fail when the file drifts. A diff that removes or renames a path, field, or enum value is a breaking change, and the `api-contract` job refuses it: add the new one next to the old one and deprecate the old one. Check it with oasdiff as CI does ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
 
@@ -177,28 +161,7 @@ Fix N+1 queries in the selector (`select_related` / `prefetch_related`); do not 
 
 Add the new resource's requests as a numbered folder after the existing ones (`bruno/NN-<resource>/`, `folder.yml` with the same `seq`), one numbered request per action in usage order (`01-list-<resources>.yml`, `02-create-<resource>.yml`, …). English names; `auth: inherit`; no tests, assertions or scripts. A value a person types or copies is a prompt variable (`{{?<Resource> id (from 01 List)}}`). Pattern: `bruno/05-users/`.
 
-For an upload, add a request in the new folder with a multipart body.
-URLs and field names stay English. This YAML shape matches the existing
-collection's `http.body` style:
-
-```yaml
-http:
-  method: POST
-  url: "{{baseUrl}}/api/v1/house-documents/"
-  auth: inherit
-  body:
-    type: multipartForm
-    data:
-      - name: name
-        type: text
-        value: Escritura
-      - name: document_type
-        type: text
-        value: deed
-      - name: file
-        type: file
-        value: "@file(escritura.pdf)"
-```
+For an upload, the request body is `type: multipartForm` with a `type: file` entry (`value: "@file(<name>.pdf)"`).
 
 ## 11. Optional extras
 
@@ -208,21 +171,12 @@ http:
 
 ## 12. Close-out
 
-From the host (dev container or the running compose service):
-
 ```bash
 docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
 ```
 
-Inside the container. On the host, prefix each command with `uv run --env-file .env` so the tests find PostgreSQL and Valkey (`docs/development/without-docker.md#checks`):
-
-```bash
-python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-scripts/check.sh
-```
-
-`scripts/check.sh` runs ruff (with the `ANN` annotation rules), the `cache.clear()` guard, ty, mypy, pyright, the import contracts, django-upgrade, the OpenAPI drift check, `makemigrations --check`, and pytest with coverage. The three type checkers must pass with no new suppression, pyright in strict mode and ty's `unsound-return` and `missing-type-argument` on `apps/<app>/api/`, and every method that overrides a base class's (`save`, `clean`, admin hooks) carries `@override` from `typing` ([typing.md#overrides](../../../docs/typing.md#overrides)); when one is unavoidable, scope it to the rule and record it in [typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds). After a dependency change: `uv lock`, then `uv sync --locked` in the container. Commits follow Conventional Commits in English (`feat:`, `fix:`, `test:`, `docs:`), imperative mood.
+Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, ty, mypy, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. No new suppression; every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
 
 ## When the endpoint also enqueues work
 
@@ -230,11 +184,7 @@ Keep this skill for the HTTP surface. For the task itself follow [tasks.md#writi
 
 ## Do not
 
-- Put business logic in views or tasks.
-- Return or accept integer primary keys.
-- Cache in the view, use `cache_page`, or call `cache.clear()` (it is `FLUSHDB` on Valkey).
-- Enqueue a task or send email / invalidate cache inside `atomic` without `on_commit`.
-- Pass `throttle=` without `AnonThrottle()` and `UserThrottle()`.
-- Add `gettext_lazy`, HTML API pages, or a `docs/glossary.md`.
-- Change coverage `fail_under` (it stays at 98).
-- Copy decisions from some other product's domain; this recipe is generic.
+- Put business logic in views or tasks, or expose integer primary keys.
+- Cache in the view, use `cache_page`, or call `cache.clear()` (`FLUSHDB` on Valkey).
+- Enqueue, email or invalidate cache inside `atomic` without `on_commit`.
+- Add `gettext_lazy`, HTML API pages or a `docs/glossary.md`, or lower coverage `fail_under`.

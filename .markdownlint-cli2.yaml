@@ -12,6 +12,5 @@ globs:
   - "**/*.md"
 
 ignores:
-  - "graphify-out/**"
   - "**/node_modules/**"
   - ".venv/**"

@@ -1,152 +1,125 @@
 # Development
 
-What every local setup shares. Bringing the stack up: [development/](development/README.md).
+## Start
 
-## Dev stack
+1. Copy `.env.example` to `.env`.
+2. Pick a setup: [with Docker](#with-docker) (recommended) or [without](#without-docker).
+3. Personalize the names: ask your agent to run the `personalize-django-template` skill, or follow [its file list](../.agents/skills/personalize-django-template/SKILL.md) by hand.
+4. `python manage.py createsuperuser` for `/admin/` and the staff-only `/api/v1/docs/`.
+5. Try the API with [Bruno](../bruno/README.md): sign up, read the code in Mailpit, verify.
 
-[With Docker](development/with-docker.md) or [without](development/without-docker.md); shared steps in [development/README.md](development/README.md).
+## With Docker
 
-## Personalize
+```bash
+cp docker/dev/.env.example docker/dev/.env
+docker compose -f docker/dev/compose.yaml up --build
+```
 
-Ask your agent to run the `personalize-django-template` skill: it asks for the names below, renames every placeholder, runs `uv lock` (the lock stores the project name) and lists the secrets, SMTP credentials and ports left to you.
+Run commands inside the container: `docker compose -f docker/dev/compose.yaml exec django <command>`.
 
-| Placeholder | What it is |
-| --- | --- |
-| `project` | Python package (`pyproject.toml`), Bruno collection, cache key prefix |
-| `Project` | Display name: API title/description, email From/subject/signature in the env examples (code defaults stay `Project`) |
-| `project-name` | Docker name: `PROJECT_NAME`, Dev Container name |
-| `example.com` | Domain |
-| `project_db` | Database name |
-| `admin@example.com` | Commented `DJANGO_ADMINS` example in `docker/prod/.env.example` |
+| Service | URL | Port variable |
+| --- | --- | --- |
+| API | <http://localhost:8000> | `DOCKER_DEV_DJANGO_PORT` |
+| Mailpit | <http://localhost:8025> | `DOCKER_DEV_MAILPIT_UI_PORT` |
+| PostgreSQL | `localhost:5432` | `DOCKER_DEV_POSTGRES_DB_PORT` |
+| Valkey | `localhost:6379` | `DOCKER_DEV_VALKEY_PORT` |
 
-By hand, follow the same order; [the skill](../.agents/skills/personalize-django-template/SKILL.md) lists every file and the closing sweep ([Cierre](../.agents/skills/personalize-django-template/SKILL.md#cierre)). Afterwards run `uv lock` and regenerate `docs/openapi.json`.
+- "port is already allocated": change the port in `docker/dev/.env`.
+- On Linux, set `HOST_UID` and `HOST_GID` to `id -u` and `id -g` and rebuild, so files the container writes are yours.
+- The worker does not reload: `docker compose -f docker/dev/compose.yaml restart celery_worker`. Periodic tasks: `--profile beat up -d celery_beat` (one beat only).
+- Dev Container: open the folder in VS Code; it copies the env examples if missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
+- Root shell: `exec -u root django bash`; permanent packages go in `docker/dev/Dockerfile`.
+- A second stack from another worktree needs its own `PROJECT_NAME` and ports in its `docker/dev/.env`.
 
-## Accounts
+## Without Docker
 
-Headless signup:
+Needs Python 3.14, [uv](https://docs.astral.sh/uv/), `build-essential` and `libpq-dev` (for `psycopg[c]`), PostgreSQL 19, Valkey on `localhost:6379` and [Mailpit](https://mailpit.axllent.org/) on `localhost:1025`.
 
-1. `POST /_allauth/app/v1/auth/signup` `{"email", "password"}` → 401 with the `verify_email` flow pending; the token is `meta.session_token` in the body. Send it as `X-Session-Token`.
-2. The code arrives in Mailpit. `POST /_allauth/app/v1/auth/email/verify` `{"key": "<code>"}` → 200 with a **new** token; the signup token stops working ([auth/threat-model.md#session-fixation](auth/threat-model.md#session-fixation)).
-3. `POST .../email/verify/resend` sends a new code (twice per flow).
+```bash
+uv sync --locked
+uv run python manage.py migrate
+uv run python manage.py runserver 127.0.0.1:8000
+DJANGO_SETTINGS_MODULE=config.settings.local uv run celery --app config worker --loglevel INFO --concurrency 1
+```
 
-`python manage.py createsuperuser` makes a staff account for `/admin/` (and the staff-only `/api/v1/docs/`). `/` redirects to the admin only with `DEBUG=True`.
-
-## Bruno
-
-[`bruno/`](../bruno/README.md): requests for trying the account flow and the users API by hand, in journey order. No tests or assertions; only the session token is captured, with `bru.setVar` (memory only, [ADR 0007](decisions/0007-bruno-runtime-variables.md)).
+The test database role needs `CREATEDB`. Run the checks with `uv run --env-file .env scripts/check.sh`.
 
 ## Checks
 
-`scripts/check.sh` is the one entry point, locally and in CI (with `config.settings.test` unless the shell exports another module; the test part needs PostgreSQL):
+`scripts/check.sh` is the one entry point, locally and in CI ([ci.md](ci.md)):
 
-- `lint`: ruff, [repository checks](#repository-checks), ty and mypy ([typing.md](typing.md)), `lint-imports` ([ARCHITECTURE.md#import-contracts](ARCHITECTURE.md#import-contracts)), django-upgrade, and the `docs/openapi.json` drift check (`openapi` runs only that).
-- `test`: missing-migration check, migration lint, pytest in parallel with coverage.
-- No argument: both.
-- Not everything CI runs ([ci.md#workflows](ci.md#workflows)). Without Docker: `uv run --env-file .env scripts/check.sh` ([without-docker.md#checks](development/without-docker.md#checks)).
+- `lint`: ruff, [repository checks](#repository-checks), ty and mypy ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
+- `test`: missing migrations, migration lint, pytest in parallel with coverage.
+- `openapi`: only the schema drift check. Regenerate the schema:
+
+```bash
+python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
+```
 
 ## Repository checks
 
-`python -m scripts.checks` (in `lint`) runs every module of `scripts/checks/` not starting with `_`: repository rules no linter knows. Each module's docstring and `RULE` state the rule; failures name file and line.
+`python -m scripts.checks` runs every module in `scripts/checks/`: rules no linter knows. Each states its rule in `RULE`.
 
 | Check | Fails when |
 | --- | --- |
-| `cache_clear` | `cache.clear()` outside `conftest.py` (`FLUSHDB` on Valkey) |
-| `suppressions` | A test is skipped, xfailed or deselected |
-| `public_apis` | Code or tests import a dependency's private API |
-| `production_imports` | Production loads something only the dev group installs |
-| `layers` | A public service/selector takes positional or transport arguments, or imports HTTP code |
-| `on_delete` | A FK cascades without a `CASCADE_ALLOWED` entry |
-| `field_annotations` | A model field lacks its generic annotation ([typing.md](typing.md#model-field-annotations)) |
-| `env_reference` | A variable the stack reads is in no env example |
-| `list_indexes` | A list operation lacks a `LIST_SELECTORS` entry or orders by an unindexed column |
-| `route_names` | An API route is not kebab-case with a trailing slash |
+| `cache_clear` | `cache.clear()` outside `conftest.py` |
+| `suppressions` | a test is skipped, xfailed or deselected |
+| `public_apis` | code imports a dependency's private API |
+| `production_imports` | production loads a dev-only package |
+| `layers` | a service or selector takes positional or HTTP arguments |
+| `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
+| `field_annotations` | a model field lacks its generic annotation |
+| `env_reference` | a variable the code reads is in no `.env.example` |
+| `list_indexes` | a list selector orders by an unindexed column |
+| `route_names` | an API route is not kebab-case with a trailing slash |
 
-Add a rule as a module with `RULE` and `problems()`, and break it once by hand to see it fail.
-
-## Type checking
-
-[typing.md](typing.md).
+To add one: a module with `RULE` and `problems()`; break it once by hand to see it fail.
 
 ## Pre-commit
-
-Hooks run on the host (ruff, django-upgrade, file hygiene, `uv lock`, gitleaks, ShellCheck, zizmor, markdownlint); type checkers and pytest stay in the container and CI.
 
 ```bash
 uv tool install pre-commit==4.7.0
 pre-commit install
+pre-commit run --all-files
 ```
-
-`pre-commit run --all-files` runs every hook as CI does. markdownlint rules: `.markdownlint-cli2.yaml` ([ci.md#docs-lint](ci.md#docs-lint)).
 
 ## Pytest
 
-- Tests marked `valkey` (the Valkey integration modules, `core/tests/test_celery_worker.py`, the Sentry traced-cache test) need the dev-stack Valkey and fail, never skip, without it; `pytest -m "not valkey"` runs the rest. They use DBs 14 (broker) and 15 (cache) and delete only their own keys.
-
-### Parallel runs
-
-- `scripts/check.sh test` uses [pytest-xdist](https://pytest-xdist.readthedocs.io/en/stable/distribution.html) `-n auto`: one test database per worker (`test_<name>_gwN`); coverage follows workers (`patch = ["subprocess"]`) and is combined.
-- `pytest` alone runs in one process (single file, `--pdb`, order-dependence checks).
-- Tests sharing state outside their database and `tmp_path` keep it apart per worker; Valkey writes go through the `valkey` fixture (`run_prefix`).
+Tests marked `valkey` need the dev Valkey and fail without it; `pytest -m "not valkey"` runs the rest. `scripts/check.sh test` runs in parallel ([pytest-xdist](https://pytest-xdist.readthedocs.io/)); plain `pytest` runs in one process.
 
 ### Coverage
 
-`fail_under = 98`, branch coverage. Never lower it; do not ratchet toward 100. Target security and data branches, not the percentage.
+Branch coverage, `fail_under = 98`. Never lower it; cover security and data branches, not the percentage.
 
 ### N plus one
 
-- [django-zeal](https://github.com/taobojlen/django-zeal) fails test requests with an N+1 (warns under local settings); middleware-only, threshold 3 (allauth and factory-boy repeat lookups twice). Fix in the selector; allowlist only third-party models (`account.EmailAddress` is).
-- Known and left visible: `allauth.usersessions` loads the user once per live session at login and list read. `USER_SESSION_LIMIT` bounds it ([security.md#session-list](security.md#session-list)); tests logging in with ≥3 live sessions lower the limit (`apps/users/tests/http/test_session_limit.py`).
+[django-zeal](https://github.com/taobojlen/django-zeal) fails a test request with an N+1. Fix it in the selector.
 
 ### SQL log
 
-`DJANGO_LOG_SQL=True` prints queries under local settings (DEBUG only). Query budgets are measured with LocMem and `cached_db`; in production Valkey adds no queries.
+`DJANGO_LOG_SQL=True` prints every query under local settings.
 
 ### Async code
 
-No async pytest plugin. Test async code from a sync test with `async_to_sync` ([Django: testing async](https://docs.djangoproject.com/en/6.1/topics/testing/tools/#testing-asynchronous-code)):
-
-```python
-user = async_to_sync(User.objects.aget)(email="ada@example.com")
-```
-
-Never call the ORM under `asyncio.run`: it uses another connection outside the test transaction and leaves rows under `--reuse-db`.
+Test async code from a sync test with `async_to_sync` ([Django: testing async](https://docs.djangoproject.com/en/stable/topics/testing/tools/#testing-asynchronous-code)); never run the ORM under `asyncio.run`.
 
 ### Test layout
 
-- `apps/<app>/tests/http/`, `core/tests/http/`: the HTTP contract via `django.test.Client` and literal paths; no `ninja` import. Fixtures: `client`, `user_client` (allauth login, `X-Session-Token`), `admin_client` (staff cookie), `throttled_api`, `trusted_proxies`. Never change an assertion here to absorb a framework change ([ADR 0008](decisions/0008-http-and-ninja-test-layout.md)).
-- `tests/ninja/`: tests of Django Ninja behaviour (schemas, handlers, paginators, throttles, parsers, OpenAPI).
-- `tests/services/`, `tests/selectors/`, other `tests/` modules: framework-neutral.
-- `core/tests/test_openapi_conformance.py`: schemathesis client, `transactional_db` ([api.md#contract-conformance](api.md#contract-conformance)).
-- Shared helpers live in support modules (`core/tests/routes.py`, `cache_helpers.py`, `valkey_fixtures.py`), never in `test_*.py`. The `api-framework-in-api-layer` contract keeps Ninja out of `tests/http/`.
-- `conftest.py` marks `tests/http/` with `http` and `tests/ninja/` with `ninja` (`pytest -m http`).
+- `tests/http/`: the HTTP contract through `django.test.Client` and literal paths; no `ninja` import. Never change an assertion here to absorb a framework change.
+- `tests/ninja/`: Django Ninja's own behaviour.
+- `tests/services/`, `tests/selectors/` and the rest: framework-neutral.
+- Shared helpers live in support modules (`core/tests/*.py`), never in `test_*.py`.
 
 ## Test fixtures
 
-Root `conftest.py`:
+From the root `conftest.py` and `core/tests/accounts.py`:
 
-- Drops `CELERY_BROKER_URL` from the environment (Celery reads it before settings).
-- `clear_caches` empties in-memory caches before each test and refuses any other backend.
-- Uploads go to in-memory storage.
-- `on_commit_errors` fails a test whose robust `on_commit` callback raised unobserved (`core/tests/on_commit.py`).
+- `client`, `user_client` (session token), `admin_client` (staff cookie).
+- `verified_user`, `session_token`, `log_in`, `emailed_code`; passwords from `core/tests/credentials.py`.
 - `assert_constant_queries(call, grow)`: the N+1 guard for lists.
-- `valkey_outage`: cache on a closed port, `cached_db` sessions ([security.md#valkey-outages](security.md#valkey-outages)).
-- `security_events`: `caplog` on `apps.users.security` ([security.md#security-events](security.md#security-events)).
-- `no_email_rate_limits`, `clock` (`core/tests/clock.py`, moves `time.time()` for allauth, axes and LocMem).
-
-`core/tests/accounts.py`: `verified_user`, `session_token`, `token_for`, `log_in`, `post_login`, `emailed_code`. Passwords come from `PASSWORD` in `core/tests/credentials.py` (so S105/S106 need no `noqa`).
+- `security_events`, `clock`, `valkey_outage`, `no_email_rate_limits`.
+- `on_commit_errors` fails a test whose `on_commit` callback raised unobserved.
 
 ### Production settings loader
 
-`load_settings` (`core/tests/production_settings.py`) imports a fresh copy of `config.settings` with a scrubbed environment and restores modules and environment afterwards (`production.py` mutates dicts shared with `base.py`). A refusal raises `SettingsRefusedError` with the traceback in `stderr`. `run_python` / `load_settings_in_a_new_process` start a new interpreter: only for process-wide effects (`SENTRY_DSN`, `django.setup()`, management commands, patched imports, `os.environ` defaults).
-
-## Graphify
-
-Optional, local, code-only [Graphify](https://github.com/Graphify-Labs/graphify) graph ("what calls what"); never in CI or Graphify Cloud; output `graphify-out/` is gitignored. It complements [ARCHITECTURE.md](ARCHITECTURE.md).
-
-```bash
-uv tool install graphifyy==0.9.109
-GRAPHIFY_BACKEND=none graphify extract . --code-only
-GRAPHIFY_BACKEND=none graphify cluster-only .
-```
-
-No `--strict`, no `graphify hook install`. Agent skill: `.agents/skills/graphify/`.
+`load_settings` (`core/tests/production_settings.py`) imports a fresh copy of the production settings with a scrubbed environment; a refusal raises `SettingsRefusedError`.

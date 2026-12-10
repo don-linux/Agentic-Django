@@ -1,8 +1,8 @@
 """core.api.negotiation.acceptable: RFC 9110's Accept rules as properties and a table.
 
-ADR 0015 and docs/api.md#representation state the rules. test_not_acceptable.py
-keeps one HTTP example of each; here the properties cover the combinations, and
-the table keeps every header an example once checked.
+docs/DECISIONS.md#api-contract and docs/api.md#representation state the rules.
+test_not_acceptable.py keeps one HTTP example of each; here the properties cover the
+combinations, and the table keeps every header an example once checked.
 """
 
 from __future__ import annotations

@@ -580,7 +580,7 @@ ACCOUNT_ADAPTER = "apps.users.adapters.AccountAdapter"
 # User payloads carry the public UUID as "id", not the integer pk.
 HEADLESS_ADAPTER = "apps.users.adapters.HeadlessAdapter"
 # allauth.mfa stays installed but offers no authenticator type, so its TOTP and
-# recovery-code routes are not mounted; turn it on with docs/auth/mfa.md.
+# recovery-code routes are not mounted; turn it on with docs/auth/README.md#mfa.
 MFA_SUPPORTED_TYPES: list[str] = []
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
 
@@ -591,7 +591,7 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
     # frontend pages allauth links to from the "account already exists" and
     # "unknown account" emails. Re-add account_confirm_email and
     # account_reset_password_from_key if those flows switch back to links, and
-    # socialaccount_login_error with an OAuth provider (docs/auth/oauth.md).
+    # socialaccount_login_error with an OAuth provider (docs/auth/README.md#oauth).
     return {
         "account_reset_password": f"{base_url}/account/password/reset",
         "account_signup": f"{base_url}/account/signup",
@@ -625,7 +625,7 @@ NINJA_VERSION = "1.0.0"
 NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
 # Where Ninja serves its Swagger UI page (staff only), under /api/v1/; None
 # serves no page. production.py turns it off: the page loads a third-party bundle
-# that Ninja pins (ADR 0023). The schema at /api/v1/schema/ stays.
+# that Ninja pins (docs/DECISIONS.md#api-contract). The schema at /api/v1/schema/ stays.
 API_DOCS_URL: str | None = "/docs/"
 # Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
 # most 100. core.api.pagination.MAX_PAGE caps the page number.

@@ -222,7 +222,7 @@ LOGGING = {
 
 # No Swagger UI page in production (it loads a third-party bundle); clients read
 # docs/openapi.json and staff keep /api/v1/schema/.
-# See docs/decisions/0023-no-swagger-ui-in-production.md.
+# See docs/DECISIONS.md#api-contract.
 API_DOCS_URL = None
 
 # Tools that generate code samples can use SERVERS to point to the correct domain.

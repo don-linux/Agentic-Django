@@ -1,4 +1,5 @@
-"""A duplicate is a 409 the operation declares (docs/api.md#duplicates, ADR 0018).
+"""A duplicate is a 409 the operation declares (docs/api.md#duplicates,
+docs/DECISIONS.md#api-contract).
 
 The schema cannot say a value must be unused, so the 400 of full_clean() would
 reject a request the schema allows; schemathesis accepts a 409 for it. The

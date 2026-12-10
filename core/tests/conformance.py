@@ -21,7 +21,8 @@ GENERATION: dict[str, bool] = {
     # PostgreSQL text cannot store NUL, so the API refuses \x00 in a string
     # (null_characters_not_allowed). schemathesis documents this switch for
     # servers and drivers that reject NUL bytes; a pattern in the schema instead
-    # would be an oasdiff ERR (request-property-pattern-added). See ADR 0013.
+    # would be an oasdiff ERR (request-property-pattern-added). See
+    # docs/DECISIONS.md#api-contract.
     "allow-x00": False,
 }
 

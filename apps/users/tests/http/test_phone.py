@@ -41,7 +41,7 @@ def test_adding_a_phone_is_refused_with_400() -> None:
     assert response.json()["errors"] == [
         {
             "message": "Phone numbers are not enabled in this template; "
-            "see docs/auth/phone.md.",
+            "see docs/auth/README.md#phone.",
             "code": "phone_not_supported",
             "param": "phone",
         }

@@ -1,10 +1,10 @@
 # Encrypting sensitive fields
 
-Opt-in, for a project that stores national IDs, tax IDs, TOTP secrets, or third-party API tokens. The template ships no encryption code, setting, or dependency. Encrypted columns cannot be filtered, ordered, or indexed by value: look them up by a separate search hash. The cipher is AES-256-GCM, which is what NIST and NSA's CNSA 2.0 accept for data that must stay secret once quantum computers exist ([post-quantum.md](post-quantum.md)).
+For national IDs, tax IDs, TOTP secrets or third-party tokens. AES-256-GCM ([post-quantum.md](post-quantum.md)); encrypted columns are looked up by a separate search hash, never filtered by value.
 
 ## Option A: a small helper (recommended)
 
-Add `cryptography` as a direct dependency (`uv add --no-sync cryptography` on the host; `uv.lock` already holds it through `django-allauth[headless]`, and a direct dependency stays when that extra changes), and two settings read from the environment. List both in the tables of `docs/environment/` and, commented out, in `.env.example` and `docker/prod/.env.example`: `scripts/checks/env_reference.py` fails while a variable the code reads is undocumented.
+Add `cryptography` as a direct dependency (`uv add --no-sync cryptography`) and two settings read from the environment. List both, commented, in `.env.example` and `docker/prod/.env.example` (`scripts/checks/env_reference.py` checks it).
 
 ```python
 # config/settings/env.py, in BaseEnv
@@ -204,7 +204,7 @@ def customer_get_by_tax_id(*, tax_id: str) -> Customer:
     )
 ```
 
-Generate the keys once per environment. They differ from each other and from `SECRET_KEY`. An encryption key is 32 bytes, so the first command prints 44 characters; `_keys()` refuses anything else, because AES accepts 16 and 24 bytes too and a short key would silently be AES-128:
+Generate the keys once per environment, different from each other and from `SECRET_KEY` (32 bytes; `_keys()` refuses anything else):
 
 ```bash
 python -c "import base64; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; print(base64.urlsafe_b64encode(AESGCM.generate_key(bit_length=256)).decode())"  # DJANGO_FIELD_ENCRYPTION_KEYS
@@ -213,7 +213,7 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"  # DJANGO_SEARCH_HA
 
 **Backups:** store the keys apart from the database dumps. A dump without its keys cannot be read, and a dump stored next to its keys makes the encryption pointless.
 
-**Nonces:** each value gets a fresh random 96-bit nonce. NIST SP 800-38D (section 8.3) caps random-nonce GCM at 2^32 encryptions under one key, about four billion values. Rotate well before a table could get there, and count every save, because a row is re-encrypted each time it is written.
+**Nonces:** random 96-bit nonces allow about 2^32 encryptions per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)); every save counts. Rotate well before that.
 
 **Rotation:**
 
@@ -262,11 +262,4 @@ The search-hash key cannot rotate without recomputing every `*_hash` column from
 
 ## Option B: django-fernet-encrypted-fields
 
-Fernet encrypts with AES-128-CBC and authenticates with HMAC-SHA256 ([the `cryptography` docs](https://cryptography.io/en/latest/fernet/#implementation)). That is a 128-bit key: acceptable to NIST ([post-quantum.md](post-quantum.md#symmetric-encryption-and-hashes)) but below CNSA 2.0's AES-256, and it cannot be raised, because Fernet has no other key size. Pick this option only where the 128-bit margin is acceptable.
-
-This package **does not read a `FIELD_ENCRYPTION_KEY` setting**. It derives its keys with PBKDF2 from `SECRET_KEY` (plus `SECRET_KEY_FALLBACKS`) and `SALT_KEY`, which can be a list so salts rotate like keys. Consequences:
-
-- Rotating or losing `SECRET_KEY` without keeping the old value in `SECRET_KEY_FALLBACKS` makes every encrypted value unreadable. The rotation steps in [Rotating SECRET_KEY](../security.md#rotating-secret_key) must keep the old key as long as rows encrypted with it exist.
-- `SECRET_KEY` and `SALT_KEY` must both be backed up, apart from the database.
-
-Option A keeps dedicated keys, so `SECRET_KEY` rotation never touches encrypted data.
+Fernet is AES-128 and this package derives its keys from `SECRET_KEY`, so losing or rotating `SECRET_KEY` without a fallback makes every value unreadable. Prefer option A.

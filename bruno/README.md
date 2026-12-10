@@ -10,4 +10,4 @@ Manual requests for trying the API in local development. No tests or assertions.
 - Sign up, verify, log in, change password and request a reset save the session token allauth returns in `sessionToken`; the other requests send it as `X-Session-Token`.
 - Some answers are 401 by design: `01 Sign up` and `01 Request a reset` (a flow is pending), `08 Log out` and `02 Reset password` (done; log in again). `02 Resend code` answers 429 within 10 seconds of the last code.
 - `07 Change password` sets the new password you type; `09 Reset password` (logged out) sets `password` from the environment again, so `03 Log in` works afterwards.
-- Not in the API: deleting an account (staff use the admin or `docs/user-deletion/`), or creating a user other than by signing up.
+- Not in the API: deleting an account (staff use the admin or `docs/user-deletion.md`), or creating a user other than by signing up.

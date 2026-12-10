@@ -1,117 +1,86 @@
 ---
 name: personalize-django-template
-description: Personaliza este template Django preguntando nombre visible, slug, nombre de Docker, dominio, base de datos, admin y autor del paquete, y arma un plan para sustituir los placeholders project, Project, project-name, example.com, project_db y el ejemplo de DJANGO_ADMINS. Use when starting a project from this template, naming the project, setting the domain, database, Docker name, or package author, or reversing the generic placeholders.
+description: Personalize this Django template by asking for the display name, slug, Docker name, domain, database, admin email, time zone and package author, then plan the replacement of the placeholders project, Project, project-name, example.com, project_db and the DJANGO_ADMINS example. Use when starting a project from this template, naming the project, setting the domain, database, Docker name or package author, or replacing the generic placeholders.
 ---
 
-# Personalizar el template Django
+# Personalize the Django template
 
-Sustituye la identidad genérica del template por la del proyecto. El resultado de esta skill es un plan; no edites archivos hasta que el usuario confirme ese plan.
+Replace the template's generic identity with the project's. The output is a plan: edit nothing until the user confirms it.
 
-## Cuándo correr
+## When to run
 
-Corre solo si el repo sigue genérico: `pyproject.toml` tiene `name = "project"`.
-
-Si ya está personalizado, no vuelvas a preguntar salvo que el usuario pida renombrar.
+Only while `pyproject.toml` has `name = "project"`, unless the user asks to rename.
 
 ## Placeholders
 
-Todo lo que identifica a un backend usa uno de estos valores, y el plan los sustituye todos:
-
-| Placeholder | Qué es | Dónde aparece |
+| Placeholder | What it is | Where |
 | --- | --- | --- |
-| `project` | Slug Python | `pyproject.toml`, Bruno, el default de `DJANGO_CACHE_KEY_PREFIX` |
-| `Project` | Nombre visible | título y descripción de la API (`NINJA_TITLE`, `NINJA_DESCRIPTION`) |
-| `project-name` | Nombre de Docker y ruta de uploads | `PROJECT_NAME` de dev y prod, `devcontainer.json`, `DOCKER_PROD_DJANGO_UPLOADS_PATH=/srv/project-name/uploads` y los ejemplos `/srv/project-name` en compose, `docs/NEXT-STEPS.md`, `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md`, `docs/security.md`; la imagen `project-name-prod-django` de `docs/supply-chain.md` |
-| `example.com` | Dominio en *ejemplos y docs* | `docker/prod/.env.example`, `docs/NEXT-STEPS.md`. **No** es placeholder en el código de denylist (ver más abajo) |
-| `project_db` | Base de datos | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md`, `docs/deploy.md` y `docs/ci.md` |
-| `admin@example.com` | `DJANGO_ADMINS` (comentado) | `docker/prod/.env.example` |
+| `project` | Python slug | `pyproject.toml`, `bruno/opencollection.yml`, the `DJANGO_CACHE_KEY_PREFIX` default |
+| `Project` | Display name | `NINJA_TITLE`, `NINJA_DESCRIPTION`, email values in the env examples |
+| `project-name` | Docker name, uploads path | `PROJECT_NAME`, `devcontainer.json`, `/srv/project-name` in `docker/prod/.env.example`, `docker/prod/compose.yaml` messages, `docs/NEXT-STEPS.md`, `docs/deploy.md`, `docs/security.md`, `docs/supply-chain.md` |
+| `example.com` | Domain in examples and docs | `docker/prod/.env.example`, `docs/NEXT-STEPS.md` |
+| `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md`, `docs/deploy.md` |
+| `admin@example.com` | `DJANGO_ADMINS` (commented) | `docker/prod/.env.example` |
 
-Lo que es igual en todos los backends no es placeholder y no se toca: el paquete `config` (también `config.wsgi:application`), los servicios `django`, `celery_worker`, `celery_beat`, `postgres_db`, `valkey` y `mailpit`, `apps/`, `core/`, los nombres de archivo `compose.yaml`, los Dockerfiles y el CI.
+**Never change the denylist defaults in code**: they must stay values production refuses.
 
-**No cambies los defaults de denylist en el código.** Deben seguir siendo valores que producción rechaza si faltan las variables de entorno:
+- `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
+- `config/settings/guards.py`: `EXAMPLE_DOMAINS` and its checks.
 
-- `config/settings/env.py`, `ProductionEnv`: `FRONTEND_URL` default `https://app.example.com` (`DJANGO_ALLOWED_HOSTS` no tiene default: es obligatoria)
-- `config/settings/env.py`, `BaseEnv`: `DJANGO_DEFAULT_FROM_EMAIL` default `Project <noreply@example.com>`, `DJANGO_EMAIL_SUBJECT_PREFIX` default `[Project]` (con un espacio al final), `DJANGO_EMAIL_SIGNATURE_NAME` default `Project`
-- `config/settings/guards.py`: `EXAMPLE_DOMAINS` y las comprobaciones de dominios de ejemplo
+Real values go in the env examples. In code, change only `NINJA_TITLE`, `NINJA_DESCRIPTION` and the `DJANGO_CACHE_KEY_PREFIX` fallback (two projects must not share Valkey keys).
 
-Los valores reales del proyecto van en `docker/prod/.env.example` (y en `.env.example` para lo local). Sí se cambian en código: `NINJA_TITLE` y `NINJA_DESCRIPTION`, y el default de `DJANGO_CACHE_KEY_PREFIX` (el slug: dos proyectos no deben compartir claves en Valkey).
+## Ask
 
-## Preguntar
+- Display name (now `Project`).
+- Python slug (now `project`): a valid identifier. Default: the display name lowercased, spaces and hyphens to `_`.
+- Docker name (now `project-name`): lowercase letters, digits, `-`, `_`. Default: the repository folder name; ask if it is still the template's.
+- Domain (now `example.com`), optional.
+- Database (now `project_db`). Default: `{slug}_db`.
+- Admin email (and optional name) for `DJANGO_ADMINS`, optional.
+- Time zone (now `UTC`), e.g. `America/Mexico_City`.
+- Package author name and email for `pyproject.toml`. `LICENSE` keeps "Don Linux"; the adopter may add a line.
 
-Pide estos datos antes de proponer cambios:
+## Show the derived values
 
-- Nombre visible. Hoy: `Project`.
-- Slug Python: el nombre del paquete en `pyproject.toml` y de la colección de Bruno. Hoy: `project`. Tiene que ser un identificador Python válido. Si no lo dan, derívalo del nombre visible: minúsculas, espacios y guiones a `_`, sin caracteres que no valgan en un identificador, y sin empezar por un número.
-- Nombre de Docker. Hoy: `project-name`. Da nombre a los stacks `{docker}-dev` y `{docker}-prod`, al Dev Container y a `/srv/{docker}/uploads`. Solo minúsculas, números, `-` y `_`, empezando por letra o número. Si no lo dan, propón el nombre de la carpeta del repo con esas reglas; si la carpeta todavía se llama como el template, pregunta.
-- Dominio. Hoy: `example.com`. Es opcional: si todavía no hay, `example.com` se queda en los *ejemplos pendientes* (no toques los defaults de denylist).
-- Base de datos. Hoy: `project_db`. Si no la dan, usa `{slug}_db`.
-- Correo (y nombre opcional) de quien recibe los correos de error, para `DJANGO_ADMINS`. Hoy: el ejemplo comentado `admin@example.com`. Si no lo dan, el ejemplo se queda y va a pendientes.
-- Zona horaria para mostrar fechas y cortar días (los datos siempre se guardan en UTC). Hoy: `UTC`. Si no la dan, se queda `UTC`. Ejemplo: `America/Mexico_City`.
-- Autor del paquete en `pyproject.toml`. Hoy el template solo declara `{ name = "Don Linux" }` (sin correo personal). Pide nombre y, si lo dan, correo del proyecto nuevo, y escríbelos en `authors`. `LICENSE` (copyright "Don Linux") no se toca; el adoptante puede añadir su propia línea de copyright, sin borrar la original.
-
-## Derivar y mostrar
-
-Muestra estos valores, ya resueltos, antes del plan:
-
-- Stacks de Docker: `{docker}-dev` y `{docker}-prod`
-- Ruta de uploads: `/srv/{docker}/uploads`
-- From (solo en ejemplos de entorno, no en defaults de código): `{Nombre} <noreply@{dominio}>`
-- Prefijo de asunto (comentado en el ejemplo de prod): `[{Nombre}]` seguido de un espacio
-- Título de la API: `{Nombre} API`
-- Descripción de la API (`NINJA_DESCRIPTION`): `The {Nombre} JSON API. Account endpoints under /_allauth/ belong to django-allauth and keep its own format (docs/api.md).`
-- Descripción de `pyproject` y del README: `Backend for {dominio}`, o `Backend for {Nombre}` si el dominio está pendiente. El texto actual de `pyproject.toml` es `description = "Django project template"`.
-- Producción (solo `docker/prod/.env.example`): `DJANGO_ALLOWED_HOSTS={dominio}`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://app.{dominio}` y `FRONTEND_URL=https://app.{dominio}`
+- Docker stacks `{docker}-dev` and `{docker}-prod`; uploads path `/srv/{docker}/uploads`.
+- From (env examples only): `{Name} <noreply@{domain}>`; subject prefix `[{Name}]` plus a trailing space.
+- `NINJA_TITLE`: `{Name} API`; `NINJA_DESCRIPTION`: `The {Name} JSON API. Account endpoints under /_allauth/ belong to django-allauth and keep its own format (docs/api.md).`
+- `pyproject.toml` and README description: `Backend for {domain}` (or `{Name}` without a domain).
+- Production: `DJANGO_ALLOWED_HOSTS={domain}`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` as `https://app.{domain}`.
 
 ## Plan
 
-El plan actualiza solo estas rutas.
+Only these files.
 
-### Django
+### Code and config
 
-- `config/settings/base.py`: `NINJA_TITLE`, `NINJA_DESCRIPTION` y el default de `DJANGO_CACHE_KEY_PREFIX` (`{slug}`, el `or "project"` de `CACHE_KEY_PREFIX`).
-- `config/settings/env.py` y `config/settings/production.py`: no se tocan (los defaults de denylist se quedan; **no** cambies los de `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` ni `FRONTEND_URL`).
-
-### Proyecto
-
-- `pyproject.toml`: `name`, `description` (`Backend for {dominio}` o `Backend for {Nombre}`) y `authors` (nombre y correo que haya dado el usuario)
-- `bruno/opencollection.yml`: `info.name: {slug}`
-- `.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME="{Nombre}"` y las líneas comentadas `DJANGO_EMAIL_SUBJECT_PREFIX="[{Nombre}] "` y `DJANGO_DEFAULT_FROM_EMAIL="{Nombre} <noreply@{dominio}>"` (si el dominio está pendiente, `example.com` se queda y va a pendientes)
-- `docker/prod/.env.example`: la línea comentada `# DJANGO_ADMINS=admin@example.com` pasa a `# DJANGO_ADMINS={correo}`; con nombre, `# DJANGO_ADMINS='"{Admin}" <{correo}>'` (comillas simples por Compose)
-- `docker/prod/.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` (`https://app.{dominio}`), `DJANGO_DEFAULT_FROM_EMAIL="{Nombre} <noreply@{dominio}>"`, `DJANGO_EMAIL_SIGNATURE_NAME="{Nombre}"`, `CORS_ALLOWED_ORIGINS` (`https://app.{dominio}`), `DOCKER_PROD_DJANGO_UPLOADS_PATH=/srv/{docker}/uploads` y el comentario `sudo mkdir -p /srv/{docker}/uploads/...`, y la línea comentada `DJANGO_EMAIL_SUBJECT_PREFIX="[{Nombre}] "`. `PROJECT_NAME` va en la sección de Docker
-- En los tres `.env.example`, todo valor con espacios va entre comillas dobles, como en el template (`DJANGO_EMAIL_SIGNATURE_NAME="Acme Backend"`). `uv run --env-file .env` deja de leer el archivo en la primera línea sin comillas con espacios (solo avisa): esa variable y todas las que vienen después no se cargan; `core/tests/test_env_examples.py` lo comprueba y el paso 3 lo verifica con el `.env` real.
-- Los tests no se editan: no dependen del nombre ni del dominio. `config/settings/test.py` fija `Project` y `example.com` a propósito, y `core/tests/test_production_email_guard.py` usa `Project <noreply@example.com>` y `smtp.example.com` como casos permanentes de denylist.
+- `config/settings/base.py`: `NINJA_TITLE`, `NINJA_DESCRIPTION`, the `or "project"` cache prefix fallback.
+- `pyproject.toml`: `name`, `description`, `authors`.
+- `bruno/opencollection.yml`: `info.name: {slug}`.
+- `.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME`, and the commented subject prefix and From.
+- `docker/prod/.env.example`: `PROJECT_NAME`, `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SIGNATURE_NAME`, the commented subject prefix and `DJANGO_ADMINS` (with a name: `'"{Admin}" <{email}>'`), and `/srv/{docker}/uploads`.
+- `docker/dev/.env.example`, and `docker/dev/.env` if it exists: `PROJECT_NAME`.
+- `.devcontainer/devcontainer.json`: `"name"`.
+- `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
+- Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
+- Tests stay as they are: `config/settings/test.py` pins `Project` and `example.com` on purpose.
 
 ### Docs
 
-- `README.md`: sustituye el título por `# {Nombre}` y el primer párrafo por `Backend for {dominio}` (o `Backend for {Nombre}` si el dominio está pendiente). El resto del README no se reescribe.
-- `AGENTS.md`: borra el punto de `## Init` que manda a correr esta skill (`If pyproject.toml still says name = "project"...`) y, en `## Skills`, quita `— first, when name = "project"` (la skill sigue listada para renombrar más adelante).
-- `docs/NEXT-STEPS.md`: `example.com` pasa a `{dominio}`, `project_db` a `{db}` y `/srv/project-name` a `/srv/{docker}`, salvo en el paso «Personalize the placeholders», que describe esta skill y se queda igual
-- `docs/ARCHITECTURE.md`, `docs/files.md`, `docs/deploy.md` y `docs/security.md`: el ejemplo `/srv/project-name` pasa a `/srv/{docker}`
-- `docs/deploy.md`: `project_db` pasa a `{db}` en los comandos de `pg_dump` y `pg_restore` y en la frase que los explica
-- `docs/supply-chain.md`: la imagen de ejemplo `project-name-prod-django` pasa a `{docker}-prod-django`
-- `docs/ARCHITECTURE.md`: la clave de ejemplo `project:1:health:ping` pasa a `{slug}:1:health:ping`
-- `docs/environment/production.md`: el default de `DJANGO_CACHE_KEY_PREFIX` (`project`) pasa a `{slug}`, como en `config/settings/base.py`
-- `docs/openapi.json`: no se edita a mano. Es generado y lleva `NINJA_TITLE` y `NINJA_DESCRIPTION`, así que se regenera en el Cierre; si no, `scripts/check.sh lint` falla al comparar el export con el archivo comprometido.
+- `README.md`: title `# {Name}` and first paragraph `Backend for {domain}`.
+- `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
+- `docs/NEXT-STEPS.md`: `example.com`, `project_db`, `/srv/project-name`, except in the "Personalize the placeholders" step.
+- `docs/deploy.md`: `/srv/project-name` and `project_db`.
+- `docs/security.md`: `/srv/project-name`.
+- `docs/supply-chain.md`: `project-name-prod-django`.
+- `docs/openapi.json`: regenerate, never edit by hand.
 
-## Docker y Dev Container
+Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the old one with `docker compose -p project-name-dev down` (`-v` only if its data does not matter).
 
-`project-name` es el nombre de Docker del template. Sustitúyelo por `{docker}` en:
+## Close
 
-- `.devcontainer/devcontainer.json`: `"name": "{docker}"`
-- `docker/dev/.env.example` y `docker/prod/.env.example`: `PROJECT_NAME={docker}`
-- `docker/dev/.env`, si existe: la misma línea. Solo tiene puertos, este nombre, `HOST_UID` y `HOST_GID`, y es el archivo que Compose lee. Si se queda en `project-name`, el stack sigue siendo `project-name-dev` y se comparte con el template y con cualquier otra copia.
-- El texto de ejemplo en `docker/prod/compose.yaml` (`e.g. /srv/project-name/uploads` → `/srv/{docker}/uploads`). Los `compose.yaml` no se reescriben en lo demás: leen `${PROJECT_NAME}` y resuelven `{docker}-dev` y `{docker}-prod`.
-
-`docker/dev/.env` es el único `.env` local que se edita. El `.env` de la raíz y `docker/prod/.env` llevan secretos: no se tocan.
-
-Avisa en el plan que cambiar `PROJECT_NAME` crea un stack y un volumen de Postgres nuevos. Si ya había un `project-name-dev` levantado desde esta carpeta, se baja a mano con `docker compose -p project-name-dev down`, y `-v` solo si sus datos no importan.
-
-## Cierre
-
-Después de editar, en este orden:
-
-1. `uv lock`. El lock guarda el nombre del paquete, y los Dockerfiles y el CI usan `--locked`, que falla si no coincide con `pyproject.toml`. (No lo corras con `UV_FROZEN=1`.)
-2. Barrido de placeholders:
+1. `uv lock` (the lock stores the package name).
+2. Sweep:
 
    ```bash
    rg -n --hidden -g '!.git' -g '!.venv' -g '!.agents/skills/**' -g '!uv.lock' -g '!docs/openapi.json' \
@@ -119,82 +88,44 @@ Después de editar, en este orden:
      -e '"project' -e 'name: project$' .
    ```
 
-   Solo pueden quedar, y no se «arreglan»:
+   Only these may remain:
 
-   - Correos y hosts de prueba `@example.com` (y `not-allowed.example`, etc.) en `apps/**/tests/`, `core/tests/` y `bruno/environments/local.yml`
-   - `you@example.com` en `docker/prod/.env.example` y en el ejemplo de `sendtestemail` (`docs/deploy.md`)
-   - El comentario de formato `ops@example.com` en `docker/prod/.env.example` (es un ejemplo de sintaxis de Compose, no el admin del proyecto)
-   - El comentario `# Project` de `.gitignore`
-   - `POSTGRES_DB=project_db` en el `.env` de la raíz, si ya existe: va a pendientes
-   - `example.com` y `admin@example.com` donde el dominio o `DJANGO_ADMINS` quedaron pendientes (solo en ejemplos de entorno y docs, no en el código de denylist que debe quedarse)
-   - Defaults de denylist en `config/settings/env.py` (From / asunto / firma y el `FRONTEND_URL` de producción) y `config/settings/guards.py`
-   - Casos de denylist en `core/tests/test_production_email_guard.py` (incluye `Project <noreply@example.com>` y `smtp.example.com`)
-   - `config/settings/test.py` (`Project` y `example.com` fijos para los tests) y los valores fijos de fixtures en `apps/**/tests/` y `core/tests/` (`project_db`, `${PROJECT_NAME:-project-name}` en `core/tests/test_compose.py`)
-   - Los fallbacks `${PROJECT_NAME:-project-name}` de `docker/dev/compose.yaml` y `docker/prod/compose.yaml`, y su mención en `docs/development/with-docker.md`: solo actúan sin `PROJECT_NAME`
-   - Las columnas de default de `docs/environment/development.md` y `docs/environment/production.md` (`Project`, `[Project]`, `project-name`): documentan los defaults de código, que no cambian. La fila de `DJANGO_CACHE_KEY_PREFIX` sí cambia, porque su default de código cambia
-   - Los ejemplos de sintaxis que no nombran el producto: `ada@example.com` en `docs/development.md`, `api.example.com,www.example.com` en `docs/settings.md`, y el comentario `no example.com default` de `config/settings/production.py`
-   - La línea de `docs/settings.md` que dice que los tests fijan los valores del template (`Project values are pinned to the template defaults`)
-   - La sección `## Personalize` de `docs/development.md` (tabla y pasos manuales), el paso «Personalize the placeholders» de `docs/NEXT-STEPS.md` y la línea del checklist en `README.md`: describen esta skill
-   - `checks@example.com` de `scripts/checks/list_indexes.py` (un usuario en memoria que el check nunca guarda) y `project["project"]` de `scripts/checks/production_imports.py` (la tabla `[project]` de `pyproject.toml`, no el nombre)
-   - «Project» o «project» como palabra en inglés, no como nombre: `Project views` en `docs/decisions/0014-the-schema-and-docs-are-ninja-s-own-views.md`, `Project code` en la tabla de checks de `docs/development.md` y `"project"` en `docs/owasp.md`
-   - El ejemplo `openssl s_client -connect example.com:443` de `docs/cookbook/post-quantum.md` y el ejemplo de contraseña de `docs/security.md#passwords` (`Pr0ject-2026!` contiene `Project`)
-   - Los enlaces de ejemplo `https://example.com/docs/...` de las recetas de `docs/api.md` (deprecación)
-   - Los comentarios de `docker/prod/.env.example` que explican la guarda (`every example.com / example.org / example.net`, `not example.com, not localhost`, `refuses example.com and localhost`)
+   - Test addresses and hosts in `apps/**/tests/`, `core/tests/`, `config/settings/test.py` and `bruno/environments/local.yml`.
+   - Denylist defaults in `config/settings/env.py`, `guards.py` and the comment in `production.py`.
+   - `${PROJECT_NAME:-project-name}` fallbacks in the Compose files.
+   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every example.com / example.org / example.net`).
+   - `# Project` in `.gitignore`, `checks@example.com` in `scripts/checks/list_indexes.py`, `project["project"]` in `scripts/checks/production_imports.py`.
+   - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
+   - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
+   - Anything left pending (domain, `DJANGO_ADMINS`).
 
-   El barrido respeta `.gitignore`, así que no abre `.env` ni `docker/dev/.env`: el paso 3 comprueba el nombre del stack de dev. Cualquier otra coincidencia de `project-name`, `project_db` o `/srv/project-name` sí es un placeholder que faltó. Un hit de `example.com` / `Project` en la denylist o en tests no se reescribe.
-
-3. Checks. Preferente, en el contenedor de dev, reconstruido porque cambió el lock (creando `.env` y `docker/dev/.env` desde sus ejemplos solo si no existen):
+3. Checks, in the dev container rebuilt for the new lock:
 
    ```bash
    [ -f .env ] || cp .env.example .env
    [ -f docker/dev/.env ] || cp docker/dev/.env.example docker/dev/.env
-   docker compose -f docker/dev/compose.yaml config | awk '/^name:/{print; exit}'
-   # expect: name: {docker}-dev (docker/dev/.env, si ya existía, también se renombró)
+   docker compose -f docker/dev/compose.yaml config | awk '/^name:/{print; exit}'   # name: {docker}-dev
    docker compose -f docker/dev/compose.yaml up -d --build
    docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
    docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
-   if [ ! -f docker/prod/.env ]; then
-     cp docker/prod/.env.example docker/prod/.env
-     created_prod_env=1
-   fi
-   docker compose -f docker/prod/compose.yaml config --quiet
-   docker compose -f docker/prod/compose.yaml --profile beat config --quiet
-   docker compose -f docker/prod/compose.yaml config | awk '/^name:/{print; exit}'
-   # expect: name: {docker}-prod
-   [ "${created_prod_env:-}" = 1 ] && rm -f docker/prod/.env
    ```
 
-   No uses `--no-env-resolution`. Si `docker/prod/.env` ya existía, úsalo y no lo borres.
+   Then validate production Compose with a temporary `docker/prod/.env` copied from the example (delete it afterwards only if you created it): `docker compose -f docker/prod/compose.yaml config --quiet`, also with `--profile beat`.
 
-   Si no hay daemon de Docker, el equivalente en el host es (con PostgreSQL y Valkey locales y el `.env` de la raíz; ver `docs/development/without-docker.md#checks`):
+   Without Docker: `uv run --env-file .env scripts/check.sh` against local PostgreSQL and Valkey.
 
-   ```bash
-   [ -f .env ] || cp .env.example .env
-   uv run --env-file .env python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-   uv run --env-file .env scripts/check.sh
-   uv run --env-file .env python -c 'import os; print(os.environ["DJANGO_EMAIL_SIGNATURE_NAME"])'
-   # expect: {Nombre}. Un KeyError es una línea del .env sin comillas con espacios: uv dejó de leer el archivo ahí.
-   ```
+## Left for the user
 
-   `docs/openapi.json` se regenera en el host (o con `compose exec` de forma que el archivo no quede con dueño root). `docs/openapi.json` no entra en el barrido del paso 2 porque es generado.
+List these; do not edit them:
 
-## Pendientes
+- Production secrets: `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `VALKEY_PASSWORD`.
+- SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
+- Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
+- `POSTGRES_DB` in an existing `.env` or `docker/prod/.env`.
+- The `<placeholders>` in `SECURITY.md` and `CONTRIBUTING.md`.
+- The domain and `DJANGO_ADMINS`, if unanswered.
+- **Domain invariants** in `AGENTS.md`, with the product owner.
 
-Al cerrar, lista lo que el usuario decide y la skill no puede derivar. No lo edites:
+## Out of scope
 
-- Secretos de producción: `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD` y `VALKEY_PASSWORD`, en un `docker/prod/.env` copiado del ejemplo
-- SMTP real: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME` y `DJANGO_MAILER_PASSWORD`
-- Puertos de `docker/dev/.env`, si va a correr junto a otros backends. `baseUrl` de `bruno/environments/local.yml` tiene que usar `DOCKER_DEV_DJANGO_PORT`
-- `POSTGRES_DB` en el `.env` de la raíz y en `docker/prod/.env`, si ya existen
-- El dominio y `DJANGO_ADMINS`, si quedaron sin respuesta
-- Llenar «Domain invariants» en `AGENTS.md` con el responsable del producto, antes de crear apps de dominio. No crees `docs/glossary.md`.
-
-## Fuera del plan
-
-No incluyas estos cambios:
-
-- El paquete `config`
-- Correos de los tests y los casos de denylist
-- Skills en `.agents/skills` (salvo que esta misma skill se esté corrigiendo en el template)
-- Dockerfiles, `.github/` (los hosts de prueba `*.ci.invalid` del CI se quedan)
-- `LICENSE`
+The `config` package, test values, other skills, Dockerfiles, `.github/` and `LICENSE`.

@@ -2,7 +2,7 @@
 Permanently delete one user and every row that cascades from it.
 
 The only code path that removes a user row: User.delete() and the user
-queryset's delete() refuse (docs/user-deletion/hard-delete.md). Prefer
+queryset's delete() refuse (docs/user-deletion.md#hard-delete). Prefer
 anonymizing; this is for test accounts and mistakes, run by an operator.
 """
 
@@ -83,7 +83,7 @@ class Command(BaseCommand):
             preview = _rehearse(users, using=using)
         except (ProtectedError, RestrictedError) as exc:
             # PROTECT and RESTRICT foreign keys both keep the user: delete
-            # those rows first (docs/user-deletion/hard-delete.md).
+            # those rows first (docs/user-deletion.md#hard-delete).
             msg = f"Rows that protect this user must go first: {exc.args[0]}"
             raise CommandError(msg) from exc
         self.stdout.write(f"Deleting {user.email} also deletes:")

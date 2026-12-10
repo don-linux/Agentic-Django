@@ -1,11 +1,13 @@
 """
-The API's exception handlers: every error is the body of core.errors (ADR 0005).
+The API's exception handlers: every error is the body of core.errors
+(docs/DECISIONS.md#api-contract).
 
 {code, detail}, plus fields for a validation error and extra for some domain
 errors. Ninja's own handlers answer a validation error with 422 and only
 {"detail"}; these answer 400 (docs/api.md#error-codes). Each detail comes from
-the code that raised the error: Pydantic, Ninja or Django (ADR 0012). See
-https://django-ninja.dev/guide/errors/ and django-ninja 1.8.0 ninja/errors.py.
+the code that raised the error: Pydantic, Ninja or Django
+(docs/DECISIONS.md#api-contract). See https://django-ninja.dev/guide/errors/ and
+django-ninja 1.8.0 ninja/errors.py.
 """
 
 from __future__ import annotations
@@ -75,8 +77,9 @@ def _field_item(message: str, code: str) -> dict[str, str]:
 _SOURCES = frozenset({"query", "path", "header", "cookie", "form", "file"})
 
 # A key that is not a field (extra="forbid") is the registered code unknown_field
-# (ADR 0005, docs/api.md#error-codes). Every other field error keeps Pydantic's
-# own type and message: https://docs.pydantic.dev/latest/errors/validation_errors/
+# (docs/DECISIONS.md#api-contract, docs/api.md#error-codes). Every other field error
+# keeps Pydantic's own type and message:
+# https://docs.pydantic.dev/latest/errors/validation_errors/
 # Errors on an object itself, rather than on one of its fields (docs/api.md#error-body).
 NON_FIELD_KEY = "non_field_errors"
 # One error ({code, detail}), and the tree of them under fields: a field's
@@ -235,8 +238,9 @@ class _ErrorHandlers:
         self, request: HttpRequest, _exc: Http404 | ObjectDoesNotExist
     ) -> HttpResponse:
         # Also Model.DoesNotExist from a selector or service: 404, never 500
-        # (ADR 0005). Ninja's default 404 text. Like Ninja outside DEBUG, the
-        # handler never repeats the exception's message, which may name a model.
+        # (docs/DECISIONS.md#api-contract). Ninja's default 404 text. Like Ninja outside
+        # DEBUG, the handler never repeats the exception's message, which may name a
+        # model.
         return self._json(
             request, error_body(NOT_FOUND_CODE, NOT_FOUND_DETAIL), HTTPStatus.NOT_FOUND
         )

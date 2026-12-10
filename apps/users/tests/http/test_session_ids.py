@@ -1,9 +1,9 @@
 """
 The session list names a session by an opaque id, never by a row's integer key.
 
-ADR 0003: an integer primary key shows how many rows the table has and how fast
-it grows, and for UserSession that is every login of every account. The payload
-and the errors are allauth's (docs/security.md#session-list).
+docs/DECISIONS.md#accounts-and-data: an integer primary key shows how many rows the
+table has and how fast it grows, and for UserSession that is every login of every
+account. The payload and the errors are allauth's (docs/security.md#session-list).
 """
 
 from __future__ import annotations

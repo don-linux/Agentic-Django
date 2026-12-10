@@ -152,7 +152,7 @@ class UserAdmin(auth_admin.UserAdmin):
         )
 
     # Users are deactivated or anonymized, never deleted: see
-    # docs/user-deletion/README.md. Without delete permission the admin also
+    # docs/user-deletion.md. Without delete permission the admin also
     # hides the "delete selected" action.
     @override
     def has_delete_permission(

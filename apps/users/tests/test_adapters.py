@@ -43,7 +43,7 @@ def test_the_adapter_stores_and_finds_no_phone() -> None:
         lambda: adapter.set_phone_verified(user, PHONE),
         lambda: adapter.send_verification_code_sms(user, PHONE, "123456"),
     ):
-        with pytest.raises(NotImplementedError, match=r"docs/auth/phone\.md"):
+        with pytest.raises(NotImplementedError, match=r"docs/auth/README\.md#phone"):
             call()
 
 

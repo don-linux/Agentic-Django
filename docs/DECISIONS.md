@@ -1,0 +1,39 @@
+# Decisions
+
+One line per decision that shapes the template. To change one, edit its line in the same pull request as the code and say why in the commit.
+
+## Accounts and data
+
+- **Accounts through allauth headless.** `HEADLESS_ONLY = True`; every account flow is under `/_allauth/` with the session in the `X-Session-Token` header. Customize through `apps/users/adapters.py`, never by rewriting allauth views. ([allauth headless](https://docs.allauth.org/en/latest/headless/index.html))
+- **Custom user.** `User` extends `AbstractBaseUser` and `PermissionsMixin` with email as the login, and declares `is_staff`, `is_active` and `date_joined` with `AbstractUser`'s options. ([Django: custom user](https://docs.djangoproject.com/en/stable/topics/auth/customizing/#specifying-a-custom-user-model))
+- **Public UUIDv7 ids.** Exposed models get a `public_id` (UUIDv7) shown as `id`; the integer `pk` never leaves the server. ([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562))
+- **Users are deactivated, not deleted.** `User.delete()` raises `ProtectedError`; deactivate, anonymize, or run `hard_delete_user` ([user-deletion.md](user-deletion.md)). Foreign keys default to `PROTECT`.
+- **Typed environment.** Each settings module reads its variables through one pydantic-settings class in `config/settings/env.py`; errors name the variable, never the value. ([pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/))
+- **Secrets may come from files.** Only when `DJANGO_SECRETS_DIR` is set; a file is named like its variable, and a variable set in both places is refused.
+
+## Code layout
+
+- **Services and selectors.** Writes are services, reads are selectors: keyword-only, typed, framework-free. Only `apps/<app>/api/`, `core/api/` and `tests/ninja/` import Django Ninja; `lint-imports` enforces it. ([HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide))
+- **Test layout.** `tests/http/` tests the HTTP contract with literal paths through `django.test.Client`; `tests/ninja/` tests Ninja itself; the rest is framework-neutral.
+- **No unused helpers.** The template ships only what its own endpoints, settings and checks use. The first endpoint that needs ETags, deprecation headers or cursor pagination brings its helper and tests.
+
+## API contract
+
+- **One API on `/api/v1/`.** `docs/openapi.json` is the committed contract; CI fails on drift, and oasdiff fails a pull request with a breaking change. Replace, deprecate, never break.
+- **One error body.** Every API error is `{"code", "detail"}` (plus `fields` or `extra`); codes are stable and listed in [api.md#error-codes](api.md#error-codes). `/_allauth/` keeps allauth's format.
+- **Error texts come from their source.** Pydantic keeps its error type and message; Ninja and Django keep their own titles.
+- **The API accepts exactly its contract.** Unknown keys are `unknown_field`; `page` is 1 to 1000; `page_size` is cut to 100.
+- **Strict request fields.** JSON bodies take their own JSON type only (`StrictBool`, `StrictFloat`); query parameters stay lax; datetimes are exact RFC 3339.
+- **A business rule never answers 400.** `ApplicationError` defaults to 409 and refuses 400; 403 for a visible object the caller may not change, 404 to hide one.
+- **OPTIONS, `Allow` and 406 follow Django and RFC 9110.** 404, then 405, then 406, then authentication. ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110))
+- **Schema and docs are Ninja's own views,** staff only. Production serves the schema but no Swagger UI (`API_DOCS_URL = None`).
+
+## Tooling
+
+- **Type checkers: ty and mypy.** ty (stable since 1.0) checks the whole repository and understands Django through django-stubs, but does not check field names in queries ([ty: Django](https://docs.astral.sh/ty/features/third-party/django/), [ty 1.0](https://astral.sh/blog/ty-1.0)). mypy with the django-stubs plugin covers that ([django-stubs](https://github.com/typeddjango/django-stubs)). Pyright was dropped: it added a Node.js runtime for a third view of the same code.
+- **Workflow security: zizmor.** `.github/zizmor.yml` requires a commit SHA on every action; zizmor also flags excessive permissions and cache poisoning. ([zizmor audits](https://docs.zizmor.sh/audits/))
+- **Reversible migrations: django-migration-linter.** `RUNPYTHON_REVERSIBLE` with `--warnings-as-errors` refuses a `RunPython` without `reverse_code`. ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter))
+- **Dependency audit runs on pull requests and pushes.** pip-audit on the locked versions; ignore an advisory only by its ID, with a reason. Turn on Dependabot alerts for new advisories between pushes. ([pip-audit](https://github.com/pypa/pip-audit))
+- **CI stays small.** No scheduled jobs, no mutation testing, no ZAP scan in the template. The OWASP, ASVS and ZAP evidence of the original audit is on the [`evidence` branch](https://github.com/don-linux/Agentic-Django/tree/evidence/docs).
+- **No `seed_dev`.** Demo accounts come from the API (Bruno) through Mailpit, staff from `createsuperuser`. A seed command shipped a known superuser password.
+- **Bruno is a manual collection.** Numbered in real usage order, English, no tests. The only script stores the session token with `bru.setVar`, which keeps it in memory and out of the environment files. ([Bruno: variables](https://docs.usebruno.com/variables/runtime-variables))

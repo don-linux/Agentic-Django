@@ -1,5 +1,5 @@
 """
-Erase one user's personal data and keep the row (docs/user-deletion/anonymize.md).
+Erase one user's personal data and keep the row (docs/user-deletion.md#anonymize).
 
 The operator's way to answer an erasure request: it runs
 apps.users.services.user_anonymize, which is irreversible, after confirming the

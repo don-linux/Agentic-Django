@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 # allauth mounts its phone routes whether or not a project stores phone numbers.
 _PHONE_DISABLED = (
-    "Phone numbers are not enabled in this template; see docs/auth/phone.md."
+    "Phone numbers are not enabled in this template; see docs/auth/README.md#phone."
 )
 
 

@@ -88,7 +88,7 @@ def user_anonymize(*, user: User) -> User:
     """
     Erase the user's personal data and keep the row. Irreversible.
 
-    The answer to an erasure request (docs/user-deletion/anonymize.md): rows that
+    The answer to an erasure request (docs/user-deletion.md#anonymize): rows that
     point at the user stay valid, but nothing left identifies the person. It
     deactivates the user first, which signs them out everywhere.
     """
@@ -148,7 +148,7 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
 
     LogEntry.object_repr keeps str(obj), which is the email for the user and its
     allauth email addresses, and only rows the user wrote cascade with it.
-    See docs/user-deletion/anonymize.md.
+    See docs/user-deletion.md#anonymize.
     """
     rows = {
         type(user): [user.pk],

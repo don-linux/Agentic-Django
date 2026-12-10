@@ -62,7 +62,7 @@ _DOCS_ROUTES: dict[str, _Operations] = {
     "openapi-view": {"GET": {"responses": {"200": {"content": {"text/html": {}}}}}},
 }
 # What Ninja's router answers a method a path lacks (ninja/operation.py,
-# PathView._not_allowed). See ADR 0012.
+# PathView._not_allowed). See docs/DECISIONS.md#api-contract.
 METHOD_NOT_ALLOWED_DETAIL = "Method not allowed"
 _ROUTE_PARAM = re.compile(r"<(?:[^>:]+:)?([^>]+)>")
 

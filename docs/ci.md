@@ -1,57 +1,38 @@
 # CI
 
-GitHub Actions. Local commands: [development.md#checks](development.md#checks).
+GitHub Actions. Run the same checks locally with `scripts/check.sh` ([development.md#checks](development.md#checks)).
 
 ## Workflows
 
-[`ci.yml`](../.github/workflows/ci.yml), on pull requests and pushes to `main` (a new PR push cancels the running one; on `main` runs finish and only the newest queued push runs; checkouts use `persist-credentials: false`):
+[`ci.yml`](../.github/workflows/ci.yml) runs on pull requests and pushes to `main`:
 
-- `secrets`: gitleaks over the whole history ([Secrets](#secrets)).
-- `lint`: pre-commit, then `scripts/check.sh lint` ([Lint](#lint)).
-- `api-contract` (PRs): oasdiff against the PR's `base.sha` ([api.md#breaking-changes](api.md#breaking-changes)).
-- `test`: `scripts/check.sh test` on PostgreSQL and Valkey services.
-- `docker`: Compose validation, image build, `/app` contents check ([deploy.md#image](deploy.md#image)), Trivy + SBOM ([supply-chain.md#sboms](supply-chain.md#sboms)), `check --deploy`, smoke against a password-protected Valkey ([Docker smoke](#docker-smoke)).
+| Job | What it does |
+| --- | --- |
+| `secrets` | gitleaks over the whole history (`.gitleaks.toml` allows only the known placeholders) |
+| `lint` | pre-commit (including zizmor and markdownlint), then `scripts/check.sh lint` |
+| `api-contract` | pull requests only: oasdiff against the base commit ([api.md#breaking-changes](api.md#breaking-changes)) |
+| `test` | `scripts/check.sh test` on PostgreSQL and Valkey services |
+| `docker` | Compose validation, image build, Trivy scan, SBOM, `check --deploy`, startup smoke |
 
-Other workflows: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)), [`publish.yml`](../.github/workflows/publish.yml) (opt-in signed image, [supply-chain.md#publishing](supply-chain.md#publishing)).
-
-### Lint
-
-pre-commit (every hook), then `scripts/check.sh lint`: ruff, `python -m scripts.checks`, ty, mypy, pyright, `lint-imports`, `django-upgrade --check`, and the `docs/openapi.json` diff.
-
-### Secrets
-
-The gitleaks CLI is pinned by version and checksum (`gitleaks-action` needs a license for organizations). `.gitleaks.toml` allows only the known placeholders.
+Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publish.yml`](../.github/workflows/publish.yml), which does nothing until you set `PUBLISH_IMAGE` ([supply-chain.md#publishing](supply-chain.md#publishing)).
 
 ### Migration lint
 
-`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/David-Wobrock/django-migration-linter)) runs in `scripts/check.sh test` on local apps: fix the migration, never silence it ([deploy.md#migrate](deploy.md#migrate)).
+`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) runs in `scripts/check.sh test`. Fix the migration; never silence it ([deploy.md#migrate](deploy.md#migrate)).
 
 ### Docker compose validation
 
-The production and development Compose files must parse with the example env files alone (production with and without `beat`). CI's own `POSTGRES_*` and `DJANGO_SETTINGS_MODULE` are unset first, since Compose interpolation prefers the shell; `postgres_db` must receive the example's values.
+Both Compose files must parse with the example env files alone. CI unsets its own `POSTGRES_*` first, because Compose prefers shell values.
 
 ### Docker smoke
 
-- Trivy fails on a fixed HIGH/CRITICAL OS or Python vulnerability. `runtime` is built without layer cache (fresh Debian updates); only `builder` is exported to the Actions cache (`type=gha`, `scope=django-prod`, `mode=min`). If the scan still fails, bump the base image digest or the package.
-- A failed login must answer 400 and leave allauth's counters in Valkey (proves the cache did not fail open).
-- The same image runs the worker: broker reachable, ping answered, a task logged as one JSON line.
-
-### Docs lint
-
-- markdownlint-cli2 runs in pre-commit (`.markdownlint-cli2.yaml`).
+- Trivy fails on a fixed HIGH or CRITICAL vulnerability: bump the base image digest or the package.
+- A failed login must answer 400 and leave allauth's counters in Valkey.
+- The worker answers a ping and logs a task.
 
 ## Required checks
 
-Mark as required for `main` (classic rule under Settings → Branches, or a ruleset under Settings → Rules; private repositories need a paid plan): `secrets`, `lint`, `api-contract`, `test` and `docker` (`ci.yml`) and `audit` (`audit.yml`). A check appears only after it has run once.
-
-- Bind each check to the GitHub Actions app (ID 15368). "Require branches to be up to date" off (`strict: false`).
-- No required reviews (a single maintainer cannot approve their own PR).
-- Admins can bypass (`enforce_admins: false`) for emergencies.
-- Force pushes and deletion of `main` stay blocked.
-- `audit` never leaves the list: a known vulnerability blocks merges until the pin is bumped or the advisory is ignored by ID ([Audit](#audit)).
-- Renaming a job renames its check: update the rule in the same PR.
-
-As a repository admin (`PUT` replaces the whole rule):
+Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
@@ -76,37 +57,25 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
 EOF
 ```
 
-Read back with `gh api repos/<owner>/<repo>/branches/main/protection`. A ruleset: target the default branch, the six checks with up-to-date off, keep "Restrict deletions" and "Block force pushes", no PR rule, Repository admin on the bypass list.
-
 ## Audit
 
-`audit.yml` runs on PRs and pushes to `main`. `uv export` reads `uv.lock` (all extras and groups) with hashes; pip-audit is the `audit` group, run isolated (`uv run --isolated --only-group audit`) so it is locked, bumped by Dependabot and audited itself. Locally:
+pip-audit checks `uv.lock` on pull requests and pushes to `main`. Locally:
 
 ```bash
 uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt -o /tmp/requirements.txt
 uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r /tmp/requirements.txt
 ```
 
-An advisory that does not apply: add `--ignore-vuln <ID>` to the command in `audit.yml` with a comment saying why and an expiry date. Never skip or delete the job, never drop it from the [required checks](#required-checks).
+An advisory that does not apply: `--ignore-vuln <ID>` in `audit.yml`, with a comment and an expiry date. Turn on [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/configuring-dependabot-alerts) for advisories published between pushes.
 
 ## Dependabot
 
-- Weekly per ecosystem, ≤5 open PRs, 7-day cooldown (`.github/dependabot.yml`; security updates skip both). Manual upgrades may take the latest release at once.
-- Composite actions under `.github/actions/` need their own entry. The Python image gets patches only. PostgreSQL and Valkey majors are ignored (PostgreSQL needs a [dump and restore](deploy.md#postgresql-major-upgrade); a newer Valkey may write files the old one refuses).
-- What Dependabot skips (tool pins, workflow service images, Python minors, majors, EOL dates): the [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill.
+Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQL and Valkey majors are ignored: PostgreSQL needs a [dump and restore](deploy.md#postgresql-major-upgrade).
 
 ## Tool pins
 
-Bumped by hand, together:
-
-- uv: `.github/actions/setup-python-env`, both Dockerfiles' `COPY --from` (tag + digest, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`), the uv pre-commit hook.
-- gitleaks: pre-commit hook; version and checksum in `ci.yml`.
-- oasdiff: version and checksum in `ci.yml`; [api.md#breaking-changes](api.md#breaking-changes).
-- pre-commit: `uvx pre-commit@<version>` in `ci.yml`; [development.md#pre-commit](development.md#pre-commit). It stays a uv tool because its hooks run on the host.
-- Graphify: [development.md#graphify](development.md#graphify) and `.agents/skills/graphify/SKILL.md`.
-
-Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` group PR): merge them together.
+Bump by hand: uv (`.github/actions/setup-python-env`, both Dockerfiles, the pre-commit hook), gitleaks and oasdiff (version and checksum in `ci.yml`), and pre-commit (`uvx pre-commit@<version>` in `ci.yml`). The [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill lists them.
 
 ## Image pins
 
-Dependabot updates only each Dockerfile's first `FROM` ([deploy.md#image](deploy.md#image)) and moves compose images together (`docker-compose` group). It does not update workflow service images: when it bumps Postgres or Valkey, push the same tag and digest to `ci.yml` on its branch.
+Dependabot updates each Dockerfile's first `FROM` and the Compose images, not workflow service images: copy a Postgres or Valkey bump into `ci.yml` on the same branch.

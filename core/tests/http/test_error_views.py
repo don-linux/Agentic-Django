@@ -94,7 +94,8 @@ def test_disallowed_host_is_json_400(client: Client) -> None:
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None:
-    # The detail is the title of Django's own error page (ADR 0012).
+    # The detail is the title of Django's own error page
+    # (docs/DECISIONS.md#api-contract).
     answers = {
         "400": client.get("/api/v1/users/me/", HTTP_HOST="attacker.invalid"),
         "403": client.get("/forbidden/"),

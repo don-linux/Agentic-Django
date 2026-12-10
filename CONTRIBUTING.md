@@ -1,8 +1,13 @@
 # Contributing
 
-- Set up the stack as [docs/development.md](docs/development.md) describes, with or without Docker.
-- Follow the conventions in [AGENTS.md](AGENTS.md); each section links to the document that explains it.
-- Before you push, `scripts/check.sh` must pass: lint, type checks, the repository checks, and the test suite with its coverage floor ([docs/development.md#checks](docs/development.md#checks)). `pre-commit run --all-files` runs the hooks CI runs.
-- Fix the cause of a failure. Do not add `noqa`, type-checker ignores, `skip`, `xfail` or `--deselect`.
-- Commits follow Conventional Commits in English, in the imperative mood (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`, `ci:`).
-- Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
+<!-- Fill in every `<placeholder>` after copying the template (docs/NEXT-STEPS.md). -->
+
+1. Set up the stack ([docs/development.md](docs/development.md)).
+2. Branch from `main`: `<branch naming convention>`.
+3. Follow [AGENTS.md](AGENTS.md).
+4. Run `scripts/check.sh` and `pre-commit run --all-files` before pushing.
+5. Fix the cause of a failure; never skip or suppress it.
+6. Commit messages: `<Conventional Commits, or your convention>`.
+7. Open a pull request; `<who reviews and how>`.
+
+Report vulnerabilities as [SECURITY.md](SECURITY.md) says, never in a public issue.

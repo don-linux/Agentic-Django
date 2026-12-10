@@ -1,4 +1,5 @@
-"""Production serves the staff schema and no Swagger UI page (ADR 0023)."""
+"""Production serves the staff schema and no Swagger UI page
+(docs/DECISIONS.md#api-contract)."""
 
 from __future__ import annotations
 

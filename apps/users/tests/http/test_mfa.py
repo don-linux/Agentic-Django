@@ -1,4 +1,5 @@
-"""allauth.mfa ships installed but off (docs/auth/mfa.md): no TOTP route is mounted."""
+"""allauth.mfa ships installed but off (docs/auth/README.md#mfa): no TOTP route is
+mounted."""
 
 from __future__ import annotations
 

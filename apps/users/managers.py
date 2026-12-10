@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 # Deleting a user cascades into admin.LogEntry, allauth and MFA rows. Users are
 # deactivated or anonymized instead; only `manage.py hard_delete_user` removes
-# the row (docs/user-deletion/).
+# the row (docs/user-deletion.md).
 USER_DELETE_BLOCKED = (
     "Users are not deleted through the ORM: deactivate or anonymize them "
     "(apps.users.services), or run `manage.py hard_delete_user`."
@@ -32,7 +32,7 @@ class UserQuerySet(QuerySet["User"]):
 
         Django's QuerySet.delete(), which delete() refuses: the total and the rows
         deleted per model label. Only `manage.py hard_delete_user` calls it
-        (docs/user-deletion/hard-delete.md).
+        (docs/user-deletion.md#hard-delete).
         """
         return super().delete()
 
@@ -42,7 +42,7 @@ class UserManager(BaseUserManager["User"]):
     The email-login manager that Django's guide writes for a model without username.
 
     Django's own UserManager expects a `username` field, so its creators cannot
-    build this User (docs/decisions/0010).
+    build this User (docs/DECISIONS.md#accounts-and-data).
     """
 
     use_in_migrations = True

@@ -14,7 +14,7 @@ A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](
 - **Gunicorn** and **WhiteNoise** in production
 - **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, and Mailpit) and production (the same stack without Mailpit; TLS stays on a host proxy). An optional Dev Container uses the dev compose file
 - A **Bruno** collection for trying the API by hand
-- **GitHub Actions** CI: secrets scan, lint, link check, API contract, tests, production image, production-stack smoke test, and a dependency audit; mutation testing and image publishing run on their own ([docs/ci.md](docs/ci.md))
+- **GitHub Actions** CI: secrets scan, lint, API contract, tests, production image with a smoke test, and a dependency audit; image publishing is opt-in ([docs/ci.md](docs/ci.md))
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
 
 ## Run it
@@ -27,11 +27,11 @@ cp docker/dev/.env.example docker/dev/.env
 docker compose -f docker/dev/compose.yaml up --build
 ```
 
-When the stack is healthy, <http://localhost:8000/health/> answers `ok` and Mailpit shows the emails at <http://localhost:8025>. The demo users, the checks and the setup without Docker are in [docs/development.md](docs/development.md).
+When the stack is healthy, <http://localhost:8000/health/> answers `ok` and Mailpit shows the emails at <http://localhost:8025>. Create an account with the [Bruno collection](bruno/README.md); the checks and the setup without Docker are in [docs/development.md](docs/development.md).
 
 ## Start here
 
-- After *Use this template* on GitHub, or a folder copy, follow the ordered checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md). It starts with renaming the placeholders (`project`, `Project`, `project-name`, `example.com`, …) with the `personalize-django-template` skill.
+- Follow the checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md); it starts with renaming the placeholders with the `personalize-django-template` skill.
 - Development: [docs/development.md](docs/development.md)
 - Production: [docs/deploy.md](docs/deploy.md)
 - Documentation index: [docs/README.md](docs/README.md)

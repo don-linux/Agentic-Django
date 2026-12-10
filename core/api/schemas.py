@@ -97,7 +97,7 @@ def storable_text[T](value: T) -> T:
 class InputSchema(Schema):
     # A body key that is not a field is a 400 unknown_field, not a typo ignored.
     # Strings are kept as sent, so maxLength applies to the value the client
-    # sent. See docs/api.md#representation and ADR 0013.
+    # sent. See docs/api.md#representation and docs/DECISIONS.md#api-contract.
     model_config = ConfigDict(extra="forbid")
 
     @field_validator("*")

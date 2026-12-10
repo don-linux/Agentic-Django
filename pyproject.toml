@@ -80,7 +80,7 @@ dev = [
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
-  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (ADR 0014).
+  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.4",
   "ty==1.1.0",
 ]
@@ -266,7 +266,7 @@ show_missing = true
 skip_covered = true
 exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
 
-# Three type checkers, each for what only it checks (ADR 0021, docs/typing.md).
+# Two type checkers, each for what only it checks (docs/DECISIONS.md#tooling, docs/typing.md).
 # ty checks the whole repository first, in a fraction of a second. It reads
 # django-stubs as plain stubs, without a plugin, which is why mypy stays.
 [tool.ty.environment]

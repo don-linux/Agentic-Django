@@ -304,7 +304,7 @@ def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
 
 @pytest.mark.django_db
 def test_a_nul_character_in_name_is_a_field_error(user_client: Client) -> None:
-    # PostgreSQL text cannot store NUL (ADR 0013).
+    # PostgreSQL text cannot store NUL (docs/DECISIONS.md#api-contract).
     response = user_client.patch(
         "/api/v1/users/me/", {"name": "a\x00b"}, content_type="application/json"
     )

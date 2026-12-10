@@ -39,7 +39,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     Email-login user. Signup goes through allauth headless.
 
     Built on AbstractBaseUser and PermissionsMixin, as Django's guide builds a user
-    model without `username`, not on AbstractUser (docs/decisions/0010).
+    model without `username`, not on AbstractUser (docs/DECISIONS.md#accounts-and-data).
     """
 
     # The status fields of Django's AbstractUser, with its exact options, in the
@@ -69,9 +69,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         "Name", blank=True, max_length=255
     )
     email: EmailField[str | Combinable, str] = EmailField("email address", unique=True)
-    # The API identifier (docs/decisions/0003); the integer pk stays internal.
-    # Declared here rather than inherited from a base model, which would add a
-    # third Meta parent for one field (docs/decisions/0010).
+    # The API identifier (docs/DECISIONS.md#accounts-and-data); the integer pk stays
+    # internal. Declared here rather than inherited from a base model, which would add a
+    # third Meta parent for one field (docs/DECISIONS.md#accounts-and-data).
     public_id: UUIDField[str | uuid.UUID, uuid.UUID] = UUIDField(
         default=uuid.uuid7, unique=True, editable=False
     )

@@ -1,6 +1,6 @@
 # Cookbook
 
-Code the template does not ship, because nothing in it calls that code yet ([ADR 0022](../decisions/0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)). Copy a recipe into a project when it needs it, with the tests the recipe lists. `scripts/checks/removed_support.py` stops the parts that were once shipped from coming back by accident: copy them from here instead.
+Code the template does not ship because nothing calls it yet ([DECISIONS.md#code-layout](../DECISIONS.md#code-layout)). Copy a recipe when a feature needs it, with the tests it lists.
 
 | Recipe | Use it for |
 | --- | --- |
@@ -12,4 +12,4 @@ Code the template does not ship, because nothing in it calls that code yet ([ADR
 | [audit-log.md](audit-log.md) | Who changed what in the admin |
 | [encrypted-fields.md](encrypted-fields.md) | National IDs, tax IDs, third-party tokens at rest |
 | [email-through-celery.md](email-through-celery.md) | Email with no secret that may wait |
-| [post-quantum.md](post-quantum.md) | What quantum computers break, what the template already uses safely, and what to pick for new encryption and signatures |
+| [post-quantum.md](post-quantum.md) | What to pick for new encryption and signatures |

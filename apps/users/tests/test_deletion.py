@@ -1,4 +1,4 @@
-"""Users are never deleted through the ORM (docs/user-deletion/)."""
+"""Users are never deleted through the ORM (docs/user-deletion.md)."""
 
 from __future__ import annotations
 
