@@ -389,7 +389,7 @@ def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
 
 
 @pytest.mark.django_db
-def test_the_api_is_served_when_valkey_hangs_each_cache_call_waiting_once(
+def test_the_api_is_served_when_valkey_hangs_after_a_single_wait(
     user_client: Client,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
@@ -406,11 +406,11 @@ def test_the_api_is_served_when_valkey_hangs_each_cache_call_waiting_once(
     failed_calls = [r for r in caplog.records if r.name == "core.cache"]
 
     assert response.status_code == HTTPStatus.OK
-    assert failed_calls
-    # A request costs one socket timeout per cache call, however busy the
-    # machine: one connection per call (a timeout is not retried), each given up
-    # by the client at its timeout rather than by the server.
-    assert server.connections == len(failed_calls)
+    # One socket timeout for the whole request, however many cache calls it
+    # makes: the first is given up at its timeout (not retried), and the others
+    # fail at once without a connection (core.cache_backend.Breaker).
+    assert len(failed_calls) > 1
+    assert server.connections == 1
     assert server.hung_up_on == 0
 
 

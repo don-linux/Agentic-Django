@@ -15,6 +15,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core import cache_backend
 from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import token_for
 from core.tests.cache_helpers import DEAD_VALKEY
@@ -115,6 +116,13 @@ def clear_caches() -> Callable[[], None]:
 @pytest.fixture(autouse=True)
 def _clear_cache(clear_caches: Callable[[], None]) -> None:
     clear_caches()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_valkey_breakers(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Per process, like the cache: a server one test left failed is not failed
+    # for the next one.
+    monkeypatch.setattr(cache_backend, "_breakers", {})
 
 
 @pytest.fixture

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 from datetime import timedelta
@@ -20,7 +21,9 @@ from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
 from core import cache_backend
+from core.cache_backend import RETRY_AFTER
 from core.cache_backend import WARNING_INTERVAL
+from core.cache_backend import Breaker
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
 from core.session_store import SessionStore
@@ -98,15 +101,18 @@ def test_counters_find_no_key(dead: ValkeyCache) -> None:
         dead.incr("key")
 
 
-def test_a_timeout_fails_open_and_other_errors_still_raise() -> None:
+def test_a_timeout_fails_open() -> None:
     backend = closed_port_backend()
-    # Django's RedisCache.get, which ValkeyCache.get wraps, raises what the
-    # server answered.
     timeout = ValkeyTimeoutError("Timeout reading from socket")
 
     with mock.patch.object(RedisCache, "get", side_effect=timeout):
         assert backend.get("key", "fallback") == "fallback"
 
+
+def test_an_error_valkey_answered_with_still_raises() -> None:
+    backend = closed_port_backend()
+    # Django's RedisCache.get, which ValkeyCache.get wraps, raises what the
+    # server answered.
     with (
         mock.patch.object(RedisCache, "get", side_effect=ResponseError("WRONGTYPE")),
         pytest.raises(ResponseError),
@@ -141,6 +147,185 @@ def test_an_outage_is_logged_once_per_interval(
     assert "ConnectionError" in message
     # The error's own text says which server did not answer.
     assert "127.0.0.1:1" in message
+
+
+class _Server:
+    """A Valkey stand-in for Breaker: counts the calls that reach it."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.down = True
+
+    def __call__(self) -> str:
+        self.calls += 1
+        if self.down:
+            message = "Error 111 connecting to valkey:6379."
+            raise ValkeyConnectionError(message)
+        return "PONG"
+
+
+def test_after_a_failure_calls_fail_at_once_until_one_retries() -> None:
+    now = [0.0]
+    breaker = Breaker(RETRY_AFTER, clock=lambda: now[0])
+    server = _Server()
+
+    with pytest.raises(ValkeyConnectionError, match="111"):
+        breaker.call(server)
+    for _ in range(3):
+        with pytest.raises(ValkeyConnectionError, match="not called"):
+            breaker.call(server)
+    assert server.calls == 1
+
+    now[0] += RETRY_AFTER
+    server.down = False
+    server.calls = 0
+    answers = [breaker.call(server), breaker.call(server)]
+    assert answers == ["PONG", "PONG"]
+    assert server.calls == len(answers)
+
+
+def test_once_valkey_answers_again_calls_run_side_by_side() -> None:
+    now = [0.0]
+    breaker = Breaker(RETRY_AFTER, clock=lambda: now[0])
+    server = _Server()
+    with pytest.raises(ValkeyConnectionError):
+        breaker.call(server)
+    now[0] += RETRY_AFTER
+    server.down = False
+    breaker.call(server)
+
+    # Another thread's call while this one waits on the server.
+    assert breaker.call(lambda: breaker.call(server)) == "PONG"
+
+
+# Each call a backend makes to the server, as (method, arguments).
+_SERVER_CALLS = [
+    ("get", ("key",)),
+    ("get_many", (["one", "two"],)),
+    ("has_key", ("key",)),
+    ("set", ("key", "value")),
+    ("set_many", ({"one": 1},)),
+    ("add", ("key", "value")),
+    ("touch", ("key",)),
+    ("incr", ("key",)),
+    ("delete", ("key",)),
+]
+
+
+@pytest.mark.parametrize(("method", "args"), _SERVER_CALLS)
+def test_no_call_reaches_a_server_that_just_failed(
+    dead: ValkeyCache, method: str, args: tuple[object, ...]
+) -> None:
+    dead.get("key")
+
+    with (
+        mock.patch.object(RedisCache, method) as server_call,
+        contextlib.suppress(ValkeyConnectionError, ValueError),
+    ):
+        getattr(dead, method)(*args)
+
+    server_call.assert_not_called()
+
+
+def test_the_readiness_ping_does_not_wait_on_a_server_that_just_failed(
+    dead: ValkeyCache,
+) -> None:
+    dead.get("key")
+
+    with (
+        mock.patch.object(RedisCache, "touch") as server_call,
+        pytest.raises(ValkeyConnectionError, match="not called"),
+    ):
+        dead.ping()
+
+    server_call.assert_not_called()
+
+
+def test_a_retry_that_fails_waits_again() -> None:
+    now = [0.0]
+    breaker = Breaker(RETRY_AFTER, clock=lambda: now[0])
+    server = _Server()
+    with pytest.raises(ValkeyConnectionError):
+        breaker.call(server)
+    server.calls = 0
+
+    now[0] += RETRY_AFTER
+    with pytest.raises(ValkeyConnectionError, match="111"):
+        breaker.call(server)
+    now[0] += RETRY_AFTER / 2
+    with pytest.raises(ValkeyConnectionError, match="not called"):
+        breaker.call(server)
+    assert server.calls == 1
+
+    now[0] += RETRY_AFTER / 2
+    server.down = False
+    assert breaker.call(server) == "PONG"
+
+
+def test_only_one_call_retries_while_the_others_fail_at_once() -> None:
+    now = [0.0]
+    breaker = Breaker(RETRY_AFTER, clock=lambda: now[0])
+    server = _Server()
+    with pytest.raises(ValkeyConnectionError):
+        breaker.call(server)
+    now[0] += RETRY_AFTER
+    server.down = False
+    during_retry: list[str] = []
+
+    def retry() -> str:
+        # Another thread's call, while this retry waits on the server.
+        try:
+            breaker.call(server)
+        except ValkeyConnectionError as error:
+            during_retry.append(str(error))
+        return server()
+
+    assert breaker.call(retry) == "PONG"
+    assert len(during_retry) == 1
+    assert "not called" in during_retry[0]
+
+
+def test_an_error_valkey_answered_with_is_not_an_outage() -> None:
+    breaker = Breaker(RETRY_AFTER)
+    server = _Server()
+
+    def wrong_type() -> str:
+        message = "WRONGTYPE"
+        raise ResponseError(message)
+
+    with pytest.raises(ResponseError):
+        breaker.call(wrong_type)
+    server.down = False
+
+    assert breaker.call(server) == "PONG"
+
+
+def test_the_backends_of_one_server_share_its_failure() -> None:
+    # Django builds a backend per thread: the threads of a process wait once.
+    dead = closed_port_backend(OPTIONS=DEAD_OPTIONS)
+    same_server = closed_port_backend(OPTIONS=DEAD_OPTIONS)
+    dead.get("key")
+
+    with mock.patch.object(RedisCache, "get") as server_call:
+        same_server.get("key")
+
+    server_call.assert_not_called()
+
+
+def test_a_failed_server_does_not_stop_calls_to_another() -> None:
+    dead = closed_port_backend(OPTIONS=DEAD_OPTIONS)
+    other = ValkeyCache("redis://127.0.0.1:2/15", {"OPTIONS": DEAD_OPTIONS})
+    dead.get("key")
+    other_calls: list[str] = []
+
+    with mock.patch.object(
+        RedisCache, "get", side_effect=lambda *_args: other_calls.append("get")
+    ):
+        other.get("key")
+        dead.get("key")
+
+    # The other server was called; the failed one was not, within RETRY_AFTER.
+    assert other_calls == ["get"]
 
 
 def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache) -> None:
