@@ -11,6 +11,7 @@ import os
 import uuid
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Self
 
 import pytest
 from axes.handlers.proxy import AxesProxyHandler
@@ -59,9 +60,12 @@ def cache_config(server_url: str, run_prefix: str) -> Iterator[dict[str, Any]]:
     pools: list[ConnectionPool] = []
 
     class ClosedAfterTheTest(ConnectionPool):
-        def __init__(self, **kwargs: Any) -> None:
-            super().__init__(**kwargs)
-            pools.append(self)
+        # Records each pool as it is made; ConnectionPool.__init__ takes the
+        # arguments, unchanged.
+        def __new__(cls, *_args: object, **_kwargs: object) -> Self:
+            pool = super().__new__(cls)
+            pools.append(pool)
+            return pool
 
     config = _server_config(server_url)
     # Django's Redis backend opens its pools with OPTIONS["pool_class"]
@@ -109,7 +113,7 @@ def valkey(
             f"{HOW_TO_START}",
         )
     yield backend
-    for key in _run_keys(valkey_client, run_prefix):
+    for key in run_keys(valkey_client, run_prefix):
         valkey_client.delete(key)
 
 
@@ -136,5 +140,5 @@ def _server_config(url: str) -> dict[str, Any]:
     )
 
 
-def _run_keys(client: Redis, run_prefix: str) -> list[str]:
+def run_keys(client: Redis, run_prefix: str) -> list[str]:
     return [key.decode() for key in client.scan_iter(match=f"{run_prefix}:*")]

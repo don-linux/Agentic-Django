@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import override
 
@@ -38,6 +39,11 @@ WARNING_INTERVAL = 30.0
 # deletes fail open, or each login would be a 500 during an outage.
 # See docs/security.md#valkey-outages.
 FAIL_OPEN_DELETE_PREFIXES = ("allauth:rl:", "axes-")
+# Seconds a process stops calling a Valkey server after a call to it failed.
+# Each call otherwise waits out its own timeout again (and the DNS lookup of a
+# stopped container: seconds per call), so one request makes several waits and
+# a few requests hold every gunicorn thread. See docs/security.md#valkey-outages.
+RETRY_AFTER = 5.0
 # The key `ping()` touches. Nothing writes it, and EXPIRE on a missing key
 # changes nothing. See docs/ARCHITECTURE.md#deployment.
 PING_KEY = "health:ping"
@@ -77,6 +83,65 @@ class OutageLog:
 outage_log = OutageLog(WARNING_INTERVAL)
 
 
+class Breaker:
+    """
+    Stop calling one Valkey server for `retry_after` seconds after it failed.
+
+    A circuit breaker, per process: while it is open every call fails at once
+    with a ConnectionError, which ValkeyCache handles as any outage (reads and
+    writes fail open, deletes raise). Then one call tries the server again; the
+    others keep failing at once until it answers.
+    """
+
+    def __init__(
+        self,
+        retry_after: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.retry_after = retry_after
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._failed = False
+        self._trying = False
+        self._retry_at = float("-inf")
+
+    def call[T](self, function: Callable[[], T]) -> T:
+        with self._lock:
+            if self._failed:
+                if self._trying or self._clock() < self._retry_at:
+                    message = (
+                        f"Valkey failed less than {self.retry_after:g} seconds ago; "
+                        "not called until then."
+                    )
+                    raise ValkeyConnectionError(message)
+                self._trying = True
+        answered = True
+        try:
+            return function()
+        except OUTAGE_ERRORS:
+            answered = False
+            raise
+        finally:
+            self._settle(answered=answered)
+
+    def _settle(self, *, answered: bool) -> None:
+        with self._lock:
+            self._trying = False
+            self._failed = not answered
+            if not answered:
+                self._retry_at = self._clock() + self.retry_after
+
+
+# One breaker per server, shared by the threads of a process: Django builds a
+# cache backend per thread.
+_breakers: dict[tuple[str, ...], Breaker] = {}
+
+
+def breaker_for(servers: Iterable[str]) -> Breaker:
+    # setdefault is atomic: two threads never get two breakers.
+    return _breakers.setdefault(tuple(servers), Breaker(RETRY_AFTER))
+
+
 class ValkeyCache(RedisCache):
     """
     Django's `RedisCache` for Valkey: a TTL on every key, and an outage policy.
@@ -85,7 +150,8 @@ class ValkeyCache(RedisCache):
     evicts keys that have a TTL. MAX_TTL is the most a key lives when its writer
     sets no timeout; an explicit timeout is kept as given, even a longer one.
     Reads and writes fail open; deletes raise, except under
-    FAIL_OPEN_DELETE_PREFIXES; `ping()` never fails open.
+    FAIL_OPEN_DELETE_PREFIXES; `ping()` never fails open. Every call goes
+    through the server's Breaker.
     See docs/security.md#valkey-outages and docs/ARCHITECTURE.md#caching.
     """
 
@@ -96,6 +162,7 @@ class ValkeyCache(RedisCache):
             message = f"CACHES MAX_TTL must be a number of seconds, not {max_ttl!r}."
             raise ImproperlyConfigured(message)
         self.max_ttl = int(max_ttl)
+        self._breaker = breaker_for([server] if isinstance(server, str) else server)
 
     @override
     def get_backend_timeout(self, timeout: float | None = DEFAULT_TIMEOUT) -> int:
@@ -109,14 +176,14 @@ class ValkeyCache(RedisCache):
         Django's cache API has no ping: this is `RedisCache.touch()` on PING_KEY,
         one EXPIRE, bypassing the fail-open `touch()` below.
         """
-        super().touch(PING_KEY)
+        self._breaker.call(partial(super().touch, PING_KEY))
 
     @override
     def get(
         self, key: str, default: object = None, version: int | None = None
     ) -> object:
         try:
-            return super().get(key, default, version)
+            return self._breaker.call(partial(super().get, key, default, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("get", error)
             return default
@@ -126,7 +193,7 @@ class ValkeyCache(RedisCache):
         self, keys: Iterable[str], version: int | None = None
     ) -> dict[str, object]:
         try:
-            return super().get_many(keys, version)
+            return self._breaker.call(partial(super().get_many, keys, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("get_many", error)
             return {}
@@ -134,7 +201,7 @@ class ValkeyCache(RedisCache):
     @override
     def has_key(self, key: str, version: int | None = None) -> bool:
         try:
-            return super().has_key(key, version)
+            return self._breaker.call(partial(super().has_key, key, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("has_key", error)
             return False
@@ -148,7 +215,7 @@ class ValkeyCache(RedisCache):
         version: int | None = None,
     ) -> None:
         try:
-            super().set(key, value, timeout, version)
+            self._breaker.call(partial(super().set, key, value, timeout, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("set", error)
 
@@ -160,7 +227,7 @@ class ValkeyCache(RedisCache):
         version: int | None = None,
     ) -> list[str]:
         try:
-            return super().set_many(data, timeout, version)
+            return self._breaker.call(partial(super().set_many, data, timeout, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("set_many", error)
             # Django's contract: the keys that could not be stored.
@@ -175,7 +242,9 @@ class ValkeyCache(RedisCache):
         version: int | None = None,
     ) -> bool:
         try:
-            return super().add(key, value, timeout, version)
+            return self._breaker.call(
+                partial(super().add, key, value, timeout, version)
+            )
         except OUTAGE_ERRORS as error:
             outage_log.warn("add", error)
             # As on an empty cache. False would make allauth's rate-limit lock
@@ -190,7 +259,7 @@ class ValkeyCache(RedisCache):
         version: int | None = None,
     ) -> bool:
         try:
-            return super().touch(key, timeout, version)
+            return self._breaker.call(partial(super().touch, key, timeout, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("touch", error)
             return False
@@ -198,7 +267,7 @@ class ValkeyCache(RedisCache):
     @override
     def incr(self, key: str, delta: int = 1, version: int | None = None) -> int:
         try:
-            return super().incr(key, delta, version)
+            return self._breaker.call(partial(super().incr, key, delta, version))
         except OUTAGE_ERRORS as error:
             outage_log.warn("incr", error)
             # The documented answer for a key that does not exist.
@@ -208,7 +277,7 @@ class ValkeyCache(RedisCache):
     @override
     def delete(self, key: str, version: int | None = None) -> bool:
         try:
-            return super().delete(key, version)
+            return self._breaker.call(partial(super().delete, key, version))
         except OUTAGE_ERRORS as error:
             if not key.startswith(FAIL_OPEN_DELETE_PREFIXES):
                 raise

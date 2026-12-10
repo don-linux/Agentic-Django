@@ -1,0 +1,56 @@
+"""
+App tokens through a SECRET_KEY rotation (docs/security.md#rotating-secret_key).
+
+While the old key is in SECRET_KEY_FALLBACKS a token keeps working, and keeps
+working once the old key is gone if it was used meanwhile. A password change
+still ends the other tokens during the rotation.
+"""
+
+from __future__ import annotations
+
+from http import HTTPStatus
+
+import pytest
+from django.conf import settings
+from django.test import Client
+from django.test import override_settings
+
+from apps.users.models import User
+from core.tests.accounts import session_token
+
+pytestmark = pytest.mark.django_db
+
+ME_URL = "/api/v1/users/me/"
+SESSION_URL = "/_allauth/app/v1/auth/session"
+NEW_KEY = "rotated-" + "k" * 50
+
+
+def _me(token: str) -> int:
+    return Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token).status_code
+
+
+def test_an_app_token_outlives_a_rotation_it_was_used_during() -> None:
+    token = session_token("a@example.com")
+    old_key = settings.SECRET_KEY
+
+    with override_settings(SECRET_KEY=NEW_KEY, SECRET_KEY_FALLBACKS=[old_key]):
+        assert _me(token) == HTTPStatus.OK
+        assert _me(token) == HTTPStatus.OK
+        session = Client().get(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
+    with override_settings(SECRET_KEY=NEW_KEY, SECRET_KEY_FALLBACKS=[]):
+        assert _me(token) == HTTPStatus.OK
+
+    assert session.status_code == HTTPStatus.OK
+    assert "session_token" not in session.json()["meta"]
+
+
+def test_a_password_change_during_a_rotation_still_ends_other_tokens() -> None:
+    token = session_token("a@example.com")
+    user = User.objects.get(email="a@example.com")
+    old_key = settings.SECRET_KEY
+
+    with override_settings(SECRET_KEY=NEW_KEY, SECRET_KEY_FALLBACKS=[old_key]):
+        user.set_password("another password 1234")
+        user.save(update_fields=["password"])
+
+        assert _me(token) == HTTPStatus.UNAUTHORIZED

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import re
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -12,14 +12,17 @@ from django.core import mail
 from django.test import Client
 
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
 
-pytestmark = pytest.mark.django_db
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 LOGIN_URL = "/_allauth/app/v1/auth/login"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
-RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 MANAGE_EMAIL_URL = "/_allauth/app/v1/account/email"
 REAUTH_URL = "/_allauth/app/v1/auth/reauthenticate"
@@ -33,15 +36,6 @@ STOCK_PHRASES = (
     "Unknown Account",
     "Hello from",
 )
-
-
-@pytest.fixture(autouse=True)
-def no_confirm_email_limit(settings) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {
-        **getattr(settings, "ACCOUNT_RATE_LIMITS", {}),
-        "confirm_email": None,
-        "reset_password": None,
-    }
 
 
 def _subject(rest: str) -> str:
@@ -65,13 +59,6 @@ def _assert_headless_body(message: mail.EmailMessage) -> None:
     assert "Please Confirm Your Email Address" not in str(message.subject)
 
 
-def _code(message: mail.EmailMessage | None = None) -> str:
-    body = str((message or mail.outbox[-1]).body)
-    match = re.search(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", body)
-    assert match, body
-    return match.group(1)
-
-
 def _signup(client: Client, email: str) -> str:
     response = client.post(
         SIGNUP_URL,
@@ -87,7 +74,7 @@ def _signup_and_verify(email: str) -> tuple[Client, str]:
     token = _signup(client, email)
     verified = client.post(
         VERIFY_URL,
-        {"key": _code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=token,
     )
@@ -106,7 +93,7 @@ def test_signup_uses_the_project_verification_subject_and_signup_copy(
     assert "create an account" in str(message.body)
     assert "enter this code in the app" in str(message.body)
     assert "added this email address" not in str(message.body)
-    assert _code(message)
+    assert emailed_code(message)
 
 
 def test_add_email_uses_distinct_copy_not_the_signup_wording() -> None:
@@ -201,7 +188,9 @@ def test_unknown_account_email_uses_the_project_copy(
         assert phrase not in str(message.body)
 
 
-def test_custom_host_does_not_appear_in_enumeration_or_code_emails(settings) -> None:
+def test_custom_host_does_not_appear_in_enumeration_or_code_emails(
+    settings: Settings,
+) -> None:
     host = "api.example.test"
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
     client = Client()
@@ -244,3 +233,43 @@ def test_reauthentication_offers_the_password_not_an_emailed_code() -> None:
     flows = {flow["id"] for flow in response.json()["data"]["flows"]}
     assert "reauthenticate" in flows
     assert "reauthenticate_by_code" not in flows
+
+
+def test_special_characters_reach_the_inbox_as_configured_not_html_escaped(
+    settings: Settings,
+) -> None:
+    # A plain-text email is not HTML: "&amp;" and "&lt;" would show as typed.
+    settings.EMAIL_SIGNATURE_NAME = "R&D <Team>"
+    settings.FRONTEND_URL = "https://app.example.com/?a=1&b=2"
+    settings.HEADLESS_FRONTEND_URLS = {
+        "account_reset_password": "https://app.example.com/reset?a=1&b=2",
+        "account_signup": "https://app.example.com/signup?a=1&b=2",
+    }
+    client = Client()
+    _signup(client, "tpl-special@example.com")
+    existing = UserFactory.create(
+        email="tpl-special-dup@example.com", password=PASSWORD
+    )
+    EmailAddress.objects.create(
+        user=existing, email=existing.email, primary=True, verified=True
+    )
+    client.post(
+        SIGNUP_URL,
+        {"email": existing.email, "password": "Another_Str0ng-P@ss!"},
+        content_type="application/json",
+    )
+    client.post(
+        RESET_REQUEST_URL,
+        {"email": "tpl-special-nobody@example.com"},
+        content_type="application/json",
+    )
+
+    _signup_mail, exists, unknown = mail.outbox
+    for message in mail.outbox:
+        assert str(message.body).endswith(
+            "\n-- \nR&D <Team>\nhttps://app.example.com/?a=1&b=2"
+        )
+        assert "&amp;" not in str(message.body)
+        assert "&lt;" not in str(message.body)
+    assert "\n\nhttps://app.example.com/reset?a=1&b=2\n\n" in str(exists.body)
+    assert "\n\nhttps://app.example.com/signup?a=1&b=2\n\n" in str(unknown.body)

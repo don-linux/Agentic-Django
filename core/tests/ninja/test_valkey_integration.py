@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.http import HttpRequest
 from ninja import Router
 from ninja.throttling import SimpleRateThrottle
 from ninja.throttling import UserRateThrottle
@@ -32,7 +33,7 @@ def test_two_workers_share_one_throttle_counter(
     workers = [valkey, second_worker()]
 
     class SharedUserThrottle(UserRateThrottle):
-        def __init__(self, cache) -> None:
+        def __init__(self, cache: ValkeyCache) -> None:
             super().__init__()
             self.cache = cache
 
@@ -43,7 +44,7 @@ def test_two_workers_share_one_throttle_counter(
         router = Router()
 
         @router.get("/throttled/", auth=None)
-        def ok(request):
+        def ok(request: HttpRequest) -> dict[str, bool]:
             return {"ok": True}
 
         api.add_router("/", router)

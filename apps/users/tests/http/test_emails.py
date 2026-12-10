@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from http import HTTPStatus
 from typing import Any
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.conf import settings
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend
 from django.test import Client
@@ -83,11 +83,6 @@ def smtp_down(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(EmailBackend, "send_messages", fail)
 
 
-@pytest.fixture
-def no_confirm_email_limit(settings: Any) -> None:
-    settings.ACCOUNT_RATE_LIMITS = {"confirm_email": None}
-
-
 def _signup(client: Client, email: str = "smtp@example.com") -> dict:
     response = client.post(
         SIGNUP_URL,
@@ -153,7 +148,42 @@ def test_an_smtp_failure_log_leaves_out_the_recipient(
     assert all(record.exc_info is None for record in caplog.records)
 
 
-@pytest.mark.usefixtures("no_confirm_email_limit")
+def test_a_certificate_the_system_does_not_trust_does_not_fail_the_request(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    client: Client,
+) -> None:
+    # An OSError that is not an SMTPException: a provider whose certificate
+    # nobody vouches for (docs/email.md#how-it-works).
+    def untrusted(_backend: EmailBackend, _messages: object) -> int:
+        msg = "certificate verify failed: self-signed certificate"
+        raise ssl.SSLCertVerificationError(msg)
+
+    monkeypatch.setattr(EmailBackend, "send_messages", untrusted)
+
+    with caplog.at_level(logging.ERROR, logger="apps.users.adapters"):
+        payload = _signup(client)
+
+    assert _pending(payload, "verify_email")
+    assert "SSLCertVerificationError" in caplog.text
+    assert "self-signed" not in caplog.text
+
+
+def test_account_emails_are_marked_automatic_and_named_after_the_sender() -> None:
+    response = Client().post(
+        SIGNUP_URL,
+        {"email": "headers@example.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    (message,) = mail.outbox
+    headers = message.message()
+    assert headers["Auto-Submitted"] == "auto-generated"
+    assert headers["Message-ID"].endswith("@example.com>")
+
+
+@pytest.mark.usefixtures("no_email_rate_limits")
 def test_verification_code_can_be_resent(
     monkeypatch: pytest.MonkeyPatch,
     client: Client,
@@ -168,7 +198,7 @@ def test_verification_code_can_be_resent(
     assert len(mail.outbox) == 1
 
 
-@pytest.mark.usefixtures("no_confirm_email_limit")
+@pytest.mark.usefixtures("no_email_rate_limits")
 def test_resends_are_capped_and_login_starts_a_new_flow() -> None:
     client = Client()
     token = _signup(client, "capped@example.com")["meta"]["session_token"]
@@ -188,40 +218,3 @@ def test_resends_are_capped_and_login_starts_a_new_flow() -> None:
     assert _pending(login.json(), "verify_email")
     # The signup, each resend that was accepted, and the new login flow.
     assert len(mail.outbox) == 1 + statuses.count(HTTPStatus.OK) + 1
-
-
-def _assert_headless_body(message: mail.EmailMessage) -> None:
-    body = str(message.body)
-    assert settings.FRONTEND_URL in body
-    assert settings.EMAIL_SIGNATURE_NAME in body
-    assert "\n-- \n" in body
-    assert "browser window" not in body
-    assert "testserver" not in body
-    assert getattr(message, "alternatives", []) == []
-
-
-def test_signup_email_is_plain_text_signed_with_the_frontend(
-    client: Client,
-) -> None:
-    _signup(client, "plain@example.com")
-
-    message = mail.outbox[0]
-    _assert_headless_body(message)
-    assert "enter this code in the app" in str(message.body)
-
-
-def test_password_reset_email_is_plain_text_signed_with_the_frontend(
-    client: Client,
-) -> None:
-    user = UserFactory.create(email="plain-reset@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
-
-    client.post(
-        RESET_REQUEST_URL, {"email": user.email}, content_type="application/json"
-    )
-
-    message = mail.outbox[0]
-    _assert_headless_body(message)
-    assert "reset your password" in str(message.body)

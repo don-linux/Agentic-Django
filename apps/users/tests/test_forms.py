@@ -28,15 +28,13 @@ def _email_error_codes(form: UserAdminCreationForm) -> list[str | None]:
 
 
 class TestUserAdminCreationForm:
-    @pytest.mark.parametrize("transform", [str.lower])
     def test_duplicate_email_rejected_case_insensitively(
         self,
         user: User,
-        transform,
     ) -> None:
         form = UserAdminCreationForm(
             {
-                "email": transform(user.email),
+                "email": user.email.lower(),
                 "usable_password": "true",
                 "password1": PASSWORD,
                 "password2": PASSWORD,

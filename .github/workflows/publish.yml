@@ -1,0 +1,140 @@
+name: Publish image
+
+# Opt-in: nothing runs until the repository variable PUBLISH_IMAGE is "true"
+# (Settings > Secrets and variables > Actions > Variables). A version tag then
+# builds the production image, scans it, pushes it to GitHub Container Registry
+# with an SBOM and SLSA provenance, signs it with Sigstore keyless signing and
+# attests its provenance. Never on a pull request: only this workflow holds a
+# write token or an OIDC token. See docs/supply-chain.md#publishing.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish:
+    if: vars.PUBLISH_IMAGE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Check out the tagged commit.
+      contents: read
+      # Push the image, its signature and its attestations to ghcr.io.
+      packages: write
+      # Sigstore keyless signing: the job's OIDC token is the signing identity.
+      id-token: write
+      # actions/attest stores the signed provenance with the repository.
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ghcr.io wants a lowercase name; a Git tag may hold characters an image
+      # tag cannot.
+      - name: Name the image
+        id: image
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9A-Za-z._-]{1,127}$ ]]; then
+            echo "The tag $TAG is not a valid image tag" >&2
+            exit 1
+          fi
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # No GitHub Actions cache: a release is built from the tagged commit and
+      # the pinned images alone, so nothing a cache holds reaches what is signed.
+      # The image is loaded first so Trivy scans it before anything is pushed.
+      - name: Build production image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          load: true
+          tags: django-prod:release
+          build-args: |
+            APP_RELEASE=${{ github.sha }}
+            APP_NAME=${{ github.event.repository.name }}
+            APP_SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+            UV_EXTRAS=${{ vars.DOCKER_PROD_UV_EXTRAS }}
+
+      # The same gate as the docker job of CI; its database cache is off for the
+      # same reason as the build cache.
+      - name: Scan the image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: django-prod:release
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          cache: "false"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same inputs on the same builder: every layer comes from the build above,
+      # so the pushed image is the one Trivy scanned. BuildKit adds an SPDX SBOM
+      # and max-level SLSA provenance to the image index.
+      - name: Push the image with its SBOM and provenance
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/prod/Dockerfile
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
+          build-args: |
+            APP_RELEASE=${{ github.sha }}
+            APP_NAME=${{ github.event.repository.name }}
+            APP_SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+            UV_EXTRAS=${{ vars.DOCKER_PROD_UV_EXTRAS }}
+          sbom: true
+          provenance: mode=max
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      # Signs the index digest, never a tag. The index lists the SBOM and
+      # provenance manifests by digest, so the signature covers them too.
+      - name: Sign the image
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE"
+
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # Storage records exist for organization-owned repositories only.
+          create-storage-record: false
+
+      # The commands docs/supply-chain.md gives a deployer, run against what was
+      # just published.
+      - name: Verify the signature and the attestation
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
+          IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cosign verify "$IMAGE" \
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml"

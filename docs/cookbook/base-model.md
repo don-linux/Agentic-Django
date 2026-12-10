@@ -1,14 +1,10 @@
 # Recipe: the base for domain models
 
-The template has no domain model besides `User`, which declares its own fields ([ADR 0010](../decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md)), so it ships no base class ([ADR 0022](../decisions/0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)). The first domain model of a project adds this file as `core/models.py`, and every later model inherits `BaseModel`. Add `"core.models"` back to the strict mypy modules and to the domain layer of the import contract in `pyproject.toml` in the same pull request.
+Add this as `core/models.py` with the first domain model; later models inherit `BaseModel`. In the same pull request, add `"core.models"` to the strict mypy modules and to the domain layer of the import contract in `pyproject.toml`.
 
-## What it gives
-
-- `public_id`, a UUIDv7 for the API; the integer pk never leaves the server ([ADR 0003](../decisions/0003-public-uuidv7-ids.md)).
-- `created_at` and `updated_at` from the database clock (`Now()`), not the app server's.
-- `save(update_fields=[...])` also writes `updated_at`; `save(update_fields=[])` writes nothing, as in Django.
-- `QuerySet.update()` bumps `updated_at` unless it is given; `bulk_update()` does not, so list `"updated_at"` in its fields.
-- No index on `created_at`: add one per model when a list orders or filters by it.
+- `public_id`: UUIDv7 for the API; the pk stays internal.
+- `created_at`, `updated_at`: database clock (`Now()`). `save(update_fields=[...])` and `QuerySet.update()` bump `updated_at`; `bulk_update()` does not.
+- Add an index on `created_at` per model when a list uses it.
 
 ## Code
 
@@ -40,9 +36,8 @@ class PublicIdModel(models.Model):
     See docs/ARCHITECTURE.md#layers.
     """
 
-    # Field annotations repeat django-stubs' set/get types so ty and pyright see
-    # them (they do not run the mypy plugin, which also checks them against null=).
-    # See docs/typing.md#model-field-annotations.
+    # django-stubs' set/get types, so ty sees them (it does not run the mypy
+    # plugin). See docs/typing.md#model-field-annotations.
     public_id: models.UUIDField[str | uuid.UUID, uuid.UUID] = models.UUIDField(
         default=uuid.uuid7, unique=True, editable=False
     )
@@ -124,8 +119,6 @@ class BaseModel(PublicIdModel):
 ```
 
 ## Tests to write with it
-
-Against the first real model (no throwaway model):
 
 - Create: `created_at` and `updated_at` come from the database (equal to `SELECT now()` in the same transaction).
 - `save()` moves `updated_at` past `created_at`; `save(update_fields=["title"])` writes only `title` and `updated_at`; `save(update_fields=[])` writes nothing.

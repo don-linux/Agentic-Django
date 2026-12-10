@@ -2,11 +2,13 @@
 
 Cross-origin, a browser shows JavaScript only the CORS-safelisted response
 headers and those in Access-Control-Expose-Headers. The contract sends
-Location on a 201 and Retry-After on a 429.
+Location on a 201 and Retry-After on a 429, and every response carries the
+request id that the logs show.
 """
 
 from __future__ import annotations
 
+from contextlib import closing
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -28,7 +30,7 @@ def test_a_browser_client_may_read_the_contract_headers(
     assert response.status_code == HTTPStatus.OK
     assert response["Access-Control-Allow-Origin"] == ORIGIN
     exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
-    assert sorted(exposed) == ["location", "retry-after"]
+    assert sorted(exposed) == ["location", "retry-after", "x-request-id"]
 
 
 # The allauth headless headers a browser client sends cross-origin.
@@ -59,3 +61,20 @@ def test_an_unknown_origin_gets_no_cors_headers(user_client: Client) -> None:
     response = user_client.get("/api/v1/users/me/", headers={"Origin": ORIGIN})
     assert response.status_code == HTTPStatus.OK
     assert "Access-Control-Expose-Headers" not in response
+
+
+@pytest.mark.django_db
+def test_static_files_are_served_but_not_readable_from_any_origin(
+    settings: Settings, client: Client
+) -> None:
+    # WhiteNoise's default would answer Access-Control-Allow-Origin: *. The tests
+    # run without collectstatic, so WhiteNoise finds the admin's files in the apps.
+    settings.WHITENOISE_USE_FINDERS = True
+
+    response = client.get(
+        "/static/admin/css/base.css", headers={"Origin": "https://other.example.com"}
+    )
+
+    with closing(response):
+        assert response.status_code == HTTPStatus.OK
+        assert "Access-Control-Allow-Origin" not in response.headers

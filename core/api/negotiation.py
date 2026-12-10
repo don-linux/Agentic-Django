@@ -4,7 +4,7 @@ the 406 and 405 JSON bodies, HEAD and OPTIONS.
 
 The schema and the docs are Ninja's own views (core/api/api.py). The docs page
 is HTML: Accept: application/json on /docs/ is 406 even for an anonymous
-client (apps/users/tests/http/test_openapi.py).
+client (core/tests/ninja/test_schema.py).
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ _DOCS_ROUTES: dict[str, _Operations] = {
     "openapi-view": {"GET": {"responses": {"200": {"content": {"text/html": {}}}}}},
 }
 # What Ninja's router answers a method a path lacks (ninja/operation.py,
-# PathView._not_allowed). See ADR 0012.
+# PathView._not_allowed). See docs/DECISIONS.md#api-contract.
 METHOD_NOT_ALLOWED_DETAIL = "Method not allowed"
 _ROUTE_PARAM = re.compile(r"<(?:[^>:]+:)?([^>]+)>")
 
@@ -80,10 +80,11 @@ def _allowed_methods(methods: Iterable[str]) -> list[str]:
     return ordered
 
 
-def _openapi_schema(path_prefix: str) -> dict[str, Any]:
+def _openapi_schema() -> dict[str, Any]:
     # Ninja's OpenAPISchema is a dict with no type arguments: the return type
-    # gives its keys and values a type for the code that reads it.
-    return api.get_openapi_schema(path_prefix=path_prefix)
+    # gives its keys and values a type for the code that reads it. Its paths
+    # start with the API's root path, as the URLs a request reaches.
+    return api.get_openapi_schema()
 
 
 @functools.cache
@@ -92,8 +93,7 @@ def _operations_by_route() -> dict[str, _Operations]:
 
     Built once per process, on the first request.
     """
-    root = api.get_root_path({})
-    paths: dict[str, _Operations] = _openapi_schema(root).get("paths", {})
+    paths: dict[str, _Operations] = _openapi_schema().get("paths", {})
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
         for path, item in paths.items()
@@ -205,7 +205,7 @@ def _is_acceptable(
     )
 
 
-def _produces(operations: _Operations, method: str) -> list[str]:
+def produced_media_types(operations: _Operations, method: str) -> list[str]:
     """The media types an operation answers with on success.
 
     They are the content of its 2xx responses in the OpenAPI document: JSON for
@@ -214,7 +214,7 @@ def _produces(operations: _Operations, method: str) -> list[str]:
     no difference yet: each route with a PATCH also has a GET, and all of them
     answer JSON.
     """
-    operation = operations.get("GET" if method == "HEAD" else method, {})
+    operation = operations["GET" if method == "HEAD" else method]
     return [
         media_type.split(";", 1)[0].strip()
         for status, response in operation.get("responses", {}).items()
@@ -223,7 +223,7 @@ def _produces(operations: _Operations, method: str) -> list[str]:
     ]
 
 
-def _acceptable(request: HttpRequest, produces: list[str]) -> bool:
+def acceptable(request: HttpRequest, produces: list[str]) -> bool:
     """Whether the request's Accept takes one of the media types produced.
 
     No Accept is */*; a present but empty one offers nothing. An operation that
@@ -288,7 +288,7 @@ class ApiContractMiddleware:
             return self._not_allowed(allow)
         if method == "OPTIONS":
             return self._options(allow)
-        if not _acceptable(request, _produces(operations, method)):
+        if not acceptable(request, produced_media_types(operations, method)):
             return _not_acceptable()
         return None
 

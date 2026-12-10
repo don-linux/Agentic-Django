@@ -18,19 +18,10 @@ from core.tests.routes import root_urlpatterns
 if TYPE_CHECKING:
     from django.test import Client
 
+    from apps.users.models import User
+
 
 ME = "/api/v1/users/me/"
-
-
-@pytest.mark.django_db
-def test_a_method_the_route_lacks_is_a_json_405_with_allow(user_client: Client) -> None:
-    response = user_client.delete(ME)
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response["Allow"] == "GET, PATCH, HEAD, OPTIONS"
-    assert response.json() == {
-        "code": "method_not_allowed",
-        "detail": "Method not allowed",
-    }
 
 
 @pytest.mark.django_db
@@ -65,7 +56,9 @@ def test_head_is_served_by_the_get_operation(user_client: Client) -> None:
 
 
 @pytest.mark.django_db
-def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> None:
+def test_every_api_route_answers_its_own_json_405(
+    user_client: Client, user: User
+) -> None:
     # The 405 is decided before Ninja runs, from the schema. A route the schema
     # does not list (include_in_schema=False) would get Ninja's text 405 here.
     # Ninja's api-root always raises 404 (ninja/openapi/views.py default_home).
@@ -96,21 +89,11 @@ def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> 
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("who", "url", "allow"),
-    [
-        # Every route and every caller; the staff-only docs and schema without
-        # staff too.
-        ("client", ME, "GET, PATCH, HEAD, OPTIONS"),
-    ],
-)
-def test_options_lists_the_methods_with_no_body_for_anyone(
-    request: pytest.FixtureRequest, who: str, url: str, allow: str
-) -> None:
+def test_options_lists_the_methods_with_no_body_for_anyone(client: Client) -> None:
     # As Django's View.options(): 200, Allow, Content-Length 0, and no
-    # authentication, on the staff-only docs and schema too.
-    response = request.getfixturevalue(who).options(url)
+    # authentication.
+    response = client.options(ME)
     assert response.status_code == HTTPStatus.OK
-    assert response["Allow"] == allow
+    assert response["Allow"] == "GET, PATCH, HEAD, OPTIONS"
     assert response["Content-Length"] == "0"
     assert response.content == b""

@@ -12,6 +12,7 @@ from http import HTTPStatus
 import pytest
 from django.db import connection
 from django.db import transaction
+from django.http import HttpRequest
 from ninja import Router
 from ninja.testing import TestClient
 
@@ -28,7 +29,7 @@ def _client() -> TestClient:
     router = Router()
 
     @router.post("/write-then-fail/", auth=None)
-    def write_then_fail(request) -> dict[str, str]:
+    def write_then_fail(request: HttpRequest) -> dict[str, str]:
         UserFactory.create(email="partial@example.com")
         msg = "Rejected after a write."
         raise ApplicationError(msg, code="rejected")
@@ -43,7 +44,9 @@ def _post_inside_a_request_transaction(client: TestClient) -> int:
         return client.post("/write-then-fail/").status_code
 
 
-def test_a_handled_error_rolls_back_with_atomic_requests(monkeypatch) -> None:
+def test_a_handled_error_rolls_back_with_atomic_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setitem(connection.settings_dict, "ATOMIC_REQUESTS", value=True)
     status = _post_inside_a_request_transaction(_client())
     assert status == HTTPStatus.CONFLICT

@@ -16,7 +16,7 @@ from __future__ import annotations
 from ninja import Field
 from ninja.pagination import PageNumberPagination as NinjaPageNumberPagination
 
-# The deepest page a page-number list serves (ADR 0016).
+# The deepest page a page-number list serves (docs/DECISIONS.md#api-contract).
 MAX_PAGE = 1000
 
 

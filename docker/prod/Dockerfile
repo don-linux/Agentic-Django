@@ -1,6 +1,6 @@
 # One reference to the base image, pinned by tag and digest: Dependabot only
 # updates the first FROM of a multi-stage Dockerfile, so both stages build on it.
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS base
+FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS base
 
 FROM base AS builder
 
@@ -24,8 +24,8 @@ COPY pyproject.toml uv.lock ./
 # See docs/files.md#s3-compatible-storage-optional.
 ARG UV_EXTRAS=""
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-install-project \
-        $(for extra in $UV_EXTRAS; do printf -- '--extra %s ' "$extra"; done)
+    set -- && for extra in $UV_EXTRAS; do set -- "$@" --extra "$extra"; done \
+    && uv sync --locked --no-dev --no-install-project "$@"
 
 
 # The image that runs. CI builds this stage without its layer cache, so the
@@ -75,7 +75,7 @@ RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(
     POSTGRES_DB=collectstatic \
     POSTGRES_USER=collectstatic \
     POSTGRES_PASSWORD=collectstatic-db-password \
-    VALKEY_URL=redis://valkey.invalid:6379 \
+    VALKEY_URL=redis://valkey:6379 \
     VALKEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" \
     python manage.py collectstatic --noinput \
     && mkdir -p /app/uploads/public \
@@ -95,7 +95,8 @@ LABEL org.opencontainers.image.revision="${APP_RELEASE}" \
       org.opencontainers.image.title="${APP_NAME}" \
       org.opencontainers.image.source="${APP_SOURCE_URL}"
 
-USER django
+# Numeric, so Kubernetes' runAsNonRoot can check it without reading /etc/passwd.
+USER ${USER_UID}:${USER_GID}
 
 EXPOSE 8000
 

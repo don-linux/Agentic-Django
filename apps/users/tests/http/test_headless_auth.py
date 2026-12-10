@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import importlib
-import re
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -14,7 +14,11 @@ from django.urls import clear_url_caches
 import config.urls
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
+from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
@@ -26,13 +30,6 @@ RESET_CONFIRM_URL = "/_allauth/app/v1/auth/password/reset"
 ORIGIN = "http://localhost:3000"
 
 
-def _verification_code() -> str:
-    body = str(mail.outbox[-1].body)
-    match = re.search(r"(?m)^([A-Z0-9]+(?:-[A-Z0-9]+)*)$", body)
-    assert match is not None, body
-    return match.group(1)
-
-
 def _has_pending_flow(payload: dict, flow_id: str) -> bool:
     flows = payload["data"]["flows"]
     return any(flow["id"] == flow_id and flow.get("is_pending") for flow in flows)
@@ -42,13 +39,13 @@ def _pending_verify_email(payload: dict) -> bool:
     return _has_pending_flow(payload, "verify_email")
 
 
-def test_root_returns_not_found_when_debug_is_false(client) -> None:
+def test_root_returns_not_found_when_debug_is_false(client: Client) -> None:
     response = client.get("/")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
-def test_root_redirects_to_admin_when_debug_is_true(client) -> None:
+def test_root_redirects_to_admin_when_debug_is_true(client: Client) -> None:
     try:
         with override_settings(DEBUG=True):
             importlib.reload(config.urls)
@@ -62,13 +59,13 @@ def test_root_redirects_to_admin_when_debug_is_true(client) -> None:
     assert response.headers["Location"] == "/admin/"
 
 
-def test_html_login_and_signup_are_gone(client) -> None:
+def test_html_login_and_signup_are_gone(client: Client) -> None:
     # Headless only: allauth's HTML pages are not mounted.
     assert client.get("/accounts/login/").status_code == HTTPStatus.NOT_FOUND
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 
 
-def test_only_the_app_client_is_mounted(client) -> None:
+def test_only_the_app_client_is_mounted(client: Client) -> None:
     # The browser client authenticates by session cookie; the template's
     # clients send X-Session-Token, so its routes are not served.
     assert client.get("/_allauth/app/v1/config").status_code == HTTPStatus.OK
@@ -90,11 +87,31 @@ def test_signup_returns_json_and_sends_code(client: Client) -> None:
     assert _pending_verify_email(payload)
     assert User.objects.filter(email="new-user@example.com").exists()
     assert len(mail.outbox) == 1
-    assert _verification_code()
+    assert emailed_code()
 
 
-def test_signup_respects_closed_registration(settings, client: Client) -> None:
-    settings.ACCOUNT_ALLOW_REGISTRATION = False
+def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
+    client.post(
+        SIGNUP_URL,
+        {
+            "email": "climber@example.com",
+            "password": PASSWORD,
+            "is_staff": True,
+            "is_superuser": True,
+            "is_active": False,
+        },
+        content_type="application/json",
+    )
+
+    user = User.objects.get(email="climber@example.com")
+    assert (user.is_staff, user.is_superuser, user.is_active) == (False, False, True)
+    assert not EmailAddress.objects.get(user=user).verified
+
+
+def test_signup_respects_closed_registration(
+    settings: Settings, client: Client
+) -> None:
+    settings.SIGNUP_OPEN = False
 
     response = client.post(
         SIGNUP_URL,
@@ -138,7 +155,7 @@ def test_verify_code_grants_api_access() -> None:
 
     verified = client.post(
         VERIFY_URL,
-        {"key": _verification_code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=token,
     )
@@ -169,7 +186,7 @@ def test_pending_signup_token_does_not_authenticate_api_requests() -> None:
 
 
 def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
-    settings,
+    settings: Settings,
     client: Client,
 ) -> None:
     existing = UserFactory.create(email="existing@example.com")
@@ -220,7 +237,7 @@ def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> Non
     assert _has_pending_flow(requested_payload, "password_reset_by_code")
     reset_session_token = requested_payload["meta"]["session_token"]
     assert len(mail.outbox) == 1
-    code = _verification_code()
+    code = emailed_code()
 
     completed = client.post(
         RESET_CONFIRM_URL,
@@ -245,7 +262,7 @@ def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> Non
 
 
 def test_password_reset_for_unknown_email_prevents_enumeration_and_sends_signup_link(
-    settings,
+    settings: Settings,
     client: Client,
 ) -> None:
     response = client.post(
@@ -273,7 +290,7 @@ def test_mixed_case_signup_and_login() -> None:
 
     verified = client.post(
         VERIFY_URL,
-        {"key": _verification_code()},
+        {"key": emailed_code()},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=signup.json()["meta"]["session_token"],
     )
@@ -288,7 +305,9 @@ def test_mixed_case_signup_and_login() -> None:
     assert login.json()["meta"]["is_authenticated"] is True
 
 
-def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
+def test_allauth_preflight_allows_configured_origin(
+    client: Client, settings: Settings
+) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
     response = client.options(
         LOGIN_URL,
@@ -302,7 +321,7 @@ def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
     assert "x-session-token" in allowed_headers
 
 
-def test_allauth_preflight_rejects_unknown_origin(client) -> None:
+def test_allauth_preflight_rejects_unknown_origin(client: Client) -> None:
     response = client.options(
         LOGIN_URL,
         HTTP_ORIGIN=ORIGIN,
@@ -312,7 +331,7 @@ def test_allauth_preflight_rejects_unknown_origin(client) -> None:
     assert "Access-Control-Allow-Origin" not in response.headers
 
 
-def test_admin_preflight_has_no_cors(client, settings) -> None:
+def test_admin_preflight_has_no_cors(client: Client, settings: Settings) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
     response = client.options(
         "/admin/login/",
@@ -346,3 +365,30 @@ def test_login_and_session_identify_the_user_by_public_uuid(
         payload_user = response.json()["data"]["user"]
         assert payload_user["id"] == str(user.public_id)
         assert payload_user["id"] != user.pk
+
+
+def _wrong_key_check(email: str) -> tuple[int, dict]:
+    client = Client(raise_request_exception=False)
+    requested = client.post(
+        RESET_REQUEST_URL, {"email": email}, content_type="application/json"
+    )
+    response = client.get(
+        RESET_CONFIRM_URL,
+        HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
+        HTTP_X_PASSWORD_RESET_KEY="WRONG-CODE",
+    )
+    return response.status_code, response.json()
+
+
+def test_a_wrong_reset_code_answers_alike_for_a_known_and_an_unknown_address() -> None:
+    user = UserFactory.create(email="has-account@example.com")
+    EmailAddress.objects.create(
+        user=user, email=user.email, primary=True, verified=True
+    )
+
+    known = _wrong_key_check("has-account@example.com")
+    unknown = _wrong_key_check("no-account@example.com")
+
+    assert known[0] == HTTPStatus.BAD_REQUEST
+    assert unknown == known
+    assert known[1]["errors"][0]["code"] == "incorrect_code"

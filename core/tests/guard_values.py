@@ -25,14 +25,14 @@ secrets_guard = partial(
 )
 
 
-def _smtp(**options: Any) -> dict[str, Any]:
+def smtp_mailers(**options: object) -> dict[str, Any]:
     base = {"host": "smtp.postmarkapp.com", "use_tls": True, "use_ssl": False}
     return {"default": {"BACKEND": SMTP_BACKEND, "OPTIONS": {**base, **options}}}
 
 
 email_guard = partial(
     assert_production_email,
-    mailers=_smtp(),
+    mailers=smtp_mailers(),
     default_from_email="Acme <noreply@acme.invalid>",
     frontend_url="https://app.acme.invalid",
 )

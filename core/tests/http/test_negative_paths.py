@@ -2,31 +2,33 @@
 
 from __future__ import annotations
 
-import time
+import logging
 from datetime import timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
-from axes.handlers.proxy import AxesProxyHandler
 from django.contrib.sessions.backends.cached_db import KEY_PREFIX as SESSION_PREFIX
 from django.contrib.sessions.models import Session
 from django.core.cache import caches
 from django.template import TemplateSyntaxError
 from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.users.models import User
 from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
+from config.settings.base import build_valkey_cache
+from core import cache_backend
+from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
 from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
-from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import _login
+from core.tests.cache_helpers import outage_session_token
 from core.tests.credentials import PASSWORD
 from core.tests.sockets import hanging_tcp_server
 
@@ -38,24 +40,13 @@ LOGIN_URL = "/_allauth/app/v1/auth/login"
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 ME_URL = "/api/v1/users/me/"
-# An outage answers fast: the connect timeouts bound it, not a hung socket.
-OUTAGE_ANSWER_SECONDS = 3
-CACHED_DB = "django.contrib.sessions.backends.cached_db"
-
-
-@pytest.fixture
-def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    settings.CACHES = DEAD_VALKEY
-    settings.SESSION_ENGINE = CACHED_DB
-    monkeypatch.setattr(AxesProxyHandler, "implementation", None)
+# Seconds the hung Valkey tests wait per attempt.
+HUNG_VALKEY_TIMEOUT = 0.2
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("token", [""])
-def test_invalid_session_token_is_401_with_authenticate_header(
-    client: Client, token: str
-) -> None:
-    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+def test_an_empty_session_token_is_401_with_authenticate_header(client: Client) -> None:
+    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN="")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "X-Session-Token"
@@ -63,6 +54,33 @@ def test_invalid_session_token_is_401_with_authenticate_header(
         "code": "not_authenticated",
         "detail": "Unauthorized",
     }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "token",
+    ["abcdefgh ijklmnop", "a" * 300, "abcdefgh\x00"],
+    ids=["space", "too_long", "nul"],
+)
+def test_a_token_django_could_not_have_made_is_401(client: Client, token: str) -> None:
+    # Never looked up: the cache would warn about the key (an error here, a log
+    # line per request in production), and PostgreSQL refuses a NUL.
+    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN=token)
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_a_session_cookie_with_a_nul_is_no_session(
+    client: Client, settings: Settings
+) -> None:
+    # Django ticket #37478: http.cookies unquotes the escape into a NUL.
+    response = client.get(
+        reverse("admin:login"),
+        HTTP_COOKIE=f'{settings.SESSION_COOKIE_NAME}="AAAAAAAA\\000"',
+    )
+
+    assert response.status_code == HTTPStatus.OK
 
 
 @pytest.mark.django_db
@@ -83,22 +101,14 @@ def test_expired_session_token_is_401() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("query", "field", "code"),
-    [
-        ("page=1001", "page", "less_than_equal"),
-    ],
-)
 @pytest.mark.usefixtures("user")
-def test_users_list_rejects_a_malformed_page_or_page_size(
-    user_client: Client, query: str, field: str, code: str
-) -> None:
-    response = user_client.get(f"/api/v1/users/?{query}")
+def test_users_list_rejects_a_page_past_the_cap(user_client: Client) -> None:
+    response = user_client.get("/api/v1/users/?page=1001")
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     body = response.json()
     assert body["code"] == "validation_error"
-    assert [item["code"] for item in body["fields"][field]] == [code]
+    assert [item["code"] for item in body["fields"]["page"]] == ["less_than_equal"]
 
 
 @pytest.mark.django_db
@@ -140,28 +150,33 @@ def test_staff_and_superuser_still_see_only_themselves() -> None:
         assert response.json()["code"] == "not_found"
 
 
+# allauth's default login_failed limit: 5 attempts per 5 minutes per address.
+LOGIN_FAILURES_ALLOWED = 5
+
+
+def _password_login(email: str, password: str) -> dict[str, Any]:
+    response = Client().post(
+        LOGIN_URL,
+        {"email": email, "password": password},
+        content_type="application/json",
+    )
+    return {"status": response.status_code, "body": response.json()}
+
+
 @pytest.mark.django_db
-def test_anonymous_get_of_user_detail_is_401(user: User, client: Client) -> None:
-    response = client.get(f"/api/v1/users/{user.public_id}/")
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    assert response.headers["WWW-Authenticate"] == "X-Session-Token"
-    assert response.json()["code"] == "not_authenticated"
-
-
-@pytest.mark.django_db
-def test_inactive_user_cannot_log_in_and_reactivate_restores_it() -> None:
-
+def test_a_deactivated_account_answers_its_password_like_a_wrong_one() -> None:
+    # OWASP's authentication guidance: one answer whether the password is wrong
+    # or the account is disabled, so the password of a deactivated account
+    # cannot be tested (docs/auth/threat-model.md, T6).
     user = verified_user("deactivated-login@example.com")
     user_deactivate(user=user)
 
-    denied = Client().post(
-        LOGIN_URL,
-        {"email": user.email, "password": PASSWORD},
-        content_type="application/json",
-    )
-    assert denied.status_code == HTTPStatus.UNAUTHORIZED
-    assert denied.json()["meta"]["is_authenticated"] is False
+    right = _password_login(user.email, PASSWORD)
+    wrong = _password_login(user.email, f"{PASSWORD}-wrong")
+
+    assert right == wrong
+    assert right["status"] == HTTPStatus.BAD_REQUEST
+    assert right["body"]["errors"][0]["code"] == "email_password_mismatch"
 
     user_reactivate(user=user)
     allowed = Client().post(
@@ -174,23 +189,29 @@ def test_inactive_user_cannot_log_in_and_reactivate_restores_it() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("target", "payload"),
-    [
-        # Each path with null, and a list and an object, which a lax string
-        # field would not take either.
-        ("me", {"name": ["Ada"]}),
-    ],
-)
-def test_patch_rejects_an_invalid_name(
-    user: User,
-    user_client: Client,
-    payload: dict[str, Any],
-    target: str,
+def test_a_deactivated_accounts_password_counts_as_a_failed_login() -> None:
+    # allauth hands back the failed-login allowance for a matching password; a
+    # deactivated account's must count like a wrong one, or the attempt the
+    # limit does not count would tell which password matched.
+    user = verified_user("deactivated-limit@example.com")
+    user_deactivate(user=user)
+
+    for _ in range(LOGIN_FAILURES_ALLOWED):
+        _password_login(user.email, PASSWORD)
+    refused = _password_login(user.email, PASSWORD)
+
+    assert refused["body"]["errors"][0]["code"] == "too_many_login_attempts"
+
+
+@pytest.mark.django_db
+def test_patch_rejects_a_name_that_is_not_a_string(
+    user: User, user_client: Client
 ) -> None:
+    # A list, which a lax string field would not take either.
     original = user.name
-    path = ME_URL if target == "me" else f"/api/v1/users/{user.public_id}/"
-    response = user_client.patch(path, payload, content_type="application/json")
+    response = user_client.patch(
+        ME_URL, {"name": ["Ada"]}, content_type="application/json"
+    )
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
     assert response.json()["code"] == "validation_error"
@@ -223,40 +244,13 @@ def test_name_is_stored_as_sent_and_its_length_counts_spaces(
     assert user.name == "  Ada  "
 
 
-# DELETE on the detail path: test_error_format.test_unsupported_method_is_405.
-
-
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("anonymous", "method", "path_key", "allow"),
-    [
-        # Every path and both Allow values; anonymous and signed in alike.
-        (False, "delete", "detail", "GET, PATCH, HEAD, OPTIONS"),
-    ],
-)
-def test_disallowed_methods_are_rejected(
-    user: User,
-    method: str,
-    path_key: str,
-    allow: str,
-    *,
-    anonymous: bool,
-) -> None:
-    paths = {
-        "list": "/api/v1/users/",
-        "me": ME_URL,
-        "detail": f"/api/v1/users/{user.public_id}/",
-    }
-    kwargs: dict[str, Any] = {}
-    if method in {"post", "put"}:
-        kwargs = {"data": {"name": "Nope"}, "content_type": "application/json"}
-    # An undeclared method is a 405 before authentication.
-    headers = {} if anonymous else {"X-Session-Token": token_for(user)}
-    caller = Client(headers=headers)
-    response = getattr(caller, method)(paths[path_key], **kwargs)
+def test_delete_on_the_user_detail_is_405(user: User) -> None:
+    caller = Client(headers={"X-Session-Token": token_for(user)})
+    response = caller.delete(f"/api/v1/users/{user.public_id}/")
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == allow
+    assert response.headers["Allow"] == "GET, PATCH, HEAD, OPTIONS"
     assert response.json() == {
         "code": "method_not_allowed",
         "detail": "Method not allowed",
@@ -285,13 +279,12 @@ def test_a_broken_email_template_is_not_swallowed(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("password", "code"),
-    [("short", "password_too_short")],
-)
-def test_signup_rejects_a_short_or_common_password(
-    client: Client, password: str, code: str
+def test_signup_rejects_a_short_password(
+    client: Client,
 ) -> None:
+    password = "short"
+    code = "password_too_short"
+
     response = client.post(
         SIGNUP_URL,
         {"email": "weak@example.com", "password": password},
@@ -349,7 +342,7 @@ def test_login_rejects_a_wrong_password_without_enumeration() -> None:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("valkey_outage")
 def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
-    token = _login()
+    token = outage_session_token()
     response = Client(raise_request_exception=False).delete(
         SESSION_URL, HTTP_X_SESSION_TOKEN=token
     )
@@ -362,48 +355,63 @@ def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
     }
     assert b"127.0.0.1" not in response.content
     assert b"Connection" not in response.content
-    assert not Session.objects.exists()
+    # A logout that failed changed nothing (docs/security.md#valkey-outages).
+    assert Session.objects.filter(session_key=token).exists()
+
+
+def _hung_valkey(port: int) -> dict[str, Any]:
+    """The production CACHES entry, pointed at a Valkey that never answers."""
+    entry = build_valkey_cache(
+        url=f"redis://127.0.0.1:{port}", db=7, username="", password=""
+    )
+    options = entry["OPTIONS"]
+    assert isinstance(options, dict)
+    # Shorter than production's second, so the test waits less.
+    options["socket_connect_timeout"] = HUNG_VALKEY_TIMEOUT
+    options["socket_timeout"] = HUNG_VALKEY_TIMEOUT
+    return {"default": entry}
 
 
 @pytest.mark.django_db
-def test_readiness_is_503_quickly_when_valkey_hangs(
-    client: Any, settings: Settings
+def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
+    client: Client, settings: Settings
 ) -> None:
-    with hanging_tcp_server() as port:
-        settings.CACHES = {
-            "default": {
-                "BACKEND": "core.cache_backend.ValkeyCache",
-                "LOCATION": f"redis://127.0.0.1:{port}/7",
-                "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2},
-            },
-        }
-        started = time.monotonic()
+    with hanging_tcp_server() as server:
+        settings.CACHES = _hung_valkey(server.port)
         response = client.get("/health/")
-        elapsed = time.monotonic() - started
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.content == b"cache unavailable\n"
-    assert elapsed < OUTAGE_ANSWER_SECONDS
+    # One attempt, given up at the socket timeout: the probe is not retried and
+    # does not wait for the server.
+    assert server.connections == 1
+    assert server.hung_up_on == 0
 
 
 @pytest.mark.django_db
-def test_the_api_is_served_quickly_when_valkey_hangs(
-    user_client: Client, settings: Settings
+def test_the_api_is_served_when_valkey_hangs_after_a_single_wait(
+    user_client: Client,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with hanging_tcp_server() as port:
-        settings.CACHES = {
-            "default": {
-                "BACKEND": "core.cache_backend.ValkeyCache",
-                "LOCATION": f"redis://127.0.0.1:{port}/7",
-                "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2},
-            },
-        }
-        started = time.monotonic()
+    # One warning per cache call that failed open, instead of one per 30 seconds.
+    monkeypatch.setattr(cache_backend, "outage_log", OutageLog(0))
+    with (
+        hanging_tcp_server() as server,
+        caplog.at_level(logging.WARNING, logger="core.cache"),
+    ):
+        settings.CACHES = _hung_valkey(server.port)
         response = user_client.get(ME_URL)
-        elapsed = time.monotonic() - started
+    failed_calls = [r for r in caplog.records if r.name == "core.cache"]
 
     assert response.status_code == HTTPStatus.OK
-    assert elapsed < 4 * 0.2 + 1.5
+    # One socket timeout for the whole request, however many cache calls it
+    # makes: the first is given up at its timeout (not retried), and the others
+    # fail at once without a connection (core.cache_backend.Breaker).
+    assert len(failed_calls) > 1
+    assert server.connections == 1
+    assert server.hung_up_on == 0
 
 
 @pytest.mark.django_db

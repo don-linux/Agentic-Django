@@ -17,9 +17,13 @@ attribute; other attribute access is not typed here.
 from __future__ import annotations
 
 import ast
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+from scripts.checks import BASE_DIR
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
 SOURCES = ("config", "apps", "core", "scripts")
 ROOT_MODULES = ("manage.py", "conftest.py")
 FIRST_PARTY = {*SOURCES, "conftest", "manage", "__future__"}

@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from typing import Any
 
-from core.api.negotiation import _acceptable
-from core.api.negotiation import _produces
+from core.api.negotiation import acceptable
+from core.api.negotiation import produced_media_types
 
 if TYPE_CHECKING:
     from django.test import RequestFactory
@@ -37,21 +37,21 @@ DELETE: dict[str, Any] = {
 
 
 def test_an_operation_produces_what_its_success_declares() -> None:
-    assert _produces(DOWNLOAD, "GET") == ["application/pdf"]
+    assert produced_media_types(DOWNLOAD, "GET") == ["application/pdf"]
     # HEAD runs the GET operation.
-    assert _produces(DOWNLOAD, "HEAD") == ["application/pdf"]
-    assert _produces(DELETE, "DELETE") == []
+    assert produced_media_types(DOWNLOAD, "HEAD") == ["application/pdf"]
+    assert produced_media_types(DELETE, "DELETE") == []
 
 
 def test_a_media_type_is_compared_without_its_parameters() -> None:
     operations: dict[str, Any] = {
         "GET": {"responses": {"200": {"content": {f"{JSON}; v=1": {}}}}}
     }
-    assert _produces(operations, "GET") == [JSON]
+    assert produced_media_types(operations, "GET") == [JSON]
 
 
 def test_an_operation_without_content_has_nothing_to_negotiate(
     rf: RequestFactory,
 ) -> None:
     request = rf.delete("/", headers={"Accept": "text/html"})
-    assert _acceptable(request, _produces(DELETE, "DELETE")) is True
+    assert acceptable(request, produced_media_types(DELETE, "DELETE")) is True

@@ -29,9 +29,7 @@ if TYPE_CHECKING:
 django_stubs_ext.monkeypatch()
 
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
-# Every environment variable a settings module reads is a typed field of its
-# class in config/settings/env.py: BaseEnv here, and LocalEnv, TestEnv and
-# ProductionEnv in local.py, test.py and production.py.
+# Typed env classes: config/settings/env.py (docs/settings.md#environment-variables).
 _env = read_env(BaseEnv)
 
 DEBUG = _env.DJANGO_DEBUG
@@ -61,13 +59,22 @@ else:
         "PORT": _env.POSTGRES_PORT,
     }
 DATABASES: dict[str, DBConfig] = {"default": default_database}
-# Give up on an unreachable server instead of hanging the request (and /health/).
-DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = (
-    _env.POSTGRES_CONNECT_TIMEOUT
-)
+# Give up on an unreachable server instead of hanging the request (and /health/):
+# connect_timeout bounds a new connection; tcp_user_timeout (milliseconds) ends a
+# kept one whose server stops acknowledging what is sent, which TCP alone would
+# retry for about 15 minutes. A slow query is not affected: the server's kernel
+# still acknowledges. See docs/ARCHITECTURE.md#deployment.
+_database_options = DATABASES["default"].setdefault("OPTIONS", {})
+_database_options["connect_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT
+_database_options["tcp_user_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT * 1000
 
 
-def build_postgres_options(*, statement_timeout_ms: int, lock_timeout_ms: int) -> str:
+def build_postgres_options(
+    *,
+    statement_timeout_ms: int,
+    lock_timeout_ms: int,
+    idle_in_transaction_timeout_ms: int,
+) -> str:
     """
     Return the libpq `options` string for server-side timeouts (0 = no limit).
 
@@ -78,6 +85,10 @@ def build_postgres_options(*, statement_timeout_ms: int, lock_timeout_ms: int) -
         parts.append(f"-c statement_timeout={statement_timeout_ms}")
     if lock_timeout_ms > 0:
         parts.append(f"-c lock_timeout={lock_timeout_ms}")
+    if idle_in_transaction_timeout_ms > 0:
+        parts.append(
+            f"-c idle_in_transaction_session_timeout={idle_in_transaction_timeout_ms}"
+        )
     return " ".join(parts)
 
 
@@ -173,8 +184,17 @@ CACHES = {
     ),
 }
 # cached_db, never "cache" alone: a Valkey restart must sign nobody out.
-# See docs/ARCHITECTURE.md#caching.
-SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+# core.session_store deletes the cached copy before the row, so a delete that
+# fails during an outage changes nothing. See docs/ARCHITECTURE.md#caching.
+SESSION_ENGINE = "core.session_store"
+# A signed-in session ends after SESSION_COOKIE_AGE without a request (the idle
+# timeout) or SESSION_ABSOLUTE_AGE after its login, whichever comes first
+# (core/sessions.py). See docs/security.md#session-lifetime.
+SESSION_COOKIE_AGE = int(timedelta(days=7).total_seconds())
+SESSION_ABSOLUTE_AGE = int(timedelta(days=14).total_seconds())
+# The live sessions an account keeps; an allauth login past it ends the oldest
+# (apps/users/session_limit.py). See docs/security.md#session-list.
+USER_SESSION_LIMIT = 10
 
 
 # Background tasks. The broker is database VALKEY_BROKER_DB of the same Valkey.
@@ -238,7 +258,7 @@ CELERY_TASK_PUBLISH_RETRY_POLICY = {
 # The worker keeps Django's LOGGING (one JSON object per line in production)
 # instead of replacing the root handler with Celery's plain-text one.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
-# Both turn into the default in Celery 6; left unset, each logs a warning.
+# Set explicitly: left unset, Celery logs a deprecation warning for each.
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
 # No result backend: the outcome of a task lives in the model it updates.
@@ -292,12 +312,18 @@ DJANGO_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.admin",
+    # Renders OpClass in index expressions (apps.users.models.User.Meta.indexes).
+    "django.contrib.postgres",
 ]
 THIRD_PARTY_APPS = [
     "allauth",
     "allauth.account",
     "allauth.headless",
     "allauth.mfa",
+    # One row per signed-in session, by user: a user lists and ends their own
+    # sessions, and signing a user out reads only their rows.
+    # See docs/security.md#session-list.
+    "allauth.usersessions",
     "corsheaders",
     "ninja",
     "axes",
@@ -324,7 +350,7 @@ PASSWORD_HASHERS = [
     # moved from a project on Django's settings.
     "django.contrib.auth.hashers.PBKDF2PasswordHasher",
 ]
-# Argon2 cost. Defaults are Django 6.1's (time 2, 102400 KiB, parallelism 8). Each
+# Argon2 cost, at Django's defaults (time 2, 102400 KiB, parallelism 8). Each
 # concurrent hash allocates ARGON2_MEMORY_COST_KIB; on a 1-2 GB server consider the
 # OWASP minimum (19456 KiB, time 2, parallelism 1). See docs/deploy.md#capacity.
 ARGON2_TIME_COST = _env.DJANGO_ARGON2_TIME_COST
@@ -342,6 +368,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"{_DJANGO_VALIDATORS}.CommonPasswordValidator"},
     {"NAME": f"{_DJANGO_VALIDATORS}.NumericPasswordValidator"},
     {"NAME": "core.password_validation.MaximumLengthValidator"},
+    # PASSWORD_CONTEXT_WORDS, below.
+    {"NAME": "core.password_validation.ContextWordsValidator"},
 ]
 
 MIDDLEWARE = [
@@ -350,30 +378,45 @@ MIDDLEWARE = [
     "core.middleware.HealthCheckMiddleware",
     # Right after the probe, so every logged request has an id.
     "core.middleware.RequestIdMiddleware",
+    # Sees the final status of every request, so each 403 becomes a security event.
+    "core.access_denied.AccessDeniedMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
-    # Outside CorsMiddleware and ApiDebugErrorMiddleware, so the responses they
-    # build under /api/ (a CORS preflight, a DEBUG error as JSON) get it too.
+    # Outside CorsMiddleware and ApiJsonErrorMiddleware, so the responses they
+    # build under /api/ (a CORS preflight, an error made JSON) get it too.
     "core.middleware.ApiNoStoreMiddleware",
-    # After the response exists: rewrite HTML technical errors on the API when DEBUG.
-    "core.middleware.ApiDebugErrorMiddleware",
+    # After the response exists: a non-JSON error on the API (a DEBUG page, allauth's
+    # bodiless 400) becomes the JSON error body.
+    "core.middleware.ApiJsonErrorMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Ends a staff cookie session at the session limits, before it signs anyone in.
+    "core.sessions.SessionLifetimeMiddleware",
     # CommonMiddleware without trailing-slash redirects under /api/ (they are 404s).
     "core.middleware.ApiCommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Records a signed-in cookie session (the admin's) once per session key.
+    "core.sessions.SessionRecordMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     # Inside every header middleware (CSP, no-store, CORS, X-Frame-Options), so its
     # 405, 406 and OPTIONS responses get the same headers as Ninja's.
     "core.api.negotiation.ApiContractMiddleware",
+    # The same 405 and OPTIONS for allauth's routes, before allauth reads the body
+    # (core/headless_methods.py).
+    "core.headless_methods.AllauthMethodMiddleware",
     # Last: turns an admin lockout into a 429 response.
     "axes.middleware.AxesMiddleware",
 ]
 
+# WhiteNoise sends Access-Control-Allow-Origin: * on every static file unless told
+# not to. Only the admin and Swagger load these files, from this origin, so no
+# other site has a reason to read them: CORS_ALLOWED_ORIGINS is the one list of
+# origins that may read this host (docs/security.md#content-security-policy).
+WHITENOISE_ALLOW_ALL_ORIGINS = False
 STATIC_ROOT = str(BASE_DIR / "staticfiles")
 STATIC_URL = "/static/"
 
@@ -407,10 +450,12 @@ TEMPLATES = [
         "DIRS": [str(BASE_DIR / "templates")],
         "APP_DIRS": True,
         "OPTIONS": {
-            # Only what Django admin needs (admin.W411, E402, E404): this is a JSON API,
+            # Only what Django admin needs (admin.W411, E402, E404, and csp for the
+            # nonce of SECURE_CSP's style-src, security.W027): this is a JSON API,
             # and Swagger builds its own context.
             "context_processors": [
                 "django.template.context_processors.request",
+                "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -491,13 +536,23 @@ EMAIL_SUBJECT_PREFIX = _env.DJANGO_EMAIL_SUBJECT_PREFIX
 ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 # Signature of the account emails (templates/account/email/base_message.txt).
 EMAIL_SIGNATURE_NAME = _env.DJANGO_EMAIL_SIGNATURE_NAME
+# Words no password may contain: the names of this service, which an attacker
+# tries first. Add the product's other names, the company's and the domain's.
+# See docs/security.md#passwords.
+PASSWORD_CONTEXT_WORDS: tuple[str, ...] = (EMAIL_SIGNATURE_NAME,)
 
-ACCOUNT_ALLOW_REGISTRATION = _env.DJANGO_ACCOUNT_ALLOW_REGISTRATION
+# Whether anyone may sign up (AccountAdapter.is_open_for_signup). A project
+# setting, so it stays out of allauth's ACCOUNT_ namespace.
+SIGNUP_OPEN = _env.DJANGO_SIGNUP_OPEN
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+# Verifying the signup code signs the account in, so it is an out-of-band
+# authentication code: 10 minutes at most (allauth's default is 15). See
+# docs/email.md#how-it-works.
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_TIMEOUT = 10 * 60
 ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
 # Two resends per pending flow, then 409. See docs/email.md#how-it-works.
 ACCOUNT_EMAIL_VERIFICATION_SUPPORTS_RESEND = True
@@ -516,11 +571,16 @@ ACCOUNT_RATE_LIMITS = {
     "reset_password": "20/m/ip,5/m/key,20/h/key",
     "confirm_email": "1/10s/key,10/h/key",
 }
+# Tell the account's address when its password or email addresses change, so a
+# takeover with a stolen session and password does not go unseen; an added
+# address is notified by apps/users/notifications.py. Templates in
+# templates/account/email/. See docs/auth/threat-model.md#email-change.
+ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_ADAPTER = "apps.users.adapters.AccountAdapter"
 # User payloads carry the public UUID as "id", not the integer pk.
 HEADLESS_ADAPTER = "apps.users.adapters.HeadlessAdapter"
 # allauth.mfa stays installed but offers no authenticator type, so its TOTP and
-# recovery-code routes are not mounted; turn it on with docs/auth/mfa.md.
+# recovery-code routes are not mounted; turn it on with docs/auth/README.md#mfa.
 MFA_SUPPORTED_TYPES: list[str] = []
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
 
@@ -531,7 +591,7 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
     # frontend pages allauth links to from the "account already exists" and
     # "unknown account" emails. Re-add account_confirm_email and
     # account_reset_password_from_key if those flows switch back to links, and
-    # socialaccount_login_error with an OAuth provider (docs/auth/oauth.md).
+    # socialaccount_login_error with an OAuth provider (docs/auth/README.md#oauth).
     return {
         "account_reset_password": f"{base_url}/account/password/reset",
         "account_signup": f"{base_url}/account/signup",
@@ -539,6 +599,9 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
 
 
 HEADLESS_ONLY = True
+# allauth's session tokens, ended at the session limits (core/sessions.py).
+SESSION_LIFETIME_STRATEGY = "core.sessions.LifetimeSessionTokenStrategy"
+HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
 HEADLESS_CLIENTS = ("app",)
 FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
@@ -549,11 +612,10 @@ HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 # ALLAUTH_TRUSTED_PROXY_COUNT and NINJA_NUM_PROXIES from DJANGO_TRUSTED_PROXY_COUNT.
 TRUSTED_PROXY_COUNT = 0
 
-# The API's title, description, version and servers: core/api/api.py passes
-# them to NinjaAPI. Ninja reads the other NINJA_* settings itself (ninja/conf.py
-# in 1.8.0): the paginator of a @paginate without a class, the proxy count of
-# its own get_ident (the template's throttles use core.net), and the throttle
-# rates.
+# The API's title, description, version and servers: core/api/api.py passes them to
+# NinjaAPI. Ninja reads the other NINJA_* settings itself (ninja/conf.py): the paginator
+# of a @paginate without a class, the proxy count of its own get_ident (the template's
+# throttles use core.net), and the throttle rates.
 NINJA_TITLE = "Project API"
 NINJA_DESCRIPTION = (
     "The Project JSON API. Account endpoints under /_allauth/ belong to "
@@ -561,6 +623,10 @@ NINJA_DESCRIPTION = (
 )
 NINJA_VERSION = "1.0.0"
 NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
+# Where Ninja serves its Swagger UI page (staff only), under /api/v1/; None
+# serves no page. production.py turns it off: the page loads a third-party bundle
+# that Ninja pins (docs/DECISIONS.md#api-contract). The schema at /api/v1/schema/ stays.
+API_DOCS_URL: str | None = "/docs/"
 # Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
 # most 100. core.api.pagination.MAX_PAGE caps the page number.
 NINJA_PAGINATION_CLASS = "core.api.pagination.PageNumberPagination"
@@ -583,21 +649,24 @@ CORS_ALLOW_HEADERS = (
     "x-email-verification-key",
     "x-password-reset-key",
 )
-# Response headers of the contract that a browser client must read: Location on
-# a 201 and Retry-After on a 429. Cross-origin, a browser shows JavaScript only
-# the CORS-safelisted response headers and the ones listed here (Fetch standard).
+# Response headers a browser client must read: Location on a 201, Retry-After on
+# a 429, and X-Request-ID on every response, so a support report can quote the id
+# the logs carry. Cross-origin, a browser shows JavaScript only the
+# CORS-safelisted response headers and the ones listed here (Fetch standard).
 CORS_EXPOSE_HEADERS = (
     "Location",
     "Retry-After",
+    "X-Request-ID",
 )
 
-# For the admin and Swagger UI, which run with staff sessions; styles allow
-# 'unsafe-inline' for the admin's style attributes, scripts never do.
+# For the admin and Swagger UI, which run with staff sessions. Neither allows
+# inline code: the admin's templates put the request's nonce on their <link> and
+# <style> tags (Django 6.1), and a style attribute is refused.
 # See docs/security.md#content-security-policy.
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF],
-    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "style-src": [CSP.SELF, CSP.NONCE],
     "img-src": [CSP.SELF, "data:"],
     "object-src": [CSP.NONE],
     "base-uri": [CSP.NONE],

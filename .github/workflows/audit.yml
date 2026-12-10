@@ -1,18 +1,16 @@
 name: Audit
 
-# Separate from CI so the weekly schedule audits dependencies without
+# Separate from CI so a dependency audit can be started by hand without
 # re-running lint, tests and the Docker build.
 on:
   pull_request:
   push:
     branches: ["main"]
-  schedule:
-    - cron: "0 13 * * 1"
   workflow_dispatch:
 
 concurrency:
   # github.head_ref is only the source branch name; the pull request number, or
-  # github.ref on a push or schedule, is unique.
+  # github.ref on a push, is unique.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -29,14 +27,29 @@ jobs:
           persist-credentials: false
 
       # Only uv is needed here: the export reads uv.lock without installing anything.
-      - uses: ./.github/actions/setup-python-env
+      - uses: $/.github/actions/setup-python-env
         with:
           install-dependencies: "false"
 
-      # Hashes let pip-audit skip pip resolution (--disable-pip) and audit
-      # exactly the locked versions, optional extras (s3) included.
-      - name: Export locked dependencies
-        run: uv export --locked --no-emit-project --all-extras --format requirements.txt -o /tmp/requirements.txt
+      # What production installs from uv.lock (optional extras included) as a
+      # CycloneDX SBOM, kept with the run. See docs/supply-chain.md#sboms.
+      - name: Write the dependency SBOM
+        run: uv export --locked --no-dev --all-extras --format cyclonedx1.5 -o "$RUNNER_TEMP/python-deps.cdx.json"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-python-deps
+          path: ${{ runner.temp }}/python-deps.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+      # Hashes let pip-audit skip pip resolution (--disable-pip) and audit
+      # exactly the locked versions: optional extras (s3) and every group,
+      # pip-audit's own included.
+      - name: Export locked dependencies
+        run: uv export --locked --no-emit-project --all-extras --all-groups --format requirements.txt -o /tmp/requirements.txt
+
+      # pip-audit comes from the audit group of uv.lock, in a throwaway
+      # environment (--isolated) without the project.
       - name: Audit dependencies for known vulnerabilities
-        run: uvx pip-audit==2.10.1 --strict --disable-pip --progress-spinner off -r /tmp/requirements.txt
+        run: uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip --progress-spinner off -r /tmp/requirements.txt

@@ -7,9 +7,9 @@ from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.guards import assert_production_hosts
 from config.settings.guards import assert_production_hsts
-from core.tests.guard_values import _smtp
 from core.tests.guard_values import email_guard
 from core.tests.guard_values import secrets_guard
+from core.tests.guard_values import smtp_mailers
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 
@@ -20,8 +20,9 @@ def test_an_admin_url_under_an_app_route_is_rejected(admin_url: str) -> None:
         secrets_guard(admin_url=admin_url)
 
 
-@pytest.mark.parametrize("admin_url", ["staff-7f3k/"])
-def test_an_admin_url_beside_the_app_routes_is_accepted(admin_url: str) -> None:
+def test_an_admin_url_beside_the_app_routes_is_accepted() -> None:
+    admin_url = "staff-7f3k/"
+
     secrets_guard(admin_url=admin_url)
 
 
@@ -35,8 +36,14 @@ def test_example_and_empty_and_star_hosts_are_rejected() -> None:
         ["*.tests.invalid"],
     ):
         with pytest.raises(ImproperlyConfigured, match="DJANGO_ALLOWED_HOSTS"):
-            assert_production_hosts(allowed_hosts=hosts)
-    assert_production_hosts(allowed_hosts=[".tests.invalid"])
+            assert_production_hosts(
+                allowed_hosts=hosts, csrf_trusted_origins=[], cors_allowed_origins=[]
+            )
+    assert_production_hosts(
+        allowed_hosts=[".tests.invalid"],
+        csrf_trusted_origins=[],
+        cors_allowed_origins=[],
+    )
 
 
 def test_empty_from_and_example_org_and_http_frontend_are_rejected() -> None:
@@ -47,16 +54,19 @@ def test_empty_from_and_example_org_and_http_frontend_are_rejected() -> None:
     with pytest.raises(ImproperlyConfigured, match="FRONTEND_URL"):
         email_guard(frontend_url="http://app.tests.invalid")
     with pytest.raises(ImproperlyConfigured, match="DJANGO_MAILER_HOST"):
-        email_guard(mailers=_smtp(host="smtp.example.org"))
+        email_guard(mailers=smtp_mailers(host="smtp.example.org"))
 
 
 def test_cors_origins_with_slash_http_example_or_localhost_are_rejected() -> None:
     hosts = ["api.tests.invalid"]
     assert_production_hosts(
         allowed_hosts=hosts,
+        csrf_trusted_origins=[],
         cors_allowed_origins=["https://app.tests.invalid"],
     )
-    assert_production_hosts(allowed_hosts=hosts, cors_allowed_origins=[])
+    assert_production_hosts(
+        allowed_hosts=hosts, csrf_trusted_origins=[], cors_allowed_origins=[]
+    )
     for origin in (
         "https://app.tests.invalid/",
         "http://app.tests.invalid",
@@ -64,7 +74,11 @@ def test_cors_origins_with_slash_http_example_or_localhost_are_rejected() -> Non
         "http://localhost:3000",
     ):
         with pytest.raises(ImproperlyConfigured, match="CORS_ALLOWED_ORIGINS"):
-            assert_production_hosts(allowed_hosts=hosts, cors_allowed_origins=[origin])
+            assert_production_hosts(
+                allowed_hosts=hosts,
+                csrf_trusted_origins=[],
+                cors_allowed_origins=[origin],
+            )
 
 
 def test_hsts_preload_or_zero_max_age_is_rejected() -> None:

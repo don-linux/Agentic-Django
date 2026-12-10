@@ -1,14 +1,15 @@
 # Encrypting sensitive fields
 
-Opt-in, for a project that stores national IDs, tax IDs, TOTP secrets, or third-party API tokens. The template ships no encryption code, setting, or dependency. Encrypted columns cannot be filtered, ordered, or indexed by value: look them up by a separate search hash.
+For national IDs, tax IDs, TOTP secrets or third-party tokens. AES-256-GCM ([post-quantum.md](post-quantum.md)); encrypted columns are looked up by a separate search hash, never filtered by value.
 
 ## Option A: a small helper (recommended)
 
-Add `cryptography` as a direct dependency, pinned to the version already in `uv.lock` (`uv add --no-sync "cryptography==50.0.2"` on the host), and two settings read from the environment. List both in the tables of `docs/environment/` and, commented out, in `.env.example` and `docker/prod/.env.example`: `scripts/checks/env_reference.py` fails while a variable the code reads is undocumented.
+Add `cryptography` as a direct dependency (`uv add --no-sync cryptography`) and two settings read from the environment. List both, commented, in `.env.example` and `docker/prod/.env.example` (`scripts/checks/env_reference.py` checks it).
 
 ```python
 # config/settings/env.py, in BaseEnv
-# Comma separated Fernet keys: the first one encrypts, all of them decrypt.
+# Comma separated AES-256 keys, each 32 random bytes in URL-safe base64: the first
+# one encrypts, all of them decrypt.
 DJANGO_FIELD_ENCRYPTION_KEYS: CommaSecrets = []
 # HMAC key for search hashes (lookups and unique constraints on encrypted values).
 DJANGO_SEARCH_HASH_KEY: SecretStr = SecretStr("")
@@ -24,36 +25,73 @@ SEARCH_HASH_KEY = _env.DJANGO_SEARCH_HASH_KEY.get_secret_value()
 # core/crypto.py
 from __future__ import annotations
 
+import base64
+import binascii
+import contextlib
 import hashlib
 import hmac
+import os
 from functools import cache
 from typing import TYPE_CHECKING
 
-from cryptography.fernet import Fernet
-from cryptography.fernet import MultiFernet
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+VERSION = b"\x01"
+KEY_BYTES = 32  # AES-256
+NONCE_BYTES = 12  # the 96-bit nonce GCM is specified for
+
+
+class InvalidCiphertextError(ValueError):
+    """The value is not ours, is truncated, or no configured key decrypts it."""
+
 
 @cache
-def _fernet() -> MultiFernet:
+def _keys() -> tuple[AESGCM, ...]:
     # Raises only when the helper is used, so projects without encrypted fields
-    # need no keys. Tests that override the keys call _fernet.cache_clear().
+    # need no keys. Tests that override the keys call _keys.cache_clear().
     if not settings.FIELD_ENCRYPTION_KEYS:
         msg = "DJANGO_FIELD_ENCRYPTION_KEYS is empty (docs/security.md)."
         raise ImproperlyConfigured(msg)
-    return MultiFernet([Fernet(key) for key in settings.FIELD_ENCRYPTION_KEYS])
+    keys: list[AESGCM] = []
+    for encoded in settings.FIELD_ENCRYPTION_KEYS:
+        try:
+            raw = base64.urlsafe_b64decode(encoded)
+        except binascii.Error:
+            raw = b""
+        if len(raw) != KEY_BYTES:
+            msg = "DJANGO_FIELD_ENCRYPTION_KEYS holds a key that is not 32 bytes."
+            raise ImproperlyConfigured(msg)
+        keys.append(AESGCM(raw))
+    return tuple(keys)
 
 
 def encrypt_str(value: str) -> str:
-    return _fernet().encrypt(value.encode()).decode()
+    # A fresh random nonce per value. NIST SP 800-38D 8.3 caps random nonces at
+    # 2**32 encryptions per key: rotate the key long before that.
+    nonce = os.urandom(NONCE_BYTES)
+    sealed = _keys()[0].encrypt(nonce, value.encode(), None)
+    return base64.urlsafe_b64encode(VERSION + nonce + sealed).decode()
 
 
 def decrypt_str(token: str) -> str:
-    return _fernet().decrypt(token.encode()).decode()
+    try:
+        data = base64.urlsafe_b64decode(token)
+    except binascii.Error as error:
+        raise InvalidCiphertextError from error
+    header = 1 + NONCE_BYTES
+    if data[:1] != VERSION or len(data) <= header:
+        raise InvalidCiphertextError
+    nonce, sealed = data[1:header], data[header:]
+    for key in _keys():
+        with contextlib.suppress(InvalidTag):
+            return key.decrypt(nonce, sealed, None).decode()
+    raise InvalidCiphertextError
 
 
 def search_hash(value: str, *, normalize: Callable[[str], str] = str.strip) -> str:
@@ -86,7 +124,7 @@ if TYPE_CHECKING:
 
 
 class EncryptedTextField(models.TextField[str | Combinable, str]):
-    """Stores Fernet ciphertext and reads back plaintext. Never filter on it."""
+    """Stores AES-256-GCM ciphertext and reads back plaintext. Never filter on it."""
 
     @override
     def get_prep_value(self, value: object) -> object:
@@ -98,8 +136,8 @@ class EncryptedTextField(models.TextField[str | Combinable, str]):
     def from_db_value(
         self,
         value: str | None,
-        expression: Expression,
-        connection: BaseDatabaseWrapper,
+        _expression: Expression,
+        _connection: BaseDatabaseWrapper,
     ) -> str | None:
         if not value:
             return value
@@ -166,19 +204,21 @@ def customer_get_by_tax_id(*, tax_id: str) -> Customer:
     )
 ```
 
-Generate the keys once per environment. They differ from each other and from `SECRET_KEY`:
+Generate the keys once per environment, different from each other and from `SECRET_KEY` (32 bytes; `_keys()` refuses anything else):
 
 ```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"  # DJANGO_FIELD_ENCRYPTION_KEYS
+python -c "import base64; from cryptography.hazmat.primitives.ciphers.aead import AESGCM; print(base64.urlsafe_b64encode(AESGCM.generate_key(bit_length=256)).decode())"  # DJANGO_FIELD_ENCRYPTION_KEYS
 python -c "import secrets; print(secrets.token_urlsafe(64))"  # DJANGO_SEARCH_HASH_KEY
 ```
 
 **Backups:** store the keys apart from the database dumps. A dump without its keys cannot be read, and a dump stored next to its keys makes the encryption pointless.
 
+**Nonces:** random 96-bit nonces allow about 2^32 encryptions per key ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)); every save counts. Rotate well before that.
+
 **Rotation:**
 
-1. Prepend the new key to `DJANGO_FIELD_ENCRYPTION_KEYS` and deploy: new writes use it, and old values still decrypt.
-2. Re-encrypt in batches with a management command. Loading a row decrypts it with whichever key matches, and saving encrypts it with the first key, which is what `MultiFernet.rotate()` does token by token. `bulk_update()` leaves `updated_at` alone, which suits a re-encryption.
+1. Prepend the new key to `DJANGO_FIELD_ENCRYPTION_KEYS` and deploy: new writes use it, and old values still decrypt (`decrypt_str` tries each key; a wrong key fails GCM's tag check, it never returns garbage).
+2. Re-encrypt in batches with a management command. Loading a row decrypts it with whichever key matches, and saving encrypts it with the first key, which re-encrypts every value under the new key. `bulk_update()` leaves `updated_at` alone, which suits a re-encryption.
 
    ```python
    # apps/customers/management/commands/reencrypt_customers.py
@@ -218,13 +258,8 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"  # DJANGO_SEARCH_HA
 
 The search-hash key cannot rotate without recomputing every `*_hash` column from the plaintext. Pick it once and keep it.
 
-**Testing tips:** round-trip a value through save and reload; prepend a new key and check that a value encrypted with the old key still reads; check that the normalized hash is stable (`" ab12 "` and `"AB12"` give the same hash); call `_fernet.cache_clear()` when a test overrides the keys. The model, services and selectors share `normalize_tax_id` from the model module, the lowest layer of the app.
+**Testing tips:** round-trip a value through save and reload; prepend a new key and check that a value encrypted with the old key still reads; check that the normalized hash is stable (`" ab12 "` and `"AB12"` give the same hash); check that a tampered value, a value cut short and a key that is not 32 bytes are refused; call `_keys.cache_clear()` when a test overrides the keys. The model, services and selectors share `normalize_tax_id` from the model module, the lowest layer of the app.
 
 ## Option B: django-fernet-encrypted-fields
 
-This package **does not read a `FIELD_ENCRYPTION_KEY` setting**. It derives its keys with PBKDF2 from `SECRET_KEY` (plus `SECRET_KEY_FALLBACKS`) and `SALT_KEY`, which can be a list so salts rotate like keys. Consequences:
-
-- Rotating or losing `SECRET_KEY` without keeping the old value in `SECRET_KEY_FALLBACKS` makes every encrypted value unreadable. The rotation steps in [Rotating SECRET_KEY](../security.md#rotating-secret_key) must keep the old key as long as rows encrypted with it exist.
-- `SECRET_KEY` and `SALT_KEY` must both be backed up, apart from the database.
-
-Option A keeps dedicated keys, so `SECRET_KEY` rotation never touches encrypted data.
+Fernet is AES-128 and this package derives its keys from `SECRET_KEY`, so losing or rotating `SECRET_KEY` without a fallback makes every value unreadable. Prefer option A.

@@ -1,0 +1,12 @@
+info:
+  name: 02 Resend code
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/_allauth/app/v1/auth/email/verify/resend"
+  auth: inherit
+
+settings:
+  encodeUrl: true

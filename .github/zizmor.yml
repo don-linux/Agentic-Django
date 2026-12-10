@@ -1,0 +1,7 @@
+# zizmor (pre-commit) audits every workflow and composite action. Pin every
+# action to a full commit SHA, not only third-party ones (https://docs.zizmor.sh/audits/#unpinned-uses).
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "*": hash-pin

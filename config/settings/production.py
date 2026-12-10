@@ -8,6 +8,9 @@ from django.core.exceptions import ImproperlyConfigured
 from .base import *  # noqa: F403
 from .base import ADMINS
 from .base import APP_RELEASE
+from .base import ARGON2_MEMORY_COST_KIB
+from .base import ARGON2_PARALLELISM
+from .base import ARGON2_TIME_COST
 from .base import CELERY_BROKER_URL
 from .base import CORS_ALLOWED_ORIGINS
 from .base import DATABASES
@@ -22,7 +25,9 @@ from .base import build_postgres_options
 from .env import ProductionEnv
 from .env import read_env
 from .env import required
+from .guards import assert_production_argon2
 from .guards import assert_production_celery
+from .guards import assert_production_database_tls
 from .guards import assert_production_email
 from .guards import assert_production_hosts
 from .guards import assert_production_hsts
@@ -48,11 +53,19 @@ ALLOWED_HOSTS = _env.DJANGO_ALLOWED_HOSTS
 DATABASES["default"]["CONN_MAX_AGE"] = _env.CONN_MAX_AGE
 # Persistent connections go stale when Postgres restarts; check before reusing one.
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = _env.CONN_HEALTH_CHECKS
-# A runaway query or a stuck lock must not hold a gunicorn thread forever.
-# start.sh migrates with no statement timeout and a lock timeout instead.
+# A pooler in transaction mode may give the next transaction another server
+# connection, where a server-side cursor of .iterator() does not exist.
+# See docs/deploy.md#pgbouncer.
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = (
+    _env.POSTGRES_DISABLE_SERVER_SIDE_CURSORS
+)
+# A runaway query, a stuck lock or a transaction left open must not hold a
+# gunicorn thread or a server connection forever. start.sh migrates with no
+# statement timeout and a lock timeout instead.
 _postgres_options = build_postgres_options(
     statement_timeout_ms=_env.POSTGRES_STATEMENT_TIMEOUT_MS,
     lock_timeout_ms=_env.POSTGRES_LOCK_TIMEOUT_MS,
+    idle_in_transaction_timeout_ms=_env.POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
 )
 if _postgres_options:
     DATABASES["default"].setdefault("OPTIONS", {})["options"] = _postgres_options
@@ -73,9 +86,9 @@ FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 SECURE_SSL_REDIRECT = _env.DJANGO_SECURE_SSL_REDIRECT
 SESSION_COOKIE_SECURE = True
-SESSION_COOKIE_NAME = "__Secure-sessionid"
+SESSION_COOKIE_NAME = "__Host-sessionid"
 CSRF_COOKIE_SECURE = True
-CSRF_COOKIE_NAME = "__Secure-csrftoken"
+CSRF_COOKIE_NAME = "__Host-csrftoken"
 CSRF_TRUSTED_ORIGINS = _env.DJANGO_CSRF_TRUSTED_ORIGINS
 # Browsers cache it: keep 60 until HTTPS works everywhere. See docs/security.md#hsts.
 SECURE_HSTS_SECONDS = _env.DJANGO_SECURE_HSTS_SECONDS
@@ -207,11 +220,16 @@ LOGGING = {
     },
 }
 
-# Tools that generate code samples can use SERVERS to point to the correct domain
+# No Swagger UI page in production (it loads a third-party bundle); clients read
+# docs/openapi.json and staff keep /api/v1/schema/.
+# See docs/DECISIONS.md#api-contract.
+API_DOCS_URL = None
+
+# Tools that generate code samples can use SERVERS to point to the correct domain.
+# No host is '*': assert_production_hosts below refuses it.
 NINJA_SERVERS = [
     {"url": f"https://{host.lstrip('.')}", "description": "Production server"}
     for host in ALLOWED_HOSTS
-    if host != "*"
 ]
 
 # Optional: an empty SENTRY_DSN (read above, before LOGGING) disables it.
@@ -238,6 +256,10 @@ assert_production_secrets(
     admin_url=ADMIN_URL,
     db_password=_db_password,
 )
+assert_production_database_tls(
+    host=DATABASES["default"].get("HOST", ""),
+    sslmode=DATABASES["default"].get("OPTIONS", {}).get("sslmode"),
+)
 assert_production_hosts(
     allowed_hosts=ALLOWED_HOSTS,
     csrf_trusted_origins=CSRF_TRUSTED_ORIGINS,
@@ -259,6 +281,11 @@ assert_production_celery(
     # ended up with, so a later mistake cannot switch it on unnoticed.
     always_eager=bool(globals().get("CELERY_TASK_ALWAYS_EAGER", False)),
     broker_url=CELERY_BROKER_URL,
+)
+assert_production_argon2(
+    time_cost=ARGON2_TIME_COST,
+    memory_cost_kib=ARGON2_MEMORY_COST_KIB,
+    parallelism=ARGON2_PARALLELISM,
 )
 assert_production_hsts(
     seconds=SECURE_HSTS_SECONDS,

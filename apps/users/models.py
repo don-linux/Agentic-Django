@@ -5,14 +5,17 @@ from typing import override
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import PermissionsMixin
+from django.contrib.postgres.indexes import OpClass
 from django.db.models import BooleanField
 from django.db.models import CharField
 from django.db.models import DateTimeField
 from django.db.models import EmailField
+from django.db.models import Index
 from django.db.models import ProtectedError
 from django.db.models import UniqueConstraint
 from django.db.models import UUIDField
 from django.db.models.functions import Lower
+from django.db.models.functions import Upper
 from django.utils import timezone
 
 from .managers import USER_DELETE_BLOCKED
@@ -36,7 +39,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     Email-login user. Signup goes through allauth headless.
 
     Built on AbstractBaseUser and PermissionsMixin, as Django's guide builds a user
-    model without `username`, not on AbstractUser (docs/decisions/0010).
+    model without `username`, not on AbstractUser (docs/DECISIONS.md#accounts-and-data).
     """
 
     # The status fields of Django's AbstractUser, with its exact options, in the
@@ -66,9 +69,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         "Name", blank=True, max_length=255
     )
     email: EmailField[str | Combinable, str] = EmailField("email address", unique=True)
-    # The API identifier (docs/decisions/0003); the integer pk stays internal.
-    # Declared here rather than inherited from a base model, which would add a
-    # third Meta parent for one field (docs/decisions/0010).
+    # The API identifier (docs/DECISIONS.md#accounts-and-data); the integer pk stays
+    # internal. Declared here rather than inherited from a base model, which would add a
+    # third Meta parent for one field (docs/DECISIONS.md#accounts-and-data).
     public_id: UUIDField[str | uuid.UUID, uuid.UUID] = UUIDField(
         default=uuid.uuid7, unique=True, editable=False
     )
@@ -82,7 +85,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     EMAIL_FIELD = "email"
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS: ClassVar[list[str]] = []
 
     objects: ClassVar[UserManager] = UserManager()
 
@@ -91,8 +94,21 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta(AbstractBaseUser.Meta, PermissionsMixin.Meta):
         verbose_name = "user"
         verbose_name_plural = "users"
-        constraints = [
+        constraints: ClassVar = [
             UniqueConstraint(Lower("email"), name="users_user_email_ci_uniq"),
+        ]
+        # The admin's prefix search (search_fields "^email", "^name") is an
+        # istartswith: UPPER(column) LIKE 'TERM%', which only an index on
+        # UPPER(column) with text_pattern_ops can serve (docs/ARCHITECTURE.md#indexes).
+        indexes: ClassVar = [
+            Index(
+                OpClass(Upper("email"), name="text_pattern_ops"),
+                name="users_user_email_upper_idx",
+            ),
+            Index(
+                OpClass(Upper("name"), name="text_pattern_ops"),
+                name="users_user_name_upper_idx",
+            ),
         ]
 
     @override

@@ -44,17 +44,6 @@ ENV/
 .mypy_cache/
 .import_linter_cache/
 
-# lychee request cache (only written when --cache is passed)
-.lycheecache
-
-# Local Graphify knowledge graph (docs/development.md#graphify). Never committed.
-graphify-out/
-# Graphify leftovers from a hook install or the vendor skill.
-.graphify/
-.graphify_*.json
-.graphify_python
-
-
 # Linux
 *~
 
@@ -68,10 +57,8 @@ graphify-out/
 # Appears when a removed file is still open over NFS.
 .nfs*
 
-
 # JetBrains
 .idea/
-
 
 # VisualStudioCode
 .vscode/*
@@ -83,9 +70,6 @@ graphify-out/
 
 # Dev container shell history.
 .devcontainer/bash_history
-
-
-
 
 # Windows
 Thumbs.db
@@ -99,7 +83,6 @@ Desktop.ini
 $RECYCLE.BIN/
 
 *.lnk
-
 
 # macOS
 *.DS_Store
@@ -121,7 +104,6 @@ $RECYCLE.BIN/
 Network Trash Folder
 Temporary Items
 .apdisk
-
 
 # SublimeText
 *.tmlanguage.cache
@@ -148,7 +130,6 @@ bh_unicode_properties.cache
 
 # Sublime-github package stores a github token in this file
 GitHub.sublime-settings
-
 
 # Vim swap files (.swa to .swp). The upstream s[a-v][a-z] patterns also hid
 # sources such as _logo.svg or _restore.sql.
@@ -191,6 +172,3 @@ credentials.json
 
 # Node packages from npm install (Bruno and markdownlint skip them too)
 node_modules/
-
-# The mutated copy mutmut runs the tests in (scripts/check.sh mutmut)
-mutants/

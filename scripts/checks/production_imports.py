@@ -12,15 +12,16 @@ import ast
 import re
 import sys
 from importlib.metadata import packages_distributions
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+from scripts.checks import BASE_DIR
 from scripts.checks import _toml
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from scripts.checks._toml import Table
 
-BASE_DIR = Path(__file__).resolve().parents[2]
 SOURCES = ("config", "apps", "core")
 SETTINGS_DIR = BASE_DIR / "config" / "settings"
 # uv.lock marks the package built from the repository root with one of these.

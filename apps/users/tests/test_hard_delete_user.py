@@ -11,9 +11,11 @@ from allauth.account.models import EmailAddress
 from django.contrib.admin.models import CHANGE
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.sessions.models import Session
 from django.core.management import CommandError
 from django.core.management import call_command
 from django.db.models import ProtectedError
+from django.db.models import RestrictedError
 from django.db.models.signals import pre_delete
 from django.test import Client
 
@@ -90,16 +92,10 @@ def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "args",
-    [
-        # No --confirm at all: its default matches no email.
-        ("--noinput",),
-    ],
-)
-def test_noinput_without_a_matching_email_deletes_nothing(
-    args: tuple[str, ...],
-) -> None:
+def test_noinput_without_a_matching_email_deletes_nothing() -> None:
+    # No --confirm at all: its default matches no email.
+    args = ("--noinput",)
+
     user = _user_with_history()
 
     # The preview deletes in a transaction that rolls back: the rows stay.
@@ -135,7 +131,15 @@ def test_rows_added_after_the_preview_stop_the_delete() -> None:
     }
 
 
-@pytest.mark.parametrize(("typed", "deleted"), [(EMAIL, True)])
+@pytest.mark.parametrize(
+    ("typed", "deleted"),
+    [
+        (EMAIL, True),
+        # As the address is stored: the case and the spaces do not count.
+        (f"  {EMAIL.title()} ", True),
+        ("someone@example.com", False),
+    ],
+)
 def test_interactive_confirmation(typed: str, *, deleted: bool) -> None:
     user = _user_with_history()
 
@@ -167,6 +171,8 @@ def test_the_user_is_signed_out_before_the_row_goes() -> None:
 
     me = Client().get("/api/v1/users/me/", HTTP_X_SESSION_TOKEN=token)
     assert me.status_code == HTTPStatus.UNAUTHORIZED
+    # Ended, not only orphaned: no session row outlives the user.
+    assert not Session.objects.exists()
 
 
 @pytest.fixture
@@ -179,7 +185,7 @@ def protected_email_addresses(
     error: type[Exception] = request.param
     protecting_field = "Invoice.customer"
 
-    def refuse(sender: object, **kwargs: object) -> None:
+    def refuse(**_kwargs: object) -> None:
         raise error(protecting_field, set())
 
     pre_delete.connect(refuse, sender=EmailAddress, dispatch_uid=__name__)
@@ -187,7 +193,9 @@ def protected_email_addresses(
     pre_delete.disconnect(sender=EmailAddress, dispatch_uid=__name__)
 
 
-@pytest.mark.parametrize("protected_email_addresses", [ProtectedError], indirect=True)
+@pytest.mark.parametrize(
+    "protected_email_addresses", [ProtectedError, RestrictedError], indirect=True
+)
 @pytest.mark.usefixtures("protected_email_addresses")
 def test_protected_rows_stop_the_delete() -> None:
     # PROTECT raises ProtectedError, RESTRICT raises RestrictedError (which

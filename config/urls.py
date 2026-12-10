@@ -6,17 +6,54 @@ from django.urls import include
 from django.urls import path
 from django.views.generic import RedirectView
 
-from apps.users.views import PhoneView
+from apps.users.views import EmailView
+from apps.users.views import PasswordChangeView
+from apps.users.views import PasswordResetView
+from apps.users.views import SessionsView
+from apps.users.views import SignupView
 from config.api import api
 
 urlpatterns = [
     path(settings.ADMIN_URL, admin.site.urls),
-    # Before allauth's include, which mounts the same path: no 500 on methods
-    # allauth leaves unhandled. See docs/auth/phone.md.
+    # Before allauth's include, which mounts the same path: no 500 for a reset
+    # requested for an unknown address (docs/api.md).
     *(
         path(
-            f"_allauth/{client}/v1/account/phone",
-            PhoneView.as_api_view(client=Client(client)),
+            f"_allauth/{client}/v1/auth/password/reset",
+            PasswordResetView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: no 500 for a primary address another account signs in with.
+    *(
+        path(
+            f"_allauth/{client}/v1/account/email",
+            EmailView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: no 500 when two signups for one address race (docs/api.md).
+    *(
+        path(
+            f"_allauth/{client}/v1/auth/signup",
+            SignupView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: a wrong current password is a security event (docs/security.md).
+    *(
+        path(
+            f"_allauth/{client}/v1/account/password/change",
+            PasswordChangeView.as_api_view(client=Client(client)),
+        )
+        for client in settings.HEADLESS_CLIENTS
+    ),
+    # Same: an opaque id per session, not the row's integer primary key
+    # (docs/security.md#session-list).
+    *(
+        path(
+            f"_allauth/{client}/v1/auth/sessions",
+            SessionsView.as_api_view(client=Client(client)),
         )
         for client in settings.HEADLESS_CLIENTS
     ),

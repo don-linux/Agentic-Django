@@ -1,4 +1,7 @@
-"""Passwords longer than 256 characters are refused wherever one is set."""
+"""
+Weak passwords are refused wherever one is set: too long (over 256 characters),
+common, or all digits (AUTH_PASSWORD_VALIDATORS, docs/security.md).
+"""
 
 from __future__ import annotations
 
@@ -45,6 +48,26 @@ def test_signup_refuses_a_too_long_password() -> None:
     assert response.status_code == HTTPStatus.BAD_REQUEST
     codes = {error["code"] for error in response.json()["errors"]}
     assert "password_too_long" in codes
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("password", "code"),
+    [
+        ("qwertyuiop", "password_too_common"),
+        ("84729163052", "password_entirely_numeric"),
+    ],
+)
+def test_signup_refuses_a_common_or_numeric_password(password: str, code: str) -> None:
+    response = Client().post(
+        SIGNUP_URL,
+        {"email": "weak-password@example.com", "password": password},
+        content_type="application/json",
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    codes = {error["code"] for error in response.json()["errors"]}
+    assert code in codes
 
 
 @pytest.mark.django_db

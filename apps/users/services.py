@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING
 
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
-from django.conf import settings
+from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
+from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.db.models import Q
-from django.db.models.functions import Now
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from apps.users.models import User
 
 
@@ -41,6 +41,12 @@ def user_deactivate(*, user: User) -> User:
 
 
 @transaction.atomic
+def user_sign_out(*, user: User) -> None:
+    """End every session the user holds, leaving the account active."""
+    _delete_sessions(user=user)
+
+
+@transaction.atomic
 def user_reactivate(*, user: User) -> User:
     user.is_active = True
     user.full_clean()
@@ -52,16 +58,14 @@ def user_reactivate(*, user: User) -> User:
 
 
 @transaction.atomic
-def user_primary_email_sync(*, user: User, verify: bool = False) -> None:
+def user_primary_email_sync(*, user: User) -> None:
     """
     Make `user.email` the user's primary allauth address.
 
-    For writes that set User.email outside allauth (the admin, seed_dev). Another
-    primary address is deleted; an existing address with this email is promoted
-    as it is, and a new one is created verified, since staff typed it. With
-    verify=True an existing address is verified too (seed_dev vouches for its
-    users). Returns nothing: allauth ships no types, so its models would bring
-    Any into this layer.
+    For writes that set User.email outside allauth (the admin). Another primary
+    address is deleted; an existing address with this email is promoted as it
+    is, and a new one is created verified, since staff typed it. Returns nothing:
+    allauth ships no types, so its models would bring Any into this layer.
     """
     EmailAddress.objects.filter(user=user, primary=True).exclude(
         email=user.email,
@@ -71,15 +75,9 @@ def user_primary_email_sync(*, user: User, verify: bool = False) -> None:
         email=user.email,
         defaults={"primary": True, "verified": True},
     )
-    update_fields: list[str] = []
     if not email_address.primary:
         email_address.primary = True
-        update_fields.append("primary")
-    if verify and not email_address.verified:
-        email_address.verified = True
-        update_fields.append("verified")
-    if update_fields:
-        email_address.save(update_fields=update_fields)
+        email_address.save(update_fields=["primary"])
 
 
 ANONYMIZED_EMAIL_DOMAIN = "anonymized.invalid"
@@ -90,7 +88,7 @@ def user_anonymize(*, user: User) -> User:
     """
     Erase the user's personal data and keep the row. Irreversible.
 
-    The answer to an erasure request (docs/user-deletion/anonymize.md): rows that
+    The answer to an erasure request (docs/user-deletion.md#anonymize): rows that
     point at the user stay valid, but nothing left identifies the person. It
     deactivates the user first, which signs them out everywhere.
     """
@@ -109,6 +107,37 @@ def user_anonymize(*, user: User) -> User:
     return user
 
 
+@transaction.atomic
+def email_release_unverified_claims(*, email: str) -> list[User]:
+    """
+    Anonymize the unused accounts that signed up with `email`, just verified.
+
+    allauth lets several accounts hold an address unverified and only one verify
+    it, so once it is verified the others can never verify it, and with
+    mandatory verification an account that signed up with it cannot sign in.
+    One that never did, has no verified address and is not staff was made with
+    someone else's address: anonymizing it frees the address for its owner. An
+    account that was used keeps its row, and `EmailView` keeps refusing to make
+    the address primary elsewhere. Returns the anonymized users.
+    See docs/auth/threat-model.md#squatted-addresses.
+    """
+    claims = EmailAddress.objects.filter(
+        email__iexact=email, verified=False
+    ).select_related("user")
+    anonymized = []
+    for claim in claims:
+        user = claim.user
+        used = (
+            user.is_staff
+            or user.is_superuser
+            or user.last_login is not None
+            or EmailAddress.objects.filter(user=user, verified=True).exists()
+        )
+        if not used:
+            anonymized.append(user_anonymize(user=user))
+    return anonymized
+
+
 def anonymized_email(*, user: User) -> str:
     return f"deleted-{user.public_id}@{ANONYMIZED_EMAIL_DOMAIN}"
 
@@ -119,7 +148,7 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
 
     LogEntry.object_repr keeps str(obj), which is the email for the user and its
     allauth email addresses, and only rows the user wrote cascade with it.
-    See docs/user-deletion/anonymize.md.
+    See docs/user-deletion.md#anonymize.
     """
     rows = {
         type(user): [user.pk],
@@ -130,10 +159,12 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
             Authenticator.objects.filter(user=user).values_list("pk", flat=True)
         ),
     }
+    # One query for the three content types when the cache is cold.
+    content_types = ContentType.objects.get_for_models(*rows)
     about_user = Q()
     for model, pks in rows.items():
         about_user |= Q(
-            content_type=ContentType.objects.get_for_model(model),
+            content_type=content_types[model],
             object_id__in=[str(pk) for pk in pks],
         )
     LogEntry.objects.filter(about_user).update(object_repr=label)
@@ -141,19 +172,25 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
 
 def _delete_sessions(*, user: User) -> None:
     """
-    Delete the user's unexpired sessions (X-Session-Token too), in the DB and cache.
+    End the user's sessions (X-Session-Token too), in the DB and cache.
 
-    Each one is decoded and deleted through the session engine: a queryset delete
-    would leave the cached_db copy, and the token would keep working. Inside the
-    caller's transaction, so a Valkey outage rolls the sign-out back.
-    See docs/security.md#valkey-outages.
+    allauth's UserSession rows name each session of the user, so no other
+    user's session is read. allauth's adapter ends each one through the session
+    engine: a queryset delete would leave the cached_db copy, and the token
+    would keep working. Inside the caller's transaction, so a Valkey outage
+    rolls the sign-out back. See docs/security.md#session-list.
     """
-    user_id = str(user.pk)
-    session_keys = [
-        session.session_key
-        for session in Session.objects.filter(expire_date__gt=Now()).iterator()
-        if session.get_decoded().get("_auth_user_id") == user_id
-    ]
-    session_store = import_module(settings.SESSION_ENGINE).SessionStore
-    for session_key in session_keys:
-        session_store(session_key=session_key).delete()
+    sessions_end(sessions=UserSession.objects.filter(user=user))
+
+
+def sessions_end(*, sessions: QuerySet[UserSession]) -> None:
+    """
+    End these sessions, in the DB and cache, and delete their UserSession rows.
+
+    Through allauth's adapter and the session engine, so the cached copy goes
+    too. Deleting the rows alone would leave each session working, and no
+    sign-out would find it again. In one transaction: a Valkey outage rolls
+    the rows back with the sessions. See docs/security.md#session-list.
+    """
+    with transaction.atomic():
+        get_usersessions_adapter().end_sessions(sessions)

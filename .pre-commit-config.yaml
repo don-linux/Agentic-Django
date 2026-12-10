@@ -1,19 +1,19 @@
 # Fast checks on every commit. Install once: see docs/development.md#pre-commit.
-# ty, mypy, pyright and pytest stay in the dev container and CI. Keep revs in sync with
-# pyproject.toml (ruff, django-upgrade), the uv version in
-# .github/actions/setup-python-env, and the CI gitleaks job.
+# ty, mypy, pyright and pytest stay in the dev container and CI. Keep the ruff,
+# django-upgrade, uv and gitleaks revs equal to pyproject.toml, the uv version in
+# .github/actions/setup-python-env and the CI gitleaks job.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
       - id: end-of-file-fixer
       - id: trailing-whitespace
-        exclude: \.md$
+        # Two trailing spaces are a Markdown line break; any other trailing
+        # whitespace in Markdown goes too.
+        args: [--markdown-linebreak-ext=md]
       - id: check-yaml
       - id: check-toml
       - id: check-json
-        # JSONC (comments allowed)
-        exclude: ^(\.devcontainer/devcontainer\.json|\.vscode/.*\.json)$
       - id: check-merge-conflict
       # --enforce-all: also the files already committed, so CI's --all-files
       # run checks something.
@@ -26,8 +26,8 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:
-      # The hooks already pass --force-exclude, so pyproject.toml excludes
-      # (migrations, .agents) apply to the files pre-commit names. --no-cache: a
+      # The hooks already pass --force-exclude, so the pyproject.toml exclude
+      # (migrations) applies to the files pre-commit names. --no-cache: a
       # dev container built with another HOST_UID can leave .ruff_cache
       # unwritable here.
       - id: ruff-check
@@ -55,6 +55,19 @@ repos:
       # changes of a commit, so CI skips it (SKIP=gitleaks) and its secrets job
       # scans the whole history instead.
       - id: gitleaks
+
+  # Shell scripts (docker/, scripts/). Dependabot updates this rev.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+
+  # Workflows and composite actions, offline audits (no GitHub token in CI's
+  # lint job). Dependabot updates this rev. See docs/supply-chain.md#pins.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
 
   # Markdown style. Dependabot updates this hook (unlike uv and gitleaks), and
   # CI runs it through the pre-commit step: this rev is the only pin.

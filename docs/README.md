@@ -1,30 +1,15 @@
-# Template docs
+# Docs
 
-A map of this template's documentation, one topic per file. Mandatory rules for agents live in [../AGENTS.md](../AGENTS.md); step-by-step recipes live in [../.agents/skills/](../.agents/skills/).
+Rules for agents: [../AGENTS.md](../AGENTS.md). Recipes for agents: [../.agents/skills/](../.agents/skills/).
 
-## Start here
-
-- [../README.md](../README.md): what the template is and the stack it ships.
-- [NEXT-STEPS.md](NEXT-STEPS.md): the checklist after you copy the template, from personalizing it to the production host.
-- [development.md](development.md): local work shared by every setup (checks, tests, Bruno).
-- [development/](development/README.md): bringing the stack up with Docker or without it.
-- [deploy.md](deploy.md): running the production Compose stack.
-- [ci.md](ci.md): GitHub Actions, pins, Dependabot, image scans, docs lint.
-- [environment/](environment/README.md): every environment variable and the file that sets it.
-
-## Areas
-
-- [ARCHITECTURE.md](ARCHITECTURE.md): layers, caching, tasks, authentication, settings map, deployment topology.
-- [api.md](api.md): HTTP conventions, errors, pagination, throttling, OpenAPI.
-- [typing.md](typing.md): ty, mypy and pyright, what each catches, suppressions, and the upstream workarounds.
-- [settings.md](settings.md): how the settings modules and env files are read.
-- [security.md](security.md): secrets, Valkey, Sentry, HTTPS.
-- [auth/](auth/README.md): optional authentication features (MFA, phone, OAuth) and how to turn them on.
-- [user-deletion/](user-deletion/README.md): deactivating, anonymizing and deleting users.
-- [email.md](email.md): Mailpit, SMTP, templates, deliverability.
-- [files.md](files.md): uploads, permissions, optional S3.
-- [tasks.md](tasks.md): writing a task, the worker, beat.
-- [cookbook/](cookbook/README.md): code the template does not ship, to copy when a project needs it (base model, request types, background reports, outbox, append-only tables, audit log, encrypted fields, email through Celery).
-- [data.md](data.md): data conventions (the user name), with pointers to the data recipes.
-- [openapi.json](openapi.json): the committed API schema (OpenAPI 3.1.0).
-- [decisions/](decisions/README.md): why the template is shaped this way, one short record per decision; read before undoing one.
+- [NEXT-STEPS.md](NEXT-STEPS.md): the checklist after you copy the template.
+- [development.md](development.md): running it locally, checks, tests.
+- [deploy.md](deploy.md): the production Compose stack.
+- [ci.md](ci.md) and [supply-chain.md](supply-chain.md): CI jobs, pins, publishing.
+- [ARCHITECTURE.md](ARCHITECTURE.md) and [DECISIONS.md](DECISIONS.md): how the code is shaped and why.
+- [api.md](api.md): HTTP conventions, errors, pagination, throttling.
+- [typing.md](typing.md), [settings.md](settings.md): type checkers, settings and env files.
+- [security.md](security.md), [auth/](auth/README.md), [user-deletion.md](user-deletion.md): security controls, optional auth features, deleting users.
+- [email.md](email.md), [files.md](files.md), [tasks.md](tasks.md), [data.md](data.md): area conventions.
+- [cookbook/](cookbook/README.md): code to copy when a feature needs it.
+- [openapi.json](openapi.json): the committed API contract.

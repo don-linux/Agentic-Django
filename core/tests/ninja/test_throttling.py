@@ -4,19 +4,21 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import override
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest  # runtime: Ninja signature
+from django.test import RequestFactory
 from django.test import override_settings
 from hypothesis import example
 from hypothesis import given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
+from ninja import NinjaAPI
 from ninja import Router
 from ninja.testing import TestClient
+from ninja.throttling import AnonRateThrottle
 from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
@@ -25,6 +27,7 @@ from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
 from core.api.throttling import ScopedThrottle
 from core.api.throttling import UserThrottle
+from core.net import get_client_ip
 from core.tests.ninja.support import client_get
 from core.tests.ninja.support import make_api
 from core.tests.production_settings import SettingsRefusedError
@@ -39,19 +42,19 @@ def _rates(monkeypatch: pytest.MonkeyPatch, **rates: str) -> None:
     monkeypatch.setattr(SimpleRateThrottle, "THROTTLE_RATES", rates)
 
 
-def _open_api() -> Any:
+def _open_api() -> NinjaAPI:
     api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
     router = Router()
 
     @router.get("/throttled/", auth=None)
-    def ok(request):
+    def ok(request: HttpRequest) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
     return api
 
 
-def _scoped_api(scope: str) -> Any:
+def _scoped_api(scope: str) -> NinjaAPI:
     # The recipe of docs/api.md#throttling: the API-level throttles plus the
     # operation's scope (throttle= replaces them, it does not add to them).
     api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
@@ -62,7 +65,7 @@ def _scoped_api(scope: str) -> Any:
         auth=None,
         throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope=scope)],
     )
-    def ok(request):
+    def ok(request: HttpRequest) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
@@ -163,6 +166,19 @@ def test_production_shares_one_proxy_count(env: dict[str, str], expected: int) -
     assert production["TRUSTED_PROXY_COUNT"] == expected
     assert production["ALLAUTH_TRUSTED_PROXY_COUNT"] == expected
     assert production["NINJA_NUM_PROXIES"] == expected
+
+
+def test_a_throttle_taken_straight_from_ninja_finds_the_same_client() -> None:
+    # Ninja's own get_ident reads NINJA_NUM_PROXIES, bound when ninja.conf was
+    # imported; without it a throttle from ninja.throttling, as in Ninja's docs,
+    # would count a forged X-Forwarded-For.
+    request = RequestFactory().get(
+        "/",
+        headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7"},
+        REMOTE_ADDR="10.0.0.1",
+    )
+
+    assert AnonRateThrottle().get_ident(request) == get_client_ip(request)
 
 
 # The alphabet of a rate (docs/api.md#throttling): numbers with and without
@@ -273,17 +289,16 @@ def _refused_after(seconds: float) -> TestClient:
     return TestClient(api)
 
 
-@pytest.mark.parametrize(("wait", "seconds"), [(1.2, "2")])
-def test_a_fractional_wait_is_rounded_up(wait: float, seconds: str) -> None:
+def test_a_fractional_wait_is_rounded_up() -> None:
     # Retry-After is integer delta-seconds (RFC 9110): Ninja's _check_throttles
     # rounds the wait up (ninja/operation.py), and the detail is Throttled's text.
-    response = _refused_after(wait).get("/refused/")
+    response = _refused_after(1.2).get("/refused/")
     assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response["Retry-After"] == seconds
+    assert response["Retry-After"] == "2"
     assert response.json() == {"code": "throttled", "detail": "Too many requests."}
 
 
-def _explicit_rate_client(scope: str):
+def _explicit_rate_client(scope: str) -> TestClient:
     api = make_api(throttle=[])
     router = Router()
 

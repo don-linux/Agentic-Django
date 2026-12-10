@@ -13,7 +13,7 @@ sets it.
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
@@ -21,6 +21,9 @@ from django.test import Client
 from apps.users.models import User
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -42,7 +45,7 @@ def _csrf_token(client: Client) -> str:
     return client.cookies["csrftoken"].value
 
 
-def _assert_401(response: Any) -> None:
+def _assert_401(response: ClientResponse) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED, response.content
     assert response["WWW-Authenticate"] == "X-Session-Token"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
@@ -143,14 +146,12 @@ def test_a_bad_token_falls_back_to_the_session_cookie_and_its_csrf_token() -> No
     assert response.json()["name"] == "Fallback"
 
 
-@pytest.mark.parametrize("token", [BAD_TOKEN])
-def test_a_write_without_valid_credentials_is_401_not_a_csrf_403(
-    token: str | None,
-) -> None:
-    headers = {"X-Session-Token": token} if token else {}
-
+def test_a_write_without_valid_credentials_is_401_not_a_csrf_403() -> None:
     response = _csrf_client().patch(
-        ME_URL, {"name": "Nobody"}, content_type="application/json", headers=headers
+        ME_URL,
+        {"name": "Nobody"},
+        content_type="application/json",
+        headers={"X-Session-Token": BAD_TOKEN},
     )
 
     _assert_401(response)

@@ -26,11 +26,12 @@ from redis.exceptions import NoPermissionError
 from config import celery_app
 from config.settings.base import build_broker_url
 from core.cache_backend import ValkeyCache
+from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 from core.tests.valkey_fixtures import CACHE_DB
 from core.tests.valkey_fixtures import HOW_TO_START
-from core.tests.valkey_fixtures import _run_keys
+from core.tests.valkey_fixtures import run_keys
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -46,7 +47,6 @@ BROKER_DB = 14
 # A port of the same host where nothing listens.
 CLOSED_PORT = 1
 PROBE_TIMEOUT_SECONDS = 3
-LOGIN_URL = "/_allauth/app/v1/auth/login"
 ME_URL = "/api/v1/users/me/"
 ONE_MINUTE = 60
 HALF_A_MINUTE = 30
@@ -62,14 +62,6 @@ def _ttl(client: Redis, backend: ValkeyCache, key: str) -> int:
 
 def _close_to(ttl: int, seconds: int) -> bool:
     return seconds - TTL_SLACK <= ttl <= seconds
-
-
-def _login(email: str, password: str) -> Any:
-    return Client().post(
-        LOGIN_URL,
-        {"email": email, "password": password},
-        content_type="application/json",
-    )
 
 
 def test_round_trip_and_ttl(valkey: ValkeyCache, valkey_client: Redis) -> None:
@@ -96,13 +88,11 @@ def test_add_is_atomic_and_incr_keeps_the_ttl(
 # value and timeout it was given.
 
 
-@pytest.mark.parametrize("method", ["set"])
 def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
     valkey: ValkeyCache,
     valkey_client: Redis,
-    method: str,
 ) -> None:
-    getattr(valkey, method)("key", "value", timeout=None)
+    valkey.set("key", "value", timeout=None)
 
     assert _close_to(_ttl(valkey_client, valkey, "key"), valkey.max_ttl)
 
@@ -159,11 +149,11 @@ def test_every_key_the_application_writes_has_a_ttl(
     # A throttled request, and a failed and a successful login (rate limits and
     # a cached session).
     assert user_client.get(ME_URL).status_code == HTTPStatus.OK
-    wrong = _login(owner.email, "Wrong-H0rse-Battery")
+    wrong = post_login(owner.email, "Wrong-H0rse-Battery")
     assert wrong.status_code == HTTPStatus.BAD_REQUEST
-    assert _login(owner.email, PASSWORD).status_code == HTTPStatus.OK
+    assert post_login(owner.email, PASSWORD).status_code == HTTPStatus.OK
 
-    ttls = {key: valkey_client.ttl(key) for key in _run_keys(valkey_client, run_prefix)}
+    ttls = {key: valkey_client.ttl(key) for key in run_keys(valkey_client, run_prefix)}
 
     for family in (
         "throttle_user",

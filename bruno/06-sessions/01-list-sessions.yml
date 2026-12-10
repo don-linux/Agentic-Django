@@ -1,0 +1,12 @@
+info:
+  name: 01 List sessions
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/_allauth/app/v1/auth/sessions"
+  auth: inherit
+
+settings:
+  encodeUrl: true

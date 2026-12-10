@@ -1,4 +1,6 @@
-"""What the template removed stays removed (ADR 0022, docs/cookbook/README.md).
+"""What the template removed stays removed.
+
+See docs/DECISIONS.md#code-layout and docs/cookbook/README.md.
 
 Each entry is support that once shipped without a caller. Its recipe, when it has
 one, is in docs/cookbook/.

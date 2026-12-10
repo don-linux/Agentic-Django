@@ -8,35 +8,28 @@ docs/api.md and the clients must change with it.
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
 
 from core.tests.accounts import verified_user
-from core.tests.routes import _routes
+from core.tests.routes import all_routes
 from core.tests.routes import root_urlpatterns
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
 LOGIN_URL = "/_allauth/app/v1/auth/login"
-RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
-RESEND_URL = "/_allauth/app/v1/auth/email/verify/resend"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("get", SESSION_URL),
-    ],
-)
 def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
     client: Client,
-    method: str,
-    path: str,
 ) -> None:
-    response = getattr(client, method)(f"{path}/", {}, content_type="application/json")
+    response = client.get(f"{SESSION_URL}/", {}, content_type="application/json")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers
@@ -45,7 +38,7 @@ def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
 
 
 def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(
-    settings: Any,
+    settings: Settings,
     client: Client,
 ) -> None:
     settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/key"}
@@ -73,7 +66,7 @@ def test_no_allauth_route_answers_500_to_an_anonymous_request() -> None:
     client = Client(raise_request_exception=False)
     routes = [
         route
-        for route in _routes(root_urlpatterns())
+        for route in all_routes(root_urlpatterns())
         if route.startswith("_allauth/") and "<" not in route
     ]
     methods = ("get", "post", "put", "patch", "delete", "options", "head", "trace")

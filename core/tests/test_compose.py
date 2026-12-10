@@ -163,6 +163,49 @@ def test_valkey_runs_without_capabilities_on_a_read_only_filesystem(
     assert valkey["pids_limit"] > 0
 
 
+@pytest.mark.parametrize("name", DJANGO_IMAGE_SERVICES)
+def test_django_image_runs_without_capabilities_on_a_read_only_filesystem(
+    production: dict[str, Any], name: str
+) -> None:
+    service = production[name]
+
+    assert service["security_opt"] == ["no-new-privileges:true"]
+    assert service["cap_drop"] == ["ALL"]
+    assert service["read_only"] is True
+    # Docker reads 0 and -1 as "no limit".
+    assert service["pids_limit"] > 0
+    assert "mem_limit" in service
+
+
+def test_postgres_runs_without_capabilities_on_a_read_only_filesystem(
+    production: dict[str, Any],
+) -> None:
+    postgres = production["postgres_db"]
+
+    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
+    assert postgres["user"] == "70:70"
+    assert postgres["security_opt"] == ["no-new-privileges:true"]
+    assert postgres["cap_drop"] == ["ALL"]
+    assert postgres["read_only"] is True
+    # Docker reads 0 and -1 as "no limit".
+    assert postgres["pids_limit"] > 0
+    assert "mem_limit" in postgres
+
+
+def test_postgres_can_still_write_its_data_and_its_socket(
+    production: dict[str, Any],
+) -> None:
+    # Without a socket directory its user can write to, the server never starts.
+    postgres = production["postgres_db"]
+    uid, gid = postgres["user"].split(":")
+    tmpfs = dict(entry.partition(":")[::2] for entry in postgres["tmpfs"])
+
+    assert postgres["volumes"] == ["postgres_db_data:/var/lib/postgresql"]
+    options = tmpfs["/var/run/postgresql"].split(",")
+    assert f"uid={uid}" in options
+    assert f"gid={gid}" in options
+
+
 def test_valkey_can_still_write_its_data_and_its_config(
     production: dict[str, Any],
 ) -> None:
@@ -329,44 +372,12 @@ def test_production_builds_the_django_user_from_the_uid_args() -> None:
     assert {"ARG USER_UID=1000", "ARG USER_GID=1000"} <= set(dockerfile)
 
 
-def _load_jsonc(path: Path) -> dict[str, Any]:
-    # devcontainer.json allows // comments; drop them outside strings.
-    raw = path.read_text()
-    out: list[str] = []
-    in_string = False
-    escape = False
-    i = 0
-    while i < len(raw):
-        char = raw[i]
-        if in_string:
-            out.append(char)
-            if escape:
-                escape = False
-            elif char == "\\":
-                escape = True
-            elif char == '"':
-                in_string = False
-            i += 1
-            continue
-        if char == '"':
-            in_string = True
-        elif raw.startswith("//", i):
-            while i < len(raw) and raw[i] not in "\n\r":
-                i += 1
-            continue
-        out.append(char)
-        i += 1
-    loaded = json.loads("".join(out))
-    assert isinstance(loaded, dict)
-    return loaded
-
-
 def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
     tmp_path: Path,
 ) -> None:
     # initializeCommand runs on the host, in the checkout, before Compose reads
     # both env files.
-    data = _load_jsonc(BASE_DIR / ".devcontainer/devcontainer.json")
+    data = json.loads((BASE_DIR / ".devcontainer/devcontainer.json").read_text())
     command = shlex.split(data["initializeCommand"])
     (tmp_path / "docker/dev").mkdir(parents=True)
     (tmp_path / ".env.example").write_text("ROOT=example\n")

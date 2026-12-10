@@ -20,24 +20,17 @@ URL_PASSWORD = "url-pass"
 RESERVED_CHARACTERS = "p@ss:w/#"
 
 
-@pytest.mark.parametrize(
-    ("statement_ms", "lock_ms", "expected"),
-    [
-        (0, 0, ""),
-        (1, 1, "-c statement_timeout=1 -c lock_timeout=1"),
-    ],
-)
-def test_postgres_options_include_only_positive_timeouts(
-    statement_ms: int,
-    lock_ms: int,
-    expected: str,
-) -> None:
+def test_postgres_options_send_every_positive_timeout() -> None:
     options = build_postgres_options(
-        statement_timeout_ms=statement_ms,
-        lock_timeout_ms=lock_ms,
+        statement_timeout_ms=1,
+        lock_timeout_ms=1,
+        idle_in_transaction_timeout_ms=1,
     )
 
-    assert options == expected
+    assert options == (
+        "-c statement_timeout=1 -c lock_timeout=1"
+        " -c idle_in_transaction_session_timeout=1"
+    )
 
 
 def test_production_bounds_connections_and_queries() -> None:
@@ -49,13 +42,31 @@ def test_production_bounds_connections_and_queries() -> None:
     assert database["USER"] == "tests"
     assert database["PASSWORD"] == PRODUCTION_ENV["POSTGRES_PASSWORD"]
     assert database["OPTIONS"]["connect_timeout"] == CONNECT_TIMEOUT_SECONDS
-    assert database["OPTIONS"]["options"] == "-c statement_timeout=30000"
+    # A kept connection to a server that stops acknowledging gives up as soon.
+    assert database["OPTIONS"]["tcp_user_timeout"] == CONNECT_TIMEOUT_SECONDS * 1000
+    assert database["OPTIONS"]["options"] == (
+        "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=60000"
+    )
+    # Django's default: server-side cursors, for a direct connection.
+    assert database["DISABLE_SERVER_SIDE_CURSORS"] is False
+
+
+def test_production_can_turn_server_side_cursors_off_for_a_pooler() -> None:
+    database = load_production_settings(
+        "DATABASES", env={"POSTGRES_DISABLE_SERVER_SIDE_CURSORS": "true"}
+    )["DATABASES"]["default"]
+
+    assert database["DISABLE_SERVER_SIDE_CURSORS"] is True
 
 
 def test_production_migrate_settings_drop_the_statement_timeout() -> None:
     database = load_production_settings(
         "DATABASES",
-        env={"POSTGRES_STATEMENT_TIMEOUT_MS": "0", "POSTGRES_LOCK_TIMEOUT_MS": "10000"},
+        env={
+            "POSTGRES_STATEMENT_TIMEOUT_MS": "0",
+            "POSTGRES_LOCK_TIMEOUT_MS": "10000",
+            "POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS": "0",
+        },
     )["DATABASES"]["default"]
 
     assert database["OPTIONS"]["options"] == "-c lock_timeout=10000"
@@ -64,7 +75,10 @@ def test_production_migrate_settings_drop_the_statement_timeout() -> None:
 def test_production_without_timeouts_sends_no_options() -> None:
     database = load_production_settings(
         "DATABASES",
-        env={"POSTGRES_STATEMENT_TIMEOUT_MS": "0"},
+        env={
+            "POSTGRES_STATEMENT_TIMEOUT_MS": "0",
+            "POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS": "0",
+        },
     )["DATABASES"]["default"]
 
     assert "options" not in database["OPTIONS"]

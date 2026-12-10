@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
-from config.settings.base import CACHE_KEY_PREFIX
 from config.settings.base import build_valkey_cache
 from config.settings.base import positive_seconds
 from config.settings.base import valkey_url
@@ -14,7 +15,7 @@ from core.tests.production_settings import run_python
 # Long enough for the production guard (config/settings/guards.py).
 VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
 VALKEY_BACKEND = "core.cache_backend.ValkeyCache"
-SERVER = "redis://cache.tests.invalid:6379"
+SERVER = "redis://cache:6379"
 ONE_SECOND = 1.0
 QUARTER_SECOND = 0.25
 TWO_SECONDS = 2.0
@@ -23,6 +24,15 @@ HEALTH_CHECK_SECONDS = 30
 
 def _cache(*, username: str = "", password: str = VALKEY_SECRET) -> dict[str, object]:
     return build_valkey_cache(url=SERVER, db=0, username=username, password=password)
+
+
+def _default_cache() -> dict[str, Any]:
+    """The cache base.py builds when the project sets no Valkey or cache value."""
+    return load_settings(
+        "config.settings.base",
+        "CACHES",
+        env={"VALKEY_URL": SERVER, "VALKEY_PASSWORD": VALKEY_SECRET},
+    )["CACHES"]["default"]
 
 
 @pytest.mark.parametrize(
@@ -44,13 +54,9 @@ def test_valkey_url_sets_the_database_and_keeps_scheme_and_query(
     assert valkey_url(base_url, db) == expected
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        f"redis://:{VALKEY_SECRET}@valkey:6379",
-    ],
-)
-def test_valkey_url_refuses_credentials_without_echoing_them(base_url: str) -> None:
+def test_valkey_url_refuses_credentials_without_echoing_them() -> None:
+    base_url = f"redis://:{VALKEY_SECRET}@valkey:6379"
+
     with pytest.raises(ImproperlyConfigured, match="VALKEY_PASSWORD") as excinfo:
         valkey_url(base_url, 0)
 
@@ -58,15 +64,11 @@ def test_valkey_url_refuses_credentials_without_echoing_them(base_url: str) -> N
     assert "cache-user" not in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    [
-        "valkey://valkey:6379",
-    ],
-)
-def test_valkey_url_refuses_schemes_the_clients_do_not_speak(base_url: str) -> None:
+def test_valkey_url_refuses_schemes_the_clients_do_not_speak() -> None:
     # redis-py and Celery's transport only know redis:// and rediss://; the
     # server is Valkey, but "fixing" the scheme to valkey:// breaks both.
+    base_url = "valkey://valkey:6379"
+
     with pytest.raises(ImproperlyConfigured, match="redis://"):
         valkey_url(base_url, 0)
 
@@ -93,10 +95,9 @@ def test_build_valkey_cache_sends_credentials_only_when_set() -> None:
     assert "password" not in anonymous
 
 
-def test_build_valkey_cache_fails_fast_and_never_retries() -> None:
-    options = _cache()["OPTIONS"]
+def test_the_cache_fails_fast_and_never_retries() -> None:
+    options = _default_cache()["OPTIONS"]
 
-    assert isinstance(options, dict)
     assert options["socket_connect_timeout"] == ONE_SECOND
     assert options["socket_timeout"] == ONE_SECOND
     assert options["retry_on_timeout"] is False
@@ -104,20 +105,20 @@ def test_build_valkey_cache_fails_fast_and_never_retries() -> None:
 
 
 def test_every_cache_entry_gets_a_ttl() -> None:
-    config = _cache()
+    config = _default_cache()
 
     # Valkey only evicts keys that have a TTL: neither default may be None or 0.
     for name in ("TIMEOUT", "MAX_TTL"):
         value = config[name]
         assert isinstance(value, int)
         assert value > 0
-    assert config["KEY_PREFIX"] == CACHE_KEY_PREFIX
-    assert CACHE_KEY_PREFIX
+    assert config["KEY_PREFIX"]
     assert config["VERSION"] == 1
 
 
-@pytest.mark.parametrize("value", [0])
-def test_positive_seconds_refuses_zero_or_less(value: int) -> None:
+def test_positive_seconds_refuses_zero_or_less() -> None:
+    value = 0
+
     with pytest.raises(ImproperlyConfigured, match="DJANGO_CACHE_TIMEOUT"):
         positive_seconds("DJANGO_CACHE_TIMEOUT", value)
 

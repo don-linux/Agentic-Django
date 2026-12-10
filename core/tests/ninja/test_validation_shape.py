@@ -1,25 +1,36 @@
-"""The 400 `fields` tree does not depend on Ninja's parameter names (ADR 0005).
+"""The 400 `fields` tree does not depend on Ninja's parameter names
+(docs/DECISIONS.md#api-contract).
 
 Ninja's error loc is (source, parameter name, field...) for a body and
-(source, name) for query/path. Only the first one or two parts are framework
-plumbing; a schema field may itself be called body, path or query. Each item
-keeps Pydantic's own error type and message (docs/api.md#error-body).
+(source, name) for a query, path, header, cookie, form or file parameter. Only
+the first one or two parts are framework plumbing; a schema field may itself be
+called body, path or query. Each item keeps Pydantic's own error type and
+message (docs/api.md#error-body).
 """
 
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
 
-import pytest
+from django.http import HttpRequest
+from ninja import Cookie
+from ninja import File
+from ninja import Form
+from ninja import Header
 from ninja import Router
+from ninja import UploadedFile
 from ninja.errors import ValidationError
 from ninja.testing import TestClient
 
 from core.api.api import build_api
 from core.api.schemas import InputSchema
 from core.tests.ninja.support import make_api
+
+if TYPE_CHECKING:
+    from ninja.testing.client import NinjaResponse
 
 
 class Address(InputSchema):
@@ -42,22 +53,46 @@ def _client() -> TestClient:
     router = Router()
 
     @router.post("/named-payload/", auth=None)
-    def named_payload(request, payload: Payload):
+    def named_payload(request: HttpRequest, payload: Payload) -> dict[str, bool]:
         return {"ok": True}
 
     @router.post("/named-body/", auth=None)
-    def named_body(request, body: Payload):
+    def named_body(request: HttpRequest, body: Payload) -> dict[str, bool]:
         return {"ok": True}
 
     @router.get("/query-page/", auth=None)
-    def query_page(request, page: int, page_size: int = 1, other: int = 1):
+    def query_page(
+        request: HttpRequest, page: int, page_size: int = 1, other: int = 1
+    ) -> dict[str, bool]:
+        return {"ok": True}
+
+    @router.get("/path/{item}/", auth=None)
+    def path_item(request: HttpRequest, item: int) -> dict[str, bool]:
+        return {"ok": True}
+
+    @router.get("/header/", auth=None)
+    def header_count(request: HttpRequest, x_count: Header[int]) -> dict[str, bool]:
+        return {"ok": True}
+
+    @router.get("/cookie/", auth=None)
+    def cookie_count(request: HttpRequest, count: Cookie[int]) -> dict[str, bool]:
+        return {"ok": True}
+
+    @router.post("/form/", auth=None)
+    def form_count(request: HttpRequest, count: Form[int]) -> dict[str, bool]:
+        return {"ok": True}
+
+    @router.post("/file/", auth=None)
+    def file_upload(
+        request: HttpRequest, upload: File[UploadedFile]
+    ) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
     return TestClient(api)
 
 
-def _post(path: str, data: object):
+def _post(path: str, data: object) -> NinjaResponse:
     # ninja.testing builds an HttpRequest without a Content-Type
     # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post(path, json=data, content_type="application/json")
@@ -78,7 +113,7 @@ NOT_AN_INTEGER = [
 ]
 
 
-def _fields(response) -> dict:
+def _fields(response: NinjaResponse) -> dict:
     assert response.status_code == HTTPStatus.BAD_REQUEST, response.content
     body = response.json()
     assert body["code"] == "validation_error"
@@ -96,7 +131,7 @@ def _raised(errors: list[dict[str, Any]]) -> dict:
     router = Router()
 
     @router.get("/raises/", auth=None)
-    def raises(request) -> dict[str, bool]:
+    def raises(request: HttpRequest) -> dict[str, bool]:
         raise ValidationError(errors)
 
     api.add_router("/", router)
@@ -116,6 +151,23 @@ def test_field_errors_are_keyed_by_field_whatever_the_parameter_name() -> None:
     assert _fields(_post("/named-body/", BAD)) == expected
 
 
+def test_a_parameter_error_is_keyed_by_the_parameter_whatever_its_source() -> None:
+    # Ninja's loc starts with the source (path, header, cookie, form, file):
+    # plumbing, as for query and body.
+    client = _client()
+    assert _fields(client.get("/path/x/")) == {"item": NOT_AN_INTEGER}
+    assert _fields(client.get("/header/", headers={"X-Count": "x"})) == {
+        "x_count": NOT_AN_INTEGER
+    }
+    assert _fields(client.get("/cookie/", COOKIES={"count": "x"})) == {
+        "count": NOT_AN_INTEGER
+    }
+    assert _fields(client.post("/form/", data={"count": "x"})) == {
+        "count": NOT_AN_INTEGER
+    }
+    assert _fields(client.post("/file/", data={})) == {"upload": MISSING}
+
+
 def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
     fields = _raised(
         [
@@ -128,8 +180,9 @@ def test_an_error_loc_without_a_parameter_source_is_kept_whole() -> None:
 
 
 def test_an_unknown_field_is_unknown_field_whatever_its_value() -> None:
-    # Pydantic's extra_forbidden is the registered code unknown_field (ADR 0005),
-    # with Pydantic's message, at any depth and for any value, None included.
+    # Pydantic's extra_forbidden is the registered code unknown_field
+    # (docs/DECISIONS.md#api-contract), with Pydantic's message, at any depth and for
+    # any value, None included.
     valid = {"title": "t", "body": "b", "path": "p", "page": 1, "tags": []}
     response = _post(
         "/named-body/", {**valid, "address": {"city": "c", "zip": None}, "x": None}
@@ -190,11 +243,11 @@ def test_errors_on_a_field_with_nested_errors_go_to_its_non_field_errors() -> No
     }
 
 
-@pytest.mark.parametrize("key_first", [True])
-def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> None:
+def test_an_error_on_a_key_and_one_under_it_both_survive() -> None:
     # Pydantic reports a dict key it rejects at (field, key, "[key]") and the
-    # value at (field, key), in either order: neither error may be lost, and
-    # neither may turn the 400 into a 500.
+    # value at (field, key), in that order: neither error may be lost, and
+    # neither may turn the 400 into a 500. A key's own error before one under
+    # it is test_a_leaf_and_a_nested_error_on_the_same_key_keep_both.
     under = {
         "loc": ("body", "body", "quantities", "x", "[key]"),
         "type": "uuid_parsing",
@@ -205,8 +258,7 @@ def test_an_error_on_a_key_and_one_under_it_both_survive(*, key_first: bool) -> 
         "type": "int_parsing",
         "msg": "bad value",
     }
-    errors = [under, on] if key_first else [on, under]
-    assert _raised(errors) == {
+    assert _raised([under, on]) == {
         "quantities": {
             "x": {
                 "[key]": [{"code": "uuid_parsing", "detail": "bad key"}],
@@ -225,7 +277,7 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     router = Router()
 
     @router.post("/q/", auth=None)
-    def quantities(request, body: _Quantities) -> dict[str, bool]:
+    def quantities(request: HttpRequest, body: _Quantities) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
@@ -237,19 +289,9 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     assert set(tree) == {"[key]", "non_field_errors"}
 
 
-@pytest.mark.parametrize(
-    ("err", "expected"),
-    [
-        ({"type": "custom_rule", "msg": "Custom."}, ("custom_rule", "Custom.")),
-    ],
-)
-def test_a_field_error_keeps_pydantic_s_type_except_unknown_field(
-    err: dict[str, Any], expected: tuple[str, str]
-) -> None:
-    code, detail = expected
-    assert _raised([{**err, "loc": ("body", "body", "title")}]) == {
-        "title": [{"code": code, "detail": detail}]
-    }
+def test_a_field_error_keeps_pydantic_s_type() -> None:
+    error = {"type": "custom_rule", "msg": "Custom.", "loc": ("body", "body", "title")}
+    assert _raised([error]) == {"title": [{"code": "custom_rule", "detail": "Custom."}]}
 
 
 def test_a_leaf_and_a_nested_error_on_the_same_key_keep_both() -> None:

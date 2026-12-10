@@ -1,4 +1,4 @@
-"""Every model field carries its django-stubs generic annotation (ty, pyright)."""
+"""Every model field carries its django-stubs generic annotation (ty)."""
 
 from __future__ import annotations
 

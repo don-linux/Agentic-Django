@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
 
 from core.tests.accounts import session_token
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -20,7 +23,7 @@ def _token() -> str:
     return session_token("phone@example.com")
 
 
-def _call(method: str, route: str, token: str | None = None) -> Any:
+def _call(method: str, route: str, token: str | None = None) -> ClientResponse:
     headers = {"HTTP_X_SESSION_TOKEN": token} if token else {}
     return getattr(Client(), method)(
         f"{BASE}{route}",
@@ -38,7 +41,7 @@ def test_adding_a_phone_is_refused_with_400() -> None:
     assert response.json()["errors"] == [
         {
             "message": "Phone numbers are not enabled in this template; "
-            "see docs/auth/phone.md.",
+            "see docs/auth/README.md#phone.",
             "code": "phone_not_supported",
             "param": "phone",
         }
@@ -52,46 +55,13 @@ def test_a_user_has_no_phone() -> None:
     assert response.json()["data"] == []
 
 
-@pytest.mark.parametrize(
-    ("route", "authenticated"),
-    [("/auth/phone/verify", False)],
-)
-def test_verification_without_a_pending_flow_is_409(
-    route: str,
-    *,
-    authenticated: bool,
-) -> None:
-    response = _call("post", route, _token() if authenticated else None)
+def test_verification_without_a_pending_flow_is_409() -> None:
+    response = _call("post", "/auth/phone/verify")
 
     assert response.status_code == HTTPStatus.CONFLICT
 
 
-@pytest.mark.parametrize(
-    ("method", "expected"),
-    [("get", HTTPStatus.UNAUTHORIZED)],
-)
-def test_anonymous_phone_management(method: str, expected: HTTPStatus) -> None:
-    response = _call(method, "/account/phone")
-
-    assert response.status_code == expected
-
-
-# A method with a body, OPTIONS and HEAD. PATCH, DELETE and TRACE take the
-# same path through allauth as one of them.
-# allauth answers every method it does not handle the same way: one stands for all.
-UNHANDLED_METHODS = ["put"]
-
-
-@pytest.mark.parametrize("method", UNHANDLED_METHODS)
-def test_anonymous_unhandled_phone_methods_are_401(method: str) -> None:
-    response = _call(method, "/account/phone")
+def test_anonymous_phone_management() -> None:
+    response = _call("get", "/account/phone")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-
-@pytest.mark.parametrize("method", UNHANDLED_METHODS)
-def test_signed_in_unhandled_phone_methods_are_405(method: str) -> None:
-    response = _call(method, "/account/phone", _token())
-
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response["Allow"] == "GET, POST"

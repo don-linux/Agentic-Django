@@ -1,4 +1,4 @@
-"""Users are never deleted through the ORM (docs/user-deletion/)."""
+"""Users are never deleted through the ORM (docs/user-deletion.md)."""
 
 from __future__ import annotations
 
@@ -21,15 +21,11 @@ def test_user_delete_is_refused() -> None:
     assert User.objects.filter(pk=user.pk).exists()
 
 
-@pytest.mark.parametrize("scope", ["filter", "all"])
-def test_queryset_delete_is_refused(scope: str) -> None:
+def test_queryset_delete_is_refused() -> None:
     user = UserFactory.create()
-    queryset = (
-        User.objects.filter(pk=user.pk) if scope == "filter" else User.objects.all()
-    )
 
     with pytest.raises(ProtectedError):
-        queryset.delete()
+        User.objects.filter(pk=user.pk).delete()
 
     assert User.objects.filter(pk=user.pk).exists()
 

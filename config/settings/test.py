@@ -6,6 +6,7 @@ See docs/settings.md#test.
 
 from .base import *  # noqa: F403
 from .base import INSTALLED_APPS
+from .base import LOCAL_APPS
 from .base import MIDDLEWARE
 from .base import NINJA_DEFAULT_THROTTLE_RATES
 from .base import build_headless_frontend_urls
@@ -30,14 +31,19 @@ EMAIL_SUBJECT_PREFIX = "[Project] "
 ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 EMAIL_SIGNATURE_NAME = "Project"
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
-ACCOUNT_ALLOW_REGISTRATION = True
+SIGNUP_OPEN = True
+# base.py derives it from the project's signature, before the pin above.
+PASSWORD_CONTEXT_WORDS = (EMAIL_SIGNATURE_NAME,)
+AXES_FAILURE_LIMIT = 5
 SECRET_KEY = (
     # Development/test only. Production requires DJANGO_SECRET_KEY.
     "django-insecure-otKr9mZP2VQewcgyiVcGv5qzNzkYhqXEz5_78Z_6grdsa9KFJKOtrxdAdDT0GQaM"
     if _env.DJANGO_SECRET_KEY is None
     else _env.DJANGO_SECRET_KEY.get_secret_value()
 )
-# No scan of every static file at startup, which slows each test process.
+# WhiteNoise finds static files per request instead of scanning STATIC_ROOT at
+# startup: tests run without collectstatic, and a missing staticfiles/ is a
+# warning, which the suite turns into an error.
 WHITENOISE_AUTOREFRESH = True
 
 # Tests never reach a real Valkey, except the valkey suite.
@@ -74,7 +80,6 @@ NINJA_DEFAULT_THROTTLE_RATES = {
     "user": "10000/min",
 }
 
-MEDIA_URL = "http://media.testserver/"
 # Any test request that runs an N+1 query fails.
 # See docs/development.md#n-plus-one.
 INSTALLED_APPS = [*INSTALLED_APPS, "zeal"]
@@ -83,3 +88,10 @@ ZEAL_RAISE = True
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
 ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+
+# scripts/check.sh test lints the local apps' migrations for operations that lock or
+# break a live database. See docs/deploy.md#migrate.
+INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
+MIGRATION_LINTER_OPTIONS = {
+    "include_apps": [name.rpartition(".")[2] for name in LOCAL_APPS],
+}

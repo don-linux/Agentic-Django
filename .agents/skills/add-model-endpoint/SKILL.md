@@ -5,23 +5,21 @@ description: Add a domain model and its /api/v1 endpoint using this template's l
 
 # Add a model and its API endpoint
 
-Follow this checklist in order. Mandatory rules stay in [AGENTS.md](../../../AGENTS.md); this skill is the recipe. The "why" and the numbers (TTLs, page sizes, rates) live in the linked docs — do not copy them back into AGENTS.md or into this file.
+Follow this checklist in order. Rules: [AGENTS.md](../../../AGENTS.md); reasons: the linked docs.
 
-Worked example in this template (read it; do not clone User blindly): `apps/users/` — `models.py`, `services.py`, `selectors.py`, `api/views.py` (schemas and operations), `tests/`, and the router mount in `config/api.py`.
-
-`User` is a special case: it builds on `AbstractBaseUser` and `PermissionsMixin` (not `AbstractUser`; see `docs/decisions/0010-user-extends-abstractbaseuser-and-permissionsmixin.md`) and declares its own `public_id`. **New domain models inherit `core.models.BaseModel`.** They do not copy User's inheritance.
+Worked example: `apps/users/` and the router mount in `config/api.py`. `User` is special (it builds on `AbstractBaseUser`, see [DECISIONS.md#accounts-and-data](../../../docs/DECISIONS.md#accounts-and-data)); **new domain models inherit `core.models.BaseModel`**.
 
 ## When to run
 
 Run when the user wants a new persisted resource exposed under `/api/v1/`.
 
-If `pyproject.toml` still has `name = "project"` **and** the user is starting a product from this template, stop and run [personalize-django-template](../personalize-django-template/SKILL.md) first. If they explicitly asked to add a model on this still-generic tree (for example while editing the template itself), continue.
+If `pyproject.toml` still has `name = "project"` and the user is starting a product, run [personalize-django-template](../personalize-django-template/SKILL.md) first.
 
 If the work is only a background job, a file upload, or an opt-in recipe (append-only table, audit log, field encryption), follow the area doc instead of this whole checklist, then return here for any HTTP surface.
 
 ## Before writing code
 
-1. Translate any Spanish (or other non-English) domain name yourself into an English identifier, consistent with existing models. Example: "documentos casa" → `HouseDocument`, route `/api/v1/house-documents/`, table/app style `house_documents` / a short English plural app such as `documents` — not `DocumentosCasa`. There is no glossary; do not ask the user to pre-register the term, and do not create `docs/glossary.md`. Rule: [AGENTS.md](../../../AGENTS.md) Language and [.agents/rules/only-english-code.md](../../rules/only-english-code.md).
+1. Translate non-English domain names yourself ([AGENTS.md](../../../AGENTS.md) Language): "documentos casa" → `HouseDocument`, route `/api/v1/house-documents/`, a short English plural app such as `documents`.
 2. Pick the app (`apps/<app>/`) or create one. Layout: `models.py`, `services.py` (writes), `selectors.py` (reads), `api/views.py` (its schemas and operations; split out `api/schemas.py` only when it grows), `tests/` (`tests/services/`, `tests/selectors/`, `tests/http/` for the HTTP contract, `tests/ninja/` only for tests that need Django Ninja itself, plus `test_models.py` when the model has real behaviour), and `tests/factories.py` (one factory-boy factory per model; no JSON fixtures). `AppConfig.name` must be `"apps.<app>"` (never bare `"<app>"`), and `"apps.<app>"` must be listed in `LOCAL_APPS` (`config/settings/base.py`). Import signals from `AppConfig.ready()` when the app has receivers. Shared helpers stay in `core/`; do not put domain code there.
 3. Read [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#layers), [performance](../../../docs/ARCHITECTURE.md#performance), [indexes](../../../docs/ARCHITECTURE.md#indexes), [caching](../../../docs/ARCHITECTURE.md#caching), and [docs/api.md](../../../docs/api.md) (`#paths`, `#representation`, `#throttling`, `#error-codes`, `#pagination`).
 4. Show a short plan (English names, model fields, routes, who may see a row, whether the read is cached, whether a write starts a task) and wait for confirmation if the user asked for a plan first. Do not break the Domain invariants listed in `AGENTS.md`.
@@ -39,7 +37,6 @@ In `apps/<app>/models.py`:
 - Records that must persist are deactivated, not deleted, unless the on-delete policy already covers a true child row.
 - File and image fields store a name that `upload_to` generates (never the client filename), have an extension allow-list and a size limit, and must not accept unsanitized HTML/SVG. Why: [files.md#names](../../../docs/files.md#names).
 - Sensitive values follow the encryption recipe in [security.md#recipe-encrypting-sensitive-fields](../../../docs/security.md#recipe-encrypting-sensitive-fields) only when the project opts in.
-- No `gettext_lazy`. End-user strings are plain English (`USE_I18N = False`).
 - Default list ordering that is not the primary key, every ordering a client may choose, and every list filter must be indexed. Name indexes `<app>_<model>_<cols>_idx`. `BaseModel.created_at` is **not** indexed: `order_by("id")` is safe; `order_by("-created_at")` needs a named index. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes).
 
 Do not expose the integer primary key anywhere in the API.
@@ -50,9 +47,7 @@ Do not expose the integer primary key anywhere in the API.
 python manage.py makemigrations <app> --name <verb_noun>
 ```
 
-Example name: `create_house_document`. Never edit a migration that may already have been applied; add a new one. Every `RunPython` has a `reverse_code` (`migrations.RunPython.noop` when reversing is meaningless) and uses `apps.get_model`, never a direct model import. A non-nullable or unique column on a populated table takes three migrations: add it nullable (and not unique), backfill in batches, then set `null=False` (and the unique constraint). A callable default such as `uuid.uuid7` may stamp every existing row with one value; do not rely on it to backfill unique ids. Indexes on large tables use `AddIndexConcurrently` in a migration with `atomic = False`. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes), [ci.md#reversible-migrations](../../../docs/ci.md#reversible-migrations). CI proves reversibility with `scripts/local_apps_with_migrations.py`. Reversing an app also unapplies dependent apps (for example `migrate users zero` unapplies a later app that FKs to `User`).
-
-`core/tests/test_migrations_script.py` checks that the script lists every app of `LOCAL_APPS` that has migration files, found from the app registry. Do not hardcode a new app label in that test.
+Example name: `create_house_document`. Never edit a migration that may already have been applied; add a new one. Every `RunPython` has a `reverse_code` (`migrations.RunPython.noop` when reversing is meaningless) and uses `apps.get_model`, never a direct model import. A non-nullable or unique column on a populated table takes three migrations: add it nullable (and not unique), backfill in batches, then set `null=False` (and the unique constraint). A callable default such as `uuid.uuid7` may stamp every existing row with one value; do not rely on it to backfill unique ids. Indexes on large tables use `AddIndexConcurrently` in a migration with `atomic = False`. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes), [ci.md#migration-lint](../../../docs/ci.md#migration-lint). `lintmigrations` refuses a `RunPython` without `reverse_code`.
 
 ## 3. Services (writes)
 
@@ -135,19 +130,7 @@ Global anon/user throttles are already on. For a sensitive or expensive operatio
 
 The `response=` maps and `openapi_extra=response_docs(...)` from step 6 are what document the new paths, error bodies and headers ([api.md#error-responses-in-openapi](../../../docs/api.md#error-responses-in-openapi)). Swagger lives at `/api/v1/docs/` (staff). `core/tests/ninja/test_openapi_responses.py` checks every operation declares a 2xx and the common errors and that each status seen at run time is declared.
 
-After any API change, regenerate the committed contract with test settings (never hand-edit `docs/openapi.json`).
-
-From the host, using the dev compose service (the command writes `docs/openapi.json` as your host user, whatever `HOST_UID` the container runs with):
-
-```bash
-docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-```
-
-If you are already inside the container, or on a host with the toolchain (`uv run`, as CI does):
-
-```bash
-python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-```
+After any API change, regenerate `docs/openapi.json` with the command in step 12; never hand-edit it.
 
 `scripts/check.sh lint` and `core/tests/ninja/test_openapi_contract.py` fail when the file drifts. A diff that removes or renames a path, field, or enum value is a breaking change, and the `api-contract` job refuses it: add the new one next to the old one and deprecate the old one. Check it with oasdiff as CI does ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
 
@@ -176,60 +159,24 @@ Fix N+1 queries in the selector (`select_related` / `prefetch_related`); do not 
 
 ## 10. Bruno request
 
-Add a request next to the existing collection. Names, folder names, `info.name`, and console messages stay in **Spanish** (do not rename anything already in `bruno/`). URLs, JSON keys, and headers stay the API's English identifiers.
+Add the new resource's requests as a numbered folder after the existing ones (`bruno/NN-<resource>/`, `folder.yml` with the same `seq`), one numbered request per action in usage order (`01-list-<resources>.yml`, `02-create-<resource>.yml`, …). English names; `auth: inherit`; no tests, assertions or scripts. A value a person types or copies is a prompt variable (`{{?<Resource> id (from 01 List)}}`). Pattern: `bruno/05-users/`.
 
-Pattern: `bruno/Cuentas/perfil.yml` and `actualizar-perfil.yml` (`{{baseUrl}}/api/v1/.../`, trailing slash, `auth: inherit`, assertions on status and the shape of `id` as a string). Put a new resource in its own Spanish folder with a `folder.yml`. Tag a smoke request with `tags: [smoke]` only when it is a basic happy path that is safe to run after `seed_dev`. If the endpoint is not for accounts, do not drop it in `Cuentas/`. Also add a denied or unauthenticated request when that is meaningful (`perfil-sin-sesion.yml` is the pattern). A script that captures a value (an id, a token) stores it with `bru.setVar`, never `bru.setEnvVar`: Bruno 4 saves that into `bruno/environments/*.yml`, and `scripts/checks/bruno.py` fails. A value a person types, such as a code from Mailpit, is a prompt variable (`{{?Código de verificación de Mailpit}}`). How the collection is organised: [development.md#bruno](../../../docs/development.md#bruno).
-
-For an upload, add a request in the new Spanish folder with a multipart body.
-URLs and field names stay English. This YAML shape matches the existing
-collection's `http.body` style:
-
-```yaml
-http:
-  method: POST
-  url: "{{baseUrl}}/api/v1/house-documents/"
-  auth: inherit
-  body:
-    type: multipartForm
-    data:
-      - name: name
-        type: text
-        value: Escritura
-      - name: document_type
-        type: text
-        value: deed
-      - name: file
-        type: file
-        value: "@file(escritura.pdf)"
-```
-
-Tag `smoke` only for a basic authenticated list (or an unauthenticated 401) that
-is safe after `seed_dev`. Do not tag the upload if it needs a fixture file the
-smoke job does not ship.
+For an upload, the request body is `type: multipartForm` with a `type: file` entry (`value: "@file(<name>.pdf)"`).
 
 ## 11. Optional extras
 
 - **Admin:** if the model is edited in Django admin, use `list_select_related` for FKs in `list_display`, `show_full_result_count = False` on large tables, and `raw_id_fields` or `autocomplete_fields` instead of a `<select>` that loads every row. See [ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance).
-- **Seed data:** demo rows go in `seed_dev()` inside `apps/<app>/seed.py` (DEBUG only, idempotent). Reference data that every environment needs goes in a data migration, not in the seed.
+- **Demo data:** create it through the API (the Bruno folder) or the admin. Reference data that every environment needs goes in a data migration.
 - **Domain invariants:** if the new model introduces a rule the data must always satisfy, add a bullet to the Domain invariants section of AGENTS.md (where it is enforced, and which test proves it).
 
 ## 12. Close-out
-
-From the host (dev container or the running compose service):
 
 ```bash
 docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
 ```
 
-Inside the container. On the host, prefix each command with `uv run --env-file .env` so the tests find PostgreSQL and Valkey (`docs/development/without-docker.md#checks`):
-
-```bash
-python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
-scripts/check.sh
-```
-
-`scripts/check.sh` runs ruff (with the `ANN` annotation rules), the `cache.clear()` guard, ty, mypy, pyright, the import contracts, django-upgrade, the OpenAPI drift check, `makemigrations --check`, and pytest with coverage. The three type checkers must pass with no new suppression, pyright in strict mode and ty's `unsound-return` and `missing-type-argument` on `apps/<app>/api/`, and every method that overrides a base class's (`save`, `clean`, admin hooks) carries `@override` from `typing` ([typing.md#overrides](../../../docs/typing.md#overrides)); when one is unavoidable, scope it to the rule and record it in [typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds). After a dependency change: `uv lock`, then `uv sync --locked` in the container. Commits follow Conventional Commits in English (`feat:`, `fix:`, `test:`, `docs:`), imperative mood.
+Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, ty, mypy, pyright, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. The three checkers must pass with no new suppression (pyright strict on `apps/<app>/api/`); every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
 
 ## When the endpoint also enqueues work
 
@@ -237,12 +184,7 @@ Keep this skill for the HTTP surface. For the task itself follow [tasks.md#writi
 
 ## Do not
 
-- Put business logic in views or tasks.
-- Return or accept integer primary keys.
-- Cache in the view, use `cache_page`, or call `cache.clear()` (it is `FLUSHDB` on Valkey).
-- Enqueue a task or send email / invalidate cache inside `atomic` without `on_commit`.
-- Pass `throttle=` without `AnonThrottle()` and `UserThrottle()`.
-- Add `gettext_lazy`, HTML API pages, or a `docs/glossary.md`.
-- Translate or rename the Spanish request names, folder names or console messages under `bruno/`.
-- Change coverage `fail_under` (it stays at 98).
-- Copy decisions from some other product's domain; this recipe is generic.
+- Put business logic in views or tasks, or expose integer primary keys.
+- Cache in the view, use `cache_page`, or call `cache.clear()` (`FLUSHDB` on Valkey).
+- Enqueue, email or invalidate cache inside `atomic` without `on_commit`.
+- Add `gettext_lazy`, HTML API pages or a `docs/glossary.md`, or lower coverage `fail_under`.

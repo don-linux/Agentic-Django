@@ -23,14 +23,10 @@ def test_a_valkey_broker_without_eager_mode_passes(broker_url: str) -> None:
     assert_production_celery(always_eager=False, broker_url=broker_url)
 
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        "",
-    ],
-)
-def test_a_tls_broker_without_certificate_verification_is_rejected(query: str) -> None:
+def test_a_tls_broker_without_certificate_verification_is_rejected() -> None:
     # kombu connects with verification off when the URL does not ask for it.
+    query = ""
+
     with pytest.raises(ImproperlyConfigured, match="ssl_cert_reqs=required") as excinfo:
         assert_production_celery(always_eager=False, broker_url=TLS_BROKER_URL + query)
 
@@ -39,8 +35,9 @@ def test_a_tls_broker_without_certificate_verification_is_rejected(query: str) -
     assert "cache.tests.invalid" not in str(excinfo.value)
 
 
-@pytest.mark.parametrize("value", ["false"])
-def test_a_tls_broker_that_skips_the_host_name_check_is_rejected(value: str) -> None:
+def test_a_tls_broker_that_skips_the_host_name_check_is_rejected() -> None:
+    value = "false"
+
     broker_url = f"{TLS_BROKER_URL}?ssl_cert_reqs=required&ssl_check_hostname={value}"
 
     with pytest.raises(ImproperlyConfigured, match="ssl_check_hostname") as excinfo:
@@ -58,11 +55,9 @@ def test_eager_mode_is_rejected() -> None:
         assert_production_celery(always_eager=True, broker_url=BROKER_URL)
 
 
-@pytest.mark.parametrize(
-    "broker_url",
-    ["memory://"],
-)
-def test_a_broker_that_is_not_valkey_is_rejected(broker_url: str) -> None:
+def test_a_broker_that_is_not_valkey_is_rejected() -> None:
+    broker_url = "memory://"
+
     with pytest.raises(ImproperlyConfigured, match="redis:// or rediss://") as excinfo:
         assert_production_celery(always_eager=False, broker_url=broker_url)
 

@@ -1,11 +1,13 @@
-"""core.api.negotiation._acceptable: RFC 9110's Accept rules as properties and a table.
+"""core.api.negotiation.acceptable: RFC 9110's Accept rules as properties and a table.
 
-ADR 0015 and docs/api.md#representation state the rules. test_not_acceptable.py
-keeps one HTTP example of each; here the properties cover the combinations, and
-the table keeps every header an example once checked.
+docs/DECISIONS.md#api-contract and docs/api.md#representation state the rules.
+test_not_acceptable.py keeps one HTTP example of each; here the properties cover the
+combinations, and the table keeps every header an example once checked.
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from django.test import RequestFactory
 from hypothesis import assume
@@ -13,9 +15,11 @@ from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
-from hypothesis.strategies import DrawFn
 
-from core.api.negotiation import _acceptable
+from core.api.negotiation import acceptable
+
+if TYPE_CHECKING:
+    from hypothesis.strategies import DrawFn
 
 JSON = "application/json"
 HTML = "text/html"
@@ -73,6 +77,9 @@ ACCEPTED: list[tuple[str | None, str]] = [
     ('application/json;q="1"', JSON),
     ("application/json;q=0.001", JSON),
     ("application/json;q=1", JSON),
+    # Not a qvalue, so not a zero weight: only a well-formed 0 refuses.
+    ("application/json;q=X0", JSON),
+    ("application/json;q=0.0000", JSON),
     ("application/xml;q=0, */*", JSON),
     ("application/yaml;q=0, application/json", JSON),
     ("text/*;q=0, */*", JSON),
@@ -140,7 +147,7 @@ REFUSED: list[tuple[str | None, str]] = [
 
 def _acceptable_to(accept: str | None, produced: str) -> bool:
     headers = {} if accept is None else {"Accept": accept}
-    return _acceptable(RequestFactory().get("/", headers=headers), [produced])
+    return acceptable(RequestFactory().get("/", headers=headers), [produced])
 
 
 def test_the_table_of_accept_headers() -> None:

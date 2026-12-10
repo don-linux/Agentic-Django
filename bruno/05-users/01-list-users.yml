@@ -1,0 +1,12 @@
+info:
+  name: 01 List users
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/v1/users/"
+  auth: inherit
+
+settings:
+  encodeUrl: true

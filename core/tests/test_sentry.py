@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 from typing import Any
-from typing import cast
 from urllib.parse import parse_qsl
 from urllib.parse import urlencode
 
 import pytest
+from django.db import connection
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -21,8 +21,6 @@ from core.tests.production_settings import run_python
 
 if TYPE_CHECKING:
     from hypothesis.strategies import DrawFn
-    from sentry_sdk.types import Event
-    from sentry_sdk.types import SpanJSON
 
 # Throwaway values that must never reach Sentry.
 URL_SECRET = "tests-only-url-secret"
@@ -30,6 +28,8 @@ TOKEN_SECRET = "tests-only-token-secret"
 DB_SECRET = "tests-only-db-secret"
 HOOK_SECRET = "tests-only-hook-secret"
 SECRETS = (URL_SECRET, TOKEN_SECRET, DB_SECRET, HOOK_SECRET)
+# Under a name only sentry-sdk's own denylist filters, not scrub_event's.
+JWT_SECRET = "tests-only-jwt-secret"
 BROKER_HOST = "valkey.tests.invalid:6379"
 BROKER_URL = f"redis://:{URL_SECRET}@{BROKER_HOST}/1"
 MASKED_BROKER_URL = f"redis://{FILTERED}@{BROKER_HOST}/1"
@@ -42,6 +42,23 @@ REQUEST_ID = "tests-request-7"
 IS_INITIALIZED = (
     "import config.settings.production, sentry_sdk\n"
     "print(sentry_sdk.is_initialized())\n"
+)
+# Production without SENTRY_DSN answers a request: the request id middleware
+# tags Sentry events only when sentry_sdk is loaded and on.
+REQUEST_WITHOUT_SENTRY = (
+    "import json, sys\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from wsgiref.util import setup_testing_defaults\n"
+    "from django.core.wsgi import get_wsgi_application\n"
+    "environ = {'PATH_INFO': '/api/v1/missing/', 'HTTP_HOST': 'api.tests.invalid',\n"
+    "           'HTTP_X_FORWARDED_PROTO': 'https', 'wsgi.url_scheme': 'https',\n"
+    "           'HTTP_ACCEPT': 'application/json'}\n"
+    "setup_testing_defaults(environ)\n"
+    "statuses = []\n"
+    "get_wsgi_application()(environ, lambda status, headers: statuses.append(status))\n"
+    "print(json.dumps(dict(statuses=statuses, loaded='sentry_sdk' in sys.modules)))\n"
 )
 # A worker with Sentry on, as production configures it, whose task fails while it
 # holds secrets. A request enqueued it, so its message carries the request id.
@@ -76,6 +93,7 @@ FAILED_TASK_EVENTS = (
     "    retries = 3\n"
     f"    api_token = '{TOKEN_SECRET}'\n"
     f"    db_password = '{DB_SECRET}'\n"
+    f"    jwt = '{JWT_SECRET}'\n"
     f"    broker_url = '{BROKER_URL}'\n"
     "    logging.getLogger('core.tests').info('calling %s', callback_url)\n"
     "    logging.getLogger('core.tests').error('report %s failed', report_id)\n"
@@ -115,15 +133,175 @@ TRACED_SPAN = (
     "print(json.dumps(capture.spans))\n"
 )
 
+# Production with Sentry on: a request from a signed-in user, sent through a
+# proxy, fails in its view. The client's address and identity ride in the
+# headers, the query string and request.user; a password rides in the body.
+CLIENT_ADDRESS = "203.0.113.9"
+CLIENT_EMAIL = "ada@tests.invalid"
+CLIENT_HEADERS = {
+    "Forwarded": f"for={CLIENT_ADDRESS}",
+    "X-Client-Ip": CLIENT_ADDRESS,
+    "X-Remote-User": CLIENT_EMAIL,
+    "Via": f"1.1 {CLIENT_ADDRESS}",
+}
+CLIENT_QUERY = f"client-ip={CLIENT_ADDRESS}&page=2"
+BODY_PASSWORD = "tests-only-body-password"
+FAILED_REQUEST_EVENTS = (
+    "import io, json, sys, types\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.events = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        event = envelope.get_event()\n"
+    "        if event is not None:\n"
+    "            self.events.append(event)\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from wsgiref.util import setup_testing_defaults\n"
+    "from django.conf import settings\n"
+    "from django.core.wsgi import get_wsgi_application\n"
+    "from django.urls import path\n"
+    "from django.views.decorators.csrf import csrf_exempt\n"
+    "from apps.users.models import User\n"
+    "\n"
+    "def failing_view(request):\n"
+    f"    request.user = User(email={CLIENT_EMAIL!r}, name='Ada')\n"
+    "    raise RuntimeError('the view failed')\n"
+    "\n"
+    "urls = types.ModuleType('failing_urls')\n"
+    "urls.urlpatterns = [path('fails/', csrf_exempt(failing_view))]\n"
+    "sys.modules['failing_urls'] = urls\n"
+    "settings.ROOT_URLCONF = 'failing_urls'\n"
+    "environ = {'PATH_INFO': '/fails/', 'HTTP_HOST': 'api.tests.invalid',\n"
+    "           'HTTP_X_FORWARDED_PROTO': 'https', 'wsgi.url_scheme': 'https',\n"
+    f"           'REMOTE_ADDR': {CLIENT_ADDRESS!r}, 'REQUEST_METHOD': 'POST',\n"
+    f"           'QUERY_STRING': {CLIENT_QUERY!r}}}\n"
+    f"body = json.dumps({{'name': 'Ada', 'password': {BODY_PASSWORD!r}}}).encode()\n"
+    "environ.update({'CONTENT_TYPE': 'application/json',\n"
+    "                'CONTENT_LENGTH': str(len(body)),\n"
+    "                'wsgi.input': io.BytesIO(body)})\n"
+    f"for name, value in {CLIENT_HEADERS!r}.items():\n"
+    "    environ['HTTP_' + name.upper().replace('-', '_')] = value\n"
+    "setup_testing_defaults(environ)\n"
+    "get_wsgi_application()(environ, lambda status, headers, exc_info=None: None)\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.events))\n"
+)
+# Production with tracing on: a traced cache read whose key holds a session
+# token, as the key of a cached_db session does. A cache that fails open
+# answers it either way.
+SESSION_SECRET = "tests-only-session-key"
+TRACED_CACHE_READ = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.spans = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        for item in envelope.items:\n"
+    "            if item.type == 'span':\n"
+    "                self.spans += item.payload.json['items']\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from django.core.cache import cache\n"
+    "with sentry_sdk.start_span(name='GET /api/v1/users/me/'):\n"
+    "    try:\n"
+    f"        cache.get('django.contrib.sessions.cache{SESSION_SECRET}')\n"
+    "    except Exception:\n"
+    "        pass\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.spans))\n"
+)
 
-def _scrubbed(event: object) -> Any:
+# Production with Sentry on: Celery beat sends a scheduled task. The broker is
+# replaced by a list that keeps the options the task would carry.
+BEAT_ENTRY = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.item_types = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        self.item_types += [item.type for item in envelope.items]\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from celery.beat import ScheduleEntry, Scheduler\n"
+    "from celery.schedules import crontab\n"
+    "from config.celery import app\n"
+    "sent = []\n"
+    "scheduler = Scheduler(app, lazy=True)\n"
+    "scheduler.apply_async = lambda entry, **kwargs: sent.append(entry.options)\n"
+    "scheduler.apply_entry(ScheduleEntry(name='nightly', task='core.tests.nightly',"
+    " schedule=crontab(), app=app))\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(dict(types=capture.item_types, options=sent)))\n"
+)
+
+# Production with Sentry on: a query runs with a parameter, as a lookup by email
+# or token does, and an event follows it. Its breadcrumbs keep the queries.
+QUERY_PARAMETER = "tests-only-query-parameter"
+EVENT_AFTER_A_QUERY = (
+    "import json\n"
+    "import sentry_sdk\n"
+    "from sentry_sdk.transport import Transport\n"
+    "\n"
+    "class Capture(Transport):\n"
+    "    def __init__(self):\n"
+    "        super().__init__()\n"
+    "        self.events = []\n"
+    "    def capture_envelope(self, envelope):\n"
+    "        event = envelope.get_event()\n"
+    "        if event is not None:\n"
+    "            self.events.append(event)\n"
+    "\n"
+    "capture = Capture()\n"
+    "real_init = sentry_sdk.init\n"
+    "sentry_sdk.init = lambda **options: real_init(transport=capture, **options)\n"
+    "import config.settings.production\n"
+    "import django\n"
+    "django.setup()\n"
+    "from django.db import connection\n"
+    "with connection.cursor() as cursor:\n"
+    f"    cursor.execute('SELECT %s', [{QUERY_PARAMETER!r}])\n"
+    "sentry_sdk.capture_message('after the query')\n"
+    "sentry_sdk.flush()\n"
+    "print(json.dumps(capture.events))\n"
+)
+
+
+def _scrubbed[E](event: E) -> E:
     """scrub_event on a plain value, as the hook receives sentry-sdk's JSON."""
-    return scrub_event(cast("Event", event), {})
+    return scrub_event(event, {})
 
 
-def _scrubbed_span(span: object) -> Any:
+def _scrubbed_span[S](span: S) -> S:
     """scrub_span on a plain value, as the hook receives sentry-sdk's JSON."""
-    return scrub_span(cast("SpanJSON", span), {})
+    return scrub_span(span, {})
 
 
 def _event() -> dict[str, Any]:
@@ -195,16 +373,10 @@ def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
     assert request["query_string"] == [["token", FILTERED], ["page", "2"]]
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        (
-            '{"password": "hunter-two", "name": "Ada"}',
-            {"password": FILTERED, "name": "Ada"},
-        ),
-    ],
-)
-def test_scrub_event_filters_a_raw_json_body(raw: str, expected: object) -> None:
+def test_scrub_event_filters_a_raw_json_body() -> None:
+    raw = '{"password": "hunter-two", "name": "Ada"}'
+    expected = {"password": FILTERED, "name": "Ada"}
+
     assert (
         json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
     )
@@ -230,9 +402,10 @@ def test_scrub_event_keeps_blank_form_fields_and_brackets_as_written() -> None:
     assert request["data"] == "a=&password=[Filtered]"
 
 
-@pytest.mark.parametrize("raw", ["a=b&c"])
-def test_scrub_event_filters_a_raw_body_it_cannot_read(raw: str) -> None:
+def test_scrub_event_filters_a_raw_body_it_cannot_read() -> None:
     # Neither JSON nor a form: nothing shows that it holds no secret.
+    raw = "a=b&c"
+
     assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
 
 
@@ -313,6 +486,33 @@ def test_scrub_event_filters_secret_named_variables_and_keeps_the_others() -> No
     assert event["exception"]["values"][0]["mechanism"]["type"] == "celery"
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "<ASGIRequest: GET '/api/v1/users/?token=abc'>",
+            f"<ASGIRequest: GET '/api/v1/users/?{FILTERED}'>",
+        ),
+        # Quoted with " when the path holds a ', and cut short by the SDK.
+        (
+            '<WSGIRequest: GET "/it\'s/?q=1&p=2">',
+            f'<WSGIRequest: GET "/it\'s/?{FILTERED}">',
+        ),
+        ("<WSGIRequest: GET '/a/?token=ab", f"<WSGIRequest: GET '/a/?{FILTERED}"),
+        # No query string: the request stays as it is, and so does text after it.
+        (
+            "<WSGIRequest: GET '/health/'> answered? yes",
+            "<WSGIRequest: GET '/health/'> answered? yes",
+        ),
+    ],
+)
+def test_scrub_event_filters_the_query_string_of_a_request_variable(
+    text: str, expected: str
+) -> None:
+    event = _scrubbed({"exception": {"values": [{"vars": {"req": text}}]}})
+    assert event["exception"]["values"][0]["vars"]["req"] == expected
+
+
 def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     raw = json.dumps(_task_event())
     assert all(secret in raw for secret in (URL_SECRET, TOKEN_SECRET, DB_SECRET))
@@ -322,29 +522,19 @@ def test_a_scrubbed_task_event_holds_no_secret_anywhere() -> None:
     assert [secret for secret in SECRETS if secret in sent] == []
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        # A password that contains "@": everything up to the last one goes.
-        (
-            f"postgres://app:p@ss-{DB_SECRET}@db.tests.invalid:5432/app",
-            f"postgres://{FILTERED}@db.tests.invalid:5432/app",
-        ),
-    ],
-)
-def test_scrub_event_masks_the_credentials_of_a_url(text: str, expected: str) -> None:
+def test_scrub_event_masks_the_credentials_of_a_url() -> None:
+    # A password that contains "@": everything up to the last one goes.
+    text = f"postgres://app:p@ss-{DB_SECRET}@db.tests.invalid:5432/app"
+    expected = f"postgres://{FILTERED}@db.tests.invalid:5432/app"
+
     assert _scrubbed({"message": text}) == {"message": expected}
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        # An "@" after the host is not a credential: in the path, the query or
-        # the fragment, each right after the host.
-        "https://app.tests.invalid/users/ada@tests.invalid",
-    ],
-)
-def test_scrub_event_keeps_text_without_url_credentials(text: str) -> None:
+def test_scrub_event_keeps_text_without_url_credentials() -> None:
+    # An "@" after the host is not a credential: in the path, the query or
+    # the fragment, each right after the host.
+    text = "https://app.tests.invalid/users/ada@tests.invalid"
+
     assert _scrubbed({"message": text}) == {"message": text}
 
 
@@ -541,11 +731,14 @@ def test_a_failed_task_sends_no_secret_to_sentry(
     # Secrets by name, and credentials inside URLs whatever their name.
     assert variables["api_token"] == FILTERED
     assert variables["db_password"] == FILTERED
+    # stack_frame_variables in denylist mode: the SDK filters its own terms too,
+    # before it serializes the variable (hence the quotes).
+    assert variables["jwt"] == repr(FILTERED)
     assert variables["broker_url"] == repr(MASKED_BROKER_URL)
     assert variables["callback_url"] == repr(MASKED_CALLBACK_URL)
     assert exception["value"] == f"cannot reach {MASKED_BROKER_URL}"
     sent = json.dumps(event)
-    assert [secret for secret in SECRETS if secret in sent] == []
+    assert [secret for secret in (*SECRETS, JWT_SECRET) if secret in sent] == []
 
 
 def test_a_failed_task_reports_the_request_id_of_its_caller(
@@ -576,7 +769,104 @@ def test_production_starts_without_sentry_when_dsn_is_empty() -> None:
     assert run_python(IS_INITIALIZED).stdout.strip() == "False"
 
 
+def test_production_without_sentry_answers_a_request_without_loading_it() -> None:
+    result = run_python(REQUEST_WITHOUT_SENTRY)
+
+    assert json.loads(result.stdout.splitlines()[-1]) == {
+        "statuses": ["404 Not Found"],
+        "loaded": False,
+    }
+
+
 def test_production_enables_sentry_when_dsn_is_set() -> None:
     result = run_python(IS_INITIALIZED, env={"SENTRY_DSN": FAKE_DSN})
 
     assert result.stdout.strip() == "True"
+
+
+def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> None:
+    # data_collection: no user_info, and the request headers that name a client
+    # address or user are filtered (docs/security.md#error-tracking).
+    result = run_python(FAILED_REQUEST_EVENTS, env={"SENTRY_DSN": FAKE_DSN})
+    [event] = json.loads(result.stdout.splitlines()[-1])
+    headers = event["request"]["headers"]
+
+    assert event["exception"]["values"][0]["value"] == "the view failed"
+    assert "user" not in event
+    assert {name: headers[name] for name in CLIENT_HEADERS} == dict.fromkeys(
+        CLIENT_HEADERS, FILTERED
+    )
+    # url_query_params filters the same client terms; http_bodies keeps the
+    # incoming body, which scrub_event filters by name.
+    assert parse_qsl(event["request"]["query_string"]) == [
+        ("client-ip", FILTERED),
+        ("page", "2"),
+    ]
+    assert event["request"]["data"] == {"name": "Ada", "password": FILTERED}
+    # The frames hold the request too, whose text form carries the query string.
+    frame_requests = {
+        frame["vars"]["request"]
+        for frame in event["exception"]["values"][0]["stacktrace"]["frames"]
+        if "request" in frame.get("vars", {})
+    }
+    assert frame_requests == {f"<WSGIRequest: POST '/fails/?{FILTERED}'>"}
+    sent = json.dumps(event)
+    assert CLIENT_ADDRESS not in sent
+    assert CLIENT_EMAIL not in sent
+    assert BODY_PASSWORD not in sent
+
+
+@pytest.mark.valkey
+def test_a_traced_cache_read_sends_sentry_no_cache_key(server_url: str) -> None:
+    # A cache key can hold a session token: no cache span (cache_spans=False) and
+    # no Redis span (RedisIntegration disabled) reaches Sentry with it. The read
+    # reaches a real Valkey: redis-py makes its span only once it is connected.
+    result = run_python(
+        TRACED_CACHE_READ,
+        env={
+            "SENTRY_DSN": FAKE_DSN,
+            "SENTRY_TRACES_SAMPLE_RATE": "1.0",
+            "VALKEY_URL": server_url,
+        },
+    )
+    spans = json.loads(result.stdout.splitlines()[-1])
+
+    assert [span["name"] for span in spans] == ["GET /api/v1/users/me/"]
+    assert SESSION_SECRET not in json.dumps(spans)
+
+
+def test_a_beat_schedule_opens_no_sentry_cron_monitor() -> None:
+    # CeleryIntegration(monitor_beat_tasks=False): beat is an optional profile,
+    # and a scheduled task sends Sentry no check-in nor carries monitor headers.
+    result = run_python(BEAT_ENTRY, env={"SENTRY_DSN": FAKE_DSN})
+    sent = json.loads(result.stdout.splitlines()[-1])
+
+    assert sent["types"] == []
+    assert sent["options"] == [{}]
+
+
+@pytest.mark.django_db
+def test_an_event_after_a_query_sends_sentry_no_query_parameter() -> None:
+    # data_collection database_query_data=False: the query breadcrumb keeps the
+    # SQL, never the values bound to it. The query reaches the test database.
+    database = connection.settings_dict
+    result = run_python(
+        EVENT_AFTER_A_QUERY,
+        env={
+            "SENTRY_DSN": FAKE_DSN,
+            "POSTGRES_DB": database["NAME"],
+            "POSTGRES_USER": database["USER"],
+            "POSTGRES_PASSWORD": database["PASSWORD"],
+            "POSTGRES_HOST": database["HOST"],
+            "POSTGRES_PORT": str(database["PORT"]),
+        },
+    )
+    [event] = json.loads(result.stdout.splitlines()[-1])
+    queries = [
+        crumb["message"]
+        for crumb in event["breadcrumbs"]["values"]
+        if crumb.get("category") == "query"
+    ]
+
+    assert "SELECT %s" in queries
+    assert QUERY_PARAMETER not in json.dumps(event)

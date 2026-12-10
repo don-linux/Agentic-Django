@@ -27,6 +27,10 @@ dependencies = [
   "django-stubs-ext==6.1.2",
   "gunicorn==27.0.1",
   "pydantic==2.14.4",
+  # Imported for PydanticCustomError and PydanticKnownError (core/api/schemas.py,
+  # apps/users/api/views.py). Unpinned: pydantic requires one exact pydantic-core,
+  # so its pin above sets this version and a pin here would block its updates.
+  "pydantic-core",
   # The settings modules read the environment through it (config/settings/env.py).
   "pydantic-settings==2.16.4",
   # Loads the root .env for local settings (config/settings/_env_file.py); also a
@@ -46,10 +50,21 @@ s3 = [
 ]
 
 [dependency-groups]
+# Not installed by `uv sync`: audit.yml runs it in an isolated environment
+# (docs/ci.md#audit), so pip-audit and its own dependencies come from uv.lock
+# with hashes, and Dependabot bumps them with the rest.
+audit = [
+  "pip-audit==2.10.1",
+]
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",
+  # core/tests/starttls_server.py signs the test server's certificate with it;
+  # production gets it through django-allauth[mfa] (fido2).
+  "cryptography==51.0.0",
   "django-extensions==4.1",
+  # scripts/check.sh test: lintmigrations, migrations safe on a live database.
+  "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
   "django-stubs[compatible-mypy]==6.1.2",
   "django-upgrade==1.33.0",
@@ -59,18 +74,14 @@ dev = [
   "hypothesis==6.170.28",
   "import-linter==2.17",
   "mypy==2.4.1",
-  # Mutation testing, run by hand or by the manual workflow: [tool.mutmut] below.
-  "mutmut==3.10.0",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
-  "pytest-sugar==1.1.1",
   "pytest-xdist==3.8.0",
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
   "pyright[nodejs]==1.1.414",
-  # Read by the tests of the compose files and the agent skills only; the API
-  # serves the schema as JSON (ADR 0014).
+  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.4",
   "ty==1.1.0",
 ]
@@ -78,11 +89,9 @@ dev = [
 [tool.ruff]
 target-version = "py314"
 line-length = 88
-extend-exclude = [
-  ".agents/*",
-  "*/migrations/*.py",
-  "staticfiles/*",
-]
+# Migrations are generated code (makemigrations); django-migration-linter checks
+# them instead (scripts/check.sh test).
+extend-exclude = [ "*/migrations/*.py" ]
 
 lint.select = [
   "A",
@@ -139,7 +148,6 @@ lint.select = [
 ]
 lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
-  "RUF012", # Mutable class attributes should be annotated with `typing.ClassVar`
 ]
 lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
@@ -155,38 +163,37 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
   "core.api.schemas.BaseSchema",
   "core.api.schemas.InputSchema",
 ]
+# Ninja reads the annotations of a view when its route decorator runs.
+lint.flake8-type-checking.runtime-evaluated-decorators = [
+  "ninja.NinjaAPI.api_operation",
+  "ninja.NinjaAPI.delete",
+  "ninja.NinjaAPI.get",
+  "ninja.NinjaAPI.patch",
+  "ninja.NinjaAPI.post",
+  "ninja.NinjaAPI.put",
+  "ninja.Router.api_operation",
+  "ninja.Router.delete",
+  "ninja.Router.get",
+  "ninja.Router.patch",
+  "ninja.Router.post",
+  "ninja.Router.put",
+]
 
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
-# Tests may leave annotations to pytest, as in [tool.mypy] (ANN).
 # A test's credentials are literals made up for it (S105, S106), and a test that
-# needs a new interpreter, compose or bash runs a fixed argv (S603, S607).
-"**/tests/**" = [ "S101", "ANN", "S105", "S106", "S603", "S607" ]
-# Django Ninja evaluates view signatures and schemas at import time, so an import
-# used only in an annotation is still a runtime import in the API layer and in
-# the tests of Django Ninja itself, which build views.
-"apps/*/api/**" = [ "TC001", "TC002", "TC003" ]
-"core/api/**" = [ "TC001", "TC002", "TC003" ]
-"apps/*/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
-"core/tests/ninja/**" = [ "TC001", "TC002", "TC003" ]
-# Unused arguments (ARG) are allowed only where a framework fixes the signature
-# and passes the argument by name or always passes it. Everywhere else a dead
-# parameter goes, or a positional stub names it _unused.
-# Celery sends signal arguments by keyword; a receiver must take **kwargs.
-"config/celery.py" = [ "ARG001" ]
-# django-axes calls AXES_WHITELIST_CALLABLE(request, credentials).
-"core/admin_lockout.py" = [ "ARG001" ]
-# Ninja calls every exception handler as handler(request, exc).
-"core/api/exceptions.py" = [ "ARG002" ]
+# needs a new interpreter or compose runs a fixed argv (S603).
+"**/tests/**" = [ "S101", "S105", "S106", "S603" ]
+# Unused arguments (ARG) are allowed only where a framework passes the argument
+# by name. Everywhere else a dead parameter goes, or one a caller always passes
+# positionally (a Celery signal's **kwargs, a sentry-sdk hint, a Ninja exception
+# handler's exc) is named with a leading underscore, which ARG skips.
 # Django calls handler400/403/404 with exception= and handler500 with request.
 "core/errors.py" = [ "ARG001" ]
 # Django calls a password validator as validate(password, user).
 "core/password_validation.py" = [ "ARG002" ]
-# sentry-sdk calls before_send and before_send_span hooks with (event, hint).
-"core/sentry.py" = [ "ARG001" ]
 # pytest and pytest-django inject fixtures and call hooks by parameter name.
-"conftest.py" = [ "S101", "ANN", "ARG001" ]
-"core/tests/mutmut_databases.py" = [ "ARG001", "ARG003" ]
+"conftest.py" = [ "S101", "ARG001" ]
 "core/tests/test_openapi_conformance.py" = [ "ARG001" ]
 # Ninja finds the request by the name `request` and reads the other parameters
 # of a view as the inputs it declares.
@@ -199,10 +206,6 @@ lint.flake8-type-checking.runtime-evaluated-base-classes = [
 "core/tests/ninja/test_throttling.py" = [ "ARG001" ]
 "core/tests/ninja/test_validation_shape.py" = [ "ARG001" ]
 "core/tests/ninja/test_valkey_integration.py" = [ "ARG001" ]
-# Stand-ins called by keyword: user_update(*, user, name) and a Django signal
-# receiver(sender, **kwargs).
-"apps/users/tests/http/test_views.py" = [ "ARG001" ]
-"apps/users/tests/test_hard_delete_user.py" = [ "ARG001" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
@@ -234,7 +237,7 @@ python_files = [
 markers = [
   "http: an HTTP contract test under apps/*/tests/http/ or core/tests/http/ (marked by path in conftest.py)",
   "ninja: a test of Django Ninja under apps/*/tests/ninja/ or core/tests/ninja/ (marked by path in conftest.py)",
-  "valkey: needs a real Valkey at VALKEY_URL (core/tests/test_valkey_integration.py, core/tests/ninja/test_valkey_integration.py); deselect with -m \"not valkey\"",
+  "valkey: needs a real Valkey at VALKEY_URL (docs/development.md#pytest); deselect with -m \"not valkey\"",
 ]
 # Warnings are errors: fix deprecations instead of silencing them. A third-party
 # warning that cannot be fixed gets a narrow "ignore:" entry linking the issue.
@@ -251,8 +254,9 @@ source = [ "apps", "config", "core" ]
 omit = [
   "*/migrations/*",
   "*/tests/*",
+  # TypedDicts that only the type checkers import (under TYPE_CHECKING).
+  "config/settings/shapes.py",
   "config/wsgi.py",
-  "manage.py",
 ]
 
 [tool.coverage.report]
@@ -263,7 +267,7 @@ show_missing = true
 skip_covered = true
 exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
 
-# Three type checkers, each for what only it checks (ADR 0021, docs/typing.md).
+# Three type checkers, each for what only it checks (docs/DECISIONS.md#tooling, docs/typing.md).
 # ty checks the whole repository first, in a fraction of a second. It reads
 # django-stubs as plain stubs, without a plugin, which is why mypy stays.
 [tool.ty.environment]
@@ -292,8 +296,7 @@ unused-ignore-comment = "error"
 # promises a type (pyright's strict mode reports Unknown, not an explicit Any),
 # and a generic without its type arguments. Not on the domain: a model's
 # `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
-# plugin already checks returns. scripts/checks/type_checker_scopes.py keeps
-# every glob matching a file. See docs/typing.md#what-each-one-catches.
+# plugin already checks returns. See docs/typing.md#what-each-one-catches.
 include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
 
 [tool.ty.overrides.rules]
@@ -302,6 +305,7 @@ missing-type-argument = "error"
 
 [tool.mypy]
 python_version = "3.14"
+exclude_gitignore = true
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -320,11 +324,6 @@ plugins = [
 # Third-party packages that ship no type information (no stubs, no py.typed).
 module = [ "allauth.*" ]
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# factory-boy re-exports Faker, post_generation, ... without __all__.
-module = [ "factory" ]
-implicit_reexport = true
 
 [[tool.mypy.overrides]]
 # The framework-neutral layers, and the Sentry hooks that filter every event, are
@@ -349,12 +348,6 @@ disallow_untyped_calls = true
 disallow_untyped_decorators = true
 warn_return_any = true
 warn_unreachable = true
-
-[[tool.mypy.overrides]]
-# Tests and fixtures may leave parameters and return types to pytest.
-module = [ "*.tests.*", "conftest" ]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
 
 [tool.django-stubs]
 django_settings_module = "config.settings.test"
@@ -390,6 +383,7 @@ source_modules = [
   "apps.*.services",
   "apps.*.selectors",
   "apps.*.signals",
+  "apps.*.notifications",
   "apps.*.tasks",
   "core.exceptions",
   "core.errors",
@@ -416,7 +410,7 @@ layers = [
   "(admin) | (management) | (views) | (adapters)",
   # tasks.py and services.py import each other (docs/tasks.md#writing-a-task).
   "(services) : (tasks)",
-  "(signals)",
+  "(signals) | (notifications)",
   "(selectors)",
   "(models)",
   "(managers)",
@@ -426,12 +420,11 @@ ignore_imports = [
   "apps.*.managers -> apps.*.models",
 ]
 
-
 [tool.pyright]
 # The API layer and the Sentry hooks only, for what only pyright checks there:
 # no Unknown type (strict, below). ty and mypy check the whole repository
-# (ADR 0021). `apps/**/api`, not `apps/*/api`: in include, pyright matches no
-# directory through a single `*`, and says nothing.
+# (docs/DECISIONS.md#tooling). `apps/**/api`, not `apps/*/api`: in include,
+# pyright matches no directory through a single `*`, and says nothing.
 # scripts/checks/type_checker_scopes.py keeps this list covering every strict
 # module. Errors get a real type; a suppression is a rule-scoped
 # `# pyright: ignore[rule]` that pyright reports once it is no longer needed.
@@ -469,46 +462,3 @@ strict = [
     "core/api/throttling.py",
     "core/sentry.py",
 ]
-
-# Mutation testing: scripts/check.sh mutmut, docs/development.md#mutation-testing.
-# mutmut copies the source and these files into mutants/ and runs the tests there.
-[tool.mutmut]
-source_paths = [ "core", "apps", "config" ]
-do_not_mutate = [ "**/tests/**", "**/migrations/**" ]
-also_copy = [
-  ".agents",
-  ".devcontainer",
-  ".env.example",
-  ".github",
-  ".gitignore",
-  ".pre-commit-config.yaml",
-  "AGENTS.md",
-  "README.md",
-  "bruno",
-  "conftest.py",
-  "docker",
-  "docs",
-  "lychee.toml",
-  "manage.py",
-  "scripts",
-  "templates",
-]
-# A fork server imports pytest and Django once and forks a clean worker per
-# mutant; a plain fork would hand every worker the stats run's open PostgreSQL
-# connections.
-process_isolation = "forkserver"
-pytest_add_cli_args = [
-  # A test database per mutant worker (core/tests/mutmut_databases.py).
-  "-p",
-  "core.tests.mutmut_databases",
-  # The workers run at the same time: none writes .pytest_cache.
-  "-p",
-  "no:cacheprovider",
-  # The xdist stats run imports mutmut's own worker plugin before pytest can
-  # rewrite its asserts. Only that warning, and only in mutmut's runs: the
-  # suite keeps filterwarnings = ["error"].
-  "-W",
-  "ignore:Module already imported so cannot be rewritten; mutmut:pytest.PytestAssertRewriteWarning",
-]
-pytest_add_cli_args_clean_run = [ "-n", "auto" ]
-pytest_add_cli_args_stats_run = [ "-n", "auto" ]

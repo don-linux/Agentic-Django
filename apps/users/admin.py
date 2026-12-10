@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from typing import Protocol
 from typing import override
 
+from allauth.account.models import EmailAddress
+from allauth.account.signals import email_confirmed
+from allauth.usersessions.models import UserSession
 from django.contrib import admin
 from django.contrib import messages
 from django.contrib.auth import admin as auth_admin
@@ -12,9 +17,11 @@ from django.db import transaction
 from .forms import UserAdminChangeForm
 from .forms import UserAdminCreationForm
 from .models import User
+from .services import sessions_end
 from .services import user_deactivate
 from .services import user_primary_email_sync
 from .services import user_reactivate
+from .services import user_sign_out
 
 if TYPE_CHECKING:
     from django import forms
@@ -29,6 +36,27 @@ def _is_superuser(user: AbstractBaseUser | AnonymousUser) -> bool:
     # is_superuser lives on PermissionsMixin (and AnonymousUser), not on
     # AbstractBaseUser, so a type checker cannot see it on request.user.
     return isinstance(user, PermissionsMixin) and user.is_superuser
+
+
+class _UserService(Protocol):
+    def __call__(self, *, user: User) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _UserAction:
+    """A changelist action that calls a service once per selected user."""
+
+    service: _UserService
+    # Past tense, for the count: Deactivated 2 user(s).
+    done: str
+    # For the skip warning: only a superuser can deactivate staff.
+    verb: str
+    skip_self: bool = False
+
+
+_DEACTIVATE = _UserAction(user_deactivate, "Deactivated", "deactivate", skip_self=True)
+_REACTIVATE = _UserAction(user_reactivate, "Reactivated", "reactivate")
+_SIGN_OUT = _UserAction(user_sign_out, "Signed out", "sign out")
 
 
 @admin.register(User)
@@ -52,15 +80,15 @@ class UserAdmin(auth_admin.UserAdmin):
         ),
         ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
-    list_display = ["email", "name", "is_active", "is_superuser"]
-    list_filter = ["is_active", "is_staff", "is_superuser"]
+    list_display = ("email", "name", "is_active", "is_superuser")
+    list_filter = ("is_active", "is_staff", "is_superuser")
     # Prefixes, not icontains: a search for "%text%" reads every row of a table
-    # that grows (docs/ARCHITECTURE.md#performance).
-    search_fields = ["^email", "^name"]
+    # that grows. User.Meta.indexes backs both prefixes (docs/ARCHITECTURE.md#indexes).
+    search_fields = ("^email", "^name")
     # No COUNT(*) of the whole table on every changelist page.
     show_full_result_count = False
-    actions = ["deactivate_users", "reactivate_users"]
-    ordering = ["id"]
+    actions = ("deactivate_users", "reactivate_users", "sign_out_users")
+    ordering = ("id",)
     add_fieldsets = (
         (
             None,
@@ -124,7 +152,7 @@ class UserAdmin(auth_admin.UserAdmin):
         )
 
     # Users are deactivated or anonymized, never deleted: see
-    # docs/user-deletion/README.md. Without delete permission the admin also
+    # docs/user-deletion.md. Without delete permission the admin also
     # hides the "delete selected" action.
     @override
     def has_delete_permission(
@@ -135,35 +163,164 @@ class UserAdmin(auth_admin.UserAdmin):
     # permissions: a staff user who may only view users must not run them.
     @admin.action(description="Deactivate selected users", permissions=["change"])
     def deactivate_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
-        others = queryset.exclude(pk=request.user.pk) if request.user.pk else queryset
-        if not _is_superuser(request.user):
-            others = others.exclude(is_staff=True).exclude(is_superuser=True)
-        count = 0
-        for user in others:
-            user_deactivate(user=user)
-            count += 1
-        if count < queryset.count():
-            self.message_user(
-                request,
-                "Skipped your own account and any staff account: only a superuser "
-                "can deactivate staff.",
-                messages.WARNING,
-            )
-        self.message_user(request, f"Deactivated {count} user(s).", messages.SUCCESS)
+        self._run_on_users(request, queryset, _DEACTIVATE)
 
     @admin.action(description="Reactivate selected users", permissions=["change"])
     def reactivate_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
-        others = queryset
-        if not _is_superuser(request.user):
-            others = others.exclude(is_staff=True).exclude(is_superuser=True)
+        self._run_on_users(request, queryset, _REACTIVATE)
+
+    @admin.action(description="Sign out selected users", permissions=["change"])
+    def sign_out_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
+        self._run_on_users(request, queryset, _SIGN_OUT)
+
+    def _run_on_users(
+        self, request: HttpRequest, queryset: QuerySet[User], action: _UserAction
+    ) -> None:
+        """
+        Run `action` on each selected user the admin may act on.
+
+        Only a superuser acts on staff; an action with `skip_self` never runs on
+        the admin's own account. The admin is told what was skipped and why.
+        """
+        superuser = _is_superuser(request.user)
+        targets = queryset
+        if action.skip_self and request.user.pk is not None:
+            targets = targets.exclude(pk=request.user.pk)
+        if not superuser:
+            targets = targets.exclude(is_staff=True).exclude(is_superuser=True)
         count = 0
-        for user in others:
-            user_reactivate(user=user)
+        for user in targets:
+            action.service(user=user)
             count += 1
         if count < queryset.count():
+            skipped = ["your own account"] if action.skip_self else []
+            reason = ""
+            if not superuser:
+                skipped.append("any staff account")
+                reason = f": only a superuser can {action.verb} staff"
+            self.message_user(
+                request, f"Skipped {' and '.join(skipped)}{reason}.", messages.WARNING
+            )
+        self.message_user(request, f"{action.done} {count} user(s).", messages.SUCCESS)
+
+
+# allauth registers its own admin for the session list; this one replaces it.
+admin.site.unregister(UserSession)
+
+
+@admin.register(UserSession)
+class UserSessionAdmin(admin.ModelAdmin):
+    """
+    allauth's session list, read-only, where deleting a row ends its session.
+
+    allauth's admin searches user__username, which this user model does not
+    have: every search was a 500. Its delete removed the row and left the
+    session working, and then no sign-out found it, since they end the sessions
+    the rows name. Here a delete ends the session (services.sessions_end), and
+    only a superuser deletes, as only a superuser acts on staff in UserAdmin.
+    See docs/security.md#session-list.
+    """
+
+    list_display = ("user", "created_at", "last_seen_at", "ip", "user_agent")
+    search_fields = ("^user__email", "=ip")
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(
+        self, request: HttpRequest, obj: UserSession | None = None
+    ) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(
+        self, request: HttpRequest, obj: UserSession | None = None
+    ) -> bool:
+        return _is_superuser(request.user) and super().has_delete_permission(
+            request, obj
+        )
+
+    @override
+    def delete_model(self, request: HttpRequest, obj: UserSession) -> None:
+        sessions_end(sessions=UserSession.objects.filter(pk=obj.pk))
+
+    @override
+    def delete_queryset(
+        self, request: HttpRequest, queryset: QuerySet[UserSession]
+    ) -> None:
+        sessions_end(sessions=queryset)
+
+
+# allauth registers its own admin for email addresses; this one replaces it.
+admin.site.unregister(EmailAddress)
+
+
+@admin.register(EmailAddress)
+class EmailAddressAdmin(admin.ModelAdmin):
+    """
+    allauth's email addresses, read-only but for marking one as verified.
+
+    allauth's admin edited and deleted addresses directly: changing the primary
+    one left User.email on the old address, and deleting it left the user with
+    no address to sign in with. The email changes on the user's page, which
+    keeps the two in step (services.user_primary_email_sync). Marking an
+    address verified sends allauth's email_confirmed, as allauth's own action
+    does, so the accounts that only claimed it are released
+    (apps/users/email_claims.py).
+    """
+
+    list_display = ("email", "user", "primary", "verified")
+    list_filter = ("primary", "verified")
+    search_fields = ("=email", "^user__email")
+    actions = ("verify_addresses",)
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(
+        self, request: HttpRequest, obj: EmailAddress | None = None
+    ) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(
+        self, request: HttpRequest, obj: EmailAddress | None = None
+    ) -> bool:
+        return False
+
+    def has_verify_permission(self, request: HttpRequest) -> bool:
+        """The model's change permission, which the read-only pages never use."""
+        return super().has_change_permission(request)
+
+    @admin.action(
+        description="Mark selected addresses as verified", permissions=["verify"]
+    )
+    def verify_addresses(
+        self, request: HttpRequest, queryset: QuerySet[EmailAddress]
+    ) -> None:
+        verified = 0
+        refused: list[str] = []
+        for address in queryset.filter(verified=False):
+            # False when another account has already verified the address.
+            if address.set_verified():
+                email_confirmed.send(
+                    sender=EmailAddress, request=request, email_address=address
+                )
+                verified += 1
+            else:
+                refused.append(address.email)
+        # As allauth's own action does: a refusal is never silent.
+        if refused:
+            taken = ", ".join(refused)
             self.message_user(
                 request,
-                "Skipped any staff account: only a superuser can reactivate staff.",
-                messages.WARNING,
+                f"Not verified, another account verified it first: {taken}.",
+                messages.ERROR,
             )
-        self.message_user(request, f"Reactivated {count} user(s).", messages.SUCCESS)
+        self.message_user(
+            request, f"Verified {verified} address(es).", messages.SUCCESS
+        )

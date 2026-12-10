@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from typing import override
 
 
@@ -55,16 +56,34 @@ access_log_format = (
 )
 
 
-_PROBE_REQUESTS = ('"GET /health/ ', '"GET /health/live/ ')
+# The request lines of the probes, without the protocol.
+_PROBE_REQUESTS = frozenset(
+    f"{method} {path}"
+    for method in ("GET", "HEAD")
+    for path in ("/health/", "/health/live/")
+)
 
 
 class SkipHealthAccessLog(logging.Filter):
-    """Drop the readiness and liveness probes from the access log."""
+    """
+    Drop the readiness and liveness probes from the access log.
+
+    gunicorn logs each request with its atoms as the record's arguments; only the
+    request line (the "r" atom) is compared. The whole line would also hold the
+    User-Agent, the Referer and X-Forwarded-For, where a client could write a
+    probe's request line to keep its own request out of the log.
+    """
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        return not any(probe in message for probe in _PROBE_REQUESTS)
+        atoms = record.args
+        if not isinstance(atoms, Mapping):
+            return True
+        request_line = atoms["r"]
+        return not (
+            isinstance(request_line, str)
+            and request_line.rpartition(" ")[0] in _PROBE_REQUESTS
+        )
 
 
 # DJANGO_LOG_FORMAT=json (production's default, config/settings/env.py) makes

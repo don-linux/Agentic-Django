@@ -1,13 +1,35 @@
 # Optional authentication features
 
-django-allauth can do more than the template turns on. Accounts sign up and log in with an email and a password, verified by a code; everything below is off by default, and each page is a short recipe to turn one feature on. Why the template has no `django.contrib.sites` and keeps registration open is in [ARCHITECTURE.md#authentication](../ARCHITECTURE.md#authentication).
+Accounts sign up with email and password, verified by a code. Everything below is off. Threats and residual risks: [threat-model.md](threat-model.md).
 
-- [mfa.md](mfa.md): two-factor authentication (TOTP and recovery codes). `allauth.mfa` is installed but inert.
-- [phone.md](phone.md): phone numbers and SMS codes. allauth's phone routes are mounted but refuse every number.
-- [oauth.md](oauth.md): login with a third-party provider. `allauth.socialaccount` is not installed.
+Whichever you turn on: test every new route for anonymous and logged-in clients, add the emails it sends ([../email.md#templates](../email.md#templates)), and update [../api.md#out-of-scope-_allauth](../api.md#out-of-scope-_allauth).
 
-Whichever you turn on:
+## MFA
 
-1. Add the tests: every new route for an anonymous and a logged-in client (no 500), the happy path, and the error codes your client branches on.
-2. Add the account emails the feature sends before it goes live ([../email.md#templates](../email.md#templates)).
-3. Update the inert-route notes in [../api.md](../api.md#out-of-scope-_allauth) and the AGENTS.md invariants if the feature changes them.
+`allauth.mfa` is installed with `MFA_SUPPORTED_TYPES = []` ([allauth MFA](https://docs.allauth.org/en/latest/mfa/index.html)). To offer TOTP and recovery codes:
+
+1. Set `MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]` in `config/settings/base.py`.
+2. Replace `apps/users/tests/http/test_mfa.py` with tests for setup, an MFA login and recovery codes.
+3. Add `templates/mfa/email/` overrides and `password_set`.
+4. Keep the server clock synchronized ([../NEXT-STEPS.md#server-clock](../NEXT-STEPS.md#server-clock)).
+5. Shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h ([../security.md#session-lifetime](../security.md#session-lifetime)).
+
+## Phone
+
+allauth's phone routes are mounted, but `AccountAdapter.clean_phone` refuses every number ([allauth phone](https://docs.allauth.org/en/latest/account/phone.html)). To use SMS codes:
+
+1. Store the number (a `User` field with a conditional `UniqueConstraint`, and a migration).
+2. Implement `clean_phone`, `get_phone`, `set_phone`, `set_phone_verified`, `get_user_by_phone` in `apps/users/adapters.py`.
+3. Implement `send_verification_code_sms` with your provider; never log the code.
+4. Set `ACCOUNT_LOGIN_METHODS = {"email", "phone"}` and add `"phone*"` to `ACCOUNT_SIGNUP_FIELDS`.
+5. Update `apps/users/tests/http/test_phone.py`, and clear the number in `user_anonymize` ([../user-deletion.md#anonymize](../user-deletion.md#anonymize)).
+
+## OAuth
+
+`allauth.socialaccount` is not installed ([allauth social accounts](https://docs.allauth.org/en/latest/socialaccount/index.html)). To add a provider:
+
+1. Use the extra `django-allauth[headless,mfa,socialaccount]` and `uv lock`.
+2. Add `"allauth.socialaccount"` and the provider app to `THIRD_PARTY_APPS`, configure `SOCIALACCOUNT_PROVIDERS`, `migrate`.
+3. Add `path("accounts/", include("allauth.urls"))` to `config/urls.py` and a `socialaccount_login_error` page to `build_headless_frontend_urls`.
+4. Add a `SocialAccountAdapter` whose `is_open_for_signup` returns `settings.SIGNUP_OPEN` and whose `populate_user` fills `User.name`; both with `@override`.
+5. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test.

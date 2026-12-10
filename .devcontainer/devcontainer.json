@@ -15,7 +15,6 @@
     "vscode": {
       "settings": {
         "python.defaultInterpreterPath": "/opt/venv/bin/python",
-        // The pinned tools of uv.lock, not the ones the extensions bundle.
         "ruff.importStrategy": "fromEnvironment",
         "ty.importStrategy": "fromEnvironment",
         "mypy-type-checker.importStrategy": "fromEnvironment",
@@ -26,33 +25,14 @@
         }
       },
       "extensions": [
-        // Theme
-        "github.github-vscode-theme",
-        "miguelsolorio.fluent-icons",
-        "PKief.material-icon-theme",
-        // Python
         "astral-sh.ty",
         "ms-python.python",
         "ms-python.debugpy",
         "ms-python.vscode-python-envs",
         "ms-python.mypy-type-checker",
         "charliermarsh.ruff",
-        // Docker and Dev Containers
-        "ms-azuretools.vscode-docker",
-        "anysphere.remote-containers",
-        "ms-azuretools.vscode-containers",
         "redhat.vscode-yaml",
-        // GitHub
-        "github.vscode-github-actions",
-        "GitHub.vscode-pull-request-github",
-        // Database
-        "microsoft.cursor-pgsql",
-        "cweijan.vscode-database-client2",
-        // VS Code Tools
-        "coderabbit.coderabbit-vscode",
-        "anysphere.remote-ssh",
-        "aykutsarac.jsoncrack-vscode",
-        "mguellsegarra.highlight-on-copy"
+        "github.vscode-github-actions"
       ]
     }
   }

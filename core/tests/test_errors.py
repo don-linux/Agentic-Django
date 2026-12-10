@@ -37,7 +37,8 @@ def test_extra_is_added_only_when_given() -> None:
 
 
 def test_errors_built_outside_ninja_are_compact_utf8_json() -> None:
-    # The same bytes as the API's renderer (ADR 0016): no spaces, no \\u escapes.
+    # The same bytes as the API's renderer (docs/DECISIONS.md#api-contract): no spaces,
+    # no \\u escapes.
     response = page_not_found(RequestFactory().get("/nowhere/"), Exception())
     assert response.content == b'{"code":"not_found","detail":"Not Found"}'
     assert json_error("not_found", "Où?", HTTPStatus.NOT_FOUND).content == (
@@ -45,8 +46,9 @@ def test_errors_built_outside_ninja_are_compact_utf8_json() -> None:
     )
 
 
-@pytest.mark.parametrize("code", ["Bad Code"])
-def test_application_error_rejects_codes_that_are_not_snake_case(code: str) -> None:
+def test_application_error_rejects_codes_that_are_not_snake_case() -> None:
+    code = "Bad Code"
+
     with pytest.raises(ValueError, match="snake_case"):
         ApplicationError("Message.", code=code)
 
@@ -62,6 +64,6 @@ def test_application_error_keeps_its_message_and_defaults_to_409() -> None:
 
 def test_a_business_rule_never_answers_400() -> None:
     # The request matched the schema: a 400 would refuse what the contract
-    # allows (ADR 0018).
+    # allows (docs/DECISIONS.md#api-contract).
     with pytest.raises(ValueError, match="never answers 400"):
         ApplicationError("Message.", code="some_rule", status_code=400)

@@ -1,4 +1,4 @@
-"""docs/environment/ lists every variable the examples hold and the code reads."""
+"""Every variable the code, Compose and the start scripts read is in an env example."""
 
 from __future__ import annotations
 
@@ -14,10 +14,8 @@ from scripts.checks import BASE_DIR
 if TYPE_CHECKING:
     from pathlib import Path
 
-DOCS = BASE_DIR / "docs/environment"
 # A key line in an example, set or commented out: KEY=value or # KEY=value.
 EXAMPLE_KEY = re.compile(r"^(?:# ?)?([A-Z][A-Z0-9_]*)=", re.MULTILINE)
-TABLE_NAME = re.compile(r"^\| `([A-Z][A-Z0-9_]*)` \|", re.MULTILINE)
 COMPOSE_VARIABLE = re.compile(r"(?<!\$)\$\{([A-Z][A-Z0-9_]*)")
 SHELL_VARIABLE = re.compile(r"\$\{?([A-Z][A-Z0-9_]*)")
 ENV_READERS = ("os.environ.get", "os.getenv", "os.environ.setdefault", "_int_env")
@@ -26,22 +24,6 @@ SETTINGS = BASE_DIR / "config/settings"
 
 def _example_keys(path: str) -> set[str]:
     return set(EXAMPLE_KEY.findall((BASE_DIR / path).read_text()))
-
-
-def _section_names(doc: str, heading: str) -> set[str]:
-    # The table rows under a "## " heading, up to the next one; "### " subsections
-    # belong to it.
-    text = (DOCS / doc).read_text()
-    start = text.index(f"\n## {heading}\n")
-    end = text.find("\n## ", start + 1)
-    return set(TABLE_NAME.findall(text[start : end if end != -1 else None]))
-
-
-def _documented() -> set[str]:
-    names: set[str] = set()
-    for doc in ("development.md", "production.md"):
-        names |= set(TABLE_NAME.findall((DOCS / doc).read_text()))
-    return names
 
 
 def _environment_reads(path: Path) -> set[str]:
@@ -91,40 +73,40 @@ def _read_by_compose_and_scripts() -> set[str]:
     return names
 
 
-RULE = "docs/environment/: every variable the examples hold and the stack reads"
-EXAMPLES = (
-    ("development.md", "Root `.env`", ".env.example"),
-    ("development.md", "`docker/dev/.env`", "docker/dev/.env.example"),
-    ("production.md", "`docker/prod/.env`", "docker/prod/.env.example"),
+RULE = "a variable the stack reads is missing from every env example"
+EXAMPLES = (".env.example", "docker/dev/.env.example", "docker/prod/.env.example")
+# DJANGO_ENV_FILE names the .env itself (shell only); the image and Compose set
+# the other two.
+NOT_IN_EXAMPLES = frozenset(
+    {"DJANGO_ENV_FILE", "DJANGO_MEDIA_ROOT", "DJANGO_SETTINGS_MODULE"}
 )
 # The scan must see the code, or the check proves nothing.
-MUST_READ = frozenset({"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "HOST_UID"})
+MUST_READ = frozenset(
+    {"DJANGO_SECRET_KEY", "DJANGO_ENV_FILE", "DJANGO_SECRETS_DIR", "HOST_UID"}
+)
 
 
 def problems() -> list[str]:
-    found = []
-    for doc, heading, example in EXAMPLES:
-        documented = _section_names(doc, heading)
-        keys = _example_keys(example)
-        found += [
-            f"{example}: {key} missing from {doc}" for key in sorted(keys - documented)
-        ]
-        found += [
-            f"{doc} {heading}: {key} not in {example}"
-            for key in sorted(documented - keys)
-        ]
     read = _read_by_python() | _read_by_compose_and_scripts()
-    found += [f"the scan no longer sees {name}" for name in sorted(MUST_READ - read)]
+    found = [f"the scan no longer sees {name}" for name in sorted(MUST_READ - read)]
+    exemplified: set[str] = set()
+    for example in EXAMPLES:
+        exemplified |= _example_keys(example)
     found += [
-        f"{name} is read but not documented" for name in sorted(read - _documented())
+        f"{name} is read but in no env example ({', '.join(EXAMPLES)})"
+        for name in sorted(read - exemplified - NOT_IN_EXAMPLES)
     ]
-    # A variable is a typed field in config/settings/env.py. Only _env_file.py
-    # reads one directly: DJANGO_ENV_FILE says which .env to load.
+    # A variable is a typed field in config/settings/env.py. Two say where the
+    # others come from, so they are read directly: DJANGO_ENV_FILE, the .env
+    # _env_file.py loads, and DJANGO_SECRETS_DIR, the secret files env.py reads.
     reads = {
         path.name: _environment_reads(path)
         for path in SETTINGS.glob("*.py")
         if _environment_reads(path)
     }
-    if reads != {"_env_file.py": {"DJANGO_ENV_FILE"}}:
+    if reads != {
+        "_env_file.py": {"DJANGO_ENV_FILE"},
+        "env.py": {"DJANGO_SECRETS_DIR"},
+    }:
         found.append(f"settings read the environment outside env.py: {reads}")
     return found

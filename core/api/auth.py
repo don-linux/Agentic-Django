@@ -61,7 +61,7 @@ class cookieAuth(SessionAuthIsStaff):  # noqa: N801
     # settings.SESSION_COOKIE_NAME (ninja/security/apikey.py, session.py).
     openapi_description = (
         "Staff session for the admin and Swagger only. The cookie name is "
-        "SESSION_COOKIE_NAME (`sessionid` locally, `__Secure-sessionid` in "
+        "SESSION_COOKIE_NAME (`sessionid` locally, `__Host-sessionid` in "
         "production). PATCH, POST, PUT and DELETE also require CSRF."
     )
 

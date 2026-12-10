@@ -1,0 +1,12 @@
+info:
+  name: 01 Log out
+  type: http
+  seq: 1
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/_allauth/app/v1/auth/session"
+  auth: inherit
+
+settings:
+  encodeUrl: true

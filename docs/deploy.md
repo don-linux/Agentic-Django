@@ -1,33 +1,21 @@
 # Deploy
 
-Running the production Compose stack (`docker/prod/compose.yaml`). The topology is in [ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment); the host checklist is [NEXT-STEPS.md](NEXT-STEPS.md).
+`docker/prod/compose.yaml`: Django (Gunicorn + WhiteNoise), a Celery worker, PostgreSQL and Valkey. TLS ends at the host proxy. Host checklist: [NEXT-STEPS.md](NEXT-STEPS.md).
 
 ## Start
 
-The production stack is Django (Gunicorn and WhiteNoise), a Celery worker, PostgreSQL and Valkey. TLS stays out of it ([TLS](#tls)). First deploy, from the repository root on the host:
-
 ```bash
-cp docker/prod/.env.example docker/prod/.env   # then fill it (Env)
+cp docker/prod/.env.example docker/prod/.env && chmod 600 docker/prod/.env   # fill every change-me
 sudo mkdir -p /srv/project-name/uploads/public && sudo chown -R 1000:1000 /srv/project-name/uploads
 APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml up -d --build
 docker compose -f docker/prod/compose.yaml exec django python manage.py createsuperuser
 ```
 
-`docker/prod/start.sh` first exits 1 unless `DJANGO_SETTINGS_MODULE` is `config.settings.production`, then runs `manage.py check --deploy --fail-level ERROR` (importing the settings already refuses example secrets), checks that the upload folders are writable, applies migrations unless told not to ([Migrate](#migrate)), and starts Gunicorn. The level is ERROR so that a deploy warning cannot crash-loop a restarting container. The upload checks run inside `if`, so their message still prints under `set -e`. `docker/prod/start-worker.sh` does the same two checks, runs no migrations, and starts the Celery worker.
-
-## Env
-
-Copy `docker/prod/.env.example` to `docker/prod/.env` and replace every `change-me`, the domain and the SMTP values. Production refuses to start while a secret still has its example value; [security.md#production-secrets](security.md#production-secrets) lists the rules and how to rotate `DJANGO_SECRET_KEY`. Sensitive fields (national IDs, tax IDs, tokens) can be encrypted with dedicated keys: [security.md#recipe-encrypting-sensitive-fields](security.md#recipe-encrypting-sensitive-fields).
-
-Mail must work before anyone can sign up: production refuses to start until `DJANGO_MAILER_HOST`, `DJANGO_DEFAULT_FROM_EMAIL` and `FRONTEND_URL` are real ([email.md](email.md)). Test it with:
-
-```bash
-docker compose -f docker/prod/compose.yaml exec django python manage.py sendtestemail you@example.com
-```
+`docker/prod/start.sh` runs `check --deploy`, checks the upload folders, [migrates](#migrate) and starts Gunicorn. Production refuses example secrets ([security.md#production-secrets](security.md#production-secrets)); prefer [secret files](security.md#secret-files) to plain variables. Mail must work before signup ([email.md](email.md)).
 
 ## Managed PostgreSQL or Valkey
 
-The stack runs its own `postgres_db` and `valkey`. For a managed service instead, set `DATABASE_URL` or `VALKEY_URL` in `docker/prod/.env` ([environment/production.md](environment/production.md)), and add `docker/prod/compose.override.yaml`, which Compose reads next to `compose.yaml`, so the bundled services never start and nothing waits for them (Docker Compose 2.24 or later reads `!reset` and `!override`):
+Set `DATABASE_URL` or `VALKEY_URL`, and keep the bundled services off with `docker/prod/compose.override.yaml`:
 
 ```yaml
 services:
@@ -47,136 +35,70 @@ services:
         condition: service_healthy
 ```
 
-Drop the lines of the service that stays bundled, and its `depends_on` entry comes back. Compose still reads the bundled services' variables, so keep `POSTGRES_DB`, `POSTGRES_USER`, a strong `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` set; Django reads the password of a managed Valkey from `VALKEY_PASSWORD` too. Check the result with `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.override.yaml config --services`.
+- PostgreSQL over a network needs `?sslmode=verify-full` ([libpq SSL](https://www.postgresql.org/docs/current/libpq-ssl.html)); plain connections are accepted only on a private network.
+- Valkey needs `rediss://...?ssl_cert_reqs=required` ([security.md#valkey-access](security.md#valkey-access)).
+- Keep `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` set; Compose still reads them.
 
-## Uploads
+### PgBouncer
 
-Uploads live outside the repository, in `DOCKER_PROD_DJANGO_UPLOADS_PATH`, which is required (for example `/srv/project-name/uploads`), with a `public` folder, all owned by uid 1000, the image's user. The `mkdir` and `chown` are in [Start](#start); the host proxy serves `public` ([Proxy](#proxy)), and [NEXT-STEPS.md#the-uploads-folder](NEXT-STEPS.md#the-uploads-folder) has the checklist.
+In transaction mode: `POSTGRES_DISABLE_SERVER_SIDE_CURSORS=True`, set the `*_TIMEOUT_MS` variables to `0` and put the timeouts on the role (`ALTER ROLE app SET statement_timeout = '30s'`) ([Django: transaction pooling](https://docs.djangoproject.com/en/stable/ref/databases/#transaction-pooling-and-server-side-cursors)).
 
 ## Image
 
-One image runs the web process and the worker. Its name carries no release tag, so `docker compose run` and `up` find what `build` produced.
-
-- Both stages of `docker/prod/Dockerfile` build on one `FROM ... AS base`, pinned by tag and digest, because Dependabot only updates the first `FROM` ([ci.md#image-pins](ci.md#image-pins)).
-- The image installs Debian security updates published since the base image was built and removes pip: nothing installs packages at runtime, and pip's vendored libraries would only add findings to the image scan.
-- A build that reuses its layer cache keeps the security updates of the build that first ran that `apt-get upgrade`. CI rebuilds the `runtime` stage on every run ([ci.md#docker-smoke](ci.md#docker-smoke)). On a server, `docker compose -f docker/prod/compose.yaml build --no-cache` picks up the updates published since.
-- `collectstatic` runs at build time with throwaway values that never reach the running container; they must still pass the production guards.
-- The release metadata (`APP_RELEASE` and the rest of `APP_*`) is declared after `collectstatic`, so a new value on every commit does not invalidate the cached layers above.
-- `.dockerignore` denies everything and lists what production runs: `apps/`, `config/`, `core/`, `templates/`, `docker/prod/`, `manage.py`, `pyproject.toml` and `uv.lock`, without tests, the local and test settings or the build files. A new top-level file stays out of the image until it is listed there. The `docker` job of CI fails when `/app` holds anything else ([ci.md#docker-smoke](ci.md#docker-smoke)).
-
-Static files are collected when the image is built. `APP_RELEASE` stamps it with the deployed commit ([ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment)); without it the release is `dev`.
+- One image runs web and worker; `APP_RELEASE` stamps the commit.
+- Base image pinned by tag and digest ([ci.md#image-pins](ci.md#image-pins)). Use `build --no-cache` on a server to pick up Debian security updates.
+- `.dockerignore` allows only what production runs; a new top-level path goes there and in the Dockerfile. The CI `docker` job fails when `/app` holds anything else.
 
 ### Image build cache
 
-Docker reuses a layer while it and every layer before it are unchanged ([Optimize cache usage](https://docs.docker.com/build/cache/optimize/)), so `docker/prod/Dockerfile` orders them from what changes least to what changes most:
-
-| A change to | Rebuilds |
-| --- | --- |
-| `uv.lock` or `pyproject.toml` | the dependency install in the `builder`, then every layer after the copy of the `.venv` |
-| `apps/`, `config/`, `core/`, `templates/` or `manage.py` | the code copies and `collectstatic` |
-| `docker/prod/` (start scripts, Gunicorn config) | that one copy |
-| tests, docs, the release `ARG`s | nothing slow: tests and docs are not in the build context, and the release metadata comes after `collectstatic` |
-
-- The dependencies install in the `builder` stage from the two manifests with `uv sync --locked --no-dev --no-install-project`, before any application file is copied, with `/root/.cache/uv` as a cache mount ([uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers)). `UV_COMPILE_BYTECODE=1` and `UV_LINK_MODE=copy` are the values that guide gives for an image.
-- The `runtime` stage copies the `.venv`, then the code by folder, then runs `collectstatic`, then copies `docker/prod/`. `COPY . .` would put code and scripts in one layer. `.dockerignore` still decides what is in the context: a new top-level folder has to be listed there and copied in the Dockerfile, and the `docker` job fails when `/app` differs.
-- A cache mount is not part of the layer cache that CI exports, so a CI build that changes `uv.lock` downloads the packages again; one that does not change it never runs the install. CI exports only the `builder` stage to the GitHub Actions cache ([ci.md#docker-smoke](ci.md#docker-smoke)): the `runtime` stage is rebuilt on every CI run, so exporting it would upload a new copy each time and would not help the next one.
-- `scripts/checks/dockerfile_cache_order.py` fails when this order is lost: a `COPY . .`, application code before the dependency install or before the `.venv`, a `uv sync` without `--no-install-project` or the uv cache mount, `docker/prod/` before `collectstatic`, or release metadata in the builder or before `collectstatic`.
+Layers go from least to most often changed: dependencies, `.venv`, code, `collectstatic`, `docker/prod/` ([uv in Docker](https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers)).
 
 ## Migrate
 
-`docker/prod/migrate.sh` applies the migrations. `start.sh` runs it on every start unless `DJANGO_MIGRATE_ON_START=false`. With more than one django replica, set it to `false` and run it once per deploy, so replicas never race to migrate:
-
-```sh
-docker compose -f docker/prod/compose.yaml run --rm django sh /app/docker/prod/migrate.sh
-```
-
-Migrations may run longer than a request, so they run without the statement timeout, but they still must not wait forever on a lock.
-
-To migrate once per deploy with the new image:
+Migrations run on every start unless `DJANGO_MIGRATE_ON_START=false`. With several replicas, set it to `false` and migrate once per deploy:
 
 ```bash
 APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml build
 docker compose -f docker/prod/compose.yaml run --rm django sh /app/docker/prod/migrate.sh
 docker compose -f docker/prod/compose.yaml up -d
 ```
+
+The old release keeps serving during a migration: add columns nullable or with `db_default`, build indexes with `AddIndexConcurrently`, drop or rename only in a later release ([ci.md#migration-lint](ci.md#migration-lint)).
 
 ## PostgreSQL major upgrade
 
-A new PostgreSQL major cannot read the previous one's data files. The image keeps each cluster under its major on the volume (`/var/lib/postgresql/18/docker` for 18), and a new major refuses to start while an older cluster is there: `postgres_db` logs "there appears to be PostgreSQL data in" and restarts. Move the data with a dump, and keep the old cluster until the new one has proven itself. With the release that still pins the old major checked out:
+Dump on the old major, restore on the new one ([PostgreSQL: upgrading](https://www.postgresql.org/docs/current/upgrading.html)):
 
 ```bash
 docker compose -f docker/prod/compose.yaml stop django celery_worker celery_beat
+umask 077
 docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_dump -U django -Fc project_db > /var/backups/project_db-before-upgrade.dump
 docker compose -f docker/prod/compose.yaml stop postgres_db
-```
-
-Then check out the release with the new major, set the old cluster aside on the same volume, and restore into the new one:
-
-```bash
-docker compose -f docker/prod/compose.yaml run --rm --no-deps --entrypoint mv postgres_db /var/lib/postgresql/18/docker /var/lib/postgresql/18/pre-upgrade
+# check out the release with the new major, then move the old cluster aside:
+docker compose -f docker/prod/compose.yaml run --rm --no-deps --user root --cap-add DAC_OVERRIDE --cap-add FOWNER --entrypoint mv postgres_db /var/lib/postgresql/18/docker /var/lib/postgresql/18/pre-upgrade
 docker compose -f docker/prod/compose.yaml up -d --wait postgres_db
 docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U django -d project_db --exit-on-error < /var/backups/project_db-before-upgrade.dump
-APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml build
-docker compose -f docker/prod/compose.yaml up -d
+docker compose -f docker/prod/compose.yaml up -d --build
 ```
 
-`18` is the old major, and `django` and `project_db` are `POSTGRES_USER` and `POSTGRES_DB` from `docker/prod/.env`. The new `postgres_db` creates the role and the empty database from those variables, and `--exit-on-error` stops the restore at the first error, so one that finishes is complete. To roll back, stop the stack, check out the previous release, and move the cluster back with `mv /var/lib/postgresql/18/pre-upgrade /var/lib/postgresql/18/docker` in the same `run` form before `up -d`; whatever was written on the new major stays behind in its own directory (remove `/var/lib/postgresql/19` before trying again). Once the new major has run for a while, `docker compose -f docker/prod/compose.yaml run --rm --no-deps --entrypoint rm postgres_db -rf /var/lib/postgresql/18` frees the space. `pg_upgrade` needs both majors in one container, which the image does not ship; for a database too large to dump and restore within the downtime, see [Upgrading a PostgreSQL Cluster](https://www.postgresql.org/docs/current/upgrading.html).
-
-The development stack has the same volume layout. Its data is disposable: `docker compose -f docker/dev/compose.yaml down -v` removes the database volume, the next `up` migrates an empty database, and `python manage.py seed_dev` adds the users back.
+Delete the dump once the new major is proven: it holds password hashes and sessions.
 
 ## Gunicorn
 
-Every option is in `docker/prod/gunicorn.conf.py`:
-
-- The `timeout` restarts a worker that stops heartbeating; with threads it is not a per-request limit. PostgreSQL's statement timeout bounds each query.
-- `graceful_timeout` is the time in-flight requests get after SIGTERM. Keep it below `stop_grace_period` in `docker/prod/compose.yaml` (30 s), or Docker kills workers mid-request.
-- A worker is recycled after about 1000 requests, jittered so workers do not restart together: it caps slow memory growth.
-- The heartbeat file goes to `/dev/shm`, a tmpfs, not the image's disk. The control socket is off: nothing uses it, and it needs a writable `$HOME`.
-- The access log shows the client from `X-Forwarded-For` (the whole chain, including entries a client forged), because the peer is always the Docker gateway, plus the response's request id. `forwarded_allow_ips` stays at its default: Django reads `X-Forwarded-Proto` itself.
-- With `DJANGO_LOG_FORMAT=json` (the production default), `logconfig_dict` makes gunicorn's own lines JSON too, so the container writes one format: the error log through Django's `JsonFormatter`, the access log through `core.logging.AccessJsonFormatter`, one field per part of the request (`method`, `path`, `query`, `status`, `bytes`, `duration_us`, `referer`, `user_agent`, `forwarded_for`) and the response's id as `request_id`. With `text`, gunicorn keeps its own lines and `access_log_format`.
+Options in `docker/prod/gunicorn.conf.py`. `graceful_timeout` stays below the 30 s `stop_grace_period`; `timeout` is a heartbeat, not a request limit.
 
 ## Proxy
 
-Gunicorn must only be reachable through the host proxy. Production trusts `X-Forwarded-Proto` (`SECURE_PROXY_SSL_HEADER`) and the last `X-Forwarded-For` hop (`DJANGO_TRUSTED_PROXY_COUNT`, default 1) from whoever connects to Gunicorn, so Compose publishes it on `127.0.0.1` only (`DOCKER_PROD_DJANGO_BIND`).
-
-Never set `DOCKER_PROD_DJANGO_BIND` to `0.0.0.0` or a public address. A client that reaches Gunicorn directly can fake HTTPS, spoof its IP past throttles, rate limits and the admin lockout, and skip the proxy's request body limit.
-
-The host proxy has to:
-
-- Send `X-Forwarded-Proto: https` (without it every request redirects to HTTPS in a loop) and `X-Forwarded-For` (used by allauth rate limits and API throttling). `DJANGO_TRUSTED_PROXY_COUNT` must equal the number of proxies that append to `X-Forwarded-For` (default `1`, for a single nginx).
-- Serve `/media/` from `<DOCKER_PROD_DJANGO_UPLOADS_PATH>/public`.
-- Check `/health/` before sending traffic ([Health](#health)).
-
-The nginx configuration is in [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx).
-
-## TLS
-
-TLS ends at a proxy on the host, in front of `127.0.0.1:8000`; the stack itself serves plain HTTP. [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx) has the nginx configuration, which also serves uploads at `/media/` ([files.md](files.md)).
-
-## Worker
-
-The stack starts the Celery worker (`celery_worker`) once Django is healthy. It is on by default, because a task enqueued while the worker is off would wait forever without any error. A project that has no tasks yet may stop it, and periodic tasks need the optional `beat` profile ([tasks.md](tasks.md)):
-
-```bash
-docker compose -f docker/prod/compose.yaml up -d --scale celery_worker=0   # without the worker
-docker compose -f docker/prod/compose.yaml --profile beat up -d            # worker and beat
-```
-
-## Health
-
-The proxy requests `http://127.0.0.1:8000/health/` (readiness: it queries the database and pings Valkey) and stops sending traffic unless the response is 200. `/health/live/` answers without either, for restart-on-failure probes. Docker marks the container unhealthy when that check fails, but it does not close the port or restart Django. PostgreSQL and Valkey restart if their process exits; Django stays up and reports 200 again once both answer. The probe design is in [ARCHITECTURE.md#deployment](ARCHITECTURE.md#deployment).
+- Gunicorn binds `127.0.0.1` (`DOCKER_PROD_DJANGO_BIND`). **Never** `0.0.0.0`: Django trusts `X-Forwarded-Proto` and `X-Forwarded-For` from whoever connects.
+- The proxy sends `X-Forwarded-Proto: https` and `X-Forwarded-For`; `DJANGO_TRUSTED_PROXY_COUNT` is the number of proxies.
+- It serves `/media/` from the uploads `public` folder and routes only while `/health/` answers 200 (`/health/live/` for restart probes).
+- nginx sample: [NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx).
 
 ## Capacity
 
-Size the containers from the server's RAM before going live.
+Size the containers from the server's RAM:
 
-- **RAM** ≈ `workers × ~90 MB` + `workers × threads × DJANGO_ARGON2_MEMORY_COST_KIB` (the peak, when every thread hashes a password at once, as during a login burst) + PostgreSQL. With the defaults (3 workers × 3 threads, 100 MiB per hash) that is about 1.2 GB for Django alone. On a 1–2 GB VPS, lower `DJANGO_ARGON2_MEMORY_COST_KIB` to 19456 and `DJANGO_ARGON2_PARALLELISM` to 1 (the OWASP minimum), or lower the threads (`DOCKER_PROD_DJANGO_GUNICORN_THREADS`). Existing hashes are upgraded on each user's next login.
-- **Memory limit:** the container's memory limit must stay above that peak, or a login burst gets the container killed. `docker/prod/compose.yaml` sets it from `DOCKER_PROD_DJANGO_MEM_LIMIT` (1536m by default), and the 256 MB `/tmp` tmpfs counts toward it while large uploads spool there.
-- **The worker:** add `CELERY_WORKER_CONCURRENCY × CELERY_WORKER_MAX_MEMORY_PER_CHILD` (2 processes × about 195 MB by default) plus the parent process. Its container limit is `DOCKER_PROD_CELERY_WORKER_MEM_LIMIT` (768m). A project with no tasks yet can stop it ([tasks.md](tasks.md#the-worker-in-production)).
-- **Valkey:** add `VALKEY_MAXMEMORY` (256 MB by default) twice. Rewriting the append-only file forks the process, and for a moment both copies exist, which is why `DOCKER_PROD_VALKEY_MEM_LIMIT` is 512m. When it reaches `VALKEY_MAXMEMORY`, Valkey evicts cache entries and keeps the task queue; if the queue alone fills it, new tasks are refused and logged.
-- **Total:** RAM ≈ django + worker + 2 × `VALKEY_MAXMEMORY` + PostgreSQL. With the defaults that is about 1.2 GB + 0.5 GB + 0.5 GB + PostgreSQL.
-- **Connections:** `workers × threads × replicas + CELERY_WORKER_CONCURRENCY`, plus a margin for migrations and `psql`, must stay below PostgreSQL's `max_connections` (100 by default). With `CONN_MAX_AGE` each thread keeps its connection open, and so does each worker process. Valkey needs no tuning: every thread and worker process holds a connection or two, a few dozen in all, against a limit of 10,000.
-- **Workers and threads:** start with `2 × vCPU + 1` workers, capped by RAM, and 2–4 threads for this database-bound API. Gunicorn's `--preload` saves roughly 10–15% memory but complicates reloads; it is optional. With it, no module may call the cache or enqueue a task while it is imported: the connection would be opened before the fork and shared by every worker.
-- **Kernel setting for Valkey:** set `vm.overcommit_memory = 1` on the host, in `/etc/sysctl.conf`, and apply it with `sudo sysctl vm.overcommit_memory=1`. Valkey warns about it when it starts: without it, the fork that rewrites the append-only file can fail when memory is short. A container cannot set it; it belongs to the host's kernel.
-
-The Argon2 hasher keeps the algorithm name `argon2`, so existing hashes still verify after a cost change and `must_update()` rehashes them on the next login. The cost is read from settings once, when the process first hashes a password, so a change takes a restart.
+- Django: `workers × 90 MB + workers × threads × DJANGO_ARGON2_MEMORY_COST_KIB`. Defaults (3 × 3, 100 MiB) need about 1.2 GB. On a 1–2 GB VPS set `DJANGO_ARGON2_MEMORY_COST_KIB=19456` and `DJANGO_ARGON2_PARALLELISM=1` ([OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id)).
+- Worker: `CELERY_WORKER_CONCURRENCY × 195 MB`. Valkey: twice `VALKEY_MAXMEMORY`. PostgreSQL: shared buffers plus 256 MB.
+- Connections: `workers × threads + CELERY_WORKER_CONCURRENCY` stays below `max_connections` (100).
+- Host: `vm.overcommit_memory = 1`, or Valkey's background save can fail.

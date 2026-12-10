@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 PLACEHOLDER = "change-me"
 PLACEHOLDER_COMPACT = "changeme"
 _SEPARATORS = re.compile(r"[-_\s]+")
+# Django 6.1's SMTP backend verifies the server's certificate and host name on
+# TLS: with no client certificate its ssl_context is ssl.create_default_context().
 SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 # RFC 2606 / 6761 documentation names. Subdomains (app.example.com) count too.
 # .invalid and .test are left allowed: CI and the test helpers use them, and they
@@ -46,6 +48,17 @@ HOST_NAME_CHECK_OFF = frozenset({"0", "f", "false", "n", "no"})
 RESERVED_ADMIN_SEGMENTS = frozenset({"api", "_allauth", "static", "media", "health"})
 # Preload-list rule (https://hstspreload.org): one year and includeSubDomains.
 HSTS_PRELOAD_MIN_SECONDS = 31_536_000
+# OWASP Password Storage Cheat Sheet: the weakest Argon2id costs it accepts, as
+# (memory in KiB, passes), each with parallelism 1. More lanes split the same
+# memory, so they never make up for less of it.
+ARGON2_MINIMUMS = ((47_104, 1), (19_456, 2), (12_288, 3), (9_216, 4), (7_168, 5))
+# argon2-cffi refuses less memory than 8 KiB per lane, at the first hash.
+ARGON2_KIB_PER_LANE = 8
+# libpq sslmode values that encrypt, or may, without checking the server's
+# certificate and host name: anyone on the path can stand in for the server.
+UNVERIFIED_SSLMODES = frozenset({"allow", "prefer", "require", "verify-ca"})
+# Docker's name for the host from inside a container: the same machine.
+DOCKER_HOST_NAME = "host.docker.internal"
 
 
 def contains_placeholder(value: str) -> bool:
@@ -148,8 +161,8 @@ def assert_production_secrets(
 def assert_production_hosts(
     *,
     allowed_hosts: Iterable[str],
-    csrf_trusted_origins: Iterable[str] = (),
-    cors_allowed_origins: Iterable[str] = (),
+    csrf_trusted_origins: Iterable[str],
+    cors_allowed_origins: Iterable[str],
 ) -> None:
     """
     Raise ImproperlyConfigured if production hosts are empty, wildcards, or examples.
@@ -197,7 +210,7 @@ def _allowed_host_problems(allowed_hosts: Iterable[str]) -> list[str]:
             "DJANGO_ALLOWED_HOSTS does not treat '*.domain' as a wildcard: "
             "use '.domain' for subdomains.",
         )
-    if any(host != "*" and is_placeholder_host(host) for host in hosts):
+    if any(is_placeholder_host(host) for host in hosts):
         problems.append(
             "DJANGO_ALLOWED_HOSTS must be the real API host, not an example "
             "or localhost value.",
@@ -212,7 +225,8 @@ def assert_production_email(
     frontend_url: str,
 ) -> None:
     """
-    Raise ImproperlyConfigured if production email would not reach real users.
+    Raise ImproperlyConfigured if production email would not reach real users,
+    or would travel unencrypted.
 
     Verification is mandatory, so without working email nobody can finish signup.
     A loopback DJANGO_MAILER_HOST is refused too: inside the container it is
@@ -229,16 +243,7 @@ def assert_production_email(
             "not a console, file, memory or dummy backend.",
         )
     if backend == SMTP_BACKEND:
-        host = str(options.get("host") or "").strip()
-        if not host or is_placeholder_host(host):
-            problems.append(
-                "DJANGO_MAILER_HOST must be your provider's SMTP host, or a relay "
-                "the container can reach (not localhost: that is the container)."
-            )
-        if options.get("use_tls") and options.get("use_ssl"):
-            problems.append(
-                "DJANGO_MAILER_USE_TLS and DJANGO_MAILER_USE_SSL cannot both be True.",
-            )
+        problems += _smtp_problems(options)
     if not default_from_email.strip():
         problems.append("DJANGO_DEFAULT_FROM_EMAIL is required.")
     elif is_placeholder_location(default_from_email):
@@ -254,6 +259,29 @@ def assert_production_email(
     _raise_if_any(problems)
 
 
+def _smtp_problems(options: Mapping[str, object]) -> list[str]:
+    problems = []
+    host = str(options.get("host") or "").strip()
+    if not host or is_placeholder_host(host):
+        problems.append(
+            "DJANGO_MAILER_HOST must be your provider's SMTP host, or a relay "
+            "the container can reach (not localhost: that is the container)."
+        )
+    use_tls, use_ssl = options.get("use_tls"), options.get("use_ssl")
+    if use_tls and use_ssl:
+        problems.append(
+            "DJANGO_MAILER_USE_TLS and DJANGO_MAILER_USE_SSL cannot both be True.",
+        )
+    elif not (use_tls or use_ssl):
+        # Plain SMTP carries the codes that sign users in, and the provider's
+        # password, readable on the way (ASVS 5.0 12.3.1).
+        problems.append(
+            "Production SMTP must be encrypted: set DJANGO_MAILER_USE_TLS=True "
+            "(STARTTLS, port 587) or DJANGO_MAILER_USE_SSL=True (port 465).",
+        )
+    return problems
+
+
 def assert_production_valkey(
     *,
     url: str,
@@ -265,22 +293,22 @@ def assert_production_valkey(
     Raise ImproperlyConfigured if Valkey would run unprotected or misaddressed.
 
     Whoever can write to it runs code in Django and signs in as anyone (pickles and
-    sessions). See docs/security.md#valkey-access.
+    sessions). The URL's scheme and credentials are base.py's valkey_url(): it
+    refuses them first, in every environment. See docs/security.md#valkey-access.
     """
     problems = []
-    parts = urlsplit(url)
-    if parts.scheme not in VALKEY_SCHEMES:
-        problems.append(
-            "VALKEY_URL must start with redis:// or rediss:// (not valkey://).",
-        )
-    if "@" in parts.netloc:
-        problems.append("VALKEY_URL must not contain credentials: use VALKEY_PASSWORD.")
     if _is_unverified_tls(url):
         problems.append(
             "VALKEY_URL uses rediss:// without ssl_cert_reqs=required, or turns the "
             "host name check off with ssl_check_hostname: the server would not be "
             "verified. End the URL with ?ssl_cert_reqs=required and remove "
             "ssl_check_hostname.",
+        )
+    parts = urlsplit(url)
+    if parts.scheme == "redis" and not is_on_a_private_network(parts.hostname or ""):
+        problems.append(
+            "VALKEY_URL reaches a server outside the private network without TLS: "
+            "use rediss:// with ?ssl_cert_reqs=required.",
         )
     if not password:
         problems.append("VALKEY_PASSWORD is required: Valkey never runs without one.")
@@ -302,6 +330,44 @@ def assert_production_valkey(
             "task broker never share a database.",
         )
     _raise_if_any(problems)
+
+
+def assert_production_database_tls(*, host: str, sslmode: object) -> None:
+    """
+    Raise ImproperlyConfigured if the database connection would not verify the
+    server: sslmode must be verify-full, or left plain on a private network only.
+
+    The same rule as a Valkey URL.
+    See docs/deploy.md#managed-postgresql-or-valkey.
+    """
+    problems = []
+    if sslmode in UNVERIFIED_SSLMODES:
+        problems.append(
+            "DATABASE_URL sets an sslmode that does not verify the server: use "
+            "sslmode=verify-full (with sslrootcert=system for a public CA).",
+        )
+    elif sslmode != "verify-full" and not is_on_a_private_network(host):
+        problems.append(
+            "The database is outside the private network and the connection is "
+            "not verified TLS: end DATABASE_URL with ?sslmode=verify-full.",
+        )
+    _raise_if_any(problems)
+
+
+def is_on_a_private_network(host: str) -> bool:
+    """
+    Return True for a host a plain connection may reach: a Unix socket (no host),
+    a name without a dot (a Compose service), host.docker.internal, or an address
+    that is not globally reachable (loopback, private, link-local). Any other name
+    or address may be across the internet.
+    See docs/deploy.md#managed-postgresql-or-valkey.
+    """
+    normalized = host.strip().lower().removeprefix("[").removesuffix("]")
+    try:
+        address = ipaddress.ip_address(normalized)
+    except ValueError:
+        return "." not in normalized or normalized == DOCKER_HOST_NAME
+    return not address.is_global
 
 
 def assert_production_celery(*, always_eager: bool, broker_url: str) -> None:
@@ -355,6 +421,36 @@ def assert_production_hsts(
         problems.append(
             "DJANGO_SECURE_HSTS_PRELOAD requires "
             "DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS to be True.",
+        )
+    _raise_if_any(problems)
+
+
+def assert_production_argon2(
+    *,
+    time_cost: int,
+    memory_cost_kib: int,
+    parallelism: int,
+) -> None:
+    """
+    Raise ImproperlyConfigured if the Argon2 cost is below OWASP's minimums.
+
+    Checked at startup, not at the first login that would hash with it.
+    See docs/deploy.md#capacity.
+    """
+    problems = []
+    if not any(
+        memory_cost_kib >= memory and time_cost >= passes
+        for memory, passes in ARGON2_MINIMUMS
+    ):
+        problems.append(
+            "DJANGO_ARGON2_MEMORY_COST_KIB and DJANGO_ARGON2_TIME_COST are below "
+            "OWASP's minimum for Argon2id (19456 KiB with time cost 2, or an "
+            "equivalent pair from the Password Storage Cheat Sheet).",
+        )
+    if parallelism < 1 or memory_cost_kib < ARGON2_KIB_PER_LANE * parallelism:
+        problems.append(
+            "DJANGO_ARGON2_PARALLELISM must be at least 1, with at least "
+            f"{ARGON2_KIB_PER_LANE} KiB of DJANGO_ARGON2_MEMORY_COST_KIB per lane.",
         )
     _raise_if_any(problems)
 
@@ -422,8 +518,8 @@ def assert_local_targets(
     *,
     database_host: str,
     valkey_url: str,
+    celery_broker_url: str,
     allow_remote: bool,
-    celery_broker_url: str = "",
 ) -> None:
     """
     Raise ImproperlyConfigured if local settings would talk to a remote server.

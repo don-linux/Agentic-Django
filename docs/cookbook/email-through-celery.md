@@ -8,15 +8,13 @@ Send through Celery when the email carries no secret and may wait: notifications
 # apps/users/tasks.py
 from __future__ import annotations
 
-import smtplib
-
 from celery import shared_task
 from django.core.mail import EmailMessage
 
 
 @shared_task(
     name="users.send_rendered_email",
-    autoretry_for=(smtplib.SMTPException, OSError),
+    autoretry_for=(OSError,),
     retry_backoff=True,
     retry_backoff_max=600,
     retry_jitter=True,
@@ -28,8 +26,11 @@ def send_rendered_email(
     subject: str,
     body: str,
     from_email: str,
+    headers: dict[str, str] | None = None,
 ) -> None:
-    EmailMessage(subject=subject, body=body, from_email=from_email, to=to).send()
+    EmailMessage(
+        subject=subject, body=body, from_email=from_email, to=to, headers=headers
+    ).send()
 ```
 
 A service enqueues it with `core.tasks.enqueue_on_commit(send_rendered_email, to=[...], subject=..., body=..., from_email=...)`: the email leaves after the commit, and never on a rollback.
@@ -45,6 +46,9 @@ To move allauth's emails as well, knowing that each code then waits in Valkey fo
             subject=message.subject,
             body=message.body,
             from_email=message.from_email,
+            # Auto-Submitted and the Message-ID on the sender's domain
+            # (AccountAdapter.render_mail): the same id on every retry.
+            headers=message.extra_headers,
         )
 ```
 

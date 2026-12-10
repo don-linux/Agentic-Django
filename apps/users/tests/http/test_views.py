@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from unittest import mock
 
 import pytest
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -230,27 +231,20 @@ class TestUsersAPI:
         other.refresh_from_db()
         assert other.name != "Ada"
 
-    @pytest.mark.parametrize("target", ["detail"])
     def test_patch_converts_service_validation_error_to_bad_request(
-        self,
-        user: User,
-        monkeypatch: pytest.MonkeyPatch,
-        target: str,
-        user_client: Client,
+        self, user: User, monkeypatch: pytest.MonkeyPatch, user_client: Client
     ) -> None:
-        def failing_user_update(*, user: User, name: str) -> User:
-            raise DjangoValidationError({"name": ["Reserved display name."]})
-
+        # autospec: the stand-in refuses a call user_update would refuse.
+        failing_user_update = mock.create_autospec(
+            user_update,
+            side_effect=DjangoValidationError({"name": ["Reserved display name."]}),
+        )
         monkeypatch.setattr("apps.users.api.views.user_update", failing_user_update)
 
-        path = (
-            "/api/v1/users/me/"
-            if target == "me"
-            else f"/api/v1/users/{user.public_id}/"
-        )
-
         response = user_client.patch(
-            path, {"name": "Root"}, content_type="application/json"
+            f"/api/v1/users/{user.public_id}/",
+            {"name": "Root"},
+            content_type="application/json",
         )
 
         assert response.status_code == HTTPStatus.BAD_REQUEST
@@ -278,6 +272,17 @@ class TestUsersAPI:
                 "validation, not 0",
             },
         ),
+        # A body that is not an object keeps Pydantic's own error: PatchSchema
+        # only answers too_short for {}.
+        (
+            "me",
+            "[]",
+            {
+                "code": "model_attributes_type",
+                "detail": "Input should be a valid dictionary or object to "
+                "extract fields from",
+            },
+        ),
     ],
 )
 def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
@@ -298,21 +303,8 @@ def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("target", ["detail"])
-def test_a_patch_with_one_field_updates_it(
-    user: User, user_client: Client, target: str
-) -> None:
-    path = "/api/v1/users/me/" if target == "me" else f"/api/v1/users/{user.public_id}/"
-    response = user_client.patch(path, {"name": "Ada"}, content_type="application/json")
-    assert response.status_code == HTTPStatus.OK
-    assert response.json()["name"] == "Ada"
-    user.refresh_from_db()
-    assert user.name == "Ada"
-
-
-@pytest.mark.django_db
 def test_a_nul_character_in_name_is_a_field_error(user_client: Client) -> None:
-    # PostgreSQL text cannot store NUL (ADR 0013).
+    # PostgreSQL text cannot store NUL (docs/DECISIONS.md#api-contract).
     response = user_client.patch(
         "/api/v1/users/me/", {"name": "a\x00b"}, content_type="application/json"
     )

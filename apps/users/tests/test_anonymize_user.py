@@ -58,7 +58,7 @@ def test_noinput_with_the_email_erases_the_person_and_keeps_the_row() -> None:
 def test_the_interactive_prompt_takes_the_email() -> None:
     user = verified_user(EMAIL)
 
-    with mock.patch("builtins.input", return_value=f"  {EMAIL} "):
+    with mock.patch("builtins.input", return_value=f"  {EMAIL.upper()} "):
         _run(str(user.public_id))
 
     user.refresh_from_db()

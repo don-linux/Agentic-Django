@@ -5,7 +5,8 @@ import subprocess
 import sys
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -32,10 +33,24 @@ hosts_guard = partial(
     assert_production_hosts,
     allowed_hosts=["api.tests.invalid"],
     csrf_trusted_origins=["https://app.tests.invalid"],
+    cors_allowed_origins=[],
 )
 
 
-def _assert_rejected(match: str, **overrides: Any) -> None:
+class _SecretsOverrides(TypedDict, total=False):
+    secret_key: str
+    secret_key_fallbacks: list[str]
+    admin_url: str
+    db_password: str | None
+
+
+class _HostsOverrides(TypedDict, total=False):
+    allowed_hosts: list[str]
+    csrf_trusted_origins: list[str]
+    cors_allowed_origins: list[str]
+
+
+def _assert_rejected(match: str, **overrides: Unpack[_SecretsOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         secrets_guard(**overrides)
     for value in overrides.values():
@@ -44,7 +59,7 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
             assert value not in str(excinfo.value)
 
 
-def _assert_hosts_rejected(match: str, **overrides: Any) -> None:
+def _assert_hosts_rejected(match: str, **overrides: Unpack[_HostsOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         hosts_guard(**overrides)
     for value in overrides.values():
@@ -117,7 +132,12 @@ def test_empty_db_password_is_rejected() -> None:
 
 
 def test_wildcard_allowed_hosts_is_rejected() -> None:
-    _assert_hosts_rejected("DJANGO_ALLOWED_HOSTS", allowed_hosts=["*"])
+    # '*' is its own problem, not the '*.domain' one, whose fix ('.domain')
+    # does not apply to it.
+    with pytest.raises(ImproperlyConfigured, match="DJANGO_ALLOWED_HOSTS") as excinfo:
+        hosts_guard(allowed_hosts=["*"])
+    assert "not '*'" in str(excinfo.value)
+    assert "'*.domain'" not in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -137,14 +157,8 @@ def test_example_or_empty_allowed_hosts_are_rejected(
     _assert_hosts_rejected("DJANGO_ALLOWED_HOSTS", allowed_hosts=allowed_hosts)
 
 
-@pytest.mark.parametrize(
-    "allowed_hosts",
-    [
-        ["api.tests.invalid"],
-    ],
-)
-def test_real_or_reserved_test_hosts_pass(allowed_hosts: list[str]) -> None:
-    hosts_guard(allowed_hosts=allowed_hosts)
+def test_a_reserved_test_host_passes() -> None:
+    hosts_guard(allowed_hosts=["api.tests.invalid"])
 
 
 @pytest.mark.parametrize(
@@ -169,6 +183,8 @@ def test_an_empty_host_is_not_a_placeholder() -> None:
     ("value", "hosts"),
     [
         ('"Ops@Team" <alerts@mail.example.com>', ["mail.example.com"]),
+        # Only the closing bracket goes, not a letter before it.
+        ("Ops <alerts@MAIL.BOX>", ["MAIL.BOX"]),
         ("http://", []),
         ("ops@", []),
     ],
@@ -213,27 +229,19 @@ def test_hosts_in_value_finds_the_host_of_a_host_an_origin_or_an_address(
         assert hosts_in_value(value) == [host]
 
 
-@pytest.mark.parametrize(
-    "csrf_trusted_origins",
-    [
-        ["https://example.com"],
-    ],
-)
-def test_example_csrf_origins_are_rejected(
-    csrf_trusted_origins: list[str],
-) -> None:
+def test_example_csrf_origins_are_rejected() -> None:
+    csrf_trusted_origins = ["https://example.com"]
+
     _assert_hosts_rejected(
         "DJANGO_CSRF_TRUSTED_ORIGINS",
         csrf_trusted_origins=csrf_trusted_origins,
     )
 
 
-@pytest.mark.parametrize(
-    "origin",
-    ["https://app.tests.invalid?x=1"],
-)
-def test_an_origin_with_a_query_or_a_fragment_is_refused(origin: str) -> None:
+def test_an_origin_with_a_query_or_a_fragment_is_refused() -> None:
     # A browser's Origin header never carries either, so it would never match.
+    origin = "https://app.tests.invalid?x=1"
+
     hosts_guard(csrf_trusted_origins=["https://app.tests.invalid"])
     _assert_hosts_rejected(
         "with no trailing slash or path", csrf_trusted_origins=[origin]
@@ -281,6 +289,19 @@ def test_production_rejects_shipped_example_hosts() -> None:
             env={"DJANGO_ALLOWED_HOSTS": "example.com"},
         )
     assert "DJANGO_ALLOWED_HOSTS" in excinfo.value.stderr
+
+
+def test_the_schema_servers_are_the_allowed_hosts_as_https_urls() -> None:
+    # A leading dot allows the domain and its subdomains; the URL is the domain.
+    servers = load_production_settings(
+        "NINJA_SERVERS",
+        env={"DJANGO_ALLOWED_HOSTS": "api.tests.invalid,.app.tests.invalid"},
+    )["NINJA_SERVERS"]
+
+    assert [server["url"] for server in servers] == [
+        "https://api.tests.invalid",
+        "https://app.tests.invalid",
+    ]
 
 
 def test_production_rejects_unset_allowed_hosts() -> None:
@@ -362,7 +383,7 @@ def test_database_url_placeholder_password_is_rejected() -> None:
         load_production_settings(
             "DATABASES",
             env={
-                "DATABASE_URL": "postgres://django:CHANGE-ME@db.tests.invalid:5432/project_db",
+                "DATABASE_URL": "postgres://django:CHANGE-ME@db:5432/project_db",
             },
         )
     assert "POSTGRES_PASSWORD" in excinfo.value.stderr
@@ -373,7 +394,7 @@ def test_database_url_without_a_password_is_allowed() -> None:
     settings = load_production_settings(
         "DATABASES",
         env={
-            "DATABASE_URL": "postgres://django@db.tests.invalid:5432/project_db",
+            "DATABASE_URL": "postgres://django@db:5432/project_db",
             "POSTGRES_PASSWORD": None,
         },
     )
@@ -394,7 +415,7 @@ def test_database_url_password_is_used_when_postgres_password_is_empty() -> None
         "DATABASES",
         env={
             "DATABASE_URL": (
-                "postgres://django:tests-only-db-password@db.tests.invalid:5432/project_db"
+                "postgres://django:tests-only-db-password@db:5432/project_db"
             ),
             "POSTGRES_PASSWORD": "",
         },
@@ -422,9 +443,9 @@ def test_production_https_and_cookie_defaults() -> None:
     assert settings["SECURE_PROXY_SSL_HEADER"] == ["HTTP_X_FORWARDED_PROTO", "https"]
     assert settings["SECURE_SSL_REDIRECT"] is True
     assert settings["SESSION_COOKIE_SECURE"] is True
-    assert settings["SESSION_COOKIE_NAME"] == "__Secure-sessionid"
+    assert settings["SESSION_COOKIE_NAME"] == "__Host-sessionid"
     assert settings["CSRF_COOKIE_SECURE"] is True
-    assert settings["CSRF_COOKIE_NAME"] == "__Secure-csrftoken"
+    assert settings["CSRF_COOKIE_NAME"] == "__Host-csrftoken"
     assert settings["SECURE_HSTS_SECONDS"] == DEFAULT_HSTS_SECONDS
     assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is False
     assert settings["SECURE_HSTS_PRELOAD"] is False
@@ -436,3 +457,25 @@ def test_session_and_csrf_cookies_are_same_site_lax() -> None:
     values = load_production_settings("SESSION_COOKIE_SAMESITE", "CSRF_COOKIE_SAMESITE")
 
     assert values == {"SESSION_COOKIE_SAMESITE": "Lax", "CSRF_COOKIE_SAMESITE": "Lax"}
+
+
+def test_production_takes_its_secret_key_from_a_secret_file(tmp_path: Path) -> None:
+    (tmp_path / "DJANGO_SECRET_KEY").write_text(STRONG_KEY + "\n")
+
+    loaded = load_production_settings(
+        "SECRET_KEY",
+        env={"DJANGO_SECRET_KEY": None, "DJANGO_SECRETS_DIR": str(tmp_path)},
+    )
+
+    assert loaded["SECRET_KEY"] == STRONG_KEY
+
+
+def test_a_weak_secret_key_in_a_file_is_refused_like_one_in_the_environment(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "DJANGO_SECRET_KEY").write_text("django-insecure-" + "k" * 50)
+
+    with pytest.raises(SettingsRefusedError, match="DJANGO_SECRET_KEY"):
+        load_production_settings(
+            env={"DJANGO_SECRET_KEY": None, "DJANGO_SECRETS_DIR": str(tmp_path)}
+        )

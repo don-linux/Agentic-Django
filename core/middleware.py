@@ -18,7 +18,6 @@ from typing import ClassVar
 from typing import override
 from weakref import WeakKeyDictionary
 
-from django.conf import settings
 from django.core.exceptions import BadRequest
 from django.core.exceptions import PermissionDenied
 from django.db import Error
@@ -46,7 +45,11 @@ _LIVE_PATH = "/health/live/"
 _OK = "ok\n"
 _DATABASE_UNAVAILABLE = "database unavailable\n"
 _CACHE_UNAVAILABLE = "cache unavailable\n"
-_NO_STORE_HEADERS = {"Cache-Control": "no-store"}
+# The probes never render in a browser, and they have no Django security headers
+# (they answer before SecurityMiddleware), so nosniff is set here (ASVS 5.0 V3.4.4).
+_PROBE_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_PROBE_CONTENT_TYPE = "text/plain; charset=utf-8"
+_PROBE_METHODS = ("GET", "HEAD")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -79,13 +82,14 @@ class HealthCheckMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         if request.path not in (_HEALTH_PATH, _LIVE_PATH):
             return self.get_response(request)
-        if request.method != "GET":
+        # HEAD answers as GET does, without the body (the server drops it).
+        if request.method not in _PROBE_METHODS:
             # text/plain, like the successful probes; HttpResponseNotAllowed
             # defaults to text/html even with an empty body.
             return HttpResponseNotAllowed(
-                ["GET"],
-                content_type="text/plain",
-                headers=_NO_STORE_HEADERS,
+                _PROBE_METHODS,
+                content_type=_PROBE_CONTENT_TYPE,
+                headers=_PROBE_HEADERS,
             )
         if request.path == _LIVE_PATH:
             return _plain_text(_OK, HTTPStatus.OK)
@@ -99,8 +103,8 @@ def _plain_text(body: str, status: HTTPStatus) -> HttpResponse:
     return HttpResponse(
         body,
         status=status,
-        content_type="text/plain",
-        headers=_NO_STORE_HEADERS,
+        content_type=_PROBE_CONTENT_TYPE,
+        headers=_PROBE_HEADERS,
     )
 
 
@@ -180,20 +184,26 @@ class ApiCommonMiddleware(CommonMiddleware):
 _BODY_HEADERS = frozenset({"content-type", "content-length"})
 
 
-class ApiDebugErrorMiddleware:
+# The paths that answer JSON: Ninja's API and allauth headless.
+API_PREFIXES = ("/api/", "/_allauth/")
+
+
+class ApiJsonErrorMiddleware:
     """
-    Keep JSON error bodies on /api/ and /_allauth/ even when DEBUG=True.
+    Keep JSON error bodies on /api/ and /_allauth/, with DEBUG on or off.
 
     Under DEBUG, Django answers a 400, 404 or 500 with an HTML technical page
     instead of calling the URLconf's handler400/404/500. That is useful for the
     admin, but Bruno and clients against a local server would otherwise see
-    HTML for an unmatched UUID or an unknown API route. On those paths, an HTML
-    400, 403, 404 or 500 is replaced by what core.errors answers: the views
-    config/urls.py names as handler400/403/404/500, called with the exception
-    Django passes them.
+    HTML for an unmatched UUID or an unknown API route. With DEBUG off, allauth
+    answers a body it cannot decode with a bare 400 that has no body at all
+    (HttpResponseBadRequest in allauth.headless.internal.restkit.views). On
+    those paths, a 400, 403, 404 or 500 that is not JSON is replaced by what
+    core.errors answers: the views config/urls.py names as
+    handler400/403/404/500, called with the exception Django passes them. So
+    development and production answer the same body.
     """
 
-    _JSON_PREFIXES = ("/api/", "/_allauth/")
     _HANDLERS: ClassVar[dict[int, Callable[[HttpRequest], HttpResponse]]] = {
         HTTPStatus.BAD_REQUEST: lambda request: errors.bad_request(
             request, BadRequest()
@@ -210,14 +220,13 @@ class ApiDebugErrorMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         response = self.get_response(request)
-        if not settings.DEBUG:
-            return response
-        if not request.path_info.startswith(self._JSON_PREFIXES):
+        if not request.path_info.startswith(API_PREFIXES):
             return response
         handler = self._HANDLERS.get(response.status_code)
         if handler is None:
             return response
-        if response.get("Content-Type", "").startswith("application/json"):
+        # Every Django response has a Content-Type: HttpResponseBase sets one.
+        if response["Content-Type"].startswith("application/json"):
             return response
         replacement = handler(request)
         # The response being replaced went through the middleware inside this
@@ -232,10 +241,11 @@ class ApiDebugErrorMiddleware:
 
 class ApiNoStoreMiddleware:
     """
-    Mark /api/ responses as non-cacheable unless the view set Cache-Control.
+    Mark /api/ and /_allauth/ responses non-cacheable unless the view set Cache-Control.
 
-    Shared caches do not treat X-Session-Token like Authorization.
-    See docs/api.md#caching.
+    Shared caches do not treat X-Session-Token like Authorization. allauth marks
+    the answers of its own views, but not a 405 from Django's View or a 404 for
+    a path it does not route. See docs/api.md#caching.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
@@ -243,7 +253,7 @@ class ApiNoStoreMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         response = self.get_response(request)
-        if request.path_info.startswith("/api/") and not response.has_header(
+        if request.path_info.startswith(API_PREFIXES) and not response.has_header(
             "Cache-Control",
         ):
             add_never_cache_headers(response)

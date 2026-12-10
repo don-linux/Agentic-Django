@@ -55,11 +55,13 @@ def test_running_it_twice_changes_nothing(user: User) -> None:
     assert _addresses(user) == [(user.email, True, True)]
 
 
-def test_verify_marks_an_existing_unverified_address_as_verified(user: User) -> None:
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=False, verified=False
+def test_the_primary_address_with_this_email_is_kept_as_it_is(user: User) -> None:
+    # A signup's own address, still unverified: the sync leaves it alone.
+    kept = EmailAddress.objects.create(
+        user=user, email=user.email, primary=True, verified=False
     )
 
-    user_primary_email_sync(user=user, verify=True)
+    user_primary_email_sync(user=user)
 
-    assert _addresses(user) == [(user.email, True, True)]
+    assert _addresses(user) == [(user.email, True, False)]
+    assert EmailAddress.objects.get(user=user).pk == kept.pk

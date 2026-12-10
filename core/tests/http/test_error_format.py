@@ -25,15 +25,6 @@ class TestErrorCodesThroughTheApi:
             "detail": "Unauthorized",
         }
 
-    def test_unsupported_method_is_405(self, user: User, user_client: Client) -> None:
-        response = user_client.delete(f"/api/v1/users/{user.public_id}/")
-
-        assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-        assert response.json() == {
-            "code": "method_not_allowed",
-            "detail": "Method not allowed",
-        }
-
     def test_malformed_json_is_parse_error(
         self, user: User, user_client: Client
     ) -> None:
@@ -60,7 +51,8 @@ class TestErrorCodesThroughTheApi:
         )
 
         assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-        # The parser's message, not that of the 400 Ninja raises from it (ADR 0012).
+        # The parser's message, not that of the 400 Ninja raises from it
+        # (docs/DECISIONS.md#api-contract).
         assert response.json() == {
             "code": "unsupported_media_type",
             "detail": 'Unsupported media type "text/plain" in request.',

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 from kombu import Connection
@@ -11,10 +14,11 @@ from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
+BASE_DIR = Path(__file__).resolve().parents[2]
 # Long enough for the production guard (config/settings/guards.py).
 VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
-SERVER = "redis://cache.tests.invalid:6379"
-HOST = "cache.tests.invalid"
+SERVER = "redis://cache:6379"
+HOST = "cache"
 BROKER_DB = 1
 ONE_HOUR = 3600
 SETTINGS_MODULES = [
@@ -149,3 +153,29 @@ def test_eager_mode_exists_only_in_the_test_settings(module: str) -> None:
     )
 
     assert result.stdout.strip() == "False"
+
+
+def test_a_stopping_worker_finishes_its_tasks_before_docker_kills_it() -> None:
+    compose = (BASE_DIR / "docker/prod/compose.yaml").read_text()
+    grace = re.search(r"DOCKER_PROD_CELERY_WORKER_STOP_GRACE_PERIOD:-(\d+)s", compose)
+    timeout = load_settings(
+        "config.settings.production", "CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT"
+    )["CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT"]
+
+    assert grace is not None
+    assert 0 < timeout < int(grace.group(1))
+
+
+def test_the_worker_finds_the_tasks_of_every_app() -> None:
+    # A worker imports no task module itself: Celery's autodiscovery, on the
+    # worker's import of its default modules, registers each app's tasks.py.
+    result = run_python(
+        # As `celery -A config worker`: the package picks the settings first.
+        "from config import celery_app\n"
+        "import django\n"
+        "django.setup()\n"
+        "celery_app.loader.import_default_modules()\n"
+        "print('core.ping' in celery_app.tasks)\n",
+    )
+
+    assert result.stdout.strip() == "True"

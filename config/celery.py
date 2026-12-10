@@ -24,7 +24,7 @@ app.autodiscover_tasks()
 
 
 @task_prerun.connect
-def bind_log_context(task_id: str, task: Task[..., object], **kwargs: object) -> None:
+def bind_log_context(task_id: str, task: Task[..., object], **_kwargs: object) -> None:
     """Give every log line and Sentry event of a task its ids and its name."""
     headers = task.request.headers or {}
     bind_task(
@@ -35,5 +35,5 @@ def bind_log_context(task_id: str, task: Task[..., object], **kwargs: object) ->
 
 
 @task_postrun.connect
-def clear_log_context(task_id: str, **kwargs: object) -> None:
+def clear_log_context(task_id: str, **_kwargs: object) -> None:
     unbind_task(task_id=task_id)

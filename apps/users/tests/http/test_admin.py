@@ -1,8 +1,10 @@
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
 from django.contrib import admin
+from django.contrib import messages
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.test import RequestFactory
@@ -10,16 +12,27 @@ from django.urls import reverse
 
 from apps.users.admin import UserAdmin
 from apps.users.models import User
-from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
+from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
+SESSION_URL = "/_allauth/app/v1/auth/session"
+# Set by a staff member; long and unrelated to the accounts, for the validators.
+NEW_PASSWORD = "staff-chosen replacement 2026"
+
+
+def _messages(response: ClientResponse) -> list[tuple[int, str]]:
+    return [(m.level, str(m)) for m in response.context["messages"]]
+
 
 class TestUserAdmin:
-    def test_search_by_name_and_email(self, admin_client) -> None:
+    def test_search_by_name_and_email(self, admin_client: Client) -> None:
         alice = UserFactory.create(
             email="alice-search@example.com", name="Ada Lovelace"
         )
@@ -30,15 +43,23 @@ class TestUserAdmin:
         assert by_name.status_code == HTTPStatus.OK
         assert alice.email.encode() in by_name.content
         assert bob.email.encode() not in by_name.content
+        # No COUNT(*) of the whole table beside the search's own.
+        assert by_name.context["cl"].full_result_count is None
 
         by_email = admin_client.get(url, data={"q": "bob-search@example.com"})
         assert by_email.status_code == HTTPStatus.OK
         assert bob.email.encode() in by_email.content
         assert alice.email.encode() not in by_email.content
 
+        # Prefixes only: text in the middle of a value would read every row
+        # (docs/ARCHITECTURE.md#indexes).
+        for middle in ("Lovelace", "search@example.com"):
+            found = admin_client.get(url, data={"q": middle})
+            assert alice.email.encode() not in found.content
+
     def test_add_creates_normalized_user_and_syncs_email_address(
         self,
-        admin_client,
+        admin_client: Client,
     ) -> None:
         url = reverse("admin:users_user_add")
         response = admin_client.get(url)
@@ -64,7 +85,9 @@ class TestUserAdmin:
             verified=True,
         ).exists()
 
-    def test_add_refuses_another_users_verified_address(self, admin_client) -> None:
+    def test_add_refuses_another_users_verified_address(
+        self, admin_client: Client
+    ) -> None:
         # allauth allows one verified EmailAddress per address
         # (unique_verified_email): the form refuses it instead of a 500.
         owner = UserFactory.create(email="owner@example.com")
@@ -86,7 +109,7 @@ class TestUserAdmin:
         ]
         assert not User.objects.filter(email="taken@example.com").exists()
 
-    def test_add_supports_unusable_password(self, admin_client) -> None:
+    def test_add_supports_unusable_password(self, admin_client: Client) -> None:
         url = reverse("admin:users_user_add")
         response = admin_client.post(
             url,
@@ -99,7 +122,9 @@ class TestUserAdmin:
         created = User.objects.get(email="no-pass@example.com")
         assert not created.has_usable_password()
 
-    def test_change_email_replaces_primary_email_address(self, admin_client) -> None:
+    def test_change_email_replaces_primary_email_address(
+        self, admin_client: Client
+    ) -> None:
         target = UserFactory.create(email="old-mail@example.com", name="Target")
         EmailAddress.objects.create(
             user=target,
@@ -133,7 +158,7 @@ class TestUserAdmin:
 
 
 class TestUserDeactivationInAdmin:
-    def test_users_cannot_be_deleted(self, admin_client, user: User) -> None:
+    def test_users_cannot_be_deleted(self, admin_client: Client, user: User) -> None:
         response = admin_client.get(reverse("admin:users_user_delete", args=[user.pk]))
 
         assert response.status_code == HTTPStatus.FORBIDDEN
@@ -141,7 +166,7 @@ class TestUserDeactivationInAdmin:
 
     def test_change_email_promotes_an_existing_non_primary_address(
         self,
-        admin_client,
+        admin_client: Client,
     ) -> None:
         target = UserFactory.create(email="old-primary@example.com", name="Target")
         EmailAddress.objects.create(
@@ -179,16 +204,18 @@ class TestUserDeactivationInAdmin:
         # address the admin types is created verified.
         assert promoted.verified is False
 
-    def test_delete_selected_is_not_offered(self, admin_client) -> None:
+    def test_delete_selected_is_not_offered(self, admin_client: Client) -> None:
         response = admin_client.get(reverse("admin:users_user_changelist"))
 
         actions = [
             name for name, _ in response.context["action_form"].fields["action"].choices
         ]
         assert "delete_selected" not in actions
-        assert {"deactivate_users", "reactivate_users"} <= set(actions)
+        assert {"deactivate_users", "reactivate_users", "sign_out_users"} <= set(
+            actions
+        )
 
-    def test_deactivate_action(self, admin_client, user: User) -> None:
+    def test_deactivate_action(self, admin_client: Client, user: User) -> None:
         response = admin_client.post(
             reverse("admin:users_user_changelist"),
             {"action": "deactivate_users", "_selected_action": [user.pk]},
@@ -199,7 +226,7 @@ class TestUserDeactivationInAdmin:
         assert user.is_active is False
 
     def test_deactivate_action_skips_the_acting_admin(
-        self, admin_client, admin_user
+        self, admin_client: Client, admin_user: User
     ) -> None:
         admin_client.post(
             reverse("admin:users_user_changelist"),
@@ -209,7 +236,68 @@ class TestUserDeactivationInAdmin:
         admin_user.refresh_from_db()
         assert admin_user.is_active is True
 
-    def test_reactivate_action(self, admin_client, user: User) -> None:
+    def test_a_superuser_is_told_only_their_own_account_was_skipped(
+        self, admin_client: Client, admin_user: User, user: User
+    ) -> None:
+        response = admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {
+                "action": "deactivate_users",
+                "_selected_action": [admin_user.pk, user.pk],
+            },
+            follow=True,
+        )
+
+        assert _messages(response) == [
+            (messages.WARNING, "Skipped your own account."),
+            (messages.SUCCESS, "Deactivated 1 user(s)."),
+        ]
+
+    def test_an_action_without_skip_self_runs_on_the_admins_own_account(
+        self, admin_client: Client, admin_user: User
+    ) -> None:
+        inactive = [
+            UserFactory.create(email=f"inactive-{n}@example.com", is_active=False)
+            for n in range(2)
+        ]
+
+        response = admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {
+                "action": "reactivate_users",
+                "_selected_action": [admin_user.pk, *(u.pk for u in inactive)],
+            },
+            follow=True,
+        )
+
+        for user in inactive:
+            user.refresh_from_db()
+            assert user.is_active is True
+        assert _messages(response) == [(messages.SUCCESS, "Reactivated 3 user(s).")]
+
+    def test_sign_out_action_signs_out_the_admin_too(self, client: Client) -> None:
+        # Unlike deactivating, signing oneself out everywhere is allowed.
+        superuser = UserFactory.create(
+            email="self-sign-out@example.com",
+            password=PASSWORD,
+            is_staff=True,
+            is_superuser=True,
+        )
+        client.post(
+            reverse("admin:login"),
+            {"username": superuser.email, "password": PASSWORD},
+        )
+        changelist = reverse("admin:users_user_changelist")
+        assert client.get(changelist).status_code == HTTPStatus.OK
+
+        client.post(
+            changelist,
+            {"action": "sign_out_users", "_selected_action": [superuser.pk]},
+        )
+
+        assert client.get(changelist).status_code == HTTPStatus.FOUND
+
+    def test_reactivate_action(self, admin_client: Client, user: User) -> None:
         User.objects.filter(pk=user.pk).update(is_active=False)
 
         admin_client.post(
@@ -219,6 +307,52 @@ class TestUserDeactivationInAdmin:
 
         user.refresh_from_db()
         assert user.is_active is True
+
+    def test_sign_out_action_ends_the_sessions_and_keeps_the_account(
+        self, admin_client: Client
+    ) -> None:
+        user = verified_user("signed-out@example.com")
+        token = log_in(user)
+        other = Client(headers={"X-Session-Token": log_in(user)})
+
+        admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {"action": "sign_out_users", "_selected_action": [user.pk]},
+        )
+
+        user.refresh_from_db()
+        assert user.is_active is True
+        for client in (Client(headers={"X-Session-Token": token}), other):
+            assert client.get(SESSION_URL).status_code in {
+                HTTPStatus.UNAUTHORIZED,
+                HTTPStatus.GONE,
+            }
+        assert log_in(user)
+
+    def test_sign_out_action_leaves_a_superuser_to_superusers(
+        self, client: Client
+    ) -> None:
+        boss = verified_user(
+            "boss-signout@example.com", is_staff=True, is_superuser=True
+        )
+        staff = UserFactory.create(
+            email="staff-signout@example.com", is_staff=True, is_superuser=False
+        )
+        staff.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="users", codename="change_user"
+            )
+        )
+        token = log_in(boss)
+        client.force_login(staff)
+
+        client.post(
+            reverse("admin:users_user_changelist"),
+            {"action": "sign_out_users", "_selected_action": [boss.pk]},
+        )
+
+        still_in = Client(headers={"X-Session-Token": token}).get(SESSION_URL)
+        assert still_in.status_code == HTTPStatus.OK
 
 
 def _staff_with_view_user(email: str) -> User:
@@ -232,7 +366,7 @@ def _staff_with_view_user(email: str) -> User:
 class TestStaffWhoMayOnlyView:
     """The deactivate and reactivate actions need change_user, not view_user."""
 
-    def test_the_actions_are_not_offered(self, client) -> None:
+    def test_the_actions_are_not_offered(self, client: Client) -> None:
         client.force_login(_staff_with_view_user("staff-view@example.com"))
         response = client.get(reverse("admin:users_user_changelist"))
         assert response.status_code == HTTPStatus.OK
@@ -244,7 +378,7 @@ class TestStaffWhoMayOnlyView:
         )
         assert not {"deactivate_users", "reactivate_users"} & actions
 
-    def test_posting_an_action_changes_nothing(self, client) -> None:
+    def test_posting_an_action_changes_nothing(self, client: Client) -> None:
         client.force_login(_staff_with_view_user("staff-view-post@example.com"))
         regular = UserFactory.create(email="regular-stays@example.com")
         client.post(
@@ -253,6 +387,16 @@ class TestStaffWhoMayOnlyView:
         )
         regular.refresh_from_db()
         assert regular.is_active is True
+
+
+# Each privilege on its own: a superuser without is_staff uses the API
+# (docs/security.md#admin-permissions).
+PRIVILEGE_FLAGS = ("is_staff", "is_superuser")
+PRIVILEGED = [
+    pytest.param(True, False, id="staff"),
+    pytest.param(True, True, id="superuser"),
+    pytest.param(False, True, id="superuser-without-staff"),
+]
 
 
 def _staff_with_change_user(email: str) -> User:
@@ -302,7 +446,7 @@ class TestStaffWithoutSuperuser:
         request.user = UserFactory.create(is_staff=True, is_superuser=True)
         assert list(model_admin.get_readonly_fields(request)) == ["last_login"]
 
-    def test_privilege_fields_are_read_only(self, client) -> None:
+    def test_privilege_fields_are_read_only(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-ro@example.com")
         target = UserFactory.create(email="target-ro@example.com")
         client.force_login(staff)
@@ -316,7 +460,7 @@ class TestStaffWithoutSuperuser:
         for name in ("is_staff", "is_superuser", "groups", "user_permissions"):
             assert name not in form_fields
 
-    def test_cannot_promote_a_user(self, client) -> None:
+    def test_cannot_promote_a_user(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-promote@example.com")
         target = UserFactory.create(email="target-promote@example.com")
         client.force_login(staff)
@@ -330,13 +474,15 @@ class TestStaffWithoutSuperuser:
         assert target.is_staff is False
         assert target.is_superuser is False
 
-    @pytest.mark.parametrize("role", ["superuser"])
-    def test_cannot_change_a_privileged_user(self, client, role: str) -> None:
+    @pytest.mark.parametrize(PRIVILEGE_FLAGS, PRIVILEGED)
+    def test_cannot_change_a_privileged_user(
+        self, client: Client, *, is_staff: bool, is_superuser: bool
+    ) -> None:
         staff = _staff_with_change_user("staff-change@example.com")
         target = UserFactory.create(
             email="privileged@example.com",
-            is_staff=True,
-            is_superuser=role == "superuser",
+            is_staff=is_staff,
+            is_superuser=is_superuser,
         )
         client.force_login(staff)
         url = reverse("admin:users_user_change", kwargs={"object_id": target.pk})
@@ -347,10 +493,33 @@ class TestStaffWithoutSuperuser:
 
         target.refresh_from_db()
         assert target.email == "privileged@example.com"
-        assert target.is_superuser is (role == "superuser")
+        assert (target.is_staff, target.is_superuser) == (is_staff, is_superuser)
         assert response.status_code == HTTPStatus.FORBIDDEN
 
-    def test_cannot_promote_itself(self, client) -> None:
+    @pytest.mark.parametrize(PRIVILEGE_FLAGS, PRIVILEGED)
+    def test_cannot_set_a_privileged_users_password(
+        self, client: Client, *, is_staff: bool, is_superuser: bool
+    ) -> None:
+        # Setting a password is a change: staff cannot take over an admin account.
+        staff = _staff_with_change_user("staff-password@example.com")
+        target = UserFactory.create(
+            email="privileged-password@example.com",
+            password=PASSWORD,
+            is_staff=is_staff,
+            is_superuser=is_superuser,
+        )
+        client.force_login(staff)
+
+        response = client.post(
+            reverse("admin:auth_user_password_change", args=[target.pk]),
+            {"password1": NEW_PASSWORD, "password2": NEW_PASSWORD},
+        )
+
+        target.refresh_from_db()
+        assert response.status_code == HTTPStatus.FORBIDDEN
+        assert target.check_password(PASSWORD)
+
+    def test_cannot_promote_itself(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-self@example.com")
         client.force_login(staff)
 
@@ -362,7 +531,7 @@ class TestStaffWithoutSuperuser:
         staff.refresh_from_db()
         assert staff.is_superuser is False
 
-    def test_deactivate_skips_privileged_users(self, client) -> None:
+    def test_deactivate_skips_privileged_users(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-deactivate@example.com")
         superuser = UserFactory.create(
             email="super-keep@example.com", is_staff=True, is_superuser=True
@@ -385,10 +554,18 @@ class TestStaffWithoutSuperuser:
         assert superuser.is_active is True
         assert other_staff.is_active is True
         assert regular.is_active is False
-        messages = [str(m) for m in response.context["messages"]]
-        assert any("only a superuser can deactivate staff" in m for m in messages)
+        assert _messages(response) == [
+            (
+                messages.WARNING,
+                (
+                    "Skipped your own account and any staff account: only a"
+                    " superuser can deactivate staff."
+                ),
+            ),
+            (messages.SUCCESS, "Deactivated 1 user(s)."),
+        ]
 
-    def test_reactivate_skips_privileged_users(self, client) -> None:
+    def test_reactivate_skips_privileged_users(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-reactivate@example.com")
         superuser = UserFactory.create(
             email="inactive-root@example.com",
@@ -399,6 +576,13 @@ class TestStaffWithoutSuperuser:
         other_staff = UserFactory.create(
             email="inactive-staff@example.com", is_staff=True, is_active=False
         )
+        # A superuser that is not staff cannot sign in to the admin, but is still
+        # one only a superuser may act on.
+        root_not_staff = UserFactory.create(
+            email="inactive-root-not-staff@example.com",
+            is_superuser=True,
+            is_active=False,
+        )
         regular = UserFactory.create(
             email="inactive-regular@example.com", is_active=False
         )
@@ -408,21 +592,31 @@ class TestStaffWithoutSuperuser:
             reverse("admin:users_user_changelist"),
             {
                 "action": "reactivate_users",
-                "_selected_action": [superuser.pk, other_staff.pk, regular.pk],
+                "_selected_action": [
+                    superuser.pk,
+                    other_staff.pk,
+                    root_not_staff.pk,
+                    regular.pk,
+                ],
             },
             follow=True,
         )
 
-        for user in (superuser, other_staff, regular):
+        for user in (superuser, other_staff, root_not_staff, regular):
             user.refresh_from_db()
         assert superuser.is_active is False
         assert other_staff.is_active is False
+        assert root_not_staff.is_active is False
         assert regular.is_active is True
-        messages = [str(m) for m in response.context["messages"]]
-        assert any("only a superuser can reactivate staff" in m for m in messages)
-        assert "Reactivated 1 user(s)." in messages
+        assert _messages(response) == [
+            (
+                messages.WARNING,
+                "Skipped any staff account: only a superuser can reactivate staff.",
+            ),
+            (messages.SUCCESS, "Reactivated 1 user(s)."),
+        ]
 
-    def test_a_superuser_keeps_every_field(self, admin_client) -> None:
+    def test_a_superuser_keeps_every_field(self, admin_client: Client) -> None:
         target = UserFactory.create(email="target-super@example.com")
 
         response = admin_client.get(
@@ -443,7 +637,7 @@ class TestAdminActiveFlag:
         return Client().get("/api/v1/users/me/", HTTP_X_SESSION_TOKEN=token).status_code
 
     def test_unticking_is_active_signs_the_user_out_for_good(
-        self, admin_client
+        self, admin_client: Client
     ) -> None:
         password = PASSWORD
         target = UserFactory.create(
@@ -465,11 +659,31 @@ class TestAdminActiveFlag:
         target.refresh_from_db()
         assert target.is_active is False
         assert self._me(token) == HTTPStatus.UNAUTHORIZED
-        user_reactivate(user=target)
+        # Active again without the services: the session itself has ended.
+        User.objects.filter(pk=target.pk).update(is_active=True)
+        assert self._me(token) == HTTPStatus.UNAUTHORIZED
+
+    def test_ticking_is_active_ends_a_session_left_from_before(
+        self, admin_client: Client
+    ) -> None:
+        # A login that raced with the deactivation left a session behind.
+        target = verified_user("form-reactivated@example.com")
+        token = log_in(target)
+        User.objects.filter(pk=target.pk).update(is_active=False)
+        target.refresh_from_db()
+
+        response = admin_client.post(
+            reverse("admin:users_user_change", kwargs={"object_id": target.pk}),
+            data=_change_data(target),
+        )
+
+        assert response.status_code == HTTPStatus.FOUND
+        target.refresh_from_db()
+        assert target.is_active is True
         assert self._me(token) == HTTPStatus.UNAUTHORIZED
 
     def test_an_admin_cannot_untick_their_own_account(
-        self, admin_client, admin_user
+        self, admin_client: Client, admin_user: User
     ) -> None:
         data = _change_data(admin_user, is_staff="on", is_superuser="on")
         del data["is_active"]
@@ -482,5 +696,7 @@ class TestAdminActiveFlag:
 
         admin_user.refresh_from_db()
         assert admin_user.is_active is True
-        messages = [str(m) for m in response.context["messages"]]
-        assert "You cannot deactivate your own account." in messages
+        assert (
+            messages.WARNING,
+            "You cannot deactivate your own account.",
+        ) in _messages(response)

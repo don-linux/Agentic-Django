@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 
 def is_outside_admin(
-    request: HttpRequest, credentials: dict[str, object] | None
+    request: HttpRequest, _credentials: dict[str, object] | None
 ) -> bool:
     """
     AXES_WHITELIST_CALLABLE: axes ignores every login attempt outside the admin.
@@ -24,4 +24,4 @@ def is_outside_admin(
         admin_prefix = reverse("admin:index")
     except NoReverseMatch:
         return True
-    return not getattr(request, "path", "").startswith(admin_prefix)
+    return not request.path.startswith(admin_prefix)

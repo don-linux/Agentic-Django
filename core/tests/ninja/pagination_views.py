@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import QuerySet
+from django.http import HttpRequest
 from ninja import NinjaAPI
 from ninja import Router
 from ninja import Schema
@@ -15,45 +17,39 @@ from core.api.api import build_api
 from core.api.pagination import PageNumberPagination
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from ninja.testing.client import NinjaResponse
 
 
 class EmailOut(Schema):
     email: str
 
 
-def _api(
-    pagination: type | None, queryset: Callable[[], object], *, namespace: str
-) -> NinjaAPI:
-    api = build_api(urls_namespace=namespace, auth=None, throttle=[])
+def page_number_api(*, bare: bool = False) -> NinjaAPI:
+    """A list paginated by PageNumberPagination, or by a bare @paginate."""
+    api = build_api(urls_namespace="pag-page-number", auth=None, throttle=[])
     router = Router()
-    # paginate() with no class uses NINJA_PAGINATION_CLASS.
-    paginator = paginate() if pagination is None else paginate(pagination)
 
-    @router.get("/", response=list[EmailOut], auth=None)
-    @paginator
-    def listing(request):
-        return queryset()
+    if bare:
+
+        @router.get("/", response=list[EmailOut], auth=None)
+        @paginate
+        def bare_listing(request: HttpRequest) -> QuerySet[User]:
+            return User.objects.order_by("pk")
+
+    else:
+
+        @router.get("/", response=list[EmailOut], auth=None)
+        @paginate(PageNumberPagination)
+        def listing(request: HttpRequest) -> QuerySet[User]:
+            return User.objects.order_by("pk")
 
     api.add_router("/", router)
     return api
 
 
-def _list(api: NinjaAPI, query: str = ""):
+def list_page(api: NinjaAPI, query: str = "") -> NinjaResponse:
     return TestClient(api).get(f"/{query}")
 
 
-def _create_users(count: int) -> None:
+def create_users(count: int) -> None:
     User.objects.bulk_create(User(email=f"user{n}@example.com") for n in range(count))
-
-
-def _by_pk() -> object:
-    return User.objects.order_by("pk")
-
-
-def page_number_api() -> NinjaAPI:
-    return _api(PageNumberPagination, _by_pk, namespace="pag-page-number")
-
-
-def default_api() -> NinjaAPI:
-    return _api(None, _by_pk, namespace="pag-default")

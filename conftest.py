@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 import os
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
+from axes.handlers.proxy import AxesProxyHandler
 from django.conf import settings as django_settings
 from django.core.cache import caches
 from django.core.cache.backends.locmem import LocMemCache
@@ -13,11 +15,13 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
+from core import cache_backend
+from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import token_for
+from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
-    import logging
     from collections.abc import Callable
     from collections.abc import Iterator
 
@@ -112,6 +116,40 @@ def clear_caches() -> Callable[[], None]:
 @pytest.fixture(autouse=True)
 def _clear_cache(clear_caches: Callable[[], None]) -> None:
     clear_caches()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_valkey_breakers(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Per process, like the cache: a server one test left failed is not failed
+    # for the next one.
+    monkeypatch.setattr(cache_backend, "_breakers", {})
+
+
+@pytest.fixture
+def no_email_rate_limits(settings: Settings) -> None:
+    """Lift allauth's caps on verification and password reset emails."""
+    settings.ACCOUNT_RATE_LIMITS = {
+        **settings.ACCOUNT_RATE_LIMITS,
+        "confirm_email": None,
+        "reset_password": None,
+    }
+
+
+@pytest.fixture
+def security_events(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """caplog, recording the account security events at INFO."""
+    caplog.set_level(logging.INFO, logger=SECURITY_LOGGER)
+    return caplog
+
+
+@pytest.fixture
+def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the default cache at a closed port, with sessions in cached_db."""
+    settings.CACHES = DEAD_VALKEY
+    # The production engine: cached_db, deleting the cached copy first.
+    settings.SESSION_ENGINE = "core.session_store"
+    # django-axes keeps the cache it was built with: build it again on this one.
+    monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 
 
 @pytest.fixture

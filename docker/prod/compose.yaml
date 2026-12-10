@@ -64,8 +64,7 @@ services:
     tmpfs:
       - /tmp:size=256m,mode=1777
     pids_limit: 512
-    # Above the login-burst peak in docs/deploy.md#capacity (about 1.2 GB with
-    # the Argon2 defaults and 3 workers x 3 threads) plus the /tmp tmpfs.
+    # Above the login-burst peak in docs/deploy.md#capacity plus the /tmp tmpfs.
     mem_limit: "${DOCKER_PROD_DJANGO_MEM_LIMIT:-1536m}"
     # Longer than gunicorn's graceful_timeout (25s by default), so in-flight
     # requests finish before Docker sends SIGKILL.
@@ -87,8 +86,7 @@ services:
     env_file:
       - .env
     environment:
-      # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # Wins over env_file, as on the django service.
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
@@ -96,6 +94,9 @@ services:
       # A report may run one query for minutes; a request may not. Never 0: a
       # runaway query in a task would keep its connection forever.
       POSTGRES_STATEMENT_TIMEOUT_MS: "${CELERY_POSTGRES_STATEMENT_TIMEOUT_MS:-300000}"
+      # A task may wait on a slow service inside a transaction for longer than a
+      # request may.
+      POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS: "${CELERY_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS:-300000}"
       # TERM handled as QUIT: running tasks get CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT
       # seconds, then go back to the queue. See docs/tasks.md#the-worker-in-production.
       REMAP_SIGTERM: SIGQUIT
@@ -161,8 +162,7 @@ services:
     env_file:
       - .env
     environment:
-      # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # Wins over env_file, as on the django service.
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
@@ -189,10 +189,28 @@ services:
   postgres_db:
     # Pinned by tag and digest; Dependabot updates both.
     image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    # The image's postgres user (uid 70 on Alpine) from the start, so the
+    # entrypoint needs no capabilities: as root it would chown the data directory
+    # and drop privileges itself. It initializes an empty volume and starts on one
+    # that a root start initialized. See docs/ARCHITECTURE.md#deployment.
+    user: "70:70"
     security_opt:
       - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    # It writes only to the data volume, its socket directory and /tmp.
+    read_only: true
+    tmpfs:
+      - /var/run/postgresql:size=1m,mode=2777,uid=70,gid=70
+      - /tmp:size=64m,mode=1777
     # Docker's 64 MB default is too small for parallel queries.
     shm_size: 256mb
+    # One process per connection (max_connections is 100) plus the background
+    # and parallel workers.
+    pids_limit: 256
+    # Above POSTGRES_SHARED_BUFFERS, the /dev/shm above and work_mem per
+    # connection: raise it with POSTGRES_SHARED_BUFFERS (docs/deploy.md#capacity).
+    mem_limit: "${DOCKER_PROD_POSTGRES_MEM_LIMIT:-1g}"
     # pg_stat_statements and the slow-query log, with memory sized from the environment
     # (docs/NEXT-STEPS.md, "Slow queries"). The image's entrypoint still runs first.
     command:
@@ -228,7 +246,7 @@ services:
 
   valkey:
     # Pinned by tag and digest; Dependabot updates both.
-    image: valkey/valkey:9.2.1-alpine3.24@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+    image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     # The image drops root only for valkey-server; this command is a shell, so run
     # as its valkey user (uid 999). See docs/security.md#valkey-access.
     user: "999:1000"
@@ -273,7 +291,7 @@ services:
     # and nowhere else.
     read_only: true
     # A few threads, one child while it rewrites the append-only file, and the
-    # healthcheck: the measured peak is far below this.
+    # healthcheck.
     pids_limit: 64
     # About twice maxmemory: rewriting the append-only file forks the process.
     mem_limit: "${DOCKER_PROD_VALKEY_MEM_LIMIT:-512m}"

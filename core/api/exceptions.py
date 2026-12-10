@@ -1,11 +1,13 @@
 """
-The API's exception handlers: every error is the body of core.errors (ADR 0005).
+The API's exception handlers: every error is the body of core.errors
+(docs/DECISIONS.md#api-contract).
 
 {code, detail}, plus fields for a validation error and extra for some domain
 errors. Ninja's own handlers answer a validation error with 422 and only
 {"detail"}; these answer 400 (docs/api.md#error-codes). Each detail comes from
-the code that raised the error: Pydantic, Ninja or Django (ADR 0012). See
-https://django-ninja.dev/guide/errors/ and django-ninja 1.8.0 ninja/errors.py.
+the code that raised the error: Pydantic, Ninja or Django
+(docs/DECISIONS.md#api-contract). See https://django-ninja.dev/guide/errors/ and
+django-ninja 1.8.0 ninja/errors.py.
 """
 
 from __future__ import annotations
@@ -75,8 +77,9 @@ def _field_item(message: str, code: str) -> dict[str, str]:
 _SOURCES = frozenset({"query", "path", "header", "cookie", "form", "file"})
 
 # A key that is not a field (extra="forbid") is the registered code unknown_field
-# (ADR 0005, docs/api.md#error-codes). Every other field error keeps Pydantic's
-# own type and message: https://docs.pydantic.dev/latest/errors/validation_errors/
+# (docs/DECISIONS.md#api-contract, docs/api.md#error-codes). Every other field error
+# keeps Pydantic's own type and message:
+# https://docs.pydantic.dev/latest/errors/validation_errors/
 # Errors on an object itself, rather than on one of its fields (docs/api.md#error-body).
 NON_FIELD_KEY = "non_field_errors"
 # One error ({code, detail}), and the tree of them under fields: a field's
@@ -156,19 +159,14 @@ def _django_validation_fields(exc: DjangoValidationError) -> FieldTree:
         fields: FieldTree = {}
         for field, errors in exc.error_dict.items():
             key = NON_FIELD_KEY if field == NON_FIELD_ERRORS else field
-            items: list[FieldError] = []
-            for err in errors:
-                message = err.messages[0] if err.messages else str(err)
-                items.append(_field_item(message, err.code or _INVALID))
-            fields[key] = items
+            fields[key] = [
+                _field_item(err.messages[0], err.code or _INVALID) for err in errors
+            ]
         return fields
     # One item per error, each with its own code (invalid when Django gives none).
     return {
         NON_FIELD_KEY: [
-            _field_item(
-                err.messages[0] if err.messages else str(err), err.code or _INVALID
-            )
-            for err in exc.error_list
+            _field_item(err.messages[0], err.code or _INVALID) for err in exc.error_list
         ]
     }
 
@@ -215,7 +213,7 @@ class _ErrorHandlers:
     ) -> HttpResponse:
         return self._json(request, application_error_body(exc), exc.status_code)
 
-    def on_protected(self, request: HttpRequest, exc: Exception) -> HttpResponse:
+    def on_protected(self, request: HttpRequest, _exc: Exception) -> HttpResponse:
         return self._json(request, protected_error_body(), HTTPStatus.CONFLICT)
 
     def on_django_validation(
@@ -237,11 +235,12 @@ class _ErrorHandlers:
         )
 
     def on_404(
-        self, request: HttpRequest, exc: Http404 | ObjectDoesNotExist
+        self, request: HttpRequest, _exc: Http404 | ObjectDoesNotExist
     ) -> HttpResponse:
         # Also Model.DoesNotExist from a selector or service: 404, never 500
-        # (ADR 0005). Ninja's default 404 text. Like Ninja outside DEBUG, the
-        # handler never repeats the exception's message, which may name a model.
+        # (docs/DECISIONS.md#api-contract). Ninja's default 404 text. Like Ninja outside
+        # DEBUG, the handler never repeats the exception's message, which may name a
+        # model.
         return self._json(
             request, error_body(NOT_FOUND_CODE, NOT_FOUND_DETAIL), HTTPStatus.NOT_FOUND
         )
@@ -278,9 +277,9 @@ class _ErrorHandlers:
         )
 
     def on_throttled(self, request: HttpRequest, exc: Throttled) -> HttpResponse:
-        # When a throttle refuses the request, Operation._check_throttles calls
-        # this handler and then sets Retry-After on its response (ninja/operation.py
-        # in 1.8.0). Set it here too, the same way, for a Throttled raised directly.
+        # When a throttle refuses the request, Operation._check_throttles calls this
+        # handler and then sets Retry-After on its response (ninja/operation.py). Set it
+        # here too, the same way, for a Throttled raised directly.
         response = self._json(
             request,
             error_body(THROTTLED_CODE, str(exc)),
@@ -305,7 +304,7 @@ class _ErrorHandlers:
         code = _http_error_code(error.status_code)
         return self._json(request, error_body(code, message), error.status_code)
 
-    def on_unhandled(self, request: HttpRequest, exc: Exception) -> NoReturn:
+    def on_unhandled(self, _request: HttpRequest, exc: Exception) -> NoReturn:
         # Ninja's default handler answers a text/plain 500 with DEBUG on and
         # re-raises with it off (ninja/errors.py, _default_exception). Re-raise
         # always, so Django answers the same status either way (400 for a

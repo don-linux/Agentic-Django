@@ -94,6 +94,29 @@ def test_a_request_the_middleware_never_saw_logs_a_dash(rf: RequestFactory) -> N
     assert REQUEST_ID_FORMAT.format(record) == "-"
 
 
+def test_a_request_extra_that_is_not_an_http_request_logs_a_dash() -> None:
+    # Any library may pass extra={"request": ...}; only Django's request has an
+    # id, and looking another object up must not fail the log call.
+    record = _record()
+    record.request = "GET / HTTP/1.1"
+
+    RequestIdFilter().filter(record)
+
+    assert REQUEST_ID_FORMAT.format(record) == "-"
+
+
+def test_json_formatter_writes_an_extra_json_cannot_encode_as_text(
+    rf: RequestFactory,
+) -> None:
+    # django.request logs each 4xx and 5xx with extra={"request": request}.
+    record = _record()
+    record.request = rf.get("/missing/")
+
+    entry = json.loads(JsonFormatter().format(record))
+
+    assert entry["request"] == "<WSGIRequest: GET '/missing/'>"
+
+
 def test_json_formatter_writes_one_object_with_request_id_and_extra() -> None:
     entry = json.loads(JsonFormatter().format(_with_request_id(_record(), "abc123")))
 
@@ -131,18 +154,39 @@ def _gunicorn_conf() -> ModuleType:
     return module
 
 
+def _access_record(atoms: dict[str, object]) -> logging.LogRecord:
+    # As gunicorn's Logger.access logs a request: the format, with the atoms.
+    return logging.LogRecord(
+        "gunicorn.access",
+        logging.INFO,
+        "",
+        0,
+        _gunicorn_conf().access_log_format,
+        (atoms,),
+        None,
+    )
+
+
 def test_gunicorn_access_log_drops_the_health_probe() -> None:
-    conf = _gunicorn_conf()
-    skip = conf.SkipHealthAccessLog()
+    skip = _gunicorn_conf().SkipHealthAccessLog()
 
-    def line(request: str) -> logging.LogRecord:
-        return logging.LogRecord(
-            "gunicorn.access", logging.INFO, "", 0, request, (), None
-        )
+    assert not skip.filter(_access_record(_access_atoms("/health/")))
+    assert not skip.filter(_access_record(_access_atoms("/health/live/")))
+    assert not skip.filter(_access_record(_access_atoms("/health/", method="HEAD")))
+    assert skip.filter(_access_record(_access_atoms("/api/v1/users/me/")))
+    assert skip.filter(_access_record(_access_atoms("/health/", method="POST")))
 
-    assert not skip.filter(line('203.0.113.7 - - [t] "GET /health/ HTTP/1.1" 200'))
-    assert not skip.filter(line('203.0.113.7 - - [t] "GET /health/live/ HTTP/1.1" 200'))
-    assert skip.filter(line('203.0.113.7 - - [t] "GET /api/v1/users/me/ HTTP/1.1" 200'))
+
+@pytest.mark.parametrize("header", ["a", "f", "{x-forwarded-for}i"])
+def test_a_probe_request_line_in_a_header_keeps_the_request_in_the_log(
+    header: str,
+) -> None:
+    # The User-Agent, the Referer and X-Forwarded-For are in the same line, with
+    # their double quotes escaped: '"GET /health/ ' survives the escaping.
+    atoms = _access_atoms("/api/v1/users/me/") | {header: '\\"GET /health/ HTTP/1.1'}
+    skip = _gunicorn_conf().SkipHealthAccessLog()
+
+    assert skip.filter(_access_record(atoms))
 
 
 def test_gunicorn_access_log_uses_client_ip_and_response_request_id() -> None:
@@ -204,6 +248,24 @@ def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
     assert getattr(record, "request_id", None) == request_id
 
 
+def test_the_configured_console_handler_writes_the_request_id() -> None:
+    # Django applied settings.LOGGING at setup; every line, text or json, goes
+    # through its console handler.
+    (console,) = [
+        handler
+        for handler in logging.getLogger().handlers
+        if handler.get_name() == "console"
+    ]
+    record = _record()
+    token = request_id_var.set("rid-console")
+    try:
+        assert console.filter(record)
+    finally:
+        request_id_var.reset(token)
+
+    assert "rid-console" in console.format(record)
+
+
 @pytest.fixture
 def restore_logging() -> Iterator[None]:
     # The test configures the process's loggers as gunicorn's master does.
@@ -241,7 +303,7 @@ def _configure_gunicorn(
     return conf
 
 
-def _access_atoms(path: str, query: str = "") -> dict[str, object]:
+def _access_atoms(path: str, query: str = "", method: str = "GET") -> dict[str, object]:
     # gunicorn's atoms for one request (gunicorn.glogging.Logger.atoms), with the
     # double quotes of text values escaped as its SafeAtoms does.
     raw_uri = f"{path}?{query}" if query else path
@@ -250,9 +312,9 @@ def _access_atoms(path: str, query: str = "") -> dict[str, object]:
         "l": "-",
         "u": "-",
         "t": "[06/Dec/2026:04:09:39 +0000]",
-        "r": f"GET {raw_uri} HTTP/1.0",
+        "r": f"{method} {raw_uri} HTTP/1.0",
         "s": "200",
-        "m": "GET",
+        "m": method,
         "U": path,
         "q": query,
         "b": "42",

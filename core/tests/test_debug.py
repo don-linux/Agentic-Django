@@ -42,3 +42,28 @@ def test_safe_settings_never_contain_the_valkey_password(settings: Settings) -> 
 
     assert VALKEY_SECRET not in repr(safe_settings)
     assert SENTRY_KEY not in repr(safe_settings)
+
+
+def test_the_smtp_login_is_hidden_and_the_rest_of_the_mailer_is_not(
+    settings: Settings,
+) -> None:
+    # Postmark takes the server token as the username and the password.
+    settings.MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": "smtp.postmarkapp.com",
+                "username": "tests-only-smtp-token",
+                "password": "tests-only-smtp-token",
+            },
+        },
+    }
+
+    safe_settings = SafeExceptionReporterFilter().get_safe_settings()
+
+    assert "tests-only-smtp-token" not in repr(safe_settings["MAILERS"])
+    assert safe_settings["MAILERS"]["default"]["OPTIONS"]["host"] == (
+        "smtp.postmarkapp.com"
+    )
+    # Named like a login but not one: it stays readable in a report.
+    assert safe_settings["AXES_USERNAME_FORM_FIELD"] == "username"

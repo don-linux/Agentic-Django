@@ -30,15 +30,8 @@ pytestmark = pytest.mark.django_db
 # timeout, so a broker outage does not hold the request that enqueues.
 SOCKET_TIMEOUT = 0.2
 ENQUEUE_ANSWER_SECONDS = 2
-# A broker that accepts and never answers also costs a read timeout per attempt.
-HUNG_BROKER_ANSWER_SECONDS = 4 * SOCKET_TIMEOUT + 1.5
-
-_RECORDED: list[int] = []
-
-
-@shared_task(name="core.tests.record")
-def _record(*, value: int) -> None:
-    _RECORDED.append(value)
+# A request that enqueues tries the broker at most this often (config/settings/base.py).
+PUBLISH_ATTEMPTS = 3
 
 
 class _RollbackError(Exception):
@@ -233,10 +226,14 @@ def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
     caplog: pytest.LogCaptureFixture,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
-    with hanging_tcp_server() as port:
-        real_broker(f"redis://127.0.0.1:{port}/7")
+    with hanging_tcp_server() as server:
+        real_broker(f"redis://127.0.0.1:{server.port}/7")
 
-        errors, elapsed = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
+        errors, _ = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
     assert errors == [("core.tasks", "could not enqueue task core.ping")]
-    assert elapsed < HUNG_BROKER_ANSWER_SECONDS
+    # Bounded however busy the machine: the first attempt and two retries at
+    # most, each given up by the client at its socket timeout rather than by the
+    # server.
+    assert 1 <= server.connections <= PUBLISH_ATTEMPTS
+    assert server.hung_up_on == 0

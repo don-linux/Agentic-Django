@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -23,7 +24,14 @@ valkey_guard = partial(
 TLS_URL = "rediss://cache.tests.invalid:6380"
 
 
-def _assert_rejected(match: str, **overrides: Any) -> None:
+class _ValkeyOverrides(TypedDict, total=False):
+    url: str
+    password: str
+    cache_db: int
+    broker_db: int
+
+
+def _assert_rejected(match: str, **overrides: Unpack[_ValkeyOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         valkey_guard(**overrides)
     for value in overrides.values():
@@ -32,45 +40,38 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
             assert value not in str(excinfo.value)
 
 
-@pytest.mark.parametrize(
-    "url",
-    [
-        "redis://valkey:6379",
-    ],
-)
-def test_valid_settings_pass(url: str) -> None:
+def test_valid_settings_pass() -> None:
+    url = "redis://valkey:6379"
+
     valkey_guard(url=url)
 
 
-@pytest.mark.parametrize(
-    "query",
-    [
-        # Nothing asked: the Celery broker would connect without verifying.
-        "",
-    ],
-)
-def test_tls_without_certificate_verification_is_rejected(query: str) -> None:
+def test_a_plain_connection_outside_the_private_network_is_refused() -> None:
+    _assert_rejected(
+        "VALKEY_URL reaches a server outside the private network without TLS",
+        url="redis://cache.tests.invalid:6379",
+    )
+
+
+def test_tls_without_certificate_verification_is_rejected() -> None:
+    # Nothing asked: the Celery broker would connect without verifying.
+    query = ""
+
     _assert_rejected(
         "VALKEY_URL uses rediss:// without ssl_cert_reqs=required",
         url=TLS_URL + query,
     )
 
 
-@pytest.mark.parametrize(
-    ("template", "host_name_check"),
-    [
-        # The cache reads f and N as "off" too, in any case; the broker does
-        # not. Each before and after ssl_cert_reqs. The broker's own spellings,
-        # false and 0 among them, are test_production_celery_guard.py's.
-        ("?ssl_cert_reqs=required&{}", "ssl_check_hostname=N"),
-    ],
-)
-def test_tls_that_skips_the_host_name_check_is_rejected(
-    template: str,
-    host_name_check: str,
-) -> None:
+def test_tls_that_skips_the_host_name_check_is_rejected() -> None:
     # The certificate is verified, but for any server: a valid one for another
     # host name would pass.
+    # The cache reads f and N as "off" too, in any case; the broker does
+    # not. Each before and after ssl_cert_reqs. The broker's own spellings,
+    # false and 0 among them, are test_production_celery_guard.py's.
+    template = "?ssl_cert_reqs=required&{}"
+    host_name_check = "ssl_check_hostname=N"
+
     url = TLS_URL + template.format(host_name_check)
 
     with pytest.raises(ImproperlyConfigured, match="ssl_check_hostname") as excinfo:
@@ -92,22 +93,6 @@ def test_the_tls_message_shows_neither_the_url_nor_the_password() -> None:
     assert "cache.tests.invalid" not in message
 
 
-@pytest.mark.parametrize(
-    "url",
-    ["valkey://valkey:6379"],
-)
-def test_other_schemes_are_rejected(url: str) -> None:
-    _assert_rejected("VALKEY_URL must start with redis://", url=url)
-
-
-@pytest.mark.parametrize(
-    "url",
-    [f"redis://:{STRONG}@valkey:6379"],
-)
-def test_credentials_in_the_url_are_rejected(url: str) -> None:
-    _assert_rejected("VALKEY_URL must not contain credentials", url=url)
-
-
 def test_missing_password_is_rejected() -> None:
     _assert_rejected("VALKEY_PASSWORD is required", password="")
 
@@ -115,8 +100,9 @@ def test_missing_password_is_rejected() -> None:
 # Its other spellings take the same contains_placeholder: the secret key and
 # database password tables of test_production_settings.py, and
 # test_valkey_password_case_variant_is_rejected.
-@pytest.mark.parametrize("password", ["change-me"])
-def test_example_password_is_rejected(password: str) -> None:
+def test_example_password_is_rejected() -> None:
+    password = "change-me"
+
     _assert_rejected("VALKEY_PASSWORD still contains", password=password)
 
 
@@ -128,9 +114,10 @@ def test_the_password_must_reach_the_minimum_length() -> None:
     )
 
 
-@pytest.mark.parametrize("char", ['"'])
-def test_password_that_would_break_valkey_conf_is_rejected(char: str) -> None:
+def test_password_that_would_break_valkey_conf_is_rejected() -> None:
     # compose.yaml writes it as requirepass "<password>" in valkey.conf.
+    char = '"'
+
     _assert_rejected(
         "VALKEY_PASSWORD must not contain quotes",
         password="s" * MIN_VALKEY_PASSWORD_LENGTH + char + 'requirepass ""',

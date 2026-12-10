@@ -2,19 +2,27 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-import smtplib
 import typing
+from email.utils import make_msgid
+from email.utils import parseaddr
 from typing import override
 
+from allauth.account import app_settings as account_settings
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
+from django.utils.crypto import get_random_string
 
 from apps.users.managers import UserManager
+from apps.users.signals import credentials_user_id
+from apps.users.signals import log_security_event
 
 if typing.TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
+    from django.core.mail import EmailMessage
     from django.http import HttpRequest
 
 
@@ -22,21 +30,78 @@ logger = logging.getLogger(__name__)
 
 # allauth mounts its phone routes whether or not a project stores phone numbers.
 _PHONE_DISABLED = (
-    "Phone numbers are not enabled in this template; see docs/auth/phone.md."
+    "Phone numbers are not enabled in this template; see docs/auth/README.md#phone."
 )
+
+
+def _log_send_failure(template_prefix: str, error: OSError) -> None:
+    """
+    Log the error class only, never the traceback or the message.
+
+    The traceback of SMTPRecipientsRefused holds the address, and the body of the
+    email holds the code.
+    """
+    logger.error("Could not send %s email: %s", template_prefix, type(error).__name__)
 
 
 class AccountAdapter(DefaultAccountAdapter):
     @override
     def is_open_for_signup(self, request: HttpRequest) -> bool:
-        return getattr(settings, "ACCOUNT_ALLOW_REGISTRATION", True)
+        return settings.SIGNUP_OPEN
 
     @override
     def clean_email(self, email: str) -> str:
         # The key User.save() stores, for signup, adding an email and a password
         # reset. A password login does not call this: allauth's backend only
         # lowercases the address it looks up.
-        return UserManager.normalize_email(super().clean_email(email))
+        email = UserManager.normalize_email(super().clean_email(email))
+        # allauth saves a longer address cut to the column's length, 254 like
+        # the longest address SMTP delivers (RFC 5321, 4.5.3.1.3): the account and
+        # its code would go to an address nobody typed. Refused instead.
+        MaxLengthValidator(account_settings.EMAIL_MAX_LENGTH)(email)
+        return email
+
+    @override
+    def pre_authenticate(self, request: HttpRequest, **credentials: object) -> None:
+        # allauth refuses a rate-limited login here, before any backend runs, so
+        # Django's user_login_failed never fires for it: the refusal is logged
+        # here (docs/security.md#security-events).
+        try:
+            super().pre_authenticate(request, **credentials)
+        except ValidationError:
+            log_security_event(
+                "login_rate_limited",
+                user_id=credentials_user_id(credentials),
+            )
+            raise
+
+    @override
+    def authenticate(
+        self, request: HttpRequest, **credentials: object
+    ) -> AbstractBaseUser | None:
+        # allauth returns a deactivated account whose password matches, and its
+        # login then answers 401 instead of the 400 email_password_mismatch of a
+        # wrong password: an oracle for a deactivated account's password, which
+        # OWASP's authentication guidance asks to answer like any failure. None
+        # gives that answer. allauth hands back the failed-login allowance it
+        # took for a match; pre_authenticate takes it again, so the attempt
+        # counts like a wrong password (docs/auth/threat-model.md, T6).
+        user = super().authenticate(request, **credentials)
+        if user is None or user.is_active:
+            return user
+        self.pre_authenticate(request, **credentials)
+        return None
+
+    @override
+    def send_account_already_exists_mail(self, email: str) -> None:
+        # A signup with an address that has an account creates nothing, so
+        # without this it skips the password hash a new account costs and
+        # answers several times faster: a timing oracle that undoes
+        # enumeration prevention. One throwaway hash evens the two branches,
+        # as allauth's login backend does for an unknown address. See
+        # docs/auth/threat-model.md#signup.
+        make_password(get_random_string(32))
+        super().send_account_already_exists_mail(email)
 
     # Phone support is off: the template stores no phone numbers. Refusing the
     # number in the form makes POST /account/phone a 400; every other phone
@@ -70,6 +135,26 @@ class AccountAdapter(DefaultAccountAdapter):
         raise NotImplementedError(_PHONE_DISABLED)
 
     @override
+    def render_mail(
+        self,
+        template_prefix: str,
+        email: str | list[str],
+        context: dict[str, object],
+        headers: dict[str, str] | None = None,
+    ) -> EmailMessage:
+        # Auto-Submitted: auto-generated (RFC 3834, 5) tells autoresponders not to
+        # answer. Django names the Message-ID after the host, which in a
+        # container is its random id: the From domain is a real domain instead
+        # (RFC 5322, 3.6.4). See docs/email.md#how-it-works.
+        sender_domain = parseaddr(self.get_from_email())[1].rpartition("@")[2]
+        headers = {
+            "Auto-Submitted": "auto-generated",
+            "Message-ID": make_msgid(domain=sender_domain),
+            **(headers or {}),
+        }
+        return super().render_mail(template_prefix, email, context, headers)
+
+    @override
     def send_mail(
         self,
         template_prefix: str,
@@ -77,9 +162,9 @@ class AccountAdapter(DefaultAccountAdapter):
         context: dict[str, object],
     ) -> None:
         # A failed send is logged, not raised: the row already exists, so a 500 would
-        # claim the action failed. Only transport errors are caught. The log has the
-        # error class only: the body holds the code, and the traceback of
-        # SMTPRecipientsRefused holds the address. See docs/email.md#how-it-works.
+        # claim the action failed. Only transport errors are caught: smtplib's
+        # SMTPException is an OSError, like a refused connection, a timeout or a
+        # certificate the system does not trust. See docs/email.md#how-it-works.
         context = {
             # Defaults for base_message.txt; a value allauth already put in the
             # context wins. See docs/email.md#how-it-works.
@@ -89,10 +174,8 @@ class AccountAdapter(DefaultAccountAdapter):
         }
         try:
             super().send_mail(template_prefix, email, context)
-        except (smtplib.SMTPException, OSError) as error:
-            logger.error(  # noqa: TRY400
-                "Could not send %s email: %s", template_prefix, type(error).__name__
-            )
+        except OSError as error:
+            _log_send_failure(template_prefix, error)
 
 
 class HeadlessUser(typing.Protocol):

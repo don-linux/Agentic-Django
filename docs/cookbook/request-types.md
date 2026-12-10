@@ -1,14 +1,6 @@
 # Recipe: datetime and UUID request types
 
-The template has no endpoint that takes or returns a datetime, or takes an id in a body, so it ships no type for them ([ADR 0022](../decisions/0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)). The rules stay ([ADR 0017](../decisions/0017-request-fields-validate-strictly.md), [api.md#field-types](../api.md#field-types)). Add these two types to `core/api/schemas.py` in the pull request of the first field that needs one, with the tests below.
-
-## Pitfalls
-
-- Pydantic's lax `datetime` takes a Unix time, a date alone and a value without a time zone; its `UUID` takes the form without hyphens, in braces or as a URN. The schema publishes `format: date-time` and `format: uuid`, so the conformance test sends those values and expects a 400.
-- A request year must be 1000 to 9998: Python's `datetime` ends at years 1 and 9999, and an offset can push `0001-01-01T00:00:00+00:01` past it in UTC (a 500).
-- Ninja's encoder (`DjangoJSONEncoder`) cuts microseconds to milliseconds; serialize with `isoformat()` so a client can send a value back exactly.
-- A naive datetime only comes from server code: treat it as UTC whatever `TIME_ZONE` is.
-- Publish the `pattern` in validation mode only: a response can be any UTC date-time.
+Add `UTCDateTime` and `PublicId` to `core/api/schemas.py` with the first field that needs one ([api.md#field-types](../api.md#field-types)). Pydantic's lax `datetime` and `UUID` accept forms the schema does not publish (Unix times, naive values, UUIDs without hyphens), so these types refuse them.
 
 ## Code
 
@@ -46,7 +38,7 @@ _UUID_PARSING: Final = "uuid_parsing"
 def _rfc3339_date_time(value: object) -> object:
     # Pydantic would also take a number or a numeric string (a Unix time), a
     # date alone, or a value without a time zone: none is a date-time, which
-    # the schema publishes (ADR 0017). A datetime comes from server code (a
+    # the schema publishes (docs/DECISIONS.md#api-contract). A datetime comes from server code (a
     # model, a response), never from JSON.
     if isinstance(value, dt.datetime):
         return value
@@ -72,7 +64,7 @@ def _as_utc(value: dt.datetime) -> dt.datetime:
 def _iso_z(value: dt.datetime) -> str:
     # ISO 8601 in UTC with "Z", microseconds kept, so a client can send the
     # value back (a filter, a comparison) without losing precision; Ninja's
-    # renderer, DjangoJSONEncoder, would cut it to milliseconds (ADR 0016).
+    # renderer, DjangoJSONEncoder, would cut it to milliseconds (docs/DECISIONS.md#api-contract).
     return _as_utc(value).isoformat().replace("+00:00", "Z")
 
 
@@ -113,11 +105,10 @@ PublicId = Annotated[UUID, BeforeValidator(_hyphenated_uuid)]
 
 ## Tests to write with it
 
-Through a real endpoint, at the HTTP level:
+Through a real endpoint:
 
-- A datetime without a time zone, a number, a date alone and a space for `T` are each a 400 with `datetime_parsing` or `datetime_type` under `fields`.
-- `2026-11-13T12:00:00-06:00` is stored and rendered as `2026-11-13T18:00:00Z`, microseconds kept; a naive server value renders as UTC with `Z`.
-- Years 1000 and 9998 pass; 0001 and 9999 are a 400.
-- A UUID without hyphens, in braces or as a URN is a 400 `uuid_parsing`; the hyphenated form passes in either case.
-- The published schema has the `pattern` on the request field and not on the response field.
-- Each 400 pins its `detail` too (`expected RFC 3339 with a time zone, in years 1000 to 9998`, `expected the hyphenated form`): the text is part of the contract a client reads, and a test of the code alone lets it change unnoticed.
+- A datetime without a zone, a number, a date alone: 400 `datetime_parsing` or `datetime_type`.
+- `2026-11-13T12:00:00-06:00` renders as `2026-11-13T18:00:00Z`, microseconds kept.
+- Years 1000 and 9998 pass; 0001 and 9999 are 400.
+- A UUID without hyphens, in braces or as a URN: 400 `uuid_parsing`.
+- The request schema has the `pattern`; the response schema does not.

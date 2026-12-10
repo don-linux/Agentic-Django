@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -22,11 +21,13 @@ from django.utils.module_loading import import_string
 
 from config import urls as project_urls
 from core import errors
-from core.middleware import ApiDebugErrorMiddleware
+from core.middleware import ApiJsonErrorMiddleware
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
     from pytest_django.fixtures import Settings
+
+    from core.tests.responses import ClientResponse
 
 INTERNAL_DETAIL = "internal state: replica db-2 unreachable"
 
@@ -52,8 +53,7 @@ handler404 = project_urls.handler404
 handler500 = project_urls.handler500
 
 
-def _assert_json_error(response: Any, status: HTTPStatus, code: str) -> None:
-    # Any: Django's test client response type is private in django-stubs.
+def _assert_json_error(response: ClientResponse, status: HTTPStatus, code: str) -> None:
     assert response.status_code == status
     assert response.headers["Content-Type"] == "application/json"
     body = response.json()
@@ -62,8 +62,11 @@ def _assert_json_error(response: Any, status: HTTPStatus, code: str) -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("url", ["/api/v1/does-not-exist/"])
-def test_unknown_route_is_json_404(client: Client, url: str) -> None:
+def test_unknown_route_is_json_404(
+    client: Client,
+) -> None:
+    url = "/api/v1/does-not-exist/"
+
     _assert_json_error(client.get(url), HTTPStatus.NOT_FOUND, "not_found")
 
 
@@ -91,7 +94,8 @@ def test_disallowed_host_is_json_400(client: Client) -> None:
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None:
-    # The detail is the title of Django's own error page (ADR 0012).
+    # The detail is the title of Django's own error page
+    # (docs/DECISIONS.md#api-contract).
     answers = {
         "400": client.get("/api/v1/users/me/", HTTP_HOST="attacker.invalid"),
         "403": client.get("/forbidden/"),
@@ -116,11 +120,11 @@ def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None
 
 @pytest.mark.django_db
 @override_settings(DEBUG=True)
-@pytest.mark.parametrize(
-    "url",
-    ["/_allauth/does-not-exist"],
-)
-def test_debug_unknown_api_routes_are_json_404(client: Client, url: str) -> None:
+def test_debug_unknown_api_routes_are_json_404(
+    client: Client,
+) -> None:
+    url = "/_allauth/does-not-exist"
+
     _assert_json_error(client.get(url), HTTPStatus.NOT_FOUND, "not_found")
 
 
@@ -170,7 +174,7 @@ def test_debug_technical_404_outside_the_api_stays_html(client: Client) -> None:
 def test_debug_html_errors_on_the_api_become_json(
     rf: RequestFactory, status: HTTPStatus, code: str
 ) -> None:
-    middleware = ApiDebugErrorMiddleware(
+    middleware = ApiJsonErrorMiddleware(
         lambda _request: HttpResponse("<html>debug</html>", status=status)
     )
 
@@ -182,20 +186,13 @@ def test_debug_html_errors_on_the_api_become_json(
     assert json.loads(response.content)["code"] == code
 
 
-@pytest.mark.parametrize("debug", [True])
-def test_debug_middleware_leaves_json_and_non_debug_responses_alone(
-    rf: RequestFactory,
-    *,
-    debug: bool,
-) -> None:
-    body = "<html>prod</html>" if not debug else '{"code": "x"}'
-    content_type = "text/html" if not debug else "application/json"
+def test_debug_middleware_leaves_a_json_error_alone(rf: RequestFactory) -> None:
     original = HttpResponse(
-        body, status=HTTPStatus.NOT_FOUND, content_type=content_type
+        '{"code": "x"}', status=HTTPStatus.NOT_FOUND, content_type="application/json"
     )
-    middleware = ApiDebugErrorMiddleware(lambda _request: original)
+    middleware = ApiJsonErrorMiddleware(lambda _request: original)
 
-    with override_settings(DEBUG=debug):
+    with override_settings(DEBUG=True):
         assert middleware(rf.get("/api/v1/users/")) is original
 
 
@@ -216,3 +213,19 @@ def test_debug_json_errors_keep_the_cors_and_frame_headers(
         == "https://frontend.example.com"
     )
     assert response.headers["X-Frame-Options"] == "DENY"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("debug", [False, True])
+def test_a_body_allauth_cannot_decode_is_the_json_bad_request(
+    settings: Settings, *, debug: bool
+) -> None:
+    settings.DEBUG = debug
+
+    response = Client().post(
+        "/_allauth/app/v1/auth/login", "{not json", content_type="application/json"
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.headers["Content-Type"] == "application/json"
+    assert response.json() == {"code": "bad_request", "detail": "Bad Request"}
