@@ -75,7 +75,7 @@ RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(
     POSTGRES_DB=collectstatic \
     POSTGRES_USER=collectstatic \
     POSTGRES_PASSWORD=collectstatic-db-password \
-    VALKEY_URL=redis://valkey.invalid:6379 \
+    VALKEY_URL=redis://valkey:6379 \
     VALKEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" \
     python manage.py collectstatic --noinput \
     && mkdir -p /app/uploads/public \

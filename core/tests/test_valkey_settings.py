@@ -15,7 +15,7 @@ from core.tests.production_settings import run_python
 # Long enough for the production guard (config/settings/guards.py).
 VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
 VALKEY_BACKEND = "core.cache_backend.ValkeyCache"
-SERVER = "redis://cache.tests.invalid:6379"
+SERVER = "redis://cache:6379"
 ONE_SECOND = 1.0
 QUARTER_SECOND = 0.25
 TWO_SECONDS = 2.0

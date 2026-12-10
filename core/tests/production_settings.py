@@ -36,7 +36,8 @@ PRODUCTION_ENV = {
     "POSTGRES_DB": "tests",
     "POSTGRES_USER": "tests",
     "POSTGRES_PASSWORD": "tests-only-db-password",
-    "VALKEY_URL": "redis://valkey.tests.invalid:6379",
+    # On the private network, but not a host local settings take as their own.
+    "VALKEY_URL": "redis://10.0.0.7:6379",
     "VALKEY_PASSWORD": "tests-only-valkey-password-" + "k" * 20,
 }
 

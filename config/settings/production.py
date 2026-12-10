@@ -257,6 +257,7 @@ assert_production_secrets(
     db_password=_db_password,
 )
 assert_production_database_tls(
+    host=DATABASES["default"].get("HOST", ""),
     sslmode=DATABASES["default"].get("OPTIONS", {}).get("sslmode"),
 )
 assert_production_hosts(

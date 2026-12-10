@@ -17,8 +17,8 @@ from core.tests.production_settings import run_python
 BASE_DIR = Path(__file__).resolve().parents[2]
 # Long enough for the production guard (config/settings/guards.py).
 VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
-SERVER = "redis://cache.tests.invalid:6379"
-HOST = "cache.tests.invalid"
+SERVER = "redis://cache:6379"
+HOST = "cache"
 BROKER_DB = 1
 ONE_HOUR = 3600
 SETTINGS_MODULES = [

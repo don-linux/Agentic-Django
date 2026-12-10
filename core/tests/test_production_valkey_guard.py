@@ -46,6 +46,13 @@ def test_valid_settings_pass() -> None:
     valkey_guard(url=url)
 
 
+def test_a_plain_connection_outside_the_private_network_is_refused() -> None:
+    _assert_rejected(
+        "VALKEY_URL reaches a server outside the private network without TLS",
+        url="redis://cache.tests.invalid:6379",
+    )
+
+
 def test_tls_without_certificate_verification_is_rejected() -> None:
     # Nothing asked: the Celery broker would connect without verifying.
     query = ""

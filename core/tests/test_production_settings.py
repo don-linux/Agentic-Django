@@ -383,7 +383,7 @@ def test_database_url_placeholder_password_is_rejected() -> None:
         load_production_settings(
             "DATABASES",
             env={
-                "DATABASE_URL": "postgres://django:CHANGE-ME@db.tests.invalid:5432/project_db",
+                "DATABASE_URL": "postgres://django:CHANGE-ME@db:5432/project_db",
             },
         )
     assert "POSTGRES_PASSWORD" in excinfo.value.stderr
@@ -394,7 +394,7 @@ def test_database_url_without_a_password_is_allowed() -> None:
     settings = load_production_settings(
         "DATABASES",
         env={
-            "DATABASE_URL": "postgres://django@db.tests.invalid:5432/project_db",
+            "DATABASE_URL": "postgres://django@db:5432/project_db",
             "POSTGRES_PASSWORD": None,
         },
     )
@@ -415,7 +415,7 @@ def test_database_url_password_is_used_when_postgres_password_is_empty() -> None
         "DATABASES",
         env={
             "DATABASE_URL": (
-                "postgres://django:tests-only-db-password@db.tests.invalid:5432/project_db"
+                "postgres://django:tests-only-db-password@db:5432/project_db"
             ),
             "POSTGRES_PASSWORD": "",
         },

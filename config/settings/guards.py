@@ -57,6 +57,8 @@ ARGON2_KIB_PER_LANE = 8
 # libpq sslmode values that encrypt, or may, without checking the server's
 # certificate and host name: anyone on the path can stand in for the server.
 UNVERIFIED_SSLMODES = frozenset({"allow", "prefer", "require", "verify-ca"})
+# Docker's name for the host from inside a container: the same machine.
+DOCKER_HOST_NAME = "host.docker.internal"
 
 
 def contains_placeholder(value: str) -> bool:
@@ -302,6 +304,12 @@ def assert_production_valkey(
             "verified. End the URL with ?ssl_cert_reqs=required and remove "
             "ssl_check_hostname.",
         )
+    parts = urlsplit(url)
+    if parts.scheme == "redis" and not is_on_a_private_network(parts.hostname or ""):
+        problems.append(
+            "VALKEY_URL reaches a server outside the private network without TLS: "
+            "use rediss:// with ?ssl_cert_reqs=required.",
+        )
     if not password:
         problems.append("VALKEY_PASSWORD is required: Valkey never runs without one.")
     elif contains_placeholder(password):
@@ -324,12 +332,12 @@ def assert_production_valkey(
     _raise_if_any(problems)
 
 
-def assert_production_database_tls(*, sslmode: object) -> None:
+def assert_production_database_tls(*, host: str, sslmode: object) -> None:
     """
-    Raise ImproperlyConfigured if DATABASE_URL asks for TLS that would not verify
-    the server: sslmode must be verify-full, or disable on a private network.
+    Raise ImproperlyConfigured if the database connection would not verify the
+    server: sslmode must be verify-full, or left plain on a private network only.
 
-    The same rule as a rediss:// Valkey URL.
+    The same rule as a Valkey URL.
     See docs/deploy.md#managed-postgresql-or-valkey.
     """
     problems = []
@@ -338,7 +346,28 @@ def assert_production_database_tls(*, sslmode: object) -> None:
             "DATABASE_URL sets an sslmode that does not verify the server: use "
             "sslmode=verify-full (with sslrootcert=system for a public CA).",
         )
+    elif sslmode != "verify-full" and not is_on_a_private_network(host):
+        problems.append(
+            "The database is outside the private network and the connection is "
+            "not verified TLS: end DATABASE_URL with ?sslmode=verify-full.",
+        )
     _raise_if_any(problems)
+
+
+def is_on_a_private_network(host: str) -> bool:
+    """
+    Return True for a host a plain connection may reach: a Unix socket (no host),
+    a name without a dot (a Compose service), host.docker.internal, or an address
+    that is not globally reachable (loopback, private, link-local). Any other name
+    or address may be across the internet.
+    See docs/deploy.md#managed-postgresql-or-valkey.
+    """
+    normalized = host.strip().lower().removeprefix("[").removesuffix("]")
+    try:
+        address = ipaddress.ip_address(normalized)
+    except ValueError:
+        return "." not in normalized or normalized == DOCKER_HOST_NAME
+    return not address.is_global
 
 
 def assert_production_celery(*, always_eager: bool, broker_url: str) -> None:

@@ -539,7 +539,7 @@ Level in the second column; the requirement text is in the [official list](https
 
 | Req | L | Verdict | Where or why |
 | --- | --- | --- | --- |
-| V12.3.1 | L2 | Deployer | Sentry and the SMTP provider are reached over TLS, and production refuses plain SMTP (`assert_production_email`); between containers on the Compose network PostgreSQL and Valkey are plain by default (`rediss://` is supported and guarded). Use TLS for a managed or remote database. |
+| V12.3.1 | L2 | Deployer | Sentry and the SMTP provider are reached over TLS, and production refuses plain SMTP (`assert_production_email`); between containers on the Compose network PostgreSQL and Valkey are plain by default (`rediss://` is supported and guarded), and production refuses a plain connection to either outside the private network ([deploy.md#managed-postgresql-or-valkey](deploy.md#managed-postgresql-or-valkey)). |
 | V12.3.2 | L2 | Met | Django 6.1's SMTP backend verifies the certificate and host name on TLS (`ssl.create_default_context()`); production accepts only it, and `core/tests/test_mail.py` proves both checks against a real STARTTLS server. A `rediss://` Valkey must set `ssl_cert_reqs=required` (guard). |
 | V12.3.3 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
 | V12.3.4 | L2 | Deployer | nginx to Gunicorn is plain HTTP on the same host (`127.0.0.1`), by design; split hosts need TLS between them. |
@@ -764,7 +764,7 @@ An account may hold up to `USER_SESSION_LIMIT` (10) live sessions at once, one p
 | Session tokens, CSRF tokens, emailed codes | `secrets` / `get_random_string` | One per session or code; expire as described above. |
 | TLS to browsers | nginx, TLS 1.2 and 1.3 | The deployer's certificate, renewed by the host. |
 | TLS to SMTP, Sentry | Python's `ssl` with certificate verification | The provider's certificate, checked against the system store. |
-| TLS to Valkey, PostgreSQL | Optional `rediss://`, `sslmode` | Off on the Compose network, on for remote services. |
+| TLS to Valkey, PostgreSQL | Optional `rediss://`, `sslmode` | Off on the Compose network; production requires it, verified, for a host outside the private network. |
 | Credentials | `POSTGRES_PASSWORD`, `VALKEY_PASSWORD`, `DJANGO_MAILER_PASSWORD`, Sentry DSN | Environment files with mode 600; rotate by editing the file and restarting. |
 | Field encryption | AES-256-GCM, only in the recipe ([cookbook/encrypted-fields.md](cookbook/encrypted-fields.md)) | A project's own key policy. |
 
