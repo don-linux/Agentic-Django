@@ -64,15 +64,14 @@ cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 | Check | Fails when |
 | --- | --- |
 | `cache_clear` | `cache.clear()` outside `conftest.py` (`FLUSHDB` on Valkey) |
-| `suppressions` | A suppression count rises above `suppressions-allowed.txt`, or an entry is stale ([typing.md#suppressions-that-stay](typing.md#suppressions-that-stay)) |
+| `suppressions` | A test is skipped, xfailed or deselected |
 | `public_apis` | Code or tests import a dependency's private API |
 | `production_imports` | Production loads something only the dev group installs |
 | `layers` | A public service/selector takes positional or transport arguments, or imports HTTP code |
 | `on_delete` | A FK cascades without a `CASCADE_ALLOWED` entry |
 | `field_annotations` | A model field lacks its generic annotation ([typing.md](typing.md#model-field-annotations)) |
-| `test_imports` | A test module imports another, or `ninja` leaks outside `tests/ninja/` |
 | `bruno` | A Bruno script writes variables to disk, or a request asserts nothing |
-| `env_reference` | A variable read or exemplified is missing from `docs/environment/` |
+| `env_reference` | A variable the stack reads is in no env example |
 | `list_indexes` | A list operation lacks a `LIST_SELECTORS` entry or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
 
@@ -132,7 +131,7 @@ Never call the ORM under `asyncio.run`: it uses another connection outside the t
 - `tests/ninja/`: tests of Django Ninja behaviour (schemas, handlers, paginators, throttles, parsers, OpenAPI).
 - `tests/services/`, `tests/selectors/`, other `tests/` modules: framework-neutral.
 - `core/tests/test_openapi_conformance.py`: schemathesis client, `transactional_db` ([api.md#contract-conformance](api.md#contract-conformance)).
-- Shared helpers live in support modules (`core/tests/routes.py`, `cache_helpers.py`, `valkey_fixtures.py`), never in `test_*.py`. Enforced by `scripts/checks/test_imports.py`, `test_modules.py`, `parametrize_cases.py` and the `api-framework-in-api-layer` contract.
+- Shared helpers live in support modules (`core/tests/routes.py`, `cache_helpers.py`, `valkey_fixtures.py`), never in `test_*.py`. The `api-framework-in-api-layer` contract keeps Ninja out of `tests/http/`.
 - `conftest.py` marks `tests/http/` with `http` and `tests/ninja/` with `ninja` (`pytest -m http`).
 
 ## Mutation testing

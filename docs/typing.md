@@ -59,7 +59,7 @@ On the host: `uv run --env-file .env scripts/check.sh lint`, or one checker with
 
 ### Suppressions that stay
 
-`scripts/checks/suppressions.py` ratchets every suppression (rules: its docstring) against `scripts/checks/suppressions-allowed.txt`; counts only go down.
+Blanket and unused suppressions fail ruff (PGH003, PGH004, RUF100), mypy and ty; `scripts/checks/suppressions.py` refuses skipped tests.
 
 | Suppression | Where | Why |
 | --- | --- | --- |

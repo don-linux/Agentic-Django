@@ -107,7 +107,7 @@ Add a task only when the work does not fit a request. `@shared_task` in `tasks.p
 [docs/development.md](docs/development.md#pytest) · [fixtures](docs/development.md#test-fixtures) · [N+1](docs/development.md#n-plus-one) · [coverage](docs/development.md#coverage) · [layout](docs/development.md#test-layout)
 
 - Layout: `apps/<app>/tests/{services,selectors,http,ninja}/`, `core/tests/{http,ninja}/`, plus model/manager tests. `http/` is the HTTP contract: `django.test.Client` (`client`, `user_client`, `admin_client`), literal `/api/v1/...` paths, no `ninja` import; never change an `http/` assertion after a framework change, only the client or setup. `ninja/` tests Ninja itself.
-- A test module never imports another (shared helpers go in a support module); enforced by the `api-framework-in-api-layer` contract and `scripts/checks/test_imports.py`. Markers `http`/`ninja` follow the directory.
+- A test module never imports another (shared helpers go in a support module); the `api-framework-in-api-layer` contract keeps Ninja out of `tests/http/`. Markers `http`/`ninja` follow the directory.
 - Shared fixtures in root `conftest.py`; one factory-boy factory per model; no JSON fixtures. Assert status, error `code` and body shape.
 - `core/tests/test_openapi_conformance.py` (schemathesis) fuzzes every published operation; a failure is a server or schema bug to fix, no exceptions ([contract-conformance](docs/api.md#contract-conformance), ADR 0013).
 - Every endpoint: 401, 403 (if applicable), 404 for another user's object, 400 validation, happy path, an exact query budget, and `assert_constant_queries` for lists. Every service tests its `full_clean()` failure.
