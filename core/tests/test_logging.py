@@ -94,6 +94,29 @@ def test_a_request_the_middleware_never_saw_logs_a_dash(rf: RequestFactory) -> N
     assert REQUEST_ID_FORMAT.format(record) == "-"
 
 
+def test_a_request_extra_that_is_not_an_http_request_logs_a_dash() -> None:
+    # Any library may pass extra={"request": ...}; only Django's request has an
+    # id, and looking another object up must not fail the log call.
+    record = _record()
+    record.request = "GET / HTTP/1.1"
+
+    RequestIdFilter().filter(record)
+
+    assert REQUEST_ID_FORMAT.format(record) == "-"
+
+
+def test_json_formatter_writes_an_extra_json_cannot_encode_as_text(
+    rf: RequestFactory,
+) -> None:
+    # django.request logs each 4xx and 5xx with extra={"request": request}.
+    record = _record()
+    record.request = rf.get("/missing/")
+
+    entry = json.loads(JsonFormatter().format(record))
+
+    assert entry["request"] == "<WSGIRequest: GET '/missing/'>"
+
+
 def test_json_formatter_writes_one_object_with_request_id_and_extra() -> None:
     entry = json.loads(JsonFormatter().format(_with_request_id(_record(), "abc123")))
 
