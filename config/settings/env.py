@@ -156,7 +156,7 @@ class ProductionEnv(EnvironmentVariables):
     """The variables config/settings/production.py reads; no default: required."""
 
     DJANGO_LOG_FORMAT: Literal["text", "json"] = "json"
-    FRONTEND_URL: str = "https://app.example.com"
+    FRONTEND_URL: str
     # Set and not empty: the database password may be empty (peer or trust auth).
     DATABASE_URL: OptionalSecret = None
     DJANGO_SECRET_KEY: SecretStr

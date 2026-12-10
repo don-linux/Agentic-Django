@@ -106,7 +106,13 @@ def test_an_empty_optional_value_is_none(production_env: pytest.MonkeyPatch) -> 
 def test_every_missing_required_variable_is_named_at_once(
     production_env: pytest.MonkeyPatch,
 ) -> None:
-    missing = ("DJANGO_SECRET_KEY", "DJANGO_ADMIN_URL", "VALKEY_URL", "VALKEY_PASSWORD")
+    missing = (
+        "DJANGO_SECRET_KEY",
+        "DJANGO_ADMIN_URL",
+        "VALKEY_URL",
+        "VALKEY_PASSWORD",
+        "FRONTEND_URL",
+    )
     for name in missing:
         production_env.delenv(name)
 

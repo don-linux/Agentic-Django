@@ -77,7 +77,9 @@ def test_example_or_broken_values_are_rejected(
 
 def test_production_module_calls_the_email_guard() -> None:
     with pytest.raises(SettingsRefusedError) as excinfo:
-        load_production_settings("MAILERS", env={"FRONTEND_URL": None})
+        load_production_settings(
+            "MAILERS", env={"FRONTEND_URL": "https://app.example.com"}
+        )
 
     assert "FRONTEND_URL" in excinfo.value.stderr
 
