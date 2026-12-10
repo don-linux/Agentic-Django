@@ -55,7 +55,6 @@ Runs `docker/prod/compose.yaml` as [deploy.md](deploy.md) does, with secrets gen
 
 - markdownlint-cli2 runs in pre-commit (`.markdownlint-cli2.yaml`).
 - `links` runs lychee offline (internal links and anchors, `lychee.toml`).
-- `scripts/checks/docs_anchors.py` checks `docs/<file>.md#<anchor>` pointers outside Markdown.
 
 ### Bruno smoke
 
@@ -125,7 +124,7 @@ An advisory that does not apply: add `--ignore-vuln <ID>` to the command in `aud
 
 ## Tool pins
 
-Bumped by hand, together; `scripts/checks/pins_agree.py` fails while copies differ or one goes missing:
+Bumped by hand, together:
 
 - uv: `.github/actions/setup-python-env`, both Dockerfiles' `COPY --from` (tag + digest, from `docker buildx imagetools inspect ghcr.io/astral-sh/uv:<version>`), the uv pre-commit hook.
 - gitleaks: pre-commit hook; version and checksum in `ci.yml`.
@@ -135,7 +134,7 @@ Bumped by hand, together; `scripts/checks/pins_agree.py` fails while copies diff
 - Bruno CLI: `ci.yml`; [development.md#bruno](development.md#bruno).
 - Graphify: [development.md#graphify](development.md#graphify) and `.agents/skills/graphify/SKILL.md`.
 
-Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` group PR); `pins_agree` fails on each until both land: merge them together.
+Dependabot bumps ruff and django-upgrade twice (pre-commit hook PR and `dev` group PR): merge them together.
 
 ## Image pins
 

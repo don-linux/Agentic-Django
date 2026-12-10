@@ -7,7 +7,7 @@ What goes into the production image, how it is pinned, and how to verify a publi
 | Input | How it is pinned | Updated by |
 | --- | --- | --- |
 | Python packages | `uv.lock` with hashes; every install is `uv sync --locked` (CI and both Dockerfiles), so a lock that disagrees with `pyproject.toml` fails | Dependabot (`uv`) |
-| Base image, uv image, Postgres, Valkey, Mailpit, nginx | tag and `@sha256:` digest, the same in every file (`pins_agree`) | Dependabot (`docker`, `docker-compose`); uv by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
+| Base image, uv image, Postgres, Valkey, Mailpit, nginx | tag and `@sha256:` digest, the same in every file | Dependabot (`docker`, `docker-compose`); uv by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
 | GitHub Actions | full commit SHA with the version as a comment ([GitHub: secure use](https://docs.github.com/en/actions/reference/security/secure-use)) | Dependabot (`github-actions`) |
 | gitleaks, oasdiff | version and SHA-256 checksum | by hand ([ci.md#tool-pins](ci.md#tool-pins)) |
 
@@ -26,10 +26,8 @@ Re-check `License-Expression`/classifiers when adding a production dependency.
 
 ### Pins
 
-[zizmor](https://docs.zizmor.sh/) runs in pre-commit on every workflow and composite action. Repository checks ([development.md#repository-checks](development.md#repository-checks)):
+[zizmor](https://docs.zizmor.sh/) runs in pre-commit on every workflow and composite action: SHA pins for every action (`.github/zizmor.yml`), read-only permissions, cache poisoning.
 
-- `action_pins`: `uses:` must be a 40-character SHA, a `docker://` digest, or this repository's own action via `$/...` ([self-repository syntax](https://blog.github.com/changelog/2026-07-30-reference-same-repository-actions-with-self-repository-syntax/); self-hosted runners need a recent runner), never a tag or `./...`.
-- `workflow_permissions`: top-level `permissions:` present and read-only; no write scopes in `pull_request`/`pull_request_target`/`workflow_run` workflows; no `id-token: write` job building from the shared `type=gha` cache.
 - actionlint is not used while it rejects `$/` ([rhysd/actionlint#711](https://github.com/rhysd/actionlint/issues/711)); reconsider once that is fixed.
 
 ## SBOMs

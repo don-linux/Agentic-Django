@@ -83,8 +83,7 @@ dev = [
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
   "pyright[nodejs]==1.1.414",
-  # Read by core/tests/test_compose.py and scripts/checks/workflow_permissions.py
-  # only; the API serves the schema as JSON (ADR 0014).
+  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (ADR 0014).
   "pyyaml==6.0.4",
   "ty==1.1.0",
 ]
@@ -300,8 +299,7 @@ unused-ignore-comment = "error"
 # promises a type (pyright's strict mode reports Unknown, not an explicit Any),
 # and a generic without its type arguments. Not on the domain: a model's
 # `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
-# plugin already checks returns. scripts/checks/type_checker_scopes.py keeps
-# every glob matching a file. See docs/typing.md#what-each-one-catches.
+# plugin already checks returns. See docs/typing.md#what-each-one-catches.
 include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
 
 [tool.ty.overrides.rules]
@@ -433,7 +431,6 @@ ignore_imports = [
 # no Unknown type (strict, below). ty and mypy check the whole repository
 # (ADR 0021). `apps/**/api`, not `apps/*/api`: in include, pyright matches no
 # directory through a single `*`, and says nothing.
-# scripts/checks/type_checker_scopes.py keeps this list covering every strict
 # module. Errors get a real type; a suppression is a rule-scoped
 # `# pyright: ignore[rule]` that pyright reports once it is no longer needed.
 # `# type: ignore[code]` belongs to mypy (warn_unused_ignores) and pyright does
@@ -454,8 +451,7 @@ reportDeprecated = "error"
 # mode: no Unknown types, no missing type arguments. One core/api module stays
 # in standard mode, with its row in docs/typing.md#permanent: auth.py (allauth
 # ships no types).
-# scripts/checks/type_checker_scopes.py keeps this list complete. See
-# docs/typing.md#strict-api.
+# See docs/typing.md#strict-api.
 strict = [
     "apps/*/api",
     "core/api/__init__.py",

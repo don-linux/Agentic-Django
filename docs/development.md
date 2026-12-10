@@ -64,32 +64,17 @@ cd bruno && npx --yes @usebruno/cli@4.4.0 run --env seed --tags=smoke
 | Check | Fails when |
 | --- | --- |
 | `cache_clear` | `cache.clear()` outside `conftest.py` (`FLUSHDB` on Valkey) |
-| `artifacts` | Work notes, logs, patches or editor state are tracked |
 | `suppressions` | A suppression count rises above `suppressions-allowed.txt`, or an entry is stale ([typing.md#suppressions-that-stay](typing.md#suppressions-that-stay)) |
-| `removed_support` | Removed support comes back ([ADR 0022](decisions/0022-the-template-ships-no-helper-its-endpoints-do-not-use.md)) |
 | `public_apis` | Code or tests import a dependency's private API |
 | `production_imports` | Production loads something only the dev group installs |
 | `layers` | A public service/selector takes positional or transport arguments, or imports HTTP code |
 | `on_delete` | A FK cascades without a `CASCADE_ALLOWED` entry |
 | `field_annotations` | A model field lacks its generic annotation ([typing.md](typing.md#model-field-annotations)) |
 | `test_imports` | A test module imports another, or `ninja` leaks outside `tests/ninja/` |
-| `parametrize_cases` | A `parametrize` has a single case |
-| `test_modules` | A `test_*.py` has no test, or a support module defines one |
-| `type_checker_scopes` | ty/pyright scopes match nothing, differ, or miss a `core/api/` module |
 | `bruno` | A Bruno script writes variables to disk, or a request asserts nothing |
-| `commit_refs` | Markdown cites a commit hash |
-| `docs_anchors` | A `docs/<file>.md#<anchor>` pointer outside Markdown names a missing heading |
-| `doc_paths` | Markdown outside `docs/cookbook/` names a missing repository file |
-| `asvs_counts` | [asvs.md](asvs.md) totals disagree with its rows |
 | `env_reference` | A variable read or exemplified is missing from `docs/environment/` |
 | `list_indexes` | A list operation lacks a `LIST_SELECTORS` entry or orders by an unindexed column |
 | `route_names` | An API route is not kebab-case with a trailing slash |
-| `workflow_refs` | A workflow checks out `base_ref`/`head_ref` |
-| `action_pins` | An action or `docker://` image is not pinned by digest/SHA |
-| `pins_agree` | A tool or image is pinned differently in two files |
-| `workflow_permissions` | Workflow permissions are missing or too broad ([supply-chain.md#pins](supply-chain.md#pins)) |
-| `nginx_sample` | The [nginx sample](NEXT-STEPS.md#nginx) loses a directive production needs |
-| `dockerfile_cache_order` | `docker/prod/Dockerfile` layers lose their cache order |
 
 Add a rule as a module with `RULE` and `problems()`, and break it once by hand to see it fail.
 
