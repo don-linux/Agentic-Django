@@ -93,6 +93,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `bruno` | A Bruno script writes a variable to a file (`bru.setEnvVar` and friends), a request has no assertion on `res.status`, or two requests of a folder share a `seq` |
 | `commit_refs` | A Markdown file cites a commit by its hash, which points at nothing in a project made from the template or after a squash merge |
 | `docs_anchors` | A `docs/<file>.md#<anchor>` pointer outside Markdown names a missing heading |
+| `doc_paths` | A Markdown page outside `docs/cookbook/` names a repository file (`scripts/…`, `core/…`, `docker/…`) that does not exist, such as a script since renamed |
 | `asvs_counts` | The result and by-chapter tables of [asvs.md](asvs.md) disagree with its requirement rows |
 | `env_reference` | An environment variable the stack reads, or an example holds, is missing from `docs/environment/` |
 | `list_indexes` | A list operation has no selector in `LIST_SELECTORS`, or orders by an unindexed column |

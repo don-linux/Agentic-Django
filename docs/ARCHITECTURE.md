@@ -104,7 +104,7 @@ Key and cache details:
 - Never derive `DJANGO_CACHE_VERSION` from `APP_RELEASE`: every deploy would reset the rate limits.
 - `VALKEY_MAX_TTL` becomes `MAX_TTL`, a top-level `CACHES` key, not an `OPTIONS` one.
 - django-axes keeps its counters in the default cache, so every worker shares them.
-- On Valkey, `cache.clear()` is `FLUSHDB`: it wipes sessions, rate limits and throttles whatever the key prefix. Only `conftest.py` may call it, on the in-memory test caches; `scripts/check.sh lint` fails on any other call. The check (`scripts/forbid_cache_clear.py`) parses the code, so a comment or a docstring that names the call passes.
+- On Valkey, `cache.clear()` is `FLUSHDB`: it wipes sessions, rate limits and throttles whatever the key prefix. Only `conftest.py` may call it, on the in-memory test caches; `scripts/check.sh lint` fails on any other call. The check (`scripts/checks/cache_clear.py`) parses the code, so a comment or a docstring that names the call passes.
 
 ## Background tasks
 
