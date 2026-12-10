@@ -13,7 +13,7 @@ sets it.
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
@@ -21,6 +21,9 @@ from django.test import Client
 from apps.users.models import User
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -42,7 +45,7 @@ def _csrf_token(client: Client) -> str:
     return client.cookies["csrftoken"].value
 
 
-def _assert_401(response: Any) -> None:
+def _assert_401(response: ClientResponse) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED, response.content
     assert response["WWW-Authenticate"] == "X-Session-Token"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}

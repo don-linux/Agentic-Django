@@ -9,7 +9,7 @@ input (docs/api.md#out-of-scope-_allauth).
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpRequest
@@ -22,6 +22,11 @@ from core.tests.accounts import LOGIN_URL
 from core.tests.accounts import session_token
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -44,7 +49,9 @@ def _session(*, authenticated: bool) -> dict[str, str]:
     return {"X-Session-Token": session_token("phone@example.com")}
 
 
-def _login(method: str, password: str, email: str = "methods@example.com") -> Any:
+def _login(
+    method: str, password: str, email: str = "methods@example.com"
+) -> ClientResponse:
     return getattr(Client(), method)(
         LOGIN_URL,
         {"email": email, "password": password},
@@ -69,7 +76,7 @@ def test_a_login_with_another_method_is_405_whatever_the_password(
     }
 
 
-def test_a_login_with_another_method_is_no_failed_login(settings: Any) -> None:
+def test_a_login_with_another_method_is_no_failed_login(settings: Settings) -> None:
     settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/key"}
     verified_user("methods@example.com")
 
@@ -79,7 +86,9 @@ def test_a_login_with_another_method_is_no_failed_login(settings: Any) -> None:
     assert _login("post", PASSWORD).status_code == HTTPStatus.OK
 
 
-def test_options_lists_the_methods_without_running_the_route(settings: Any) -> None:
+def test_options_lists_the_methods_without_running_the_route(
+    settings: Settings,
+) -> None:
     settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/key"}
     verified_user("methods@example.com")
 

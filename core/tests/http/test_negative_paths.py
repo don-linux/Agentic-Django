@@ -375,7 +375,7 @@ def _hung_valkey(port: int) -> dict[str, Any]:
 
 @pytest.mark.django_db
 def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
-    client: Any, settings: Settings
+    client: Client, settings: Settings
 ) -> None:
     with hanging_tcp_server() as server:
         settings.CACHES = _hung_valkey(server.port)

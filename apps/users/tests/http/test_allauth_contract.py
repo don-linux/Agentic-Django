@@ -8,7 +8,7 @@ docs/api.md and the clients must change with it.
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
@@ -16,6 +16,9 @@ from django.test import Client
 from core.tests.accounts import verified_user
 from core.tests.routes import all_routes
 from core.tests.routes import root_urlpatterns
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
@@ -43,7 +46,7 @@ def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
 
 
 def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(
-    settings: Any,
+    settings: Settings,
     client: Client,
 ) -> None:
     settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/key"}

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -23,7 +24,14 @@ valkey_guard = partial(
 TLS_URL = "rediss://cache.tests.invalid:6380"
 
 
-def _assert_rejected(match: str, **overrides: Any) -> None:
+class _ValkeyOverrides(TypedDict, total=False):
+    url: str
+    password: str
+    cache_db: int
+    broker_db: int
+
+
+def _assert_rejected(match: str, **overrides: Unpack[_ValkeyOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         valkey_guard(**overrides)
     for value in overrides.values():

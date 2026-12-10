@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -8,6 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import ProtectedError
 from django.db.models import RestrictedError
 from django.http import Http404
+from django.http import HttpRequest
 from ninja import Router
 from ninja.errors import Throttled
 from ninja.testing import TestClient
@@ -16,13 +18,16 @@ from apps.users.models import User
 from core.exceptions import ApplicationError
 from core.tests.ninja.support import make_api
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
-def _client(raises):
+
+def _client(raises: Callable[[], None]) -> TestClient:
     api = make_api(throttle=[], auth=None)
     router = Router()
 
     @router.api_operation(["GET", "POST"], "/err/", auth=None)
-    def err(request):
+    def err(request: HttpRequest) -> dict[str, bool]:
         raises()
         return {"ok": True}
 
@@ -64,7 +69,9 @@ def _raise_restricted() -> None:
 
 
 @pytest.mark.parametrize("raises", [_raise_protected, _raise_restricted])
-def test_protected_and_restricted_errors_map_to_409(raises) -> None:
+def test_protected_and_restricted_errors_map_to_409(
+    raises: Callable[[], None],
+) -> None:
     response = _client(raises).get("/err/")
     assert response.status_code == HTTPStatus.CONFLICT
     assert response.json() == {

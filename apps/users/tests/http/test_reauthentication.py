@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -12,6 +12,9 @@ from django.test import Client
 
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -33,7 +36,7 @@ def _logged_in(email: str) -> tuple[Client, str]:
     return client, response.json()["meta"]["session_token"]
 
 
-def _flow_ids(response: Any) -> set[str]:
+def _flow_ids(response: ClientResponse) -> set[str]:
     return {flow["id"] for flow in response.json()["data"]["flows"]}
 
 

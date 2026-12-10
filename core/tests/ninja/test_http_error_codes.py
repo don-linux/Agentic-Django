@@ -10,6 +10,7 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
+from django.http import HttpRequest
 from ninja import Router
 from ninja.errors import AuthenticationError
 from ninja.errors import AuthorizationError
@@ -24,7 +25,7 @@ def _client(exc: HttpError) -> TestClient:
     router = Router()
 
     @router.get("/err/", auth=None)
-    def err(request) -> None:
+    def err(request: HttpRequest) -> None:
         raise exc
 
     api.add_router("/", router)

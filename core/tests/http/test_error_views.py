@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pytest
 from django.core.exceptions import PermissionDenied
@@ -27,6 +26,8 @@ from core.middleware import ApiJsonErrorMiddleware
 if TYPE_CHECKING:
     from django.http import HttpRequest
     from pytest_django.fixtures import Settings
+
+    from core.tests.responses import ClientResponse
 
 INTERNAL_DETAIL = "internal state: replica db-2 unreachable"
 
@@ -52,8 +53,7 @@ handler404 = project_urls.handler404
 handler500 = project_urls.handler500
 
 
-def _assert_json_error(response: Any, status: HTTPStatus, code: str) -> None:
-    # Any: Django's test client response type is private in django-stubs.
+def _assert_json_error(response: ClientResponse, status: HTTPStatus, code: str) -> None:
     assert response.status_code == status
     assert response.headers["Content-Type"] == "application/json"
     body = response.json()

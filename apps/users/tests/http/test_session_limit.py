@@ -6,6 +6,7 @@ the oldest. See docs/security.md#session-list.
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.usersessions.models import UserSession
@@ -18,6 +19,9 @@ from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
 pytestmark = pytest.mark.django_db
 
 ME_URL = "/api/v1/users/me/"
@@ -25,7 +29,7 @@ LIMIT = 2
 
 
 @pytest.fixture(autouse=True)
-def _limit(settings) -> None:
+def _limit(settings: Settings) -> None:
     settings.USER_SESSION_LIMIT = LIMIT
 
 

@@ -5,7 +5,8 @@ import subprocess
 import sys
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
+from typing import Unpack
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -36,7 +37,20 @@ hosts_guard = partial(
 )
 
 
-def _assert_rejected(match: str, **overrides: Any) -> None:
+class _SecretsOverrides(TypedDict, total=False):
+    secret_key: str
+    secret_key_fallbacks: list[str]
+    admin_url: str
+    db_password: str | None
+
+
+class _HostsOverrides(TypedDict, total=False):
+    allowed_hosts: list[str]
+    csrf_trusted_origins: list[str]
+    cors_allowed_origins: list[str]
+
+
+def _assert_rejected(match: str, **overrides: Unpack[_SecretsOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         secrets_guard(**overrides)
     for value in overrides.values():
@@ -45,7 +59,7 @@ def _assert_rejected(match: str, **overrides: Any) -> None:
             assert value not in str(excinfo.value)
 
 
-def _assert_hosts_rejected(match: str, **overrides: Any) -> None:
+def _assert_hosts_rejected(match: str, **overrides: Unpack[_HostsOverrides]) -> None:
     with pytest.raises(ImproperlyConfigured, match=match) as excinfo:
         hosts_guard(**overrides)
     for value in overrides.values():

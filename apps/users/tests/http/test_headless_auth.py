@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -15,6 +16,9 @@ from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
@@ -35,13 +39,13 @@ def _pending_verify_email(payload: dict) -> bool:
     return _has_pending_flow(payload, "verify_email")
 
 
-def test_root_returns_not_found_when_debug_is_false(client) -> None:
+def test_root_returns_not_found_when_debug_is_false(client: Client) -> None:
     response = client.get("/")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
 
 
-def test_root_redirects_to_admin_when_debug_is_true(client) -> None:
+def test_root_redirects_to_admin_when_debug_is_true(client: Client) -> None:
     try:
         with override_settings(DEBUG=True):
             importlib.reload(config.urls)
@@ -55,13 +59,13 @@ def test_root_redirects_to_admin_when_debug_is_true(client) -> None:
     assert response.headers["Location"] == "/admin/"
 
 
-def test_html_login_and_signup_are_gone(client) -> None:
+def test_html_login_and_signup_are_gone(client: Client) -> None:
     # Headless only: allauth's HTML pages are not mounted.
     assert client.get("/accounts/login/").status_code == HTTPStatus.NOT_FOUND
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 
 
-def test_only_the_app_client_is_mounted(client) -> None:
+def test_only_the_app_client_is_mounted(client: Client) -> None:
     # The browser client authenticates by session cookie; the template's
     # clients send X-Session-Token, so its routes are not served.
     assert client.get("/_allauth/app/v1/config").status_code == HTTPStatus.OK
@@ -104,7 +108,9 @@ def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
     assert not EmailAddress.objects.get(user=user).verified
 
 
-def test_signup_respects_closed_registration(settings, client: Client) -> None:
+def test_signup_respects_closed_registration(
+    settings: Settings, client: Client
+) -> None:
     settings.SIGNUP_OPEN = False
 
     response = client.post(
@@ -180,7 +186,7 @@ def test_pending_signup_token_does_not_authenticate_api_requests() -> None:
 
 
 def test_duplicate_email_signup_prevents_enumeration_and_sends_reset_link(
-    settings,
+    settings: Settings,
     client: Client,
 ) -> None:
     existing = UserFactory.create(email="existing@example.com")
@@ -256,7 +262,7 @@ def test_password_reset_by_code_sets_the_password_the_user_logs_in_with() -> Non
 
 
 def test_password_reset_for_unknown_email_prevents_enumeration_and_sends_signup_link(
-    settings,
+    settings: Settings,
     client: Client,
 ) -> None:
     response = client.post(
@@ -299,7 +305,9 @@ def test_mixed_case_signup_and_login() -> None:
     assert login.json()["meta"]["is_authenticated"] is True
 
 
-def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
+def test_allauth_preflight_allows_configured_origin(
+    client: Client, settings: Settings
+) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
     response = client.options(
         LOGIN_URL,
@@ -313,7 +321,7 @@ def test_allauth_preflight_allows_configured_origin(client, settings) -> None:
     assert "x-session-token" in allowed_headers
 
 
-def test_allauth_preflight_rejects_unknown_origin(client) -> None:
+def test_allauth_preflight_rejects_unknown_origin(client: Client) -> None:
     response = client.options(
         LOGIN_URL,
         HTTP_ORIGIN=ORIGIN,
@@ -323,7 +331,7 @@ def test_allauth_preflight_rejects_unknown_origin(client) -> None:
     assert "Access-Control-Allow-Origin" not in response.headers
 
 
-def test_admin_preflight_has_no_cors(client, settings) -> None:
+def test_admin_preflight_has_no_cors(client: Client, settings: Settings) -> None:
     settings.CORS_ALLOWED_ORIGINS = [ORIGIN]
     response = client.options(
         "/admin/login/",

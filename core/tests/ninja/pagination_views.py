@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from django.db.models import QuerySet
+from django.http import HttpRequest
 from ninja import NinjaAPI
 from ninja import Router
 from ninja import Schema
@@ -11,6 +15,9 @@ from ninja.testing import TestClient
 from apps.users.models import User
 from core.api.api import build_api
 from core.api.pagination import PageNumberPagination
+
+if TYPE_CHECKING:
+    from ninja.testing.client import NinjaResponse
 
 
 class EmailOut(Schema):
@@ -23,14 +30,14 @@ def page_number_api() -> NinjaAPI:
 
     @router.get("/", response=list[EmailOut], auth=None)
     @paginate(PageNumberPagination)
-    def listing(request):
+    def listing(request: HttpRequest) -> QuerySet[User]:
         return User.objects.order_by("pk")
 
     api.add_router("/", router)
     return api
 
 
-def list_page(api: NinjaAPI, query: str = ""):
+def list_page(api: NinjaAPI, query: str = "") -> NinjaResponse:
     return TestClient(api).get(f"/{query}")
 
 

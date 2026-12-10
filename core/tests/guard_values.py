@@ -25,7 +25,7 @@ secrets_guard = partial(
 )
 
 
-def smtp_mailers(**options: Any) -> dict[str, Any]:
+def smtp_mailers(**options: object) -> dict[str, Any]:
     base = {"host": "smtp.postmarkapp.com", "use_tls": True, "use_ssl": False}
     return {"default": {"BACKEND": SMTP_BACKEND, "OPTIONS": {**base, **options}}}
 

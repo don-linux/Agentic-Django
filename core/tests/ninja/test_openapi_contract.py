@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 from config.api import api
 from core.tests.production_settings import run_python
@@ -32,13 +31,13 @@ def test_every_api_route_is_versioned() -> None:
 
 
 def _diff_paths(
-    left: Any, right: Any, prefix: tuple[str, ...] = ()
+    left: object, right: object, prefix: tuple[str, ...] = ()
 ) -> set[tuple[str, ...]]:
     if left == right:
         return set()
     if type(left) is not type(right):
         return {prefix}
-    if isinstance(left, dict):
+    if isinstance(left, dict) and isinstance(right, dict):
         paths: set[tuple[str, ...]] = set()
         keys = set(left) | set(right)
         for key in keys:
@@ -47,7 +46,7 @@ def _diff_paths(
             else:
                 paths |= _diff_paths(left[key], right[key], (*prefix, str(key)))
         return paths
-    if isinstance(left, list):
+    if isinstance(left, list) and isinstance(right, list):
         if len(left) != len(right):
             return {prefix}
         paths = set()

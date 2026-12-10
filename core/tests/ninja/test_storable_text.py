@@ -10,6 +10,7 @@ surrogates), so these tests send them.
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpRequest  # runtime: Ninja signature
@@ -26,6 +27,9 @@ from core.api.schemas import BaseSchema
 from core.api.schemas import InputSchema
 from core.api.schemas import storable_text
 from core.tests.ninja.support import make_api
+
+if TYPE_CHECKING:
+    from ninja.testing.client import NinjaResponse
 
 NUL = {
     "code": "null_characters_not_allowed",
@@ -61,13 +65,13 @@ def _client() -> TestClient:
     return TestClient(api)
 
 
-def _post(body: dict[str, object]):
+def _post(body: dict[str, object]) -> NinjaResponse:
     # ninja.testing builds an HttpRequest without a Content-Type
     # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post("/text/", json=body, content_type="application/json")
 
 
-def _errors(response, field: str) -> list[dict[str, str]]:
+def _errors(response: NinjaResponse, field: str) -> list[dict[str, str]]:
     assert response.status_code == HTTPStatus.BAD_REQUEST, response.content
     errors = response.json()["fields"][field]
     # A nested schema's errors nest under its field (docs/api.md#error-body).

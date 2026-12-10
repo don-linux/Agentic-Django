@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Any
 
 from ninja.testing import TestClient
 
@@ -12,10 +11,22 @@ from core.api.throttling import AnonThrottle
 from core.api.throttling import UserThrottle
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from collections.abc import Sequence
+
+    from django.http import HttpRequest
     from ninja import NinjaAPI
+    from ninja.testing.client import NinjaResponse
+    from ninja.throttling import BaseThrottle
+
+    from apps.users.models import User
 
 
-def make_api(*, throttle=None, auth=None) -> NinjaAPI:
+def make_api(
+    *,
+    throttle: list[BaseThrottle] | None = None,
+    auth: Sequence[Callable[[HttpRequest], object]] | None = None,
+) -> NinjaAPI:
     # Built as the project API is, so tests see its parser, renderer and error
     # mapping (core.api.api.build_api).
     return build_api(
@@ -31,8 +42,8 @@ def client_get(
     *,
     remote_addr: str = "198.51.100.10",
     xff: str | None = None,
-    user: Any = None,
-):
+    user: User | None = None,
+) -> NinjaResponse:
     headers: dict[str, str] = {}
     if xff is not None:
         headers["X-Forwarded-For"] = xff

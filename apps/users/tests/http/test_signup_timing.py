@@ -8,6 +8,7 @@ docs/auth/threat-model.md#signup.
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import override
 
@@ -17,6 +18,9 @@ from django.test import Client
 
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
@@ -46,7 +50,7 @@ def _hashes_for_signup(email: str) -> int:
 
 
 def test_a_signup_with_a_taken_address_hashes_a_password_like_a_new_signup(
-    settings,
+    settings: Settings,
 ) -> None:
     settings.PASSWORD_HASHERS = [f"{__name__}.CountingHasher"]
     UserFactory.create(email="taken@example.com")

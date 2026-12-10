@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import math
 from http import HTTPStatus
+from typing import NoReturn
 
 import pytest
 from django.core.exceptions import RequestDataTooBig
 from django.http import HttpRequest
+from django.test import Client
 from django.test import RequestFactory
 from django.urls import reverse
 from hypothesis import assume
@@ -20,7 +22,7 @@ from core.api.parsers import JSONParser
 
 
 @pytest.mark.django_db
-def test_a_multipart_body_is_415(user_client) -> None:
+def test_a_multipart_body_is_415(user_client: Client) -> None:
     response = user_client.patch(reverse("api:users_me_update"), data={"name": "Ada"})
     assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
     assert response.json()["code"] == "unsupported_media_type"
@@ -69,14 +71,16 @@ def _parse(rf: RequestFactory, body: str) -> object:
 @SAME_EXAMPLES
 @given(value=st.dictionaries(st.text(max_size=4), _JSON, max_size=4))
 @example(value={"n": 1.5e308, "i": 10**23})
-def test_the_parser_reads_every_finite_json_body_as_written(value) -> None:
+def test_the_parser_reads_every_finite_json_body_as_written(
+    value: dict[str, object],
+) -> None:
     assert _parse(RequestFactory(), json.dumps(value)) == value
 
 
 @SAME_EXAMPLES
 @given(value=_tree(st.just(_MARK)), token=_NON_FINITE_TOKENS, data=st.data())
 def test_the_parser_refuses_a_non_finite_number_at_any_depth(
-    value, token: str, data
+    value: object, token: str, data: st.DataObject
 ) -> None:
     body = json.dumps({"v": value, "last": _MARK})
     marks = [i for i in range(len(body)) if body.startswith(f'"{_MARK}"', i)]
@@ -87,7 +91,7 @@ def test_the_parser_refuses_a_non_finite_number_at_any_depth(
 
 
 @pytest.mark.django_db
-def test_an_infinite_number_in_a_body_is_a_parse_error(user_client) -> None:
+def test_an_infinite_number_in_a_body_is_a_parse_error(user_client: Client) -> None:
     response = user_client.patch(
         reverse("api:users_me_update"),
         data='{"name": 1e400}',
@@ -99,7 +103,9 @@ def test_an_infinite_number_in_a_body_is_a_parse_error(user_client) -> None:
 
 @SAME_EXAMPLES
 @given(value=_tree(_NON_FINITE))
-def test_the_renderer_refuses_a_non_finite_number_at_any_depth(value) -> None:
+def test_the_renderer_refuses_a_non_finite_number_at_any_depth(
+    value: object,
+) -> None:
     # json.dumps would write a bare NaN or Infinity token, which is not JSON.
     assume("NaN" in json.dumps(value) or "Infinity" in json.dumps(value))
     tree = {"v": value}
@@ -110,7 +116,7 @@ def test_the_renderer_refuses_a_non_finite_number_at_any_depth(value) -> None:
 def test_json_parser_lets_request_data_too_big_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def boom(_request):
+    def boom(_request: HttpRequest) -> NoReturn:
         raise RequestDataTooBig
 
     monkeypatch.setattr(HttpRequest, "body", property(boom))

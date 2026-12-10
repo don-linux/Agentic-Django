@@ -22,6 +22,7 @@ from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from django.test import Client
+    from pytest_django import DjangoAssertNumQueries
 
     from apps.users.models import User
     from conftest import ConstantQueriesCheck
@@ -34,21 +35,25 @@ def budget_user() -> User:
     return verified_user("budget@example.com")
 
 
-def test_me_budget(user_client: Client, django_assert_num_queries) -> None:
+def test_me_budget(
+    user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
+) -> None:
     # The user. The session comes from the cache (cached_db), and the view
     # serializes request.user instead of loading it again.
     with django_assert_num_queries(1):
         user_client.get("/api/v1/users/me/")
 
 
-def test_list_budget(user_client: Client, django_assert_num_queries) -> None:
+def test_list_budget(
+    user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
+) -> None:
     # The user, the page count, the page.
     with django_assert_num_queries(3):
         user_client.get("/api/v1/users/")
 
 
 def test_detail_budget(
-    user_client: Client, user: User, django_assert_num_queries
+    user_client: Client, user: User, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
     # The user, then the object.
     with django_assert_num_queries(2):
@@ -59,7 +64,7 @@ def test_detail_budget(
 def test_update_budget(
     user_client: Client,
     user: User,
-    django_assert_num_queries,
+    django_assert_num_queries: DjangoAssertNumQueries,
 ) -> None:
     # The user, the object, then the service: savepoint, full_clean() uniqueness
     # checks for email, public_id and the case-insensitive email constraint, the
@@ -72,7 +77,9 @@ def test_update_budget(
         )
 
 
-def test_update_me_budget(user_client: Client, django_assert_num_queries) -> None:
+def test_update_me_budget(
+    user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
+) -> None:
     # Same as the detail PATCH minus the object lookup: /me reuses request.user.
     with django_assert_num_queries(7):
         user_client.patch(
@@ -81,7 +88,9 @@ def test_update_me_budget(user_client: Client, django_assert_num_queries) -> Non
 
 
 def test_login_budget(
-    budget_user: User, django_assert_max_num_queries, client: Client
+    budget_user: User,
+    django_assert_max_num_queries: DjangoAssertNumQueries,
+    client: Client,
 ) -> None:
     # An upper bound: allauth internals may change across patch releases (22
     # today). 8 of them are allauth.usersessions recording the new session: the

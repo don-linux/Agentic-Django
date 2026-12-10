@@ -7,6 +7,7 @@ docs/security.md#exception-reports.
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.adapter import DefaultAccountAdapter
@@ -17,6 +18,9 @@ from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
 pytestmark = pytest.mark.django_db
 
 SESSION_COOKIE = "session-cookie-value"
@@ -25,7 +29,7 @@ NEW_PASSWORD = f"{PASSWORD}-changed"
 
 def test_a_server_error_report_leaves_out_every_credential_of_the_request(
     monkeypatch: pytest.MonkeyPatch,
-    settings,
+    settings: Settings,
 ) -> None:
     settings.ADMINS = ["ops@example.com"]
 

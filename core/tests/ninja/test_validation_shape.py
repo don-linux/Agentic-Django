@@ -10,9 +10,11 @@ message (docs/api.md#error-body).
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 from typing import Any
 from uuid import UUID
 
+from django.http import HttpRequest
 from ninja import Cookie
 from ninja import File
 from ninja import Form
@@ -25,6 +27,9 @@ from ninja.testing import TestClient
 from core.api.api import build_api
 from core.api.schemas import InputSchema
 from core.tests.ninja.support import make_api
+
+if TYPE_CHECKING:
+    from ninja.testing.client import NinjaResponse
 
 
 class Address(InputSchema):
@@ -47,42 +52,46 @@ def _client() -> TestClient:
     router = Router()
 
     @router.post("/named-payload/", auth=None)
-    def named_payload(request, payload: Payload):
+    def named_payload(request: HttpRequest, payload: Payload) -> dict[str, bool]:
         return {"ok": True}
 
     @router.post("/named-body/", auth=None)
-    def named_body(request, body: Payload):
+    def named_body(request: HttpRequest, body: Payload) -> dict[str, bool]:
         return {"ok": True}
 
     @router.get("/query-page/", auth=None)
-    def query_page(request, page: int, page_size: int = 1, other: int = 1):
+    def query_page(
+        request: HttpRequest, page: int, page_size: int = 1, other: int = 1
+    ) -> dict[str, bool]:
         return {"ok": True}
 
     @router.get("/path/{item}/", auth=None)
-    def path_item(request, item: int):
+    def path_item(request: HttpRequest, item: int) -> dict[str, bool]:
         return {"ok": True}
 
     @router.get("/header/", auth=None)
-    def header_count(request, x_count: Header[int]):
+    def header_count(request: HttpRequest, x_count: Header[int]) -> dict[str, bool]:
         return {"ok": True}
 
     @router.get("/cookie/", auth=None)
-    def cookie_count(request, count: Cookie[int]):
+    def cookie_count(request: HttpRequest, count: Cookie[int]) -> dict[str, bool]:
         return {"ok": True}
 
     @router.post("/form/", auth=None)
-    def form_count(request, count: Form[int]):
+    def form_count(request: HttpRequest, count: Form[int]) -> dict[str, bool]:
         return {"ok": True}
 
     @router.post("/file/", auth=None)
-    def file_upload(request, upload: File[UploadedFile]):
+    def file_upload(
+        request: HttpRequest, upload: File[UploadedFile]
+    ) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
     return TestClient(api)
 
 
-def _post(path: str, data: object):
+def _post(path: str, data: object) -> NinjaResponse:
     # ninja.testing builds an HttpRequest without a Content-Type
     # (ninja/testing/client.py), and the project parser answers 415 without one.
     return _client().post(path, json=data, content_type="application/json")
@@ -103,7 +112,7 @@ NOT_AN_INTEGER = [
 ]
 
 
-def _fields(response) -> dict:
+def _fields(response: NinjaResponse) -> dict:
     assert response.status_code == HTTPStatus.BAD_REQUEST, response.content
     body = response.json()
     assert body["code"] == "validation_error"
@@ -121,7 +130,7 @@ def _raised(errors: list[dict[str, Any]]) -> dict:
     router = Router()
 
     @router.get("/raises/", auth=None)
-    def raises(request) -> dict[str, bool]:
+    def raises(request: HttpRequest) -> dict[str, bool]:
         raise ValidationError(errors)
 
     api.add_router("/", router)
@@ -266,7 +275,7 @@ def test_a_bad_dict_key_and_value_is_a_400_through_ninja() -> None:
     router = Router()
 
     @router.post("/q/", auth=None)
-    def quantities(request, body: _Quantities) -> dict[str, bool]:
+    def quantities(request: HttpRequest, body: _Quantities) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)

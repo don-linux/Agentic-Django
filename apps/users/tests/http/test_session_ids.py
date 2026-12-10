@@ -21,6 +21,7 @@ from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 
 if TYPE_CHECKING:
+    from pytest_django import DjangoAssertNumQueries
     from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
@@ -177,7 +178,7 @@ def test_last_seen_is_listed_only_when_allauth_tracks_it(
     }
 
 
-def test_list_budget(django_assert_num_queries) -> None:
+def test_list_budget(django_assert_num_queries: DjangoAssertNumQueries) -> None:
     client = _client(log_in(verified_user("budget-list@example.com")))
 
     # The user, their session rows, and the user once more for the one live
@@ -187,7 +188,7 @@ def test_list_budget(django_assert_num_queries) -> None:
         client.get(SESSIONS_URL)
 
 
-def test_delete_budget(django_assert_num_queries) -> None:
+def test_delete_budget(django_assert_num_queries: DjangoAssertNumQueries) -> None:
     user = verified_user("budget-delete@example.com")
     other = log_in(user)
     client = _client(log_in(user))

@@ -18,6 +18,7 @@ from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from core.tests.clock import Clock
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -26,7 +27,7 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 LIFETIME = 10 * 60
 
 
-def _verify_after(clock: Clock, seconds: int):
+def _verify_after(clock: Clock, seconds: int) -> ClientResponse:
     client = Client()
     token = client.post(
         SIGNUP_URL,

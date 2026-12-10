@@ -18,6 +18,8 @@ from core.tests.routes import root_urlpatterns
 if TYPE_CHECKING:
     from django.test import Client
 
+    from apps.users.models import User
+
 
 ME = "/api/v1/users/me/"
 
@@ -54,7 +56,9 @@ def test_head_is_served_by_the_get_operation(user_client: Client) -> None:
 
 
 @pytest.mark.django_db
-def test_every_api_route_answers_its_own_json_405(user_client: Client, user) -> None:
+def test_every_api_route_answers_its_own_json_405(
+    user_client: Client, user: User
+) -> None:
     # The 405 is decided before Ninja runs, from the schema. A route the schema
     # does not list (include_in_schema=False) would get Ninja's text 405 here.
     # Ninja's api-root always raises 404 (ninja/openapi/views.py default_home).

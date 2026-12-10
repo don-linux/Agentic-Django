@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
 
 from core.tests.accounts import session_token
+
+if TYPE_CHECKING:
+    from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
 
@@ -20,7 +23,7 @@ def _token() -> str:
     return session_token("phone@example.com")
 
 
-def _call(method: str, route: str, token: str | None = None) -> Any:
+def _call(method: str, route: str, token: str | None = None) -> ClientResponse:
     headers = {"HTTP_X_SESSION_TOKEN": token} if token else {}
     return getattr(Client(), method)(
         f"{BASE}{route}",

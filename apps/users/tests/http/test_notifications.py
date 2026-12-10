@@ -11,6 +11,7 @@ import re
 from datetime import UTC
 from datetime import datetime
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from django.core import mail
@@ -21,6 +22,9 @@ from core.tests.accounts import CODE
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
@@ -177,7 +181,7 @@ def _password_change_notice(*, headers: dict[str, str] | None = None) -> str:
     ids=["header not trusted", "one trusted proxy"],
 )
 def test_the_notice_names_the_address_the_trusted_proxy_saw(
-    settings,
+    settings: Settings,
     trusted_proxies: int,
     forwarded_for: str,
     shown: str,
@@ -191,7 +195,7 @@ def test_the_notice_names_the_address_the_trusted_proxy_saw(
 
 
 def test_the_notice_gives_the_time_in_utc_whatever_the_server_time_zone(
-    settings,
+    settings: Settings,
 ) -> None:
     # +05:30: a local time would differ in the hour and in the minutes.
     settings.TIME_ZONE = "Asia/Kolkata"

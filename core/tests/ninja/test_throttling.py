@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import override
 
 import pytest
@@ -16,6 +15,7 @@ from hypothesis import example
 from hypothesis import given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
+from ninja import NinjaAPI
 from ninja import Router
 from ninja.testing import TestClient
 from ninja.throttling import AnonRateThrottle
@@ -42,19 +42,19 @@ def _rates(monkeypatch: pytest.MonkeyPatch, **rates: str) -> None:
     monkeypatch.setattr(SimpleRateThrottle, "THROTTLE_RATES", rates)
 
 
-def _open_api() -> Any:
+def _open_api() -> NinjaAPI:
     api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
     router = Router()
 
     @router.get("/throttled/", auth=None)
-    def ok(request):
+    def ok(request: HttpRequest) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
     return api
 
 
-def _scoped_api(scope: str) -> Any:
+def _scoped_api(scope: str) -> NinjaAPI:
     # The recipe of docs/api.md#throttling: the API-level throttles plus the
     # operation's scope (throttle= replaces them, it does not add to them).
     api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
@@ -65,7 +65,7 @@ def _scoped_api(scope: str) -> Any:
         auth=None,
         throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope=scope)],
     )
-    def ok(request):
+    def ok(request: HttpRequest) -> dict[str, bool]:
         return {"ok": True}
 
     api.add_router("/", router)
@@ -298,7 +298,7 @@ def test_a_fractional_wait_is_rounded_up() -> None:
     assert response.json() == {"code": "throttled", "detail": "Too many requests."}
 
 
-def _explicit_rate_client(scope: str):
+def _explicit_rate_client(scope: str) -> TestClient:
     api = make_api(throttle=[])
     router = Router()
 

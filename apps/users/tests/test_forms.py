@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 from allauth.account.models import EmailAddress
 
@@ -8,6 +10,9 @@ from apps.users.forms import UserAdminCreationForm
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 pytestmark = pytest.mark.django_db
 
@@ -32,7 +37,7 @@ class TestUserAdminCreationForm:
     def test_duplicate_email_rejected_case_insensitively(
         self,
         user: User,
-        transform,
+        transform: Callable[[str], str],
     ) -> None:
         form = UserAdminCreationForm(
             {

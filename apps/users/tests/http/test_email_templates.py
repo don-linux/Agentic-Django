@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -13,6 +14,9 @@ from django.test import Client
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import emailed_code
 from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
@@ -184,7 +188,9 @@ def test_unknown_account_email_uses_the_project_copy(
         assert phrase not in str(message.body)
 
 
-def test_custom_host_does_not_appear_in_enumeration_or_code_emails(settings) -> None:
+def test_custom_host_does_not_appear_in_enumeration_or_code_emails(
+    settings: Settings,
+) -> None:
     host = "api.example.test"
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
     client = Client()
@@ -230,7 +236,7 @@ def test_reauthentication_offers_the_password_not_an_emailed_code() -> None:
 
 
 def test_special_characters_reach_the_inbox_as_configured_not_html_escaped(
-    settings,
+    settings: Settings,
 ) -> None:
     # A plain-text email is not HTML: "&amp;" and "&lt;" would show as typed.
     settings.EMAIL_SIGNATURE_NAME = "R&D <Team>"

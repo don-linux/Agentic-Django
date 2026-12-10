@@ -13,7 +13,7 @@
 1 config/settings/test.py
 1 core/api/auth.py
 2 docker/prod/gunicorn.conf.py
-5 pyproject.toml[**/tests/**]
+4 pyproject.toml[**/tests/**]
 2 pyproject.toml[conftest.py]
 1 pyproject.toml[core/errors.py]
 1 pyproject.toml[core/password_validation.py]

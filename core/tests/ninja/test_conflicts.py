@@ -25,6 +25,7 @@ from core.tests.ninja.support import make_api
 
 if TYPE_CHECKING:
     from ninja import NinjaAPI
+    from ninja.testing.client import NinjaResponse
 
 
 class _CodeIn(InputSchema):
@@ -61,7 +62,7 @@ def _api_and_client() -> tuple[NinjaAPI, TestClient]:
     return api, TestClient(api)
 
 
-def _post(client: TestClient, code: str):
+def _post(client: TestClient, code: str) -> NinjaResponse:
     # ninja.testing builds an HttpRequest without a Content-Type
     # (ninja/testing/client.py), and the project parser answers 415 without one.
     return client.post("/things/", json={"code": code}, content_type="application/json")
