@@ -1,20 +1,30 @@
 # Typing
 
-Two checkers run in `scripts/check.sh lint` ([DECISIONS.md#tooling](DECISIONS.md#tooling)). On the host: `uv run ty check` and `uv run --env-file .env mypy .`.
+Three checkers run in `scripts/check.sh lint`, each for what only it checks ([DECISIONS.md#tooling](DECISIONS.md#tooling)). On the host: `uv run ty check`, `uv run --env-file .env mypy .` and `uv run pyright`.
 
 - **ty** (`[tool.ty]`): whole repository. Reads only `# ty: ignore[rule]`. On `apps/*/api/`, `core/api/` and `core/sentry.py` it also refuses `unsound-return` and `missing-type-argument`. ([ty: Django](https://docs.astral.sh/ty/features/third-party/django/))
 - **mypy** with the django-stubs plugin (`[tool.mypy]`): whole repository, and the rest of `--strict` on the domain layer ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)). The only one that knows settings, ORM lookups and `pk`.
-- **ruff** `ANN` rules catch a missing annotation before either runs.
+- **pyright** (`[tool.pyright]`): only `apps/**/api`, `core/api` and `core/sentry.py`, in [strict mode](#strict-api): no `Unknown` type. It also reads `# pyright: ignore[rule]` only.
+- **ruff** `ANN` rules catch a missing annotation before the checkers run.
 
 ## What each one catches
 
-| Mistake | ty | mypy + plugin |
-| --- | --- | --- |
-| Wrong attribute, `None` not checked, wrong return type | yes | yes |
-| Method on a model field (`obj.public_id.upper()`) | with the [field annotation](#model-field-annotations) | yes |
-| `Any` returned where a type is promised | API layer | domain layer |
-| Frozen Pydantic field assigned | yes | no |
-| Unknown setting, ORM lookup on a missing field | no | yes |
+| Mistake | ty | mypy + plugin | pyright (API scope) |
+| --- | --- | --- | --- |
+| Wrong attribute, `None` not checked, wrong return type | yes | yes | yes |
+| Method on a model field (`obj.public_id.upper()`) | with the [field annotation](#model-field-annotations) | yes | with the field annotation |
+| Parameter without annotation | no (ruff `ANN` does) | yes | yes |
+| Generic without type arguments (`-> list`) | API scope | domain scope | yes |
+| `Unknown` from an untyped library (allauth call, decorator, base class) | no | no | **only pyright** |
+| Lambda or variable of unknown type | no | no | **only pyright** |
+| Read of a `NotRequired` key without a check | no | no | **only pyright** |
+| `except` clause that can never run | no | no | **only pyright** |
+| Call to a `@deprecated` overload (`@contextmanager` on `-> Iterator[T]`) | yes | no | yes |
+| `Any` returned where a type is promised | API scope | domain scope | no (explicit `Any` is not `Unknown`) |
+| Frozen Pydantic field assigned | yes | no | no |
+| Unknown setting, ORM lookup on a missing field | no | yes | no |
+
+pyright runs only on the API scope: outside it `NotRequired` reads and unreachable `except` clauses go unchecked, a choice [DECISIONS.md#tooling](DECISIONS.md#tooling) records. The rows come from hand mutants run against the three checkers.
 
 ## Overrides
 
@@ -22,24 +32,32 @@ Every overriding method carries `typing.override` (`@override` above other decor
 
 ## Deprecated APIs
 
-A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails both checkers. Replace it; never suppress.
+A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails the checkers. Replace it; never suppress.
 
 ## Suppressions
 
 - Fix the type first: `isinstance`, an annotation, a declared reverse accessor, `cast()` for a library returning `Any`.
-- If a suppression is unavoidable, it names its rule (`# ty: ignore[rule]`, `# type: ignore[code]`); blanket and unused ones fail ruff, ty and mypy.
+- If a suppression is unavoidable, it names its rule (`# ty: ignore[rule]`, `# type: ignore[code]`, `# pyright: ignore[rule]`; mypy's first when a line needs several); blanket and unused ones fail ruff and the checkers.
 - `ANN401` refuses `Any` parameters and returns: use `object`, a `ParamSpec`, or `TypedDict` + `Unpack`.
 
-### Suppressions that stay
+### Permanent
 
-| Suppression | Where | Why |
+| Workaround | Where | Why |
 | --- | --- | --- |
+| `core/api/auth.py` in pyright `standard` mode | `[tool.pyright]` `strict` omits it | allauth ships no types (`reportMissingTypeStubs`); a local stub would duplicate its API |
 | `F403` | `config/settings/{local,production,test}.py` | Django reads settings as module globals |
 | `S104` | `config/settings/local.py` | A Host header value, not a bind |
 | `N801` | `core/api/auth.py` `cookieAuth` | Ninja names the OpenAPI scheme after the class |
 | `INP001`, `S108` | `docker/prod/gunicorn.conf.py` | Read by path; heartbeat file on `/dev/shm` |
 | `S101`, `S105`, `S106`, `S603` | tests | pytest asserts, fake credentials |
 | `COM812` | `lint.ignore` | [Conflicts with the formatter](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) |
+
+## Strict API
+
+- pyright `strict` covers `apps/*/api/`, `core/api/` (module by module) and `core/sentry.py`; `scripts/checks/type_checker_scopes.py` fails when a glob matches nothing, a module is missing, or pyright and ty cover different files.
+- Strict reports `Unknown` (a generic without arguments, a value from an untyped library), not explicit `Any`; ty adds `unsound-return` and `missing-type-argument` on the same paths (`[[tool.ty.overrides]]`), not on the domain, where `objects` is `Manager[Unknown]` to ty.
+- A Pydantic validator's raw input is `Any`: annotate `object` and narrow with a `TypeIs` guard, not `cast()` (`_is_mapping` in `core/api/schemas.py`).
+- Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
 
 ## Model field annotations
 

@@ -176,7 +176,7 @@ def _missing_from_production(paths: list[Path], production: set[str]) -> dict[st
 
 
 RULE = "a load-time import must ship with uv sync --no-dev"
-TYPE_CHECKERS = frozenset({"ty", "mypy", "django-stubs"})
+TYPE_CHECKERS = frozenset({"ty", "mypy", "pyright", "django-stubs"})
 
 
 def problems() -> list[str]:

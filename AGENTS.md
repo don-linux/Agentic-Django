@@ -35,7 +35,8 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 ```
 
 - Tests marked `valkey` need the dev Valkey.
-- ty and mypy both run in lint. Annotate model fields with their django-stubs generic and mark overrides `@override` ([typing.md](docs/typing.md)).
+- ty, mypy and pyright all run in lint, each for what only it checks ([typing.md](docs/typing.md)). pyright is strict on `apps/*/api/`, `core/api/` and `core/sentry.py` (except `auth.py`): no `Unknown` ([typing.md#strict-api](docs/typing.md#strict-api)).
+- Annotate model fields with their django-stubs generic and mark overrides `@override` ([typing.md](docs/typing.md)).
 - Fix causes. Never add `noqa`, `type: ignore`, `skip`, `xfail` or `--deselect` to make a check pass; a lasting suppression names its rule and goes in [typing.md#upstream-workarounds](docs/typing.md#upstream-workarounds).
 
 ## API

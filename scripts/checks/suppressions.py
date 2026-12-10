@@ -2,7 +2,7 @@
 
 A blanket `noqa` or `type: ignore` is ruff's PGH004/PGH003, an unused one RUF100,
 mypy's warn_unused_ignores and ty's unused-ignore-comment; every rule-scoped
-suppression that stays has its reason in docs/typing.md#suppressions-that-stay.
+suppression that stays has its reason in docs/typing.md#permanent.
 """
 
 from __future__ import annotations

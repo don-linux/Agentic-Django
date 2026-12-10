@@ -78,7 +78,7 @@ The template caches no reads ([ARCHITECTURE.md#caching](../../../docs/ARCHITECTU
 
 ## 5. Schemas
 
-In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). ty refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md](../../../docs/typing.md#what-each-one-catches)):
+In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). pyright checks `apps/<app>/api/` in strict mode, and ty refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md#strict-api](../../../docs/typing.md#strict-api)):
 
 - Output schemas subclass `core.api.schemas.BaseSchema`; input schemas subclass `core.api.schemas.InputSchema`, so an unknown body key is a 400 with code `unknown_field`, not a silent ignore ([Ninja: schemas](https://django-ninja.dev/guide/schemas/)). Every other field error keeps Pydantic's own type and message (`missing`, `string_type`, `string_too_long`…): do not translate them ([api.md#error-body](../../../docs/api.md#error-body)).
 - Expose `public_id` as `id`, a string, read-only: `id: UUID = Field(json_schema_extra={"readOnly": True})` with a `resolve_id(obj) -> UUID` static method that returns `obj.public_id` ([Ninja: resolvers](https://django-ninja.dev/guide/schemas/#resolvers)). Mark every other server-set field `readOnly` the same way.
@@ -176,7 +176,7 @@ docker compose -f docker/dev/compose.yaml exec -T django python manage.py export
 docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
 ```
 
-Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, ty, mypy, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. No new suppression; every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
+Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, ty, mypy, pyright, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. The three checkers must pass with no new suppression (pyright strict on `apps/<app>/api/`); every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
 
 ## When the endpoint also enqueues work
 

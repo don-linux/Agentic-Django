@@ -41,7 +41,7 @@ ci_uv export --locked --no-emit-project --all-extras --all-groups --format requi
 ci_uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r "$scratch/requirements.txt"
 ```
 
-Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`, `scripts/check.sh`) and the `/en/X.Y/` doc links. A new ty, hypothesis or schemathesis may report new problems: fix them.
+Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`, `scripts/check.sh`) and the `/en/X.Y/` doc links. A new ty, pyright (`pyright[nodejs]`), hypothesis or schemathesis may report new problems: fix them, or scope a suppression and record it in [docs/typing.md#permanent](../../../docs/typing.md#permanent).
 
 ### Docker images
 
@@ -123,7 +123,7 @@ Wait for approval.
    git diff --exit-code docs/openapi.json
    ```
 
-5. After a django-stubs, django-ninja or ty bump, walk [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds): apply each tracked fix that ships in that release, and rerun the [Django Ninja mechanisms](../../../docs/typing.md#django-ninja-mechanisms) tests.
+5. After a django-stubs, django-ninja, ty or pyright bump, walk [docs/typing.md#upstream-workarounds](../../../docs/typing.md#upstream-workarounds): apply each tracked fix that ships in that release, and rerun the [Django Ninja mechanisms](../../../docs/typing.md#django-ninja-mechanisms) tests.
 6. A schema diff after a django-ninja, pydantic or allauth bump is an API change: commit it with the upgrade and report it. A failure under `tests/http/` is a contract change: report it, never edit the assertion.
 7. A deprecation warning fails the suite: fix the call.
 8. After Django, django-ninja, allauth or image bumps, run the [Bruno collection](../../../bruno/README.md) by hand.
@@ -131,7 +131,7 @@ Wait for approval.
 
 ### Python minor release
 
-One commit: `.python-version`, `requires-python` and classifier, ruff `target-version`, ty `python-version`, mypy `python_version`, `.github/actions/setup-python-env/action.yml`, both Dockerfiles' `FROM`, and docs naming the version (`rg -n '3\.14' .`). Check wheels first.
+One commit: `.python-version`, `requires-python` and classifier, ruff `target-version`, ty `python-version`, mypy `python_version`, pyright `pythonVersion`, `.github/actions/setup-python-env/action.yml`, both Dockerfiles' `FROM`, and docs naming the version (`rg -n '3\.14' .`). Check wheels first.
 
 ### PostgreSQL or Valkey major
 

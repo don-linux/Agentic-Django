@@ -48,7 +48,7 @@ The test database role needs `CREATEDB`. Run the checks with `uv run --env-file 
 
 `scripts/check.sh` is the one entry point, locally and in CI ([ci.md](ci.md)):
 
-- `lint`: ruff, [repository checks](#repository-checks), ty and mypy ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
+- `lint`: ruff, [repository checks](#repository-checks), ty, mypy and pyright ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
 - `test`: missing migrations, migration lint, pytest in parallel with coverage.
 - `openapi`: only the schema drift check. Regenerate the schema:
 

@@ -64,7 +64,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         DateTimeField("date joined", default=timezone.now)
     )
     # One name field: first and last name do not cover name patterns around the
-    # globe. Annotated for ty (docs/typing.md).
+    # globe. Annotated for ty and pyright (docs/typing.md).
     name: CharField[str | int | Combinable, str] = CharField(
         "Name", blank=True, max_length=255
     )
@@ -76,8 +76,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=uuid.uuid7, unique=True, editable=False
     )
 
-    # Reverse accessors. The django-stubs mypy plugin declares them; ty does not run
-    # the plugin, so they are declared here (django-stubs README, "Do I
+    # Reverse accessors. The django-stubs mypy plugin declares them; ty and pyright
+    # do not run the plugin, so they are declared here (django-stubs README, "Do I
     # need to annotate reverse relations?"). Annotations only: no runtime effect.
     emailaddress_set: RelatedManager[EmailAddress]
     authenticator_set: RelatedManager[Authenticator]
