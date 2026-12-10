@@ -86,7 +86,7 @@ Signup, verification and password reset stay manual, because their codes arrive 
 | `layers` | A public service or selector takes a positional argument or a transport object, or imports HTTP code |
 | `on_delete` | A foreign key cascades without an entry in `CASCADE_ALLOWED` |
 | `field_annotations` | A model field has no generic annotation ([typing.md](typing.md#model-field-annotations)) |
-| `test_imports` | A test module imports another, a module outside `tests/ninja/` imports from one, or the root `conftest.py` imports `ninja` |
+| `test_imports` | A test module imports another, a module outside `tests/ninja/` imports from one, the root `conftest.py` imports `ninja`, or a test imports a private (`_name`) from project code |
 | `parametrize_cases` | A `@pytest.mark.parametrize` lists a single case: write a plain test |
 | `test_modules` | A `test_*.py` module holds no test, or a support module under `tests/` defines a `test_*` function or `Test*` class that pytest never collects |
 | `type_checker_scopes` | A ty or pyright glob matches no file, the two scopes differ, a `core/api/` module is not strict, or a `# pyright:` comment sits where pyright never reads it |

@@ -1,4 +1,5 @@
-"""Only tests/ninja/ imports Django Ninja, and no test module imports another."""
+"""Only tests/ninja/ imports Django Ninja, no test module imports another, and
+tests use the project's public names only."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 RULE = "docs/development.md#test-layout"
+PROJECT_PACKAGES = {"apps", "config", "core", "scripts"}
 
 
 def _imported(source: str) -> list[tuple[int, str]]:
@@ -57,4 +59,14 @@ def problems() -> list[str]:
                 found.append(f"{name}:{line}: imports tests/ninja/ from outside it")
             if any(part.startswith("test_") for part in parts):
                 found.append(f"{name}:{line}: imports a test module")
+            if (
+                parts[0] in PROJECT_PACKAGES
+                and "tests" not in parts
+                and parts[-1].startswith("_")
+                and not parts[-1].startswith("__")
+            ):
+                found.append(
+                    f"{name}:{line}: imports the private {imported}: test it "
+                    "through a public name"
+                )
     return sorted(set(found))

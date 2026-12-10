@@ -1,4 +1,4 @@
-"""core.api.negotiation._acceptable: RFC 9110's Accept rules as properties and a table.
+"""core.api.negotiation.acceptable: RFC 9110's Accept rules as properties and a table.
 
 ADR 0015 and docs/api.md#representation state the rules. test_not_acceptable.py
 keeps one HTTP example of each; here the properties cover the combinations, and
@@ -16,7 +16,7 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from core.api.negotiation import _acceptable
+from core.api.negotiation import acceptable
 
 if TYPE_CHECKING:
     from hypothesis.strategies import DrawFn
@@ -147,7 +147,7 @@ REFUSED: list[tuple[str | None, str]] = [
 
 def _acceptable_to(accept: str | None, produced: str) -> bool:
     headers = {} if accept is None else {"Accept": accept}
-    return _acceptable(RequestFactory().get("/", headers=headers), [produced])
+    return acceptable(RequestFactory().get("/", headers=headers), [produced])
 
 
 def test_the_table_of_accept_headers() -> None:

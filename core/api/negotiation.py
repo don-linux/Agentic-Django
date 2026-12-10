@@ -205,7 +205,7 @@ def _is_acceptable(
     )
 
 
-def _produces(operations: _Operations, method: str) -> list[str]:
+def produced_media_types(operations: _Operations, method: str) -> list[str]:
     """The media types an operation answers with on success.
 
     They are the content of its 2xx responses in the OpenAPI document: JSON for
@@ -223,7 +223,7 @@ def _produces(operations: _Operations, method: str) -> list[str]:
     ]
 
 
-def _acceptable(request: HttpRequest, produces: list[str]) -> bool:
+def acceptable(request: HttpRequest, produces: list[str]) -> bool:
     """Whether the request's Accept takes one of the media types produced.
 
     No Accept is */*; a present but empty one offers nothing. An operation that
@@ -288,7 +288,7 @@ class ApiContractMiddleware:
             return self._not_allowed(allow)
         if method == "OPTIONS":
             return self._options(allow)
-        if not _acceptable(request, _produces(operations, method)):
+        if not acceptable(request, produced_media_types(operations, method)):
             return _not_acceptable()
         return None
 
