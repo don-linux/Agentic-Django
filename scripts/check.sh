@@ -16,13 +16,13 @@ run_lint() {
     # scripts/checks/: layout, conventions, docs and config (docs/development.md#repository-checks).
     python -m scripts.checks
     echo "== ty"
-    # The fastest checker first; mypy and pyright then check what only they check
+    # The fastest checker first; pyrefly and mypy then check what only they check
     # (docs/typing.md).
     ty check
+    echo "== pyrefly"
+    pyrefly check
     echo "== mypy"
     mypy .
-    echo "== pyright"
-    pyright
     echo "== import contracts"
     # [tool.importlinter] in pyproject.toml; docs/ARCHITECTURE.md#import-contracts.
     lint-imports

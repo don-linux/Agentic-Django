@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 
     from allauth.account.models import EmailAddress
     from django.contrib.auth.base_user import AbstractBaseUser
+    from django.contrib.auth.models import AnonymousUser
     from django.http import HttpRequest
 
 logger = logging.getLogger("apps.users.security")
@@ -110,7 +111,10 @@ def credentials_user_id(credentials: Mapping[str, object]) -> uuid.UUID | None:
     return user_public_id_by_email(email=email)
 
 
-def _public_id(user: AbstractBaseUser | None) -> uuid.UUID | None:
+def _public_id(
+    user: AbstractBaseUser | AnonymousUser | None,
+) -> uuid.UUID | None:
+    # HttpRequest.user includes AnonymousUser, which has no public id.
     return getattr(user, "public_id", None)
 
 

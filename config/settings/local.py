@@ -60,7 +60,7 @@ if _env.DJANGO_LOG_SQL:
 
 # Refuse a remote DATABASE_URL or VALKEY_URL, from the shell or from the .env file.
 assert_local_targets(
-    database_host=str(DATABASES["default"].get("HOST") or ""),
+    database_host=DATABASES["default"].get("HOST") or "",
     valkey_url=VALKEY_URL,
     # Only an explicit override: the URL built from VALKEY_URL is already checked.
     celery_broker_url=_env.CELERY_BROKER_URL.get_secret_value(),

@@ -133,7 +133,7 @@ def _add(tree: FieldTree, key: str, item: FieldError) -> None:
 
 
 def _is_location(value: object) -> TypeIs[list[object] | tuple[object, ...]]:
-    return isinstance(value, list | tuple)
+    return isinstance(value, (list, tuple))
 
 
 def _ninja_validation_fields(errors: Sequence[Mapping[str, object]]) -> FieldTree:

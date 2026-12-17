@@ -48,7 +48,7 @@ The test database role needs `CREATEDB`. Run the checks with `uv run --env-file 
 
 `scripts/check.sh` is the one entry point, locally and in CI ([ci.md](ci.md)):
 
-- `lint`: ruff, [repository checks](#repository-checks), ty, mypy and pyright ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
+- `lint`: ruff, [repository checks](#repository-checks), ty, pyrefly and mypy ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
 - `test`: missing migrations, migration lint, pytest in parallel with coverage.
 - `openapi`: only the schema drift check. Regenerate the schema:
 
@@ -72,7 +72,7 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | `env_reference` | a variable the code reads is in no `.env.example` |
 | `list_indexes` | a list selector orders by an unindexed column |
 | `route_names` | an API route is not kebab-case with a trailing slash |
-| `type_checker_scopes` | a ty or pyright glob matches no file, a `core/api` module is not strict, or the two scopes differ |
+| `type_checker_scopes` | a ty or pyrefly glob matches no file, a `core/api` module is not strict, the two scopes differ, or a `# pyrefly:` comment is out of scope or names no rule |
 | `test_modules` | a test module holds no test, or a support module holds one pytest never runs |
 | `action_pins` | an action is not pinned to a commit SHA, or a `docker://` image to a digest |
 | `workflow_permissions` | a pull-request workflow can write or sign, or a signing workflow uses the shared build cache |

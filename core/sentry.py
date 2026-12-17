@@ -155,7 +155,7 @@ def _is_dict(value: object) -> TypeIs[dict[object, object]]:
 
 
 def _is_sequence(value: object) -> TypeIs[list[object] | tuple[object, ...]]:
-    return isinstance(value, list | tuple)
+    return isinstance(value, (list, tuple))
 
 
 def _as_dict(value: object) -> dict[object, object] | None:

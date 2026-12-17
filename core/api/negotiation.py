@@ -44,7 +44,8 @@ class _Response(TypedDict, total=False):
 class _Operation(TypedDict, total=False):
     """The part of an OpenAPI operation object read here."""
 
-    responses: dict[str, _Response]
+    # Ninja's in-memory schema uses int status codes; JSON would stringify them.
+    responses: dict[str | int, _Response]
 
 
 # A route's operations by method, as the OpenAPI document gives them.
