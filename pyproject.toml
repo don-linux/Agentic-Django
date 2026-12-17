@@ -18,7 +18,7 @@ dependencies = [
   # DATABASE_URL into a DATABASES entry (config/settings/base.py).
   "dj-database-url==3.1.2",
   "django==6.1.4",
-  "django-allauth[headless,mfa]==65.23.0",
+  "django-allauth[headless,mfa]==65.23.1",
   "django-axes==9.1.0",
   "django-cors-headers==4.9.0",
   "django-ninja==1.8.0",
@@ -37,9 +37,9 @@ dependencies = [
   # dependency of pydantic-settings.
   "python-dotenv==1.2.4",
   "kombu==5.7.0",
-  "psycopg[c]==3.3.9",
+  "psycopg[c]==3.3.10",
   "redis[hiredis]==8.2.0",
-  "sentry-sdk==3.0.2",
+  "sentry-sdk==3.1.0",
   "whitenoise==6.12.0",
 ]
 
@@ -61,7 +61,7 @@ dev = [
   "coverage==7.18.0",
   # core/tests/starttls_server.py signs the test server's certificate with it;
   # production gets it through django-allauth[mfa] (fido2).
-  "cryptography==51.0.0",
+  "cryptography==51.0.1",
   "django-extensions==4.1",
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
@@ -71,7 +71,7 @@ dev = [
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
   # Imported by the schemathesis test for its settings; schemathesis requires it.
-  "hypothesis==6.170.28",
+  "hypothesis==6.170.40",
   "import-linter==2.17",
   "mypy==2.4.1",
   "pytest==9.2.0",
@@ -79,7 +79,7 @@ dev = [
   "pytest-xdist==3.8.0",
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
-  "schemathesis==4.34.4",
+  "schemathesis==4.35.3",
   "pyrefly==1.5.3",
   # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.4",
