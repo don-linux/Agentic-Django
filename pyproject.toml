@@ -24,7 +24,7 @@ dependencies = [
   "django-ninja==1.8.0",
   # Runtime: config/settings/base.py calls django_stubs_ext.monkeypatch(). Same
   # version as django-stubs in the dev group (django-stubs README, FAQ).
-  "django-stubs-ext==6.1.2",
+  "django-stubs-ext==6.1.3",
   "gunicorn==27.0.1",
   "pydantic==2.14.4",
   # Imported for PydanticCustomError and PydanticKnownError (core/api/schemas.py,
@@ -66,7 +66,7 @@ dev = [
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
-  "django-stubs[compatible-mypy]==6.1.2",
+  "django-stubs[compatible-mypy]==6.1.3",
   "django-upgrade==1.33.0",
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
@@ -80,10 +80,10 @@ dev = [
   "ruff==0.17.6",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.34.4",
-  "pyright[nodejs]==1.1.414",
+  "pyrefly==1.5.3",
   # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.4",
-  "ty==1.1.0",
+  "ty==1.5.0",
 ]
 
 [tool.ruff]
@@ -283,7 +283,7 @@ respect-type-ignore-comments = false
 error-on-warning = true
 
 [tool.ty.rules]
-# The same rules pyright and mypy enforce (docs/typing.md#overrides,
+# The same rules pyrefly and mypy enforce (docs/typing.md#overrides,
 # docs/typing.md#deprecated-apis), and a suppression always names its rule and
 # fails once it is no longer needed.
 missing-override-decorator = "error"
@@ -293,7 +293,7 @@ unused-ignore-comment = "error"
 
 [[tool.ty.overrides]]
 # The API layer and the Sentry hooks: an Any returned where the signature
-# promises a type (pyright's strict mode reports Unknown, not an explicit Any),
+# promises a type (pyrefly's strict sub-config reports Unknown, not an explicit Any),
 # and a generic without its type arguments. Not on the domain: a model's
 # `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
 # plugin already checks returns. See docs/typing.md#what-each-one-catches.
@@ -420,45 +420,89 @@ ignore_imports = [
   "apps.*.managers -> apps.*.models",
 ]
 
-[tool.pyright]
-# The API layer and the Sentry hooks only, for what only pyright checks there:
-# no Unknown type (strict, below). ty and mypy check the whole repository
-# (docs/DECISIONS.md#tooling). `apps/**/api`, not `apps/*/api`: in include,
-# pyright matches no directory through a single `*`, and says nothing.
-# scripts/checks/type_checker_scopes.py keeps this list covering every strict
-# module. Errors get a real type; a suppression is a rule-scoped
-# `# pyright: ignore[rule]` that pyright reports once it is no longer needed.
-# `# type: ignore[code]` belongs to mypy (warn_unused_ignores) and pyright does
-# not read it. See docs/typing.md#suppressions.
-include = [ "apps/**/api", "core/api", "core/sentry.py" ]
-pythonVersion = "3.14"
-typeCheckingMode = "standard"
-enableTypeIgnoreComments = false
-reportUnnecessaryTypeIgnoreComment = "error"
-# Every method that overrides one of a base class says so with @typing.override:
-# when Django, Ninja or allauth renames or drops a hook, the override fails the
-# check instead of silently never being called. See docs/typing.md#overrides.
-reportImplicitOverride = "error"
-# A call to an API its library marks @deprecated (PEP 702) fails the check, before
-# a test meets the DeprecationWarning. See docs/typing.md#deprecated-apis.
-reportDeprecated = "error"
-# Each app's endpoints and schemas, core/api and the Sentry hooks get strict
-# mode: no Unknown types, no missing type arguments. One core/api module stays
-# in standard mode, with its row in docs/typing.md#permanent: auth.py (allauth
-# ships no types).
-# scripts/checks/type_checker_scopes.py keeps this list complete. See
-# docs/typing.md#strict-api.
-strict = [
-    "apps/*/api",
-    "core/api/__init__.py",
-    "core/api/api.py",
-    "core/api/converters.py",
-    "core/api/exceptions.py",
-    "core/api/negotiation.py",
-    "core/api/pagination.py",
-    "core/api/parsers.py",
-    "core/api/responses.py",
-    "core/api/schemas.py",
-    "core/api/throttling.py",
-    "core/sentry.py",
+[tool.pyrefly]
+# Whole repository, in pyrefly's default preset. The unknown-type rules that
+# pyright's strict mode used to enforce stay on the API scope (sub-config
+# below). Outside it, a NotRequired read and an unreachable except stay at
+# pyrefly's defaults and do not fail `pyrefly check` (docs/DECISIONS.md#tooling,
+# docs/typing.md). ty and mypy check the whole repository too.
+preset = "default"
+python-version = "3.14"
+# Migrations are generated. Pyrefly appends its defaults (virtualenvs,
+# dot-directories, node_modules, __pycache__) unless
+# disable-project-excludes-heuristics is set. Dotfiles are excluded explicitly.
+# scripts/checks/type_checker_scopes.py flags a `# pyrefly:` comment in a file
+# this list drops.
+project-excludes = [
+  "**/migrations/**",
+  "**/.*",
 ]
+# Honor `# pyrefly: ignore` only. `# type: ignore[code]` belongs to mypy
+# (warn_unused_ignores) and must not hide a pyrefly error.
+enabled-ignores = [ "pyrefly" ]
+
+[tool.pyrefly.errors]
+# The same rules ty and mypy enforce (docs/typing.md#overrides,
+# docs/typing.md#deprecated-apis). A suppression names its rule
+# (`# pyrefly: ignore[rule]`); a blanket one and an unused one fail. An unused
+# `# type: ignore` fails too, so a mypy comment pyrefly does not need cannot
+# linger. See docs/typing.md#suppressions.
+missing-override-decorator = "error"
+deprecated = "error"
+unused-ignore = "error"
+unused-type-ignore = "error"
+
+# The API layer and the Sentry hooks: no Unknown, no implicit Any, no
+# NotRequired read without a check, no except that can never run. These are the
+# rules ty and mypy miss (docs/typing.md#what-each-one-catches). One sub-config
+# per glob: pyrefly 1.5 rejects a list. auth.py stays in core/api/**: pyrefly
+# reads allauth's source, and the strict rules are clean there
+# (docs/typing.md#strict-api). scripts/checks/type_checker_scopes.py keeps the
+# globs aligned with [[tool.ty.overrides]].
+[[tool.pyrefly.sub-config]]
+matches = "apps/*/api/**"
+
+[tool.pyrefly.sub-config.errors]
+unknown-variable-type = "error"
+unknown-argument-type = "error"
+unknown-attribute-type = "error"
+implicit-any-lambda = "error"
+partially-unknown-type = "error"
+unknown-from-error = "error"
+implicit-any-type-argument = "error"
+untyped-function-decorator = "error"
+untyped-class-decorator = "error"
+not-required-key-access = "error"
+unreachable-except-clause = "error"
+
+[[tool.pyrefly.sub-config]]
+matches = "core/api/**"
+
+[tool.pyrefly.sub-config.errors]
+unknown-variable-type = "error"
+unknown-argument-type = "error"
+unknown-attribute-type = "error"
+implicit-any-lambda = "error"
+partially-unknown-type = "error"
+unknown-from-error = "error"
+implicit-any-type-argument = "error"
+untyped-function-decorator = "error"
+untyped-class-decorator = "error"
+not-required-key-access = "error"
+unreachable-except-clause = "error"
+
+[[tool.pyrefly.sub-config]]
+matches = "core/sentry.py"
+
+[tool.pyrefly.sub-config.errors]
+unknown-variable-type = "error"
+unknown-argument-type = "error"
+unknown-attribute-type = "error"
+implicit-any-lambda = "error"
+partially-unknown-type = "error"
+unknown-from-error = "error"
+implicit-any-type-argument = "error"
+untyped-function-decorator = "error"
+untyped-class-decorator = "error"
+not-required-key-access = "error"
+unreachable-except-clause = "error"

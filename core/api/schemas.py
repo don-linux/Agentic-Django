@@ -64,7 +64,7 @@ def _is_mapping(value: object) -> TypeIs[Mapping[object, object]]:
 def _is_collection(
     value: object,
 ) -> TypeIs[list[object] | tuple[object, ...] | set[object] | frozenset[object]]:
-    return isinstance(value, list | tuple | set | frozenset)
+    return isinstance(value, (list, tuple, set, frozenset))
 
 
 def storable_text[T](value: T) -> T:

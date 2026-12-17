@@ -108,7 +108,8 @@ class _Session:
                 while b"\r\n" in buffer and not self.done:
                     line, buffer = buffer.split(b"\r\n", 1)
                     self.line(line)
-        except OSError, ssl.SSLError:
+        # SSLError subclasses OSError, so listing it beside OSError never matches.
+        except OSError:
             return
         finally:
             self.stream.close()

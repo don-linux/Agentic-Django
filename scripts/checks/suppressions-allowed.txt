@@ -7,6 +7,7 @@
 # `typing.Any:<file>` row counts the explicit `Any` of a production file. Why
 # each one stays: docs/typing.md#permanent.
 
+1 apps/users/models.py
 2 config/settings/local.py
 1 config/settings/production.py
 1 config/settings/test.py

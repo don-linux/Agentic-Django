@@ -565,6 +565,10 @@ def _in_any_case(name: str) -> st.SearchStrategy[str]:
     )
 
 
+def _nest_event(holder: object, step: str | None) -> object:
+    return [holder] if step is None else {step: holder}
+
+
 @st.composite
 def _events_with_a_secret(draw: DrawFn) -> dict[str, object]:
     name = draw(st.sampled_from(SECRET_NAMES).flatmap(_in_any_case))
@@ -574,7 +578,9 @@ def _events_with_a_secret(draw: DrawFn) -> dict[str, object]:
         st.sampled_from([{name: held, "retries": 3}, [[name, held], ["retries", 3]]])
     )
     for step in draw(st.lists(st.sampled_from([*NESTING, None]), max_size=4)):
-        holder = [holder] if step is None else {step: holder}
+        # A function boundary keeps `holder` at object. Assigning the list or
+        # dict here makes pyrefly infer a deeper type on every iteration.
+        holder = _nest_event(holder, step)
     section = draw(st.sampled_from(SECTIONS))
     if section == "request" and draw(st.booleans()):
         # The third shape, for a request's headers, query string and body: a
