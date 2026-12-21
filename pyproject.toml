@@ -62,7 +62,6 @@ dev = [
   # core/tests/starttls_server.py signs the test server's certificate with it;
   # production gets it through django-allauth[mfa] (fido2).
   "cryptography==51.0.1",
-  "django-extensions==4.1",
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
@@ -235,8 +234,6 @@ python_files = [
 ]
 # strict mode refuses a marker that is not listed here.
 markers = [
-  "http: an HTTP contract test under apps/*/tests/http/ or core/tests/http/ (marked by path in conftest.py)",
-  "ninja: a test of Django Ninja under apps/*/tests/ninja/ or core/tests/ninja/ (marked by path in conftest.py)",
   "valkey: needs a real Valkey at VALKEY_URL (docs/development.md#pytest); deselect with -m \"not valkey\"",
 ]
 # Warnings are errors: fix deprecations instead of silencing them. A third-party

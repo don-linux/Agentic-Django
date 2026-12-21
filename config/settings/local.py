@@ -36,9 +36,6 @@ MAILERS = {
 
 INSTALLED_APPS = ["whitenoise.runserver_nostatic", *INSTALLED_APPS]
 
-
-INSTALLED_APPS += ["django_extensions"]
-
 # Same check as the tests, but it logs a warning instead of failing the request.
 INSTALLED_APPS += ["zeal"]
 MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
