@@ -8,7 +8,6 @@ The model holds the state. `error_code` is a stable value for the client (`timeo
 # apps/reports/models.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import override
 
 from django.conf import settings
@@ -16,13 +15,6 @@ from django.core.validators import FileExtensionValidator
 from django.db import models
 
 from core.models import BaseModel  # docs/cookbook/base-model.md
-
-if TYPE_CHECKING:
-    import datetime as dt
-
-    from django.db.models.expressions import Combinable
-
-    from apps.users.models import User
 
 
 class ReportRun(BaseModel):
@@ -34,22 +26,18 @@ class ReportRun(BaseModel):
         DONE = "done"
         FAILED = "failed"
 
-    requested_by: models.ForeignKey[User | Combinable, User] = models.ForeignKey(
+    requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="report_runs",
     )
-    month: models.DateField[str | dt.date | Combinable, dt.date] = models.DateField()
-    status: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=10, choices=Status, default=Status.PENDING
-    )
+    month = models.DateField()
+    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
     # A stable code for the client, never the text of an exception.
-    error_code: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=50, blank=True
-    )
+    error_code = models.CharField(max_length=50, blank=True)
     # The owner's data: "default" is public, so give it a storage nothing serves
     # publicly before it ships (files.md#names).
-    file: models.FileField = models.FileField(
+    file = models.FileField(
         upload_to="reports/",
         validators=[FileExtensionValidator(["csv"])],
         blank=True,

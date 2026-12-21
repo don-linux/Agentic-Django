@@ -12,7 +12,7 @@ Three checkers run in `scripts/check.sh lint`, each for what only it checks ([DE
 | Mistake | ty | mypy + plugin | pyrefly (API scope) |
 | --- | --- | --- | --- |
 | Wrong attribute, `None` not checked, wrong return type | yes | yes | yes |
-| Method on a model field (`obj.public_id.upper()`) | with the [field annotation](#model-field-annotations) | yes | with the field annotation |
+| Method on a model field (`obj.public_id.upper()`) | yes | yes | yes |
 | Parameter without annotation | no (ruff `ANN` does) | yes | no (ruff `ANN` does) |
 | Generic without type arguments (`-> list`) | API scope | domain scope | yes |
 | `Unknown` from an untyped call or decorator | no | no | **only pyrefly** |
@@ -67,28 +67,20 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
 - Ninja types `OpenAPISchema` and `Parser.parse_body` as unparameterised dicts (`DictStrAny`). Cast those returns to `dict[str, object]` at the Ninja boundary (`core/api/negotiation.py`, `core/api/parsers.py`).
 
-## Model field annotations
+## Model fields
 
-Every model field carries its django-stubs generic type; without it ty sees `Unknown`. `scripts/checks/field_annotations.py` enforces it.
+django-stubs 6.1.3 types a model field from its constructor ([#3763](https://github.com/typeddjango/django-stubs/pull/3763)), so a field needs no generic annotation. ty, pyrefly and mypy read `user.name` as `str` and `user.public_id` as `UUID`.
 
-```python
-name: CharField[str | int | Combinable, str] = CharField(max_length=255)
-owner: ForeignKey[User | Combinable, User] = ForeignKey(User, on_delete=PROTECT)
-```
-
-Nullable: add `| None` to both arguments.
-
-`User.is_active` repeats `BooleanField[bool | Combinable, bool]` so ty accepts `user.is_active = False`. The union django-stubs gives `AbstractBaseUser.is_active` (`bool | BooleanField[bool, bool]`) makes that assignment fail ty 1.5, and the field annotation makes pyrefly report `bad-override`. The line carries `# pyrefly: ignore[bad-override]` ([permanent](#permanent), [upstream](#upstream-workarounds)).
+`User.is_active` is the exception: it keeps `BooleanField[bool | Combinable, bool]` so ty accepts `user.is_active = False`. The union django-stubs gives `AbstractBaseUser.is_active` (`bool | BooleanField[bool, bool]`) makes that assignment fail ty 1.5, and the field annotation makes pyrefly report `bad-override`. The line carries `# pyrefly: ignore[bad-override]` ([permanent](#permanent), [upstream](#upstream-workarounds)).
 
 ## Upstream workarounds
 
-Review on every django-stubs, Django Ninja, ty or pyrefly upgrade. django-stubs 6.1.3 does not ship [#3763](https://github.com/typeddjango/django-stubs/pull/3763), so the field annotations stay.
+Review on every django-stubs, Django Ninja, ty or pyrefly upgrade.
 
 ### Tracked upstream
 
 | Workaround | Remove when |
 | --- | --- |
-| Field annotations and their check | django-stubs ships [#3763](https://github.com/typeddjango/django-stubs/pull/3763) |
 | `# pyrefly: ignore[bad-override]` on `User.is_active` (`apps/users/models.py`) | one annotation satisfies ty, pyrefly and mypy |
 | `cookieAuth` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
 | `UserUpdateIn.name` with `reject_null` (`apps/users/api/views.py`) | Ninja fixes [#1655](https://github.com/vitalik/django-ninja/issues/1655) |

@@ -68,7 +68,6 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | `production_imports` | production loads a dev-only package |
 | `layers` | a service or selector takes positional or HTTP arguments |
 | `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
-| `field_annotations` | a model field lacks its generic annotation |
 | `env_reference` | a variable the code reads is in no `.env.example` |
 | `list_indexes` | a list selector orders by an unindexed column |
 | `route_names` | an API route is not kebab-case with a trailing slash |
