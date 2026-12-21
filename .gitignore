@@ -146,6 +146,9 @@ Session.vim
 # Project
 /media/
 
+# Graphify HTML visualization; graph.json and GRAPH_REPORT.md stay trackable.
+graphify-out/graph.html
+
 .pytest_cache/
 .ipython/
 # Local env file; contains secrets. Never commit.
