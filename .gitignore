@@ -146,8 +146,8 @@ Session.vim
 # Project
 /media/
 
-# Local Graphify index output.
-graphify-out/
+# Graphify HTML visualization; graph.json and GRAPH_REPORT.md stay trackable.
+graphify-out/graph.html
 
 .pytest_cache/
 .ipython/
