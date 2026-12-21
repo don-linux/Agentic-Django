@@ -153,7 +153,7 @@ def test_signing_out_reads_no_other_users_session() -> None:
     with CaptureQueriesContext(connection) as queries:
         user_sign_out(user=leaving)
 
-    # Only by key: the old sign-out decoded every unexpired session.
+    # Only by key: signing out must not read or decode other sessions.
     session_reads = [q["sql"] for q in queries if '"django_session"' in q["sql"]]
     assert session_reads
     assert all(BY_KEY.search(sql) for sql in session_reads), session_reads

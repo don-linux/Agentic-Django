@@ -1,6 +1,6 @@
 # Security
 
-Account threats: [auth/threat-model.md](auth/threat-model.md). Re-run the OWASP Top 10, ASVS 5.0 and ZAP review for your own endpoints ([OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/)).
+Account threats: [auth/threat-model.md](auth/threat-model.md). Run an OWASP Top 10, ASVS 5.0 and ZAP review for your own endpoints ([OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/)).
 
 ## Production secrets
 

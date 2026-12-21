@@ -92,7 +92,7 @@ def test_an_unused_account_that_claimed_the_address_is_anonymized(
 
 
 # transaction=True: in production each statement commits on its own, which is how
-# the 500 used to leave the primary flag moved.
+# a 500 can leave the primary flag moved.
 @pytest.mark.django_db(transaction=True)
 def test_a_primary_address_an_account_in_use_signs_in_with_is_refused_whole(
     clock: Clock,

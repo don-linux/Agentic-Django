@@ -24,7 +24,7 @@ Three checkers run in `scripts/check.sh lint`, each for what only it checks ([DE
 | Frozen Pydantic field assigned | yes | no | no |
 | Unknown setting, ORM lookup on a missing field | no | yes | no |
 
-`unknown-*`, `implicit-any-*`, `not-required-key-access` and `unreachable-except-clause` are errors only on the API scope. Outside it they stay at pyrefly's defaults, and a warning does not fail `pyrefly check`. That is the API scope in [DECISIONS.md#tooling](DECISIONS.md#tooling). The pyrefly column, and the ty and mypy columns of the rows only pyrefly owns, come from hand mutants run against ty 1.5.0, pyrefly 1.5.3 and mypy 2.4.1. Subclassing an allauth class does not produce `Unknown`: pyrefly reads the library source, and `core/api/auth.py` is clean with those rules on.
+`unknown-*`, `implicit-any-*`, `not-required-key-access` and `unreachable-except-clause` are errors only on the API scope. Outside it they stay at pyrefly's defaults, and a warning does not fail `pyrefly check`. That is the API scope in [DECISIONS.md#tooling](DECISIONS.md#tooling). The table reflects ty 1.5.0, pyrefly 1.5.3 and mypy 2.4.1. Subclassing an allauth class does not produce `Unknown`: pyrefly reads the library source, and `core/api/auth.py` is clean with those rules on.
 
 ## Overrides
 

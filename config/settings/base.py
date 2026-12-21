@@ -589,8 +589,8 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
     base_url = frontend_url.rstrip("/")
     # Codes, not links, verify emails and reset passwords. These two keys are the
     # frontend pages allauth links to from the "account already exists" and
-    # "unknown account" emails. Re-add account_confirm_email and
-    # account_reset_password_from_key if those flows switch back to links, and
+    # "unknown account" emails. Add account_confirm_email and
+    # account_reset_password_from_key if those flows use links, and
     # socialaccount_login_error with an OAuth provider (docs/auth/README.md#oauth).
     return {
         "account_reset_password": f"{base_url}/account/password/reset",
