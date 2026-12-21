@@ -1,6 +1,6 @@
 # Security
 
-Account threats: [auth/threat-model.md](auth/threat-model.md). The OWASP Top 10, ASVS 5.0 and ZAP evidence of the original audit lives on the [`evidence` branch](https://github.com/don-linux/Agentic-Django/tree/evidence/docs) ([owasp.md](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/owasp.md), [asvs.md](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/asvs.md), [zap.md](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/zap.md)). Re-run that review for your own endpoints ([OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/)).
+Account threats: [auth/threat-model.md](auth/threat-model.md). Re-run the OWASP Top 10, ASVS 5.0 and ZAP review for your own endpoints ([OWASP ASVS](https://owasp.org/www-project-application-security-verification-standard/)).
 
 ## Production secrets
 

@@ -421,11 +421,11 @@ ignore_imports = [
 ]
 
 [tool.pyrefly]
-# Whole repository, in pyrefly's default preset. The unknown-type rules that
-# pyright's strict mode used to enforce stay on the API scope (sub-config
-# below). Outside it, a NotRequired read and an unreachable except stay at
-# pyrefly's defaults and do not fail `pyrefly check` (docs/DECISIONS.md#tooling,
-# docs/typing.md). ty and mypy check the whole repository too.
+# Whole repository, in pyrefly's default preset. The unknown-type rules stay
+# on the API scope (sub-config below). Outside it, a NotRequired read and an
+# unreachable except stay at pyrefly's defaults and do not fail
+# `pyrefly check` (docs/DECISIONS.md#tooling, docs/typing.md). ty and mypy
+# check the whole repository too.
 preset = "default"
 python-version = "3.14"
 # Migrations are generated. Pyrefly appends its defaults (virtualenvs,

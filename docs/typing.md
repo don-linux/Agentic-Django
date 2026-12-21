@@ -24,7 +24,7 @@ Three checkers run in `scripts/check.sh lint`, each for what only it checks ([DE
 | Frozen Pydantic field assigned | yes | no | no |
 | Unknown setting, ORM lookup on a missing field | no | yes | no |
 
-`unknown-*`, `implicit-any-*`, `not-required-key-access` and `unreachable-except-clause` are errors only on the API scope. Outside it they stay at pyrefly's defaults, and a warning does not fail `pyrefly check`. That is the scope [DECISIONS.md#tooling](DECISIONS.md#tooling) kept when the third checker was pyright. The pyrefly column, and the ty and mypy columns of the rows that third checker used to own, come from hand mutants run against ty 1.5.0, pyrefly 1.5.3 and mypy 2.4.1. Subclassing an allauth class does not produce `Unknown`: pyrefly reads the library source, and `core/api/auth.py` is clean with those rules on.
+`unknown-*`, `implicit-any-*`, `not-required-key-access` and `unreachable-except-clause` are errors only on the API scope. Outside it they stay at pyrefly's defaults, and a warning does not fail `pyrefly check`. That is the API scope in [DECISIONS.md#tooling](DECISIONS.md#tooling). The pyrefly column, and the ty and mypy columns of the rows only pyrefly owns, come from hand mutants run against ty 1.5.0, pyrefly 1.5.3 and mypy 2.4.1. Subclassing an allauth class does not produce `Unknown`: pyrefly reads the library source, and `core/api/auth.py` is clean with those rules on.
 
 ## Overrides
 
@@ -61,7 +61,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - pyrefly sub-configs cover `apps/*/api/**`, `core/api/**` and `core/sentry.py`, the same files as `[[tool.ty.overrides]]`. `scripts/checks/type_checker_scopes.py` fails when a glob matches nothing, a `core/api` module is outside that set, the two sets differ, or a `# pyrefly:` comment sits in a file pyrefly excludes (migrations, dotfiles, virtualenvs).
 - pyrefly 1.5 takes one glob per sub-config, not a list. The three strict sub-configs set the same errors.
 - Those errors are `unknown-variable-type`, `unknown-argument-type`, `unknown-attribute-type`, `implicit-any-lambda`, `partially-unknown-type`, `unknown-from-error`, `implicit-any-type-argument`, `untyped-function-decorator`, `untyped-class-decorator`, `not-required-key-access` and `unreachable-except-clause`. They report `Unknown` and implicit `Any`, not explicit `Any`. ty adds `unsound-return` and `missing-type-argument` on the same paths (`[[tool.ty.overrides]]`), not on the domain, where `objects` is `Manager[Unknown]` to ty.
-- `core/api/auth.py` is in that set. Pyright kept it in standard mode because allauth ships no stubs (`reportMissingTypeStubs`). Pyrefly reads the library source, and the strict rules are clean on that module.
+- `core/api/auth.py` is in that set. Pyrefly reads the library source, and the strict rules are clean on that module.
 - `isinstance(value, list | tuple)` is `implicit-any-type-argument` (the union is a type expression). `isinstance(value, (list, tuple))` is the same runtime check.
 - A Pydantic validator's raw input is `Any`: annotate `object` and narrow with a `TypeIs` guard, not `cast()` (`_is_mapping` in `core/api/schemas.py`).
 - Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
@@ -69,7 +69,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 
 ## Model fields
 
-django-stubs 6.1.3 types a model field from its constructor ([#3763](https://github.com/typeddjango/django-stubs/pull/3763)), so a field needs no generic annotation. ty, pyrefly and mypy read `user.name` as `str` and `user.public_id` as `UUID`.
+Declare model fields plainly: `name = CharField(max_length=255)`. ty, pyrefly and mypy read `user.name` as `str` and `user.public_id` as `UUID`.
 
 `User.is_active` is the exception: it keeps `BooleanField[bool | Combinable, bool]` so ty accepts `user.is_active = False`. The union django-stubs gives `AbstractBaseUser.is_active` (`bool | BooleanField[bool, bool]`) makes that assignment fail ty 1.5, and the field annotation makes pyrefly report `bad-override`. The line carries `# pyrefly: ignore[bad-override]` ([permanent](#permanent), [upstream](#upstream-workarounds)).
 

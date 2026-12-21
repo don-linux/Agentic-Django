@@ -29,7 +29,7 @@ If the work is only a background job, a file upload, or an opt-in recipe (append
 In `apps/<app>/models.py`:
 
 - Subclass `core.models.BaseModel`. That gives `public_id` (UUIDv7, unique, non-editable), `created_at` and `updated_at` from the database clock. Custom managers subclass `core.models.BaseManager`.
-- Declare fields without django-stubs generic annotations: `title = models.CharField(max_length=120)`, `owner = models.ForeignKey(User, on_delete=models.PROTECT)`. django-stubs 6.1.3 types them from the constructor. `User.is_active` is the exception ([typing.md#model-fields](../../../docs/typing.md#model-fields)).
+- Declare fields plainly: `title = models.CharField(max_length=120)`, `owner = models.ForeignKey(User, on_delete=models.PROTECT)`. `User.is_active` is the exception ([typing.md#model-fields](../../../docs/typing.md#model-fields)).
 - `class Meta(BaseModel.Meta):` inherits the abstract base's options.
 - mypy checks `models.py` and `managers.py` in strict mode, as it does services and selectors: no `Any`. A keyword argument passed through untouched is `object` (`**extra_fields: object`), and an override of `save()` repeats Django's keyword-only signature (`core.models.BaseModel.save` is the pattern), marked `@override` ([ARCHITECTURE.md#strict-typing](../../../docs/ARCHITECTURE.md#strict-typing)).
 - Put invariants in database constraints where possible (`CheckConstraint`, `UniqueConstraint(..., condition=Q(...))` for partial uniqueness). Services will call `full_clean()` as well.
