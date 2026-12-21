@@ -95,6 +95,7 @@ server {
     location @request_too_large {
         default_type application/json;
         add_header X-Content-Type-Options "nosniff" always;
+        add_header Strict-Transport-Security "max-age=60" always;
         return 413 '{"code":"request_too_large","detail":"Request body is larger than the server accepts."}';
     }
 
@@ -104,6 +105,7 @@ server {
         default_type application/json;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Retry-After 1 always;
+        add_header Strict-Transport-Security "max-age=60" always;
         return 429 '{"code":"throttled","detail":"Too many requests."}';
     }
 
@@ -112,15 +114,17 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
         add_header X-Frame-Options "DENY" always;
+        add_header Strict-Transport-Security "max-age=60" always;
         # Safe because stored names are generated (docs/files.md#names).
         add_header Cache-Control "public, max-age=2592000, immutable" always;
 
         # Files a browser could run are only downloaded.
-        location ~* \.(html?|svg|xml|js)$ {
+        location ~* \.(html?|xhtml|svg|xml|m?js)$ {
             add_header Content-Disposition "attachment" always;
             add_header X-Content-Type-Options "nosniff" always;
             add_header Content-Security-Policy "default-src 'none'; sandbox" always;
             add_header X-Frame-Options "DENY" always;
+            add_header Strict-Transport-Security "max-age=60" always;
             add_header Cache-Control "public, max-age=2592000, immutable" always;
         }
     }

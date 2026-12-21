@@ -138,6 +138,8 @@ def assert_production_secrets(
 
     if contains_placeholder(admin_url):
         problems.append("DJANGO_ADMIN_URL still contains the example value.")
+    if admin_url.startswith("/"):
+        problems.append("DJANGO_ADMIN_URL must not start with '/'.")
     if admin_url == "admin/":
         problems.append("DJANGO_ADMIN_URL must not be Django's default admin path.")
     if not admin_url.endswith("/"):

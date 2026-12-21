@@ -27,7 +27,7 @@ Product features, all under `/_allauth/` (allauth headless) and `/api/v1/` (Ninj
 Operations:
 
 - **Structured logs** (text or one JSON object per line) with an `X-Request-ID` on every request, response and Celery task
-- **Health checks**: `/health/` (runs `SELECT 1`) and `/health/live/` (never touches the database or the cache)
+- **Health checks**: `/health/` (queries PostgreSQL and pings Valkey) and `/health/live/` (never touches the database or the cache)
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
 - **Production guards**: the settings module refuses to start with placeholder or weak secrets, wildcard or example hosts, an email setup that cannot reach users or sends unencrypted, an unprotected Valkey, a database link that does not verify TLS, eager Celery or a memory broker, HSTS off, or Argon2 below OWASP's minimums
 - **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, Mailpit; an optional Dev Container) and production (the same stack without Mailpit). TLS stays on a host proxy: [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md) has the nginx sample, which negotiates post-quantum hybrid key exchange with OpenSSL 3.5 or newer ([docs/cookbook/post-quantum.md](docs/cookbook/post-quantum.md))

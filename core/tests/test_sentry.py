@@ -335,7 +335,7 @@ def test_scrub_event_filters_sensitive_body_fields_recursively() -> None:
 
     assert data["password"] == FILTERED
     assert data["steps"][0]["code"] == FILTERED
-    assert data["name"] == "Ada"
+    assert data["name"] == FILTERED
     assert data["steps"][0]["label"] == "verify"
 
 
@@ -375,7 +375,7 @@ def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
 
 def test_scrub_event_filters_a_raw_json_body() -> None:
     raw = '{"password": "hunter-two", "name": "Ada"}'
-    expected = {"password": FILTERED, "name": "Ada"}
+    expected = {"password": FILTERED, "name": FILTERED}
 
     assert (
         json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
@@ -409,7 +409,7 @@ def test_scrub_event_filters_a_raw_body_it_cannot_read() -> None:
     assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
 
 
-@pytest.mark.parametrize("raw", ['{"name":"Ada"}', "[1,2]", "page=2&q=tea%20time"])
+@pytest.mark.parametrize("raw", ['{"label":"verify"}', "[1,2]", "page=2&q=tea%20time"])
 def test_scrub_event_keeps_a_raw_body_without_secrets_as_it_came(raw: str) -> None:
     # Byte for byte: json.dumps and urlencode would write these differently.
     request = _scrubbed({"request": {"data": raw, "query_string": raw}})["request"]
@@ -470,6 +470,35 @@ def _task_event() -> dict[str, Any]:
 
 def _task_frame(event: dict[str, Any]) -> dict[str, Any]:
     return event["exception"]["values"][0]["stacktrace"]["frames"][0]
+
+
+def test_scrub_event_filters_email_and_name_in_stack_locals() -> None:
+    event = _scrubbed(
+        {
+            "exception": {
+                "values": [
+                    {
+                        "stacktrace": {
+                            "frames": [
+                                {
+                                    "vars": {
+                                        "email": "ada@tests.invalid",
+                                        "name": "Ada",
+                                        "retries": "3",
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                ],
+            },
+        },
+    )
+
+    variables = event["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"]
+    assert variables["email"] == FILTERED
+    assert variables["name"] == FILTERED
+    assert variables["retries"] == "3"
 
 
 def test_scrub_event_filters_secret_named_variables_and_keeps_the_others() -> None:
@@ -546,7 +575,7 @@ SECRET_NAMES = (
     *("api_token", "DB_PASSWORD", "clientSecret", "refresh_token", "password_hash"),
     *("X-Upload-Token", "api_key", "X-Api-Key", "credentials", "private_key"),
     *("sessionid", "Proxy-Authorization", "X_Forwarded_For", "remote_addr"),
-    *("ip_address", "x-session-token", "code"),
+    *("ip_address", "x-session-token", "code", "email", "name"),
 )
 # Names a secret can sit under, and the sections of an event it can be in. The
 # section itself is never matched by name (its names are the protocol's), and
@@ -802,13 +831,13 @@ def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> 
     assert {name: headers[name] for name in CLIENT_HEADERS} == dict.fromkeys(
         CLIENT_HEADERS, FILTERED
     )
-    # url_query_params filters the same client terms; http_bodies keeps the
-    # incoming body, which scrub_event filters by name.
+    # url_query_params filters the same client terms; http_bodies sends no
+    # incoming body.
     assert parse_qsl(event["request"]["query_string"]) == [
         ("client-ip", FILTERED),
         ("page", "2"),
     ]
-    assert event["request"]["data"] == {"name": "Ada", "password": FILTERED}
+    assert "data" not in event["request"]
     # The frames hold the request too, whose text form carries the query string.
     frame_requests = {
         frame["vars"]["request"]
