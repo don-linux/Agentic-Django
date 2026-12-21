@@ -45,4 +45,4 @@ Use the provider's HTTPS API with [django-anymail](https://anymail.dev/):
 
 ## Optional: sending email through Celery
 
-For mail without secrets that may wait: [cookbook/email-through-celery.md](cookbook/email-through-celery.md). Codes and reset links never go through Celery.
+For mail without secrets that may wait: [cookbook/email-through-celery.md](cookbook/email-through-celery.md). Verification and reset codes never go through Celery.

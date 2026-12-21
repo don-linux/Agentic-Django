@@ -146,6 +146,9 @@ Session.vim
 # Project
 /media/
 
+# Local Graphify index output.
+graphify-out/
+
 .pytest_cache/
 .ipython/
 # Local env file; contains secrets. Never commit.
