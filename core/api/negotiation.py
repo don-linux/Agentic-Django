@@ -13,8 +13,8 @@ import functools
 import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import TypedDict
+from typing import cast
 
 from django.http import HttpRequest
 from django.http import HttpResponse
@@ -81,11 +81,12 @@ def _allowed_methods(methods: Iterable[str]) -> list[str]:
     return ordered
 
 
-def _openapi_schema() -> dict[str, Any]:
-    # Ninja's OpenAPISchema is a dict with no type arguments: the return type
-    # gives its keys and values a type for the code that reads it. Its paths
-    # start with the API's root path, as the URLs a request reaches.
-    return api.get_openapi_schema()
+def _openapi_schema() -> dict[str, object]:
+    # Ninja's OpenAPISchema is a dict with no type arguments: cast at that
+    # boundary, then the return type gives its keys and values a type for the
+    # code that reads it. Its paths start with the API's root path, as the
+    # URLs a request reaches.
+    return cast("dict[str, object]", api.get_openapi_schema())
 
 
 @functools.cache
@@ -94,7 +95,8 @@ def _operations_by_route() -> dict[str, _Operations]:
 
     Built once per process, on the first request.
     """
-    paths: dict[str, _Operations] = _openapi_schema().get("paths", {})
+    # paths is object after the schema cast; Ninja's document uses this shape.
+    paths = cast("dict[str, _Operations]", _openapi_schema().get("paths", {}))
     return {
         path: {m.upper(): op for m, op in item.items() if m.upper() in _METHOD_ORDER}
         for path, item in paths.items()

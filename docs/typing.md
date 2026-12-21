@@ -55,7 +55,6 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 | `COM812` | `lint.ignore` | [Conflicts with the formatter](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) |
 | `ARG001`–`ARG003` | files listed in `pyproject.toml` | The framework passes the argument by name (error handlers, password validators, pytest fixtures, Ninja `request`) |
 | `*/migrations/*.py` | `extend-exclude` | Generated; django-migration-linter checks them |
-| `Any` | `core/api/negotiation.py`, `core/api/parsers.py` | Ninja and Pydantic type the value as `Any`; narrowed where it is read |
 
 ## Strict API
 
@@ -66,6 +65,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - `isinstance(value, list | tuple)` is `implicit-any-type-argument` (the union is a type expression). `isinstance(value, (list, tuple))` is the same runtime check.
 - A Pydantic validator's raw input is `Any`: annotate `object` and narrow with a `TypeIs` guard, not `cast()` (`_is_mapping` in `core/api/schemas.py`).
 - Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
+- Ninja types `OpenAPISchema` and `Parser.parse_body` as unparameterised dicts (`DictStrAny`). Cast those returns to `dict[str, object]` at the Ninja boundary (`core/api/negotiation.py`, `core/api/parsers.py`).
 
 ## Model field annotations
 

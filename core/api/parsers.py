@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from typing import TYPE_CHECKING
-from typing import Any
+from typing import cast
 from typing import override
 
 from ninja.errors import HttpError
@@ -42,16 +42,20 @@ class JSONParser(Parser):
     """
 
     @override
-    def parse_body(self, request: HttpRequest) -> dict[str, Any]:
+    def parse_body(self, request: HttpRequest) -> dict[str, object]:
         # Public Parser hook, after authentication and path validation. Ninja
         # deliberately does not inspect Content-Type (guide/parsers/).
         if request.body and (request.content_type or "").lower() != "application/json":
             raw = request.headers.get("content-type", "")
             raise HttpError(415, f'Unsupported media type "{raw}" in request.')
         # RFC 8259: JSON text is UTF-8 (section 8.1, no BOM) and its numbers
-        # exclude NaN and Infinity (section 6).
-        return json.loads(
-            request.body.decode("utf-8"),
-            parse_constant=_reject_constant,
-            parse_float=_finite_float,
+        # exclude NaN and Infinity (section 6). json.loads is typed Any: cast
+        # at that boundary, as Ninja's own Parser does with DictStrAny.
+        return cast(
+            "dict[str, object]",
+            json.loads(
+                request.body.decode("utf-8"),
+                parse_constant=_reject_constant,
+                parse_float=_finite_float,
+            ),
         )
