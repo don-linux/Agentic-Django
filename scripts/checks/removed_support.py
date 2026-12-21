@@ -28,16 +28,25 @@ REMOVED = {
 }
 WORD = re.compile(r"\b(" + "|".join(REMOVED) + r")\b")
 SCANNED_SUFFIXES = {".py", ".toml", ".yaml", ".yml", ".sh", ".cfg", ".ini"}
+SKILL_PREFIX = ".agents/skills/"
 THIS_FILE = "scripts/checks/removed_support.py"
+
+
+def _scanned(name: str) -> bool:
+    if name == THIS_FILE:
+        return False
+    suffix = PurePath(name).suffix
+    if suffix in SCANNED_SUFFIXES:
+        return True
+    # Skills are Markdown: a deleted API left there would be copied into new code.
+    return suffix == ".md" and name.startswith(SKILL_PREFIX)
 
 
 def problems() -> list[str]:
     return [
         f"{name}:{number}: {match.group(1)} ({REMOVED[match.group(1)]})"
         for name in source_files()
-        if PurePath(name).suffix in SCANNED_SUFFIXES
-        and name != THIS_FILE
-        and (text := read_text(name)) is not None
+        if _scanned(name) and (text := read_text(name)) is not None
         for number, line in enumerate(text.splitlines(), 1)
         for match in WORD.finditer(line)
     ]
