@@ -6,17 +6,11 @@
 # apps/orders/models.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import override
 
 from django.db import models
 
 from core.models import BaseModel  # docs/cookbook/base-model.md
-
-if TYPE_CHECKING:
-    from django.db.models.expressions import Combinable
-
-    type Payload = dict[str, object]
 
 
 class OutboxMessage(BaseModel):
@@ -26,16 +20,10 @@ class OutboxMessage(BaseModel):
         PENDING = "pending"
         DONE = "done"
 
-    kind: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=50
-    )
+    kind = models.CharField(max_length=50)
     # blank: a message may need no data besides its kind.
-    payload: models.JSONField[Payload | Combinable, Payload] = models.JSONField(
-        default=dict, blank=True
-    )
-    status: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=10, choices=Status, default=Status.PENDING
-    )
+    payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
 
     class Meta(BaseModel.Meta):
         indexes = [

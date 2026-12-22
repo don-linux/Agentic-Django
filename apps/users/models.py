@@ -23,8 +23,6 @@ from .managers import UserManager
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from datetime import date
-    from datetime import datetime
 
     from allauth.account.models import EmailAddress
     from allauth.mfa.models import Authenticator
@@ -44,7 +42,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     # The status fields of Django's AbstractUser, with its exact options, in the
     # order of migration 0001.
-    is_staff: BooleanField[bool | Combinable, bool] = BooleanField(
+    is_staff = BooleanField(
         "staff status",
         default=False,
         help_text="Designates whether the user can log into this admin site.",
@@ -63,21 +61,15 @@ class User(AbstractBaseUser, PermissionsMixin):
             "Unselect this instead of deleting accounts."
         ),
     )
-    date_joined: DateTimeField[str | datetime | date | Combinable, datetime] = (
-        DateTimeField("date joined", default=timezone.now)
-    )
+    date_joined = DateTimeField("date joined", default=timezone.now)
     # One name field: first and last name do not cover name patterns around the
-    # globe. Annotated for ty and pyrefly (docs/typing.md).
-    name: CharField[str | int | Combinable, str] = CharField(
-        "Name", blank=True, max_length=255
-    )
-    email: EmailField[str | Combinable, str] = EmailField("email address", unique=True)
+    # globe.
+    name = CharField("Name", blank=True, max_length=255)
+    email = EmailField("email address", unique=True)
     # The API identifier (docs/DECISIONS.md#accounts-and-data); the integer pk stays
     # internal. Declared here rather than inherited from a base model, which would add a
     # third Meta parent for one field (docs/DECISIONS.md#accounts-and-data).
-    public_id: UUIDField[str | uuid.UUID, uuid.UUID] = UUIDField(
-        default=uuid.uuid7, unique=True, editable=False
-    )
+    public_id = UUIDField(default=uuid.uuid7, unique=True, editable=False)
 
     # Reverse accessors. The django-stubs mypy plugin declares them; ty and pyrefly
     # do not run the plugin, so they are declared here (django-stubs README, "Do I

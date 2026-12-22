@@ -1,6 +1,6 @@
 """No new suppression: fix the cause instead (docs/typing.md#permanent).
 
-A suppression is a `noqa`, a type-checker ignore, a ShellCheck, hadolint or
+A suppression is a `noqa`, a type-checker ignore, a ShellCheck or
 zizmor directive, a skipped, xfailed or deselected test, a rule a
 [tool.ruff.lint.per-file-ignores] entry turns off
 (counted as `pyproject.toml[<glob>]`), or an explicit `Any` in the code of
@@ -33,12 +33,10 @@ RULE = (
 )
 SUPPRESSION = re.compile(
     r"#\s*(ruff:\s*)?noqa\b"
-    r"|#\s*(type|pyright|pyrefly|ty|mypy):\s*ignore\b"
+    r"|#\s*(type|pyrefly|ty|mypy):\s*ignore\b"
     r"|\bpytest\.(mark\.)?(skip|skipif|xfail)\b"
-    r"|\bpytest\.importorskip\b"
     r"|--deselect\b"
     r"|#\s*shellcheck\s+disable="
-    r"|#\s*hadolint\s+ignore="
     r"|#\s*zizmor:\s*ignore\b"
 )
 SCANNED_SUFFIXES = {".py", ".toml", ".cfg", ".ini", ".sh", ".yml", ".yaml"}
@@ -46,7 +44,7 @@ SCANNED_NAMES = {"Dockerfile"}
 ALLOWED_FILE = BASE_DIR / "scripts" / "checks" / "suppressions-allowed.txt"
 THIS_FILE = "scripts/checks/suppressions.py"
 # The prose that explains the ignore syntax, not a suppression.
-EXPLAINED = re.compile(r"^\s*#\s.*`#\s*(type|pyright|pyrefly|ty):\s*ignore")
+EXPLAINED = re.compile(r"^\s*#\s.*`#\s*(type|pyrefly|ty):\s*ignore")
 
 
 def counts() -> dict[str, int]:

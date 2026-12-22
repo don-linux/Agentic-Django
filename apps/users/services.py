@@ -121,18 +121,15 @@ def email_release_unverified_claims(*, email: str) -> list[User]:
     the address primary elsewhere. Returns the anonymized users.
     See docs/auth/threat-model.md#squatted-addresses.
     """
-    claims = EmailAddress.objects.filter(
-        email__iexact=email, verified=False
-    ).select_related("user")
+    claims = (
+        EmailAddress.objects.filter(email__iexact=email, verified=False)
+        .exclude(user__emailaddress__verified=True)
+        .select_related("user")
+    )
     anonymized = []
     for claim in claims:
         user = claim.user
-        used = (
-            user.is_staff
-            or user.is_superuser
-            or user.last_login is not None
-            or EmailAddress.objects.filter(user=user, verified=True).exists()
-        )
+        used = user.is_staff or user.is_superuser or user.last_login is not None
         if not used:
             anonymized.append(user_anonymize(user=user))
     return anonymized

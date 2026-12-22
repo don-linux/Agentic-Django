@@ -27,7 +27,7 @@ run_lint() {
     # [tool.importlinter] in pyproject.toml; docs/ARCHITECTURE.md#import-contracts.
     lint-imports
     echo "== django-upgrade"
-    find . \( -path ./.git -o -path ./.venv -o -path './.*_cache' -o -path ./staticfiles -o -path ./media -o -path ./mutants \) -prune \
+    find . \( -path ./.git -o -path ./.venv -o -path './.*_cache' -o -path ./staticfiles -o -path ./media \) -prune \
         -o -name '*.py' -exec django-upgrade --target-version 6.1 --check {} +
     run_openapi
 }

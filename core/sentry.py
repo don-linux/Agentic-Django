@@ -49,6 +49,7 @@ SENSITIVE_KEYS = frozenset(
         "token",
         "session_token",
         "secret",
+        "email",
     },
 )
 # A name that contains one of these holds a secret, in any part of an event.
@@ -319,9 +320,9 @@ def init_sentry(
             "http_headers": {
                 "request": {"mode": "denylist", "terms": CLIENT_ADDRESS_TERMS},
             },
-            # The request body, scrubbed by scrub_event. Never the bodies of the
-            # requests and responses the app makes.
-            "http_bodies": ["incoming_request"],
+            # Incoming auth and user bodies stay off the event. Never the bodies
+            # of the requests and responses the app makes.
+            "http_bodies": [],
             "url_query_params": {"mode": "denylist", "terms": CLIENT_ADDRESS_TERMS},
             "graphql": {"document": False, "variables": False},
             "gen_ai": {"inputs": False, "outputs": False},
@@ -329,9 +330,9 @@ def init_sentry(
             "database_query_data": False,
             # The arguments of every task: never. The event keeps the task name.
             "queues": False,
-            # Local variables named like a credential are filtered by the SDK;
-            # scrub_event filters the rest by name and masks URL credentials.
-            "stack_frame_variables": {"mode": "denylist"},
+            # Local variables are not collected: User and EmailAddress stringify
+            # as the account email.
+            "stack_frame_variables": {"mode": "off"},
         },
         before_send=scrub_event,
         before_send_span=scrub_span,

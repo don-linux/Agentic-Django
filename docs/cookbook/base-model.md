@@ -20,13 +20,8 @@ from django.db.models.functions import Now
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from datetime import date
-    from datetime import datetime
 
     from django.db.models.base import ModelBase
-    from django.db.models.expressions import Combinable
-
-    type _DateTimeIn = str | datetime | date | Combinable
 
 
 class PublicIdModel(models.Model):
@@ -36,11 +31,7 @@ class PublicIdModel(models.Model):
     See docs/ARCHITECTURE.md#layers.
     """
 
-    # django-stubs' set/get types, so ty sees them (it does not run the mypy
-    # plugin). See docs/typing.md#model-field-annotations.
-    public_id: models.UUIDField[str | uuid.UUID, uuid.UUID] = models.UUIDField(
-        default=uuid.uuid7, unique=True, editable=False
-    )
+    public_id = models.UUIDField(default=uuid.uuid7, unique=True, editable=False)
 
     class Meta:
         abstract = True
@@ -75,12 +66,8 @@ class BaseModel(PublicIdModel):
     See docs/ARCHITECTURE.md#layers.
     """
 
-    created_at: models.DateTimeField[_DateTimeIn, datetime] = models.DateTimeField(
-        db_default=Now(), editable=False
-    )
-    updated_at: models.DateTimeField[_DateTimeIn, datetime] = models.DateTimeField(
-        db_default=Now(), editable=False
-    )
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
+    updated_at = models.DateTimeField(db_default=Now(), editable=False)
 
     objects = BaseManager()
 

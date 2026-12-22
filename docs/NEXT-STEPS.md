@@ -6,7 +6,7 @@ The checklist after you copy this template, in order.
 
 1. **Create the repository.** On GitHub, *Use this template*; a plain folder copy needs `git init -b main` first.
 2. **Personalize the placeholders**: run the `personalize-django-template` skill (`project`, `Project`, `project-name`, `example.com`, `project_db`).
-3. **Fill in [SECURITY.md](../SECURITY.md) and [CONTRIBUTING.md](../CONTRIBUTING.md)**: replace every `<placeholder>` with your contact, supported versions and workflow.
+3. **Fill in [CONTRIBUTING.md](../CONTRIBUTING.md)**: replace every `<placeholder>` with your workflow. The personalize skill fills [SECURITY.md](../SECURITY.md).
 4. **Start the stack** ([development.md](development.md#start)). On Linux, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` to `id -u` and `id -g` first.
 5. **Install the Git hooks** ([development.md#pre-commit](development.md#pre-commit)).
 6. **Try the account flow** with the [Bruno collection](../bruno/README.md), top to bottom.
@@ -32,7 +32,7 @@ The checklist after you copy this template, in order.
 1. **Start the stack and create a superuser** ([deploy.md#start](deploy.md#start)).
 2. **Put nginx in front** of `127.0.0.1:8000` ([Nginx](#nginx)).
 3. **Prove email works** ([email.md#provider-checklist](email.md#provider-checklist)).
-4. **Ramp HSTS** once HTTPS works everywhere ([security.md#hsts](security.md#hsts)).
+4. **Ramp HSTS** once HTTPS works everywhere ([security.md#hsts](security.md#hsts)). Raise the four nginx `Strict-Transport-Security "max-age=60" always;` directives with `DJANGO_SECURE_HSTS_SECONDS`.
 5. **Schedule session cleanup and backups** ([Expired sessions](#expired-sessions), [Backups](#backups)).
 6. **Watch slow queries** ([Slow queries](#slow-queries)).
 7. **With several replicas**, migrate once per deploy ([deploy.md#migrate](deploy.md#migrate)).
@@ -95,6 +95,7 @@ server {
     location @request_too_large {
         default_type application/json;
         add_header X-Content-Type-Options "nosniff" always;
+        add_header Strict-Transport-Security "max-age=60" always;
         return 413 '{"code":"request_too_large","detail":"Request body is larger than the server accepts."}';
     }
 
@@ -104,6 +105,7 @@ server {
         default_type application/json;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Retry-After 1 always;
+        add_header Strict-Transport-Security "max-age=60" always;
         return 429 '{"code":"throttled","detail":"Too many requests."}';
     }
 
@@ -112,15 +114,17 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
         add_header X-Frame-Options "DENY" always;
+        add_header Strict-Transport-Security "max-age=60" always;
         # Safe because stored names are generated (docs/files.md#names).
         add_header Cache-Control "public, max-age=2592000, immutable" always;
 
         # Files a browser could run are only downloaded.
-        location ~* \.(html?|svg|xml|js)$ {
+        location ~* \.(html?|xhtml|svg|xml|m?js)$ {
             add_header Content-Disposition "attachment" always;
             add_header X-Content-Type-Options "nosniff" always;
             add_header Content-Security-Policy "default-src 'none'; sandbox" always;
             add_header X-Frame-Options "DENY" always;
+            add_header Strict-Transport-Security "max-age=60" always;
             add_header Cache-Control "public, max-age=2592000, immutable" always;
         }
     }

@@ -6,8 +6,6 @@ Use it in any back office where staff change data that must be traceable: who ch
 
 ```python
 # apps/audit/models.py
-from typing import TYPE_CHECKING
-
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.serializers.json import DjangoJSONEncoder
@@ -15,37 +13,20 @@ from django.db import models
 
 from core.models import AppendOnlyModel
 
-if TYPE_CHECKING:
-    from django.db.models.expressions import Combinable
-
-    from apps.users.models import User
-
-    # {"field": [old, new]}, as the JSON encoder writes the values.
-    type Changes = dict[str, list[object]]
-    type _IpIn = str | int | Combinable | None
-
 
 class AdminAuditLog(AppendOnlyModel):
-    actor: models.ForeignKey[User | Combinable, User] = models.ForeignKey(
+    actor = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     # snake_case codes the project defines: user_created, user_changed, ...
-    action: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=64
+    action = models.CharField(max_length=64)
+    target_content_type = models.ForeignKey(
+        ContentType, on_delete=models.PROTECT, related_name="+"
     )
-    target_content_type: models.ForeignKey[ContentType | Combinable, ContentType] = (
-        models.ForeignKey(ContentType, on_delete=models.PROTECT, related_name="+")
-    )
-    target_object_id: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=64
-    )
-    changes: models.JSONField[Changes | Combinable, Changes] = models.JSONField(
-        default=dict, blank=True, encoder=DjangoJSONEncoder
-    )
-    reason: models.TextField[str | Combinable, str] = models.TextField(blank=True)
-    ip_address: models.GenericIPAddressField[_IpIn, str | None] = (
-        models.GenericIPAddressField(null=True, blank=True)
-    )
+    target_object_id = models.CharField(max_length=64)
+    changes = models.JSONField(default=dict, blank=True, encoder=DjangoJSONEncoder)
+    reason = models.TextField(blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta(AppendOnlyModel.Meta):
         indexes = [

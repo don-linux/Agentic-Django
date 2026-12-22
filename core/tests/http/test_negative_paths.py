@@ -45,18 +45,6 @@ HUNG_VALKEY_TIMEOUT = 0.2
 
 
 @pytest.mark.django_db
-def test_an_empty_session_token_is_401_with_authenticate_header(client: Client) -> None:
-    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN="")
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    assert response.headers["WWW-Authenticate"] == "X-Session-Token"
-    assert response.json() == {
-        "code": "not_authenticated",
-        "detail": "Unauthorized",
-    }
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize(
     "token",
     ["abcdefgh ijklmnop", "a" * 300, "abcdefgh\x00"],

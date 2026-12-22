@@ -7,6 +7,7 @@ from typing import override
 
 from allauth.account.models import EmailAddress
 from allauth.account.signals import email_confirmed
+from allauth.mfa.models import Authenticator
 from allauth.usersessions.models import UserSession
 from django.contrib import admin
 from django.contrib import messages
@@ -323,4 +324,44 @@ class EmailAddressAdmin(admin.ModelAdmin):
             )
         self.message_user(
             request, f"Verified {verified} address(es).", messages.SUCCESS
+        )
+
+
+# allauth registers its own admin for authenticators; this one replaces it.
+admin.site.unregister(Authenticator)
+
+
+@admin.register(Authenticator)
+class AuthenticatorAdmin(admin.ModelAdmin):
+    """
+    allauth's authenticators, read-only, and never showing the raw secret.
+
+    allauth's admin left `data` editable, which holds the TOTP secret and the
+    recovery codes. Here the change page lists only user, type and timestamps,
+    and only a superuser deletes, as only a superuser ends a session in
+    UserSessionAdmin.
+    """
+
+    list_display = ("user", "type", "created_at", "last_used_at")
+    list_filter = ("type", "created_at", "last_used_at")
+    search_fields = ("^user__email",)
+    fields = ("user", "type", "created_at", "last_used_at")
+    readonly_fields = ("user", "type", "created_at", "last_used_at")
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def has_change_permission(
+        self, request: HttpRequest, obj: Authenticator | None = None
+    ) -> bool:
+        return False
+
+    @override
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Authenticator | None = None
+    ) -> bool:
+        return _is_superuser(request.user) and super().has_delete_permission(
+            request, obj
         )

@@ -79,9 +79,7 @@ AppendOnlyManager = models.Manager.from_queryset(AppendOnlyQuerySet)
 class AppendOnlyModel(PublicIdModel):
     """Rows are inserted once and never updated or deleted."""
 
-    created_at: models.DateTimeField[_DateTimeIn, datetime] = models.DateTimeField(
-        db_default=Now(), editable=False
-    )
+    created_at = models.DateTimeField(db_default=Now(), editable=False)
 
     objects = AppendOnlyManager()
 

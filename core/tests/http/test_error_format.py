@@ -15,8 +15,15 @@ if TYPE_CHECKING:
 
 @pytest.mark.django_db
 class TestErrorCodesThroughTheApi:
-    def test_unauthenticated_is_401_with_header(self, client: Client) -> None:
-        response = client.get("/api/v1/users/me/")
+    @pytest.mark.parametrize(
+        "headers",
+        [{}, {"X-Session-Token": ""}],
+        ids=["missing", "empty"],
+    )
+    def test_unauthenticated_is_401_with_header(
+        self, client: Client, headers: dict[str, str]
+    ) -> None:
+        response = client.get("/api/v1/users/me/", headers=headers)
 
         assert response.status_code == HTTPStatus.UNAUTHORIZED
         assert response.headers["WWW-Authenticate"] == "X-Session-Token"

@@ -68,7 +68,6 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | `production_imports` | production loads a dev-only package |
 | `layers` | a service or selector takes positional or HTTP arguments |
 | `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
-| `field_annotations` | a model field lacks its generic annotation |
 | `env_reference` | a variable the code reads is in no `.env.example` |
 | `list_indexes` | a list selector orders by an unindexed column |
 | `route_names` | an API route is not kebab-case with a trailing slash |
@@ -78,7 +77,6 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | `workflow_permissions` | a pull-request workflow can write or sign, or a signing workflow uses the shared build cache |
 | `workflow_refs` | a workflow checks out a pull request's branch by name |
 | `nginx_sample` | the nginx sample in [NEXT-STEPS.md](NEXT-STEPS.md) loses a production directive or pins TLS groups |
-| `removed_support` | support the template removed on purpose comes back ([DECISIONS.md#code-layout](DECISIONS.md#code-layout)) |
 
 To add one: a module with `RULE` and `problems()`; break it once by hand to see it fail.
 

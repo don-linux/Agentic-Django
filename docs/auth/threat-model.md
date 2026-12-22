@@ -1,6 +1,6 @@
 # Authentication threat model
 
-The account flows are allauth headless's under `/_allauth/app/v1/`, the `X-Session-Token` the API takes, and the admin login. Sources: [allauth headless specification](https://docs.allauth.org/en/latest/headless/openapi-specification/), OWASP [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). The full STRIDE table of the original review is on the [`evidence` branch](https://github.com/don-linux/Agentic-Django/blob/evidence/docs/auth/threat-model.md).
+The account flows are allauth headless's under `/_allauth/app/v1/`, the `X-Session-Token` the API takes, and the admin login. Sources: [allauth headless specification](https://docs.allauth.org/en/latest/headless/openapi-specification/), OWASP [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
 Trust boundaries: everything a client sends is untrusted; only the last `DJANGO_TRUSTED_PROXY_COUNT` `X-Forwarded-For` hops are believed; Valkey and PostgreSQL hold live session keys; control of the mailbox is control of the account.
 

@@ -150,15 +150,10 @@ A model keeps the hash next to the encrypted value, and the service sets both:
 
 ```python
 # apps/customers/models.py
-from typing import TYPE_CHECKING
-
 from django.db import models
 
 from core.fields import EncryptedTextField
 from core.models import BaseModel  # docs/cookbook/base-model.md
-
-if TYPE_CHECKING:
-    from django.db.models.expressions import Combinable
 
 
 def normalize_tax_id(value: str) -> str:
@@ -167,10 +162,8 @@ def normalize_tax_id(value: str) -> str:
 
 
 class Customer(BaseModel):
-    tax_id: EncryptedTextField = EncryptedTextField()
-    tax_id_hash: models.CharField[str | int | Combinable, str] = models.CharField(
-        max_length=64, unique=True, editable=False
-    )
+    tax_id = EncryptedTextField()
+    tax_id_hash = models.CharField(max_length=64, unique=True, editable=False)
 
 
 # apps/customers/services.py

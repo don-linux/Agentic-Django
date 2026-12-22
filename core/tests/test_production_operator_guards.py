@@ -26,6 +26,31 @@ def test_an_admin_url_beside_the_app_routes_is_accepted() -> None:
     secrets_guard(admin_url=admin_url)
 
 
+@pytest.mark.parametrize("admin_url", ["/admin/", "/api/staff/"])
+def test_an_admin_url_with_a_leading_slash_is_rejected(admin_url: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match="must not start with '/'"):
+        secrets_guard(admin_url=admin_url)
+
+
+def test_the_default_admin_url_is_rejected_whatever_the_case() -> None:
+    with pytest.raises(ImproperlyConfigured, match="default admin path"):
+        secrets_guard(admin_url="ADMIN/")
+
+
+@pytest.mark.parametrize(
+    ("admin_url", "problem"),
+    [
+        ("staff 7f3k/", "must not contain whitespace"),
+        ("staff-7f3k/?x=1", "must not contain '?'"),
+        ("staff-7f3k/#x", "must not contain '#'"),
+        ("staff/../x/", "must not contain '..'"),
+    ],
+)
+def test_a_malformed_admin_url_is_rejected(admin_url: str, problem: str) -> None:
+    with pytest.raises(ImproperlyConfigured, match=problem):
+        secrets_guard(admin_url=admin_url)
+
+
 def test_example_and_empty_and_star_hosts_are_rejected() -> None:
     for hosts in (
         [],

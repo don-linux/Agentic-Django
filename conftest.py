@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
@@ -44,21 +43,6 @@ pytest_plugins = [
 # Celery reads this variable before the Django setting, so a shell that exports it
 # would point the tests at a real broker in spite of config/settings/test.py.
 os.environ.pop("CELERY_BROKER_URL", None)
-
-# The test layers of docs/development.md#test-layout, one marker each.
-LAYERS = ("http", "ninja")
-
-
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-) -> None:
-    """Mark each test under a tests/http/ or tests/ninja/ directory with that layer."""
-    for item in items:
-        parts = item.path.relative_to(config.rootpath).parts
-        for parent, child in pairwise(parts):
-            if parent == "tests" and child in LAYERS:
-                item.add_marker(child)
-                break
 
 
 @pytest.fixture(autouse=True)

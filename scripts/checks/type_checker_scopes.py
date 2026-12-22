@@ -19,10 +19,6 @@ PYREFLY_COMMENT = re.compile(r"#\s*pyrefly:")
 # suppresses the line. The comment has to name its rule.
 BLANKET_PYREFLY_IGNORE = re.compile(r"#\s*pyrefly:\s*ignore\b(?!\s*\[)")
 SOURCES = ("apps", "config", "core", "scripts")
-# Modules kept out of the strict unknown rules. Each needs a row under
-# Permanent in docs/typing.md. None today: pyrefly reads allauth's source,
-# so auth.py stays in the strict set (docs/typing.md#strict-api).
-STANDARD: set[str] = set()
 # Pyrefly appends these unless disable-project-excludes-heuristics is set.
 DEFAULT_EXCLUDES = (
     "**/node_modules/**",
@@ -102,27 +98,12 @@ def problems() -> list[str]:
         f"strict but outside the ty override: {m}"
         for m in sorted(strict_files - ty_files)
     ]
-    found += [
-        f"pyrefly and ty differ on: {m}"
-        for m in sorted((ty_files - strict_files) ^ STANDARD)
-    ]
+    found += [f"pyrefly and ty differ on: {m}" for m in sorted(ty_files - strict_files)]
     core_api = {
         p.relative_to(BASE_DIR).as_posix() for p in (BASE_DIR / "core/api").glob("*.py")
     }
     found += [
-        f"core/api module not strict: {m}"
-        for m in sorted(core_api - strict_files - STANDARD)
-    ]
-    found += [
-        f"documented as standard but strict: {m}"
-        for m in sorted(STANDARD & strict_files)
-    ]
-    permanent = (BASE_DIR / "docs/typing.md").read_text().split("### Permanent", 1)[1]
-    permanent = permanent.split("\n### ", 1)[0]
-    found += [
-        f"no row in docs/typing.md#permanent: {m}"
-        for m in sorted(STANDARD)
-        if f"`{m}`" not in permanent
+        f"core/api module not strict: {m}" for m in sorted(core_api - strict_files)
     ]
     modules = {p.relative_to(BASE_DIR).as_posix() for p in BASE_DIR.glob("*.py")}
     for source in SOURCES:

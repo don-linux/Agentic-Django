@@ -72,6 +72,7 @@ Only these files.
 - `docs/NEXT-STEPS.md`: `example.com`, `project_db`, `/srv/project-name`, except in the "Personalize the placeholders" step.
 - `docs/deploy.md`: `/srv/project-name` and `project_db`.
 - `docs/security.md`: `/srv/project-name`.
+- `SECURITY.md`: `<security-contact@example.com>` and the `<placeholder>` values on lines 7 and 15–20.
 - `docs/supply-chain.md`: `project-name-prod-django`.
 - `docs/openapi.json`: regenerate, never edit by hand.
 
@@ -95,6 +96,8 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - `${PROJECT_NAME:-project-name}` fallbacks in the Compose files.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every example.com / example.org / example.net`).
    - `# Project` in `.gitignore`, `checks@example.com` in `scripts/checks/list_indexes.py`, `project["project"]` in `scripts/checks/production_imports.py`.
+   - The "Project values" bullet in `docs/settings.md`.
+   - `"project-excludes"` and `"project-includes"` in `scripts/checks/type_checker_scopes.py`.
    - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
    - Anything left pending (domain, `DJANGO_ADMINS`).
@@ -122,7 +125,7 @@ List these; do not edit them:
 - SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
 - Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
 - `POSTGRES_DB` in an existing `.env` or `docker/prod/.env`.
-- The `<placeholders>` in `SECURITY.md` and `CONTRIBUTING.md`.
+- The `<placeholders>` in `CONTRIBUTING.md`.
 - The domain and `DJANGO_ADMINS`, if unanswered.
 - **Domain invariants** in `AGENTS.md`, with the product owner.
 
