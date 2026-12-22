@@ -7,7 +7,7 @@ Account threats: [auth/threat-model.md](auth/threat-model.md). Run an OWASP Top 
 `config/settings/guards.py` refuses to start on example or weak values, naming the variable, never the value:
 
 - `DJANGO_SECRET_KEY` (and fallbacks): at least 50 characters, no `change-me` or `django-insecure-`. Generate: `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
-- `DJANGO_ADMIN_URL`: not `admin/`, no leading `/`, ends with `/`.
+- `DJANGO_ADMIN_URL`: not `admin/` (any case), no leading `/`, ends with `/`, and no whitespace, `?`, `#` or `..`.
 - `POSTGRES_PASSWORD`, `VALKEY_PASSWORD` (32+ characters): set, no placeholder.
 - `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`: no `*`, example domain or localhost; origins are `https://`.
 - Network database and Valkey connections verify TLS ([deploy.md#managed-postgresql-or-valkey](deploy.md#managed-postgresql-or-valkey)).
@@ -65,7 +65,7 @@ Each login is a session that ends after 7 days idle or 14 days total (`core/sess
 
 ## Error tracking
 
-Sentry is off until `SENTRY_DSN` is set. `core/sentry.py` turns off PII collection, sends no incoming request bodies, and replaces auth headers, passwords, tokens, emails, names and URL credentials with `[Filtered]`. **Add every new auth or secret header to `SENSITIVE_HEADERS`.**
+Sentry is off until `SENTRY_DSN` is set. `core/sentry.py` turns off PII collection, sends no incoming request bodies or stack-frame locals, and replaces auth headers, passwords, tokens, emails and URL credentials with `[Filtered]`. **Add every new auth or secret header to `SENSITIVE_HEADERS`.**
 
 ## Exception reports
 

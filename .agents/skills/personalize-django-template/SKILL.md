@@ -125,7 +125,7 @@ List these; do not edit them:
 - SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
 - Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
 - `POSTGRES_DB` in an existing `.env` or `docker/prod/.env`.
-- The `<placeholders>` in `SECURITY.md` and `CONTRIBUTING.md`.
+- The `<placeholders>` in `CONTRIBUTING.md`.
 - The domain and `DJANGO_ADMINS`, if unanswered.
 - **Domain invariants** in `AGENTS.md`, with the product owner.
 

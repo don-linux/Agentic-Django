@@ -335,7 +335,7 @@ def test_scrub_event_filters_sensitive_body_fields_recursively() -> None:
 
     assert data["password"] == FILTERED
     assert data["steps"][0]["code"] == FILTERED
-    assert data["name"] == FILTERED
+    assert data["name"] == "Ada"
     assert data["steps"][0]["label"] == "verify"
 
 
@@ -375,7 +375,7 @@ def test_scrub_event_filters_headers_and_query_strings_given_as_pairs() -> None:
 
 def test_scrub_event_filters_a_raw_json_body() -> None:
     raw = '{"password": "hunter-two", "name": "Ada"}'
-    expected = {"password": FILTERED, "name": FILTERED}
+    expected = {"password": FILTERED, "name": "Ada"}
 
     assert (
         json.loads(_scrubbed({"request": {"data": raw}})["request"]["data"]) == expected
@@ -409,7 +409,7 @@ def test_scrub_event_filters_a_raw_body_it_cannot_read() -> None:
     assert _scrubbed({"request": {"data": raw}})["request"]["data"] == FILTERED
 
 
-@pytest.mark.parametrize("raw", ['{"label":"verify"}', "[1,2]", "page=2&q=tea%20time"])
+@pytest.mark.parametrize("raw", ['{"name":"Ada"}', "[1,2]", "page=2&q=tea%20time"])
 def test_scrub_event_keeps_a_raw_body_without_secrets_as_it_came(raw: str) -> None:
     # Byte for byte: json.dumps and urlencode would write these differently.
     request = _scrubbed({"request": {"data": raw, "query_string": raw}})["request"]
@@ -497,7 +497,7 @@ def test_scrub_event_filters_email_and_name_in_stack_locals() -> None:
 
     variables = event["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"]
     assert variables["email"] == FILTERED
-    assert variables["name"] == FILTERED
+    assert variables["name"] == "Ada"
     assert variables["retries"] == "3"
 
 
@@ -575,7 +575,7 @@ SECRET_NAMES = (
     *("api_token", "DB_PASSWORD", "clientSecret", "refresh_token", "password_hash"),
     *("X-Upload-Token", "api_key", "X-Api-Key", "credentials", "private_key"),
     *("sessionid", "Proxy-Authorization", "X_Forwarded_For", "remote_addr"),
-    *("ip_address", "x-session-token", "code", "email", "name"),
+    *("ip_address", "x-session-token", "code", "email"),
 )
 # Names a secret can sit under, and the sections of an event it can be in. The
 # section itself is never matched by name (its names are the protocol's), and
@@ -720,6 +720,35 @@ def test_a_key_that_is_not_text_names_no_secret_and_keeps_its_value_scrubbed() -
     assert span["attributes"] == {7: "kept", "db.password": FILTERED}
 
 
+def test_scrub_event_keeps_sdk_and_context_names() -> None:
+    raw: dict[str, Any] = {
+        "sdk": {
+            "name": "sentry.python",
+            "packages": [{"name": "sentry-sdk", "version": "3.1.0"}],
+        },
+        "contexts": {
+            "os": {"name": "Linux"},
+            "runtime": {"name": "CPython"},
+        },
+    }
+    event = _scrubbed(raw)
+
+    assert event["sdk"]["name"] == "sentry.python"
+    assert event["sdk"]["packages"][0]["name"] == "sentry-sdk"
+    assert event["contexts"]["os"]["name"] == "Linux"
+    assert event["contexts"]["runtime"]["name"] == "CPython"
+
+
+def test_scrub_span_keeps_otel_name_attributes() -> None:
+    attributes = {
+        "db.name": "app",
+        "thread.name": "MainThread",
+        "code.function.name": "failing_view",
+    }
+
+    assert _scrubbed_span({"attributes": attributes})["attributes"] == attributes
+
+
 def test_scrub_span_tolerates_a_span_without_name_or_attributes() -> None:
     assert _scrubbed_span({"status": "ok"}) == {"status": "ok"}
     assert _scrubbed_span({"name": "GET /health/", "attributes": None}) == {
@@ -755,22 +784,13 @@ def test_a_failed_task_sends_no_secret_to_sentry(
     event = failed_task_event
     [exception] = event["exception"]["values"]
     frame = exception["stacktrace"]["frames"][-1]
-    variables = frame["vars"]
     assert exception["mechanism"]["type"] == "celery"
     assert frame["function"] == "failing_report"
-    assert variables["retries"] == "3"
-    assert variables["report_id"] == "7"
+    # stack_frame_variables is off: locals never leave the process.
+    assert "vars" not in frame
     # The event names the task. Its arguments, which hold the callback URL with
     # its password, are not collected at all.
     assert event["extra"]["celery-job"] == {"task_name": "core.tests.failing_report"}
-    # Secrets by name, and credentials inside URLs whatever their name.
-    assert variables["api_token"] == FILTERED
-    assert variables["db_password"] == FILTERED
-    # stack_frame_variables in denylist mode: the SDK filters its own terms too,
-    # before it serializes the variable (hence the quotes).
-    assert variables["jwt"] == repr(FILTERED)
-    assert variables["broker_url"] == repr(MASKED_BROKER_URL)
-    assert variables["callback_url"] == repr(MASKED_CALLBACK_URL)
     assert exception["value"] == f"cannot reach {MASKED_BROKER_URL}"
     sent = json.dumps(event)
     assert [secret for secret in (*SECRETS, JWT_SECRET) if secret in sent] == []
@@ -838,13 +858,11 @@ def test_a_failed_request_sends_sentry_neither_who_nor_where_the_client_is() -> 
         ("page", "2"),
     ]
     assert "data" not in event["request"]
-    # The frames hold the request too, whose text form carries the query string.
-    frame_requests = {
-        frame["vars"]["request"]
+    # stack_frame_variables is off: the request object never rides in a frame.
+    assert all(
+        "vars" not in frame
         for frame in event["exception"]["values"][0]["stacktrace"]["frames"]
-        if "request" in frame.get("vars", {})
-    }
-    assert frame_requests == {f"<WSGIRequest: POST '/fails/?{FILTERED}'>"}
+    )
     sent = json.dumps(event)
     assert CLIENT_ADDRESS not in sent
     assert CLIENT_EMAIL not in sent

@@ -136,19 +136,7 @@ def assert_production_secrets(
             fallback,
         )
 
-    if contains_placeholder(admin_url):
-        problems.append("DJANGO_ADMIN_URL still contains the example value.")
-    if admin_url.startswith("/"):
-        problems.append("DJANGO_ADMIN_URL must not start with '/'.")
-    if admin_url == "admin/":
-        problems.append("DJANGO_ADMIN_URL must not be Django's default admin path.")
-    if not admin_url.endswith("/"):
-        problems.append("DJANGO_ADMIN_URL must end with '/'.")
-    if admin_url.split("/", 1)[0].casefold() in RESERVED_ADMIN_SEGMENTS:
-        problems.append(
-            "DJANGO_ADMIN_URL must not start with a path the app serves "
-            "(api/, _allauth/, static/, media/ or health/).",
-        )
+    problems += _admin_url_problems(admin_url)
 
     # None means no password at all (peer auth or a password-less DATABASE_URL);
     # an empty string is a value left blank by mistake.
@@ -592,6 +580,32 @@ def _is_unverified_tls(url: str) -> bool:
         value.lower() in HOST_NAME_CHECK_OFF
         for value in query.get("ssl_check_hostname", [])
     )
+
+
+def _admin_url_problems(admin_url: str) -> list[str]:
+    problems: list[str] = []
+    if contains_placeholder(admin_url):
+        problems.append("DJANGO_ADMIN_URL still contains the example value.")
+    if admin_url.startswith("/"):
+        problems.append("DJANGO_ADMIN_URL must not start with '/'.")
+    if admin_url.casefold() == "admin/":
+        problems.append("DJANGO_ADMIN_URL must not be Django's default admin path.")
+    if any(ch.isspace() for ch in admin_url):
+        problems.append("DJANGO_ADMIN_URL must not contain whitespace.")
+    if "?" in admin_url:
+        problems.append("DJANGO_ADMIN_URL must not contain '?'.")
+    if "#" in admin_url:
+        problems.append("DJANGO_ADMIN_URL must not contain '#'.")
+    if ".." in admin_url:
+        problems.append("DJANGO_ADMIN_URL must not contain '..'.")
+    if not admin_url.endswith("/"):
+        problems.append("DJANGO_ADMIN_URL must end with '/'.")
+    if admin_url.split("/", 1)[0].casefold() in RESERVED_ADMIN_SEGMENTS:
+        problems.append(
+            "DJANGO_ADMIN_URL must not start with a path the app serves "
+            "(api/, _allauth/, static/, media/ or health/).",
+        )
+    return problems
 
 
 def _secret_key_problems(name: str, key: str) -> list[str]:

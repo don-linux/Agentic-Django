@@ -50,7 +50,6 @@ SENSITIVE_KEYS = frozenset(
         "session_token",
         "secret",
         "email",
-        "name",
     },
 )
 # A name that contains one of these holds a secret, in any part of an event.
@@ -331,9 +330,9 @@ def init_sentry(
             "database_query_data": False,
             # The arguments of every task: never. The event keeps the task name.
             "queues": False,
-            # Local variables named like a credential are filtered by the SDK;
-            # scrub_event filters the rest by name and masks URL credentials.
-            "stack_frame_variables": {"mode": "denylist"},
+            # Local variables are not collected: User and EmailAddress stringify
+            # as the account email.
+            "stack_frame_variables": {"mode": "off"},
         },
         before_send=scrub_event,
         before_send_span=scrub_span,
