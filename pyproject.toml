@@ -76,7 +76,7 @@ dev = [
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-xdist==3.9.0",
-  "ruff==0.17.6",
+  "ruff==0.17.7",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.36.1",
   "pyrefly==1.5.3",
