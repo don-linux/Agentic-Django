@@ -1,137 +1,67 @@
-"""The schema and the docs are Ninja's own views, staff-only by session or by
-X-Session-Token through NinjaAPI(docs_decorator=...)
-(docs/DECISIONS.md#api-contract)."""
+"""The OpenAPI document and the Swagger page (config/api.py)."""
 
-from __future__ import annotations
-
-import json
-import re
 from http import HTTPStatus
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from django.conf import settings
-from django.test import Client
 from django.urls import reverse
 
-from core.tests.accounts import session_token
+from config.api import api
+from core.api.schemas import ERRORS
+from core.api.throttling import AnonThrottle
+from core.api.throttling import UserThrottle
 
-NOT_AUTHENTICATED = {
-    "code": "not_authenticated",
-    "detail": "Unauthorized",
-}
-PERMISSION_DENIED = {
-    "code": "permission_denied",
-    "detail": "Forbidden",
-}
-# Ninja's URL names for the schema and the docs (ninja/openapi/urls.py).
-SCHEMA = "api:openapi-json"
-DOCS = "api:openapi-view"
+if TYPE_CHECKING:
+    from django.test import Client
+
+    from apps.users.models import User
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("route", [SCHEMA, DOCS])
-def test_the_route_is_staff_only_by_session(
-    client: Client, user_client: Client, admin_client: Client, route: str
+@pytest.mark.parametrize("route", ["api:openapi-json", "api:openapi-view"])
+def test_the_schema_and_the_docs_are_for_staff(
+    client: Client, user: User, admin_client: Client, route: str
 ) -> None:
     url = reverse(route)
 
     anonymous = client.get(url)
-    assert anonymous.status_code == HTTPStatus.UNAUTHORIZED
-    assert anonymous["WWW-Authenticate"] == "X-Session-Token"
-    assert anonymous.json() == NOT_AUTHENTICATED
+    client.force_login(user)
+    not_staff = client.get(url)
 
-    not_staff = user_client.get(url)
-    assert not_staff.status_code == HTTPStatus.FORBIDDEN
-    assert not_staff.json() == PERMISSION_DENIED
-
+    login = f"{reverse('admin:login')}?next={url}"
+    assert (anonymous.status_code, anonymous["Location"]) == (HTTPStatus.FOUND, login)
+    assert (not_staff.status_code, not_staff["Location"]) == (HTTPStatus.FOUND, login)
     assert admin_client.get(url).status_code == HTTPStatus.OK
 
 
-@pytest.mark.django_db
-@pytest.mark.parametrize("route", [SCHEMA, DOCS])
-def test_the_route_is_staff_only_by_x_session_token(route: str) -> None:
-    url = reverse(route)
-
-    staff_token = session_token("staff@example.com", is_staff=True)
-    staff = Client().get(url, headers={"X-Session-Token": staff_token})
-    assert staff.status_code == HTTPStatus.OK
-
-    member_token = session_token("member@example.com")
-    not_staff = Client().get(url, headers={"X-Session-Token": member_token})
-    assert not_staff.status_code == HTTPStatus.FORBIDDEN
-    assert not_staff.json() == PERMISSION_DENIED
-
-    bogus = Client().get(url, headers={"X-Session-Token": "bogus"})
-    assert bogus.status_code == HTTPStatus.UNAUTHORIZED
-    assert bogus["WWW-Authenticate"] == "X-Session-Token"
-    assert bogus.json() == NOT_AUTHENTICATED
+def test_the_api_is_throttled() -> None:
+    assert isinstance(api.throttle, list)
+    assert [type(throttle) for throttle in api.throttle] == [AnonThrottle, UserThrottle]
 
 
-@pytest.mark.django_db
-def test_the_docs_page_carries_the_csrf_token_of_the_staff_session(
-    admin_client: Client,
-) -> None:
-    # Swagger's "Try it out" sends the session's CSRF token from the page
-    # (ninja/swagger.html), which only a page rendered with the request has.
-    page = admin_client.get(reverse(DOCS))
-    token = re.search(r'data-csrf-token="([^"]*)"', page.content.decode())
-    assert token is not None
-    assert token.group(1)
-    assert settings.CSRF_COOKIE_NAME in page.cookies
-    # The schema is JSON: it asks for no token.
-    schema = admin_client.get(reverse(SCHEMA))
-    assert schema.status_code == HTTPStatus.OK
-    assert settings.CSRF_COOKIE_NAME not in schema.cookies
+def test_no_path_parameter_is_an_integer_pk() -> None:
+    # Integer pks never leave the server: a path takes the public_id, a UUID.
+    integers = [
+        (operation["operationId"], parameter["name"])
+        for path in api.get_openapi_schema()["paths"].values()
+        for operation in path.values()
+        for parameter in operation.get("parameters", [])
+        if parameter["in"] == "path" and parameter["schema"].get("type") == "integer"
+    ]
+
+    assert integers == []
 
 
-NOT_ACCEPTABLE = {
-    "code": "not_acceptable",
-    "detail": "Could not satisfy the request Accept header.",
-}
+def test_every_operation_declares_the_shared_errors() -> None:
+    # oasdiff does not flag a missing error response, so a view that forgets
+    # **ERRORS would go unnoticed.
+    paths = api.get_openapi_schema()["paths"]
+    missing = [
+        operation["operationId"]
+        for path in paths.values()
+        for operation in path.values()
+        if not ERRORS.keys() <= operation["responses"].keys()
+    ]
 
-
-@pytest.mark.django_db
-def test_the_schema_refuses_an_accept_it_cannot_produce(
-    client: Client, user_client: Client, admin_client: Client
-) -> None:
-    # Ninja serves the schema as JSON only, and the 406 comes before the staff
-    # check, for everyone. The other media types are rows of the table in
-    # test_negotiation_properties.py.
-    url = reverse(SCHEMA)
-    for caller in (client, user_client, admin_client):
-        response = caller.get(url, headers={"Accept": "text/html"})
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
-        assert response.json() == NOT_ACCEPTABLE
-
-
-@pytest.mark.parametrize("route", [SCHEMA, DOCS])
-def test_the_route_allows_get_head_and_options_only(client: Client, route: str) -> None:
-    # Ninja's views are not in the OpenAPI document: their one operation is
-    # spelled out for ApiContractMiddleware (core.api.negotiation._DOCS_ROUTES).
-    url = reverse(route)
-    assert client.options(url)["Allow"] == "GET, HEAD, OPTIONS"
-    assert client.patch(url)["Allow"] == "GET, HEAD, OPTIONS"
-
-
-@pytest.mark.django_db
-def test_the_docs_page_refuses_an_accept_it_cannot_produce(
-    client: Client, user_client: Client, admin_client: Client
-) -> None:
-    # The docs page is HTML only (_DOCS_ROUTES): JSON is a 406, before the staff
-    # check, for everyone.
-    url = reverse(DOCS)
-    for caller in (client, user_client, admin_client):
-        response = caller.get(url, headers={"Accept": "application/json"})
-        assert response.status_code == HTTPStatus.NOT_ACCEPTABLE
-        assert response.json() == NOT_ACCEPTABLE
-
-
-@pytest.mark.django_db
-def test_the_schema_is_the_committed_contract_as_json(admin_client: Client) -> None:
-    # Ninja's openapi_json view: the same document as docs/openapi.json.
-    response = admin_client.get(reverse(SCHEMA), headers={"Accept": "application/json"})
-    committed = Path(settings.BASE_DIR, "docs", "openapi.json").read_text()
-    assert response.status_code == HTTPStatus.OK
-    assert response["Content-Type"] == "application/json"
-    assert response.json() == json.loads(committed)
+    assert paths
+    assert missing == []

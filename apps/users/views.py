@@ -20,17 +20,17 @@ from django.db import IntegrityError
 from django.db import transaction
 from django.http import JsonResponse
 
-from apps.users.models import User
 from apps.users.services import sessions_end
 from apps.users.session_ids import session_public_id
 from apps.users.signals import log_security_event
-from core.api.auth import request_user
 
 if TYPE_CHECKING:
     from allauth.headless.account.inputs import ChangePasswordInput
     from django.http import HttpRequest
     from django.http import HttpResponse
     from django.http import HttpResponseBase
+
+    from apps.users.requests import UserRequest
 
 
 class PasswordResetView(ResetPasswordView):
@@ -183,15 +183,15 @@ class SessionsView(AuthenticatedAPIView):
     allauth's. See docs/security.md#session-list.
     """
 
-    def get(self, request: HttpRequest) -> HttpResponse:
+    def get(self, request: UserRequest) -> HttpResponse:
         return self._respond_with_the_sessions(request)
 
-    def delete(self, request: HttpRequest) -> HttpResponseBase:
+    def delete(self, request: UserRequest) -> HttpResponseBase:
         # Every row of the caller, ended ones too, as allauth's input reads them:
         # the list below purges, and a second purge would read each user again.
         by_id = {
             session_public_id(session): session
-            for session in UserSession.objects.filter(user=request_user(request, User))
+            for session in UserSession.objects.filter(user=request.user)
         }
         # The field's own messages and codes (required, invalid_list,
         # invalid_choice), which allauth's input gives too.
@@ -220,16 +220,14 @@ class SessionsView(AuthenticatedAPIView):
             return AuthenticationResponse(request)
         return self._respond_with_the_sessions(request)
 
-    def _respond_with_the_sessions(self, request: HttpRequest) -> HttpResponse:
+    def _respond_with_the_sessions(self, request: UserRequest) -> HttpResponse:
         return JsonResponse(
             {
                 "status": HTTPStatus.OK,
                 "data": [
                     _session_data(session)
                     # It drops the rows of sessions that have ended.
-                    for session in UserSession.objects.purge_and_list(
-                        request_user(request, User)
-                    )
+                    for session in UserSession.objects.purge_and_list(request.user)
                 ],
             }
         )

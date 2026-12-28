@@ -8,27 +8,27 @@ with these rates, in front of the project's routes. Ninja routers are templates
 that several APIs can mount (django-ninja 1.8.0 ninja/router.py).
 """
 
-from __future__ import annotations
-
 from django.urls import path
+from ninja import NinjaAPI
 
 from apps.users.api.views import router as users_router
 from config import urls as project_urls
-from core.api.api import build_api
 from core.api.auth import API_AUTH
+from core.api.exceptions import register_exception_handlers
 from core.api.throttling import AnonThrottle
 from core.api.throttling import UserThrottle
 
 ANON_RATE = "100/min"
 USER_RATE = "2/min"
 
-api = build_api(
+api = NinjaAPI(
     # Its own namespace: reverse("api:...") still finds the project API's
     # routes below, which have the same paths.
     urls_namespace="throttled-api",
     auth=API_AUTH,
     throttle=[AnonThrottle(ANON_RATE), UserThrottle(USER_RATE)],
 )
+register_exception_handlers(api)
 api.add_router("/users/", users_router)
 
 # First, so it answers /api/v1/ before the project API does.

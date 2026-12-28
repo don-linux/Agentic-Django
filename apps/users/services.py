@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from typing import TypedDict
+from typing import Unpack
 
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
@@ -18,11 +20,17 @@ if TYPE_CHECKING:
     from apps.users.models import User
 
 
+class UserChanges(TypedDict, total=False):
+    name: str
+
+
 @transaction.atomic
-def user_update(*, user: User, name: str) -> User:
-    user.name = name
+def user_update(*, user: User, **changes: Unpack[UserChanges]) -> User:
+    """Change only the fields passed, so None can clear a nullable one."""
+    for field, value in changes.items():
+        setattr(user, field, value)
     user.full_clean()
-    user.save(update_fields=["name"])
+    user.save(update_fields=list(changes))
     return user
 
 

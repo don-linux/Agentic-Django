@@ -76,8 +76,8 @@ VALKEY_URL = _env.VALKEY_URL
 VALKEY_PASSWORD = _env.VALKEY_PASSWORD.get_secret_value()
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-# Proxies that append to X-Forwarded-For: one count for core.net (django-axes
-# and the API throttles), allauth's rate limits and Ninja. See
+# Proxies that append to X-Forwarded-For: one count for core.net
+# (django-axes), allauth's rate limits and Ninja. See
 # docs/api.md#throttling.
 TRUSTED_PROXY_COUNT = _env.DJANGO_TRUSTED_PROXY_COUNT
 ALLAUTH_TRUSTED_PROXY_COUNT = TRUSTED_PROXY_COUNT
@@ -220,17 +220,9 @@ LOGGING = {
     },
 }
 
-# No Swagger UI page in production (it loads a third-party bundle); clients read
-# docs/openapi.json and staff keep /api/v1/schema/.
-# See docs/DECISIONS.md#api-contract.
-API_DOCS_URL = None
-
-# Tools that generate code samples can use SERVERS to point to the correct domain.
-# No host is '*': assert_production_hosts below refuses it.
-NINJA_SERVERS = [
-    {"url": f"https://{host.lstrip('.')}", "description": "Production server"}
-    for host in ALLOWED_HOSTS
-]
+# No schema and no Swagger UI: both redirect to the admin's login, which would tell
+# anyone DJANGO_ADMIN_URL. Clients read docs/openapi.json.
+API_SCHEMA_URL = None
 
 # Optional: an empty SENTRY_DSN (read above, before LOGGING) disables it.
 # See docs/security.md#error-tracking.

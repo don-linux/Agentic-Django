@@ -19,14 +19,12 @@ One line per decision that shapes the template. To change one, edit its line in 
 
 ## API contract
 
+- **Plain Django Ninja.** The API uses Ninja as its guide documents it: one `NinjaAPI`, `Schema`, `FilterSchema`, `@paginate`, throttles, exception handlers. `core/api/` adds only what fails without it: the shared error body, a page cap, throttles that are safe with threads ([#1857](https://github.com/vitalik/django-ninja/pull/1857)), and request schemas that refuse values that cannot be stored or sent back. ([Ninja guide](https://django-ninja.dev/))
 - **One API on `/api/v1/`.** `docs/openapi.json` is the committed contract; CI fails on drift, and oasdiff fails a pull request with a breaking change. Replace, deprecate, never break.
-- **One error body.** Every API error is `{"code", "detail"}` (plus `fields` or `extra`); codes are stable and listed in [api.md#error-codes](api.md#error-codes). `/_allauth/` keeps allauth's format.
-- **Error texts come from their source.** Pydantic keeps its error type and message; Ninja and Django keep their own titles.
-- **The API accepts exactly its contract.** Unknown keys are `unknown_field`; `page` is 1 to 1000; `page_size` is cut to 100.
-- **Strict request fields.** JSON bodies take their own JSON type only (`StrictBool`, `StrictFloat`); query parameters stay lax; datetimes are exact RFC 3339.
-- **A business rule never answers 400.** `ApplicationError` defaults to 409 and refuses 400; 403 for a visible object the caller may not change, 404 to hide one.
-- **OPTIONS, `Allow` and 406 follow Django and RFC 9110.** 404, then 405, then 406, then authentication. ([RFC 9110](https://www.rfc-editor.org/rfc/rfc9110))
-- **Schema and docs are Ninja's own views,** staff only. Production serves the schema but no Swagger UI (`API_DOCS_URL = None`).
+- **One error body.** Every API error is `{"code", "detail"}` (plus `errors` or `extra`); codes are stable and listed in [api.md#error-codes](api.md#error-codes). Validation keeps Ninja's 422 and its list of errors. `/_allauth/` keeps allauth's format.
+- **Plain Pydantic types.** Requests are validated in Pydantic's lax mode, as Ninja does it: `"1"` is accepted for an `int`. The conformance test therefore does not check that the API refuses everything the schema excludes; it checks that nothing is a 5xx or an undeclared answer. ([Pydantic: conversion](https://docs.pydantic.dev/latest/concepts/conversion_table/))
+- **A business rule answers 409,** 403 for a visible object the caller may not change, or 404 to hide one. `ApplicationError` takes no other status.
+- **Schema and docs are Ninja's own views,** for the staff session of the admin (`docs_decorator=staff_member_required`). Production serves neither (`API_SCHEMA_URL = None`): their redirect to the login would reveal `DJANGO_ADMIN_URL`, and clients read `docs/openapi.json`. ([Ninja: API docs](https://django-ninja.dev/guide/api-docs/))
 
 ## Tooling
 

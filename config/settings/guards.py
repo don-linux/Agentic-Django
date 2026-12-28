@@ -472,7 +472,7 @@ LOCAL_VALKEY_HOSTS = frozenset({"valkey"})
 
 # Ninja 1.8.0 SimpleRateThrottle.parse_rate: "<int>/[<int>]<unit>" with unit s, sec,
 # m, min, h, hour, d or day, or "<int>/<seconds>". "60/minute" or "60/hours" raise
-# ValueError when core/api/api.py builds the throttles: every URL would be a 500.
+# ValueError when config/api.py builds the throttles: every URL would be a 500.
 # Ninja also parses "0/min" (every request is a 429) and "5/0" or "5/0s" (a zero
 # window); the guard refuses a zero count or window too.
 # Source: ninja/throttling.py; https://django-ninja.dev/guide/throttling/

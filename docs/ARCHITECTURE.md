@@ -19,7 +19,7 @@ flowchart LR
 
 - `models.py`: fields, constraints, small properties. Domain models inherit `core.models.BaseModel` once you add it ([cookbook/base-model.md](cookbook/base-model.md)).
 - `services.py`: every write. Example: `apps.users.services.user_update`.
-- `selectors.py`: every non-trivial read. Example: `apps.users.selectors.user_visible`.
+- `selectors.py`: every non-trivial read. Example: `apps.users.selectors.user_list`.
 - `tasks.py`: thin Celery tasks, only when needed ([tasks.md](tasks.md)).
 - `api/`: Ninja routers and schemas; validate, call one service or selector, return a schema ([api.md](api.md)).
 
@@ -58,7 +58,7 @@ Model details: `public_id` is UUIDv7; timestamps come from the database clock; f
 
 ### Indexes
 
-- Every client-selectable ordering and filter needs an index (`scripts/checks/list_indexes.py`).
+- Every client-selectable ordering and filter needs an index.
 - Composite: equality columns, then ordering columns, then `id`; name `<app>_<model>_<cols>_idx`.
 - Large tables: `AddIndexConcurrently` with `atomic = False`.
 - `iexact`/`istartswith` and admin `^field` need `OpClass(Upper("col"), name="text_pattern_ops")`.
@@ -84,7 +84,7 @@ sequenceDiagram
   App->>Django: POST /api/v1/reports/
   Django->>Postgres: INSERT pending, COMMIT
   Django->>Valkey: publish after commit
-  Django-->>App: 202 Accepted, Location
+  Django-->>App: 202 Accepted, the report
   Valkey->>Worker: deliver
   Worker->>Postgres: lock, work, mark done
   App->>Django: GET /api/v1/reports/{id}/
@@ -110,7 +110,7 @@ sequenceDiagram
 ```
 
 - Login by email; verification and reset by code. No `django.contrib.sites`.
-- CORS on `/api/` and `/_allauth/` for `CORS_ALLOWED_ORIGINS`; `Location`, `Retry-After` and `X-Request-ID` are exposed.
+- CORS on `/api/` and `/_allauth/` for `CORS_ALLOWED_ORIGINS`; `Retry-After` and `X-Request-ID` are exposed.
 
 ## Deployment
 

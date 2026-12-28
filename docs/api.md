@@ -1,59 +1,69 @@
 # API conventions
 
-Rules for every endpoint under `/api/v1/`. Clients branch on `code`, never `detail`. `/_allauth/` follows allauth's contract ([below](#out-of-scope-_allauth)). Decisions: [DECISIONS.md#api-contract](DECISIONS.md#api-contract).
+Rules for every endpoint under `/api/v1/`. It is plain [Django Ninja](https://django-ninja.dev/): what this page does not say, Ninja's guide does. `/_allauth/` follows allauth's contract ([below](#out-of-scope-_allauth)). Decisions: [DECISIONS.md#api-contract](DECISIONS.md#api-contract).
 
 ## Paths
 
 - Plural lowercase nouns, kebab-case segments, at most one nesting level, `/users/me/` for the caller; `snake_case` query parameters and JSON keys (`scripts/checks/route_names.py`).
-- Detail path `"/{public_id:id}/"`, taken as `<model>_id: PublicIdPath`.
+- Detail path `"/{user_id}/"`, taken as `user_id: UUID`: the object's `public_id`.
 - Paths end with `/`; a missing slash is 404, never a redirect.
-- One `NinjaAPI` in `config/api.py`, one `Router` per app.
+- One `NinjaAPI` in `config/api.py`, one `Router` per app. The `operationId` is the view's name (`users_get`, `users_me_update`).
 
 | Method | Success |
 | --- | --- |
-| `GET`, `HEAD`, `OPTIONS` | 200 |
-| `POST` create | 201 with `Location` |
+| `GET` | 200 |
+| `POST` create | 201 with the resource |
 | `POST` action | 200, or 202 if work continues in the background |
 | `PATCH` | 200 with the resource |
 | `DELETE` | 204 |
 
-No valid credentials is 401 with `WWW-Authenticate: X-Session-Token`. The session cookie counts only for staff, with CSRF.
-
-### HEAD, OPTIONS and 405
-
-`core.api.negotiation.ApiContractMiddleware` answers them for every route from the OpenAPI document: declare only real methods. An undeclared method is 405 with `Allow`.
+An undeclared method is 405 with `Allow`.
 
 ## Representation
 
 - A resource is a bare JSON object; a list is `{"items", "count"}`.
 - The public UUID is `id`; integer pks never leave the server.
-- Datetimes are RFC 3339 UTC with `Z`; requests need an explicit zone ([cookbook/request-types.md](cookbook/request-types.md)).
-- Decimals are strings; declared fields are always present (`null`, never omitted).
-- Bodies are JSON only (415 otherwise); uploads use `File`/`Form` ([files.md#endpoint](files.md#endpoint)).
-- Unknown body keys are 400 `unknown_field`; wrong types are 400; strings are stored as sent.
-- `PATCH` needs at least one field.
-- `Accept` that allows none of the operation's media types is 406.
-- Schema and Swagger UI are staff-only; production serves no Swagger UI.
+- Datetimes are RFC 3339 in UTC; decimals are strings; declared fields are always present (`null`, never omitted).
+- Unknown body keys are an error; strings are stored as sent.
+- Uploads use `File` and `Form` ([files.md#endpoint](files.md#endpoint)).
+- `/api/v1/schema/` and the Swagger UI at `/api/v1/docs/` open with a staff session of the admin. Production serves neither.
 
-### Field types
+### Schemas
 
-Ninja validates in lax mode, so request fields use strict types:
+Output schemas subclass `ninja.Schema`, request bodies `core.api.schemas.InputSchema`, and list filters `core.api.schemas.FilterSchema`. Fields are plain Pydantic types: `str`, `int`, `bool`, `Decimal`, `date`, `datetime`, `UUID`, `TextChoices`. The two request bases refuse what PostgreSQL cannot store: a NUL, a lone surrogate, a datetime without a zone or outside the years 1 to 9999. They also refuse `NaN` and `Infinity`, which are not JSON.
 
-| Value | Request body | Query parameter |
-| --- | --- | --- |
-| Text | `str` with `max_length`, `min_length=1` if required | `Annotated[str, AfterValidator(storable_text)]` |
-| Number | `StrictFloat` | `FiniteFloat` |
-| Boolean | `StrictBool` | `bool` |
-| Datetime, UUID | `UTCDateTime`, `PublicId` ([recipe](cookbook/request-types.md)) | same |
+```python
+class OrderOut(Schema):
+    id: UUID = Field(validation_alias="public_id")
+    customer_id: UUID = Field(validation_alias="customer.public_id")
+    status: Order.Status
+    total: Decimal
 
-Input schemas state every rule `full_clean()` checks, and `InputSchema` refuses NUL and lone surrogates.
 
-### Related objects, enums and other types
+class OrderIn(InputSchema):
+    customer_id: UUID
+    note: str = Field(default="", max_length=500)
 
-- A related object is its `public_id`; the service looks it up in the caller's scoped queryset (404 if unknown).
-- Choices: `TextChoices`, `StrEnum` or `Literal`, never plain `Enum`.
+
+class OrderUpdateIn(InputSchema):
+    # Optional, not nullable: the default is never read (exclude_unset).
+    note: str = Field(default_factory=str, max_length=500)
+    # Optional and nullable: null clears it.
+    due_date: date | None = None
+```
+
+- A related object is its `public_id`: `validation_alias="customer.public_id"`, plus `default=None` if it can be null. In a request, the service looks it up in the caller's scoped queryset (404 if unknown).
+- `PATCH` passes on only what the client sent: `body.model_dump(exclude_unset=True)`.
+- Repeat `max_length` from the model, so clients see it. `full_clean()` checks the rest.
 - No `ModelSchema` (it changes the contract silently), no bulk or nested writes.
-- Integer, date, decimal, time, email and URL request types are not offered yet: add one to `core/api/schemas.py` with tests first.
+
+## Signed-in user
+
+An operation takes `request: UserRequest` (`apps/users/requests.py`), so `request.user` is a `User`. An operation with `auth=None` takes `HttpRequest`.
+
+No valid credentials is 401 with `WWW-Authenticate: X-Session-Token`. The session cookie counts only for staff, with CSRF.
+
+Selectors scope first, so another user's object is 404. For a visible object the caller may not change, the service raises `ApplicationError(..., code="permission_denied", status_code=HTTPStatus.FORBIDDEN)`.
 
 ## Caching
 
@@ -61,36 +71,52 @@ API and `/_allauth/` responses are `no-store`. `cache_page` and the per-site cac
 
 ## Pagination
 
-`core.api.pagination.PageNumberPagination`: `page` 1 to 1000, `page_size` 20 by default and at most 100. Cursor pagination is not shipped; if you add it, order on `public_id` ([Ninja: pagination](https://django-ninja.dev/guide/pagination/)).
+A bare `@paginate` under the route decorator: `page` and `page_size`, 20 by default and at most 100. For an endless feed use Ninja's `CursorPagination` and always pass its ordering, `@paginate(CursorPagination, ordering=("-public_id",))`: the default, `-pk`, puts the integer pk in the cursor. It answers `{"results", "next", "previous"}` ([Ninja: pagination](https://django-ninja.dev/guide/pagination/)).
 
 ## Filtering and ordering
 
-Use a Ninja `FilterSchema` and one `Literal` ordering parameter ([Ninja: filtering](https://django-ninja.dev/guide/filtering/)). The view passes the selector `filters.get_filter_expression()`; the selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a client string to `order_by()`. Every filter and ordering needs an index registered in `LIST_SELECTORS` ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
+A `FilterSchema` and one `Literal` ordering parameter ([Ninja: filtering](https://django-ninja.dev/guide/filtering/)):
+
+```python
+@router.get("/", response={200: list[OrderOut], **ERRORS})
+@paginate
+def orders_list(
+    request: UserRequest,
+    filters: Query[OrderFilters],
+    ordering: Literal["created_at", "-created_at"] = "-created_at",
+) -> QuerySet[Order]:
+    return filters.filter(order_list(user=request.user, ordering=ordering))
+```
+
+The selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a free client string to `order_by()`. Every filter and ordering needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
 
 ## Idempotent retries
 
 A create clients may retry takes an `Idempotency-Key` stored under a caller-scoped `UniqueConstraint`: same key and payload returns the existing resource (200); a different payload is 409 `idempotency_key_reused`.
 
-## Error body
+## Errors
 
 ```json
-{"code": "validation_error", "detail": "Invalid input.", "fields": {"name": [{"code": "string_too_long", "detail": "String should have at most 255 characters"}]}}
+{"code": "not_found", "detail": "Not Found"}
 ```
 
-`code` is stable; `detail` is English and may change; `extra` carries structured context; `fields` appears on validation errors (`non_field_errors` for cross-field ones).
+Clients branch on `code`, never on `detail`, which is English and may change. `extra` carries structured context. A 422 adds Ninja's own list, `loc` ending in the field:
 
-### Examples by status
+```json
+{"code": "validation_error", "detail": "Invalid input.", "errors": [{"type": "string_too_long", "loc": ["body", "body", "name"], "msg": "String should have at most 255 characters", "ctx": {"max_length": 255}}]}
+```
 
-| Status | Body |
-| --- | --- |
-| 401 | `{"code": "not_authenticated", "detail": "Unauthorized"}` |
-| 403 | `{"code": "permission_denied", "detail": "Forbidden"}` |
-| 404 | `{"code": "not_found", "detail": "Not Found"}` |
-| 429 | `{"code": "throttled", "detail": "Too many requests."}` with `Retry-After` |
+Every operation spreads `core.api.schemas.ERRORS` into `response=`, and adds `409: ErrorSchema` when a business rule can refuse the request:
 
-## Domain errors
+```python
+@router.post("/", response={201: OrderOut, 409: ErrorSchema, **ERRORS})
+```
 
-A broken business rule raises `core.exceptions.ApplicationError`: 409 by default, 403 for a visible object the caller may not change, never 400. Declare `409: ErrorSchema` on the operation.
+`handler400/403/404/500` in `core/errors.py` answer with the same body, and `ApiJsonErrorMiddleware` keeps `/api/` and `/_allauth/` JSON even with `DEBUG=True`.
+
+### Domain errors
+
+A broken business rule raises `core.exceptions.ApplicationError`: 409 by default, 403 for a visible object the caller may not change, 404 to hide one.
 
 ```python
 raise ApplicationError(
@@ -98,74 +124,59 @@ raise ApplicationError(
 )
 ```
 
-`ValidationError` maps to 400, `ObjectDoesNotExist` to 404, `ProtectedError` to 409 `protected`. `IntegrityError` is not mapped.
+Django's `ValidationError` answers 422, with the field in `loc`; `ProtectedError` answers 409 `protected`. Check a unique value inside the transaction, before `full_clean()`, and raise 409 `already_exists`; the named `UniqueConstraint` stays the guarantee. `IntegrityError` is not mapped: it is a bug, a 500.
 
-### Duplicates
+Keep `ATOMIC_REQUESTS` off: Ninja turns an exception into a response before Django sees it, so nothing would roll back. The service's `transaction.atomic` does.
 
-Check a unique value inside the transaction, before `full_clean()`, and raise 409 `already_exists` with `extra={"field": ...}`. The named `UniqueConstraint` stays the guarantee.
+### Error codes
 
-## Error codes
-
-Add every new code here in the same pull request; never rename one.
+Add every new code here in the same pull request; never rename one. A status without a code of its own answers its name (`bad_request`, `method_not_allowed`).
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `validation_error` | 400 | Body failed validation; see `fields` |
-| `unknown_field` | 400 | Field code: key that is not a field |
-| `null_characters_not_allowed` | 400 | Field code: NUL in a string |
-| `invalid` | 400 | Field code of a Django `ValidationError` without one |
-| `parse_error` | 400 | Body is not valid JSON |
-| `bad_request` | 400 | Rejected before a view (bad `Host`) |
+| `bad_request` | 400 | Not valid JSON, or rejected before a view (bad `Host`) |
 | `not_authenticated` | 401 | No valid credentials |
 | `permission_denied` | 403 | Not allowed, or a cookie write without CSRF |
 | `not_found` | 404 | Missing or not visible to the caller |
 | `method_not_allowed` | 405 | Method not on this route |
-| `not_acceptable` | 406 | `Accept` the API cannot produce |
 | `protected` | 409 | Has dependent records |
 | `already_exists` | 409 | Unique value already used |
 | `idempotency_key_reused` | 409 | Same key, different payload |
-| `gone` | 410 | Deprecated operation past its sunset |
-| `precondition_failed` | 412 | `If-Match` is stale |
 | `request_too_large` | 413 | Over the proxy's body limit |
-| `unsupported_media_type` | 415 | Body is not JSON |
-| `throttled` | 429 | Too many requests |
+| `validation_error` | 422 | The request failed validation; see `errors` |
+| `throttled` | 429 | Too many requests; see `Retry-After` |
 | `server_error` | 500 | Unhandled error, no details |
-| `error` | any | `HttpError` with no registered code |
-
-## Error responses in OpenAPI
-
-Spread the matching map from `core/api/responses.py` into `response=` and pass it to `openapi_extra=response_docs(...)`: `PUBLIC_ERRORS`, `READ_ERRORS`, `LOOKUP_ERRORS`, `LIST_ERRORS`, `WRITE_ERRORS`. `operation_id` is the function name (`users_get`, `users_me_update`). `core/tests/ninja/test_openapi_responses.py` checks them.
-
-## Permissions and public endpoints
-
-Selectors scope first, so another user's object is 404. For a visible object the caller may not change, the service raises `ApplicationError(..., code="permission_denied", status_code=HTTPStatus.FORBIDDEN)`. A public operation sets `auth=None` and uses `PUBLIC_ERRORS`.
 
 ## Throttling
 
-- `anon` per IP (`DJANGO_THROTTLE_ANON_RATE`, 60/min) and `user` per user (600/min); nginx `limit_req` covers failed logins ([NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx)).
-- Scoped: `throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope="orders.checkout")]` with the rate in `NINJA_DEFAULT_THROTTLE_RATES`; list all three.
-- Test that the call past the limit is 429. A throttle is a rate limit, not a quota.
+`user` counts per user (`DJANGO_THROTTLE_USER_RATE`, 600/min) and `anon` per IP on operations with `auth=None` (`DJANGO_THROTTLE_ANON_RATE`, 60/min); nginx `limit_req` covers failed logins ([NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx)). An operation with a limit of its own subclasses `UserThrottle`, with its rate in `NINJA_DEFAULT_THROTTLE_RATES` under the scope:
+
+```python
+class CheckoutThrottle(UserThrottle):
+    scope = "orders.checkout"
+
+
+@router.post("/", throttle=[AnonThrottle(), UserThrottle(), CheckoutThrottle()], ...)
+```
+
+`throttle=` replaces the API's throttles, so list them too. Import them from `core.api.throttling`, never from `ninja.throttling`. Test that the call past the limit is 429.
 
 ## Breaking changes
 
-`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Never break: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
+`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Once a client uses the API, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
 
 ```bash
 git show origin/main:docs/openapi.json > /tmp/openapi-base.json
 oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severity-levels .github/oasdiff-levels.txt
 ```
 
+### Deprecating endpoints and fields
+
+`deprecated=True` on the route or `Field(deprecated=True)` ([Ninja](https://django-ninja.dev/guide/operations/#deprecated)), with the replacement added first.
+
 ## Contract conformance
 
-`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: valid requests get a declared answer, invalid ones a 4xx, nothing a 5xx. A new detail route adds a factory to `OWNED_IDS`.
-
-## Deprecating endpoints and fields
-
-`deprecated=True` on the route or `Field(deprecated=True)` ([Ninja](https://django-ninja.dev/guide/operations/#deprecated)), with the replacement added first. Add `Deprecation`/`Sunset` headers yourself if needed ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)).
-
-## Errors outside API views
-
-`handler400/403/404/500` in `core/errors.py` answer with the same body, and `ApiJsonErrorMiddleware` keeps `/api/` and `/_allauth/` JSON even with `DEBUG=True`.
+`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: no request gets a 5xx, an undeclared status or a body the schema does not describe. A new detail route adds a factory to `OWNED_IDS`.
 
 ## Out of scope: `/_allauth/`
 

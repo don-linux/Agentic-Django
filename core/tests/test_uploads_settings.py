@@ -50,15 +50,15 @@ def _json_body_of(size: int) -> str:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ("size", "code"),
+    ("size", "status"),
     [
-        (BODY_LIMIT, "validation_error"),
-        (BODY_LIMIT + 1, "bad_request"),
+        (BODY_LIMIT, HTTPStatus.UNPROCESSABLE_ENTITY),
+        (BODY_LIMIT + 1, HTTPStatus.BAD_REQUEST),
     ],
     ids=["at the limit: read, then refused as a value", "one byte over: not read"],
 )
-def test_json_body_over_2_5_mib_is_a_json_400_before_it_is_read(
-    user: User, size: int, code: str
+def test_json_body_over_2_5_mib_is_a_400_before_it_is_read(
+    user: User, size: int, status: HTTPStatus
 ) -> None:
     client = Client(
         raise_request_exception=False, headers={"X-Session-Token": token_for(user)}
@@ -72,8 +72,7 @@ def test_json_body_over_2_5_mib_is_a_json_400_before_it_is_read(
         content_type="application/json",
     )
 
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["code"] == code
+    assert response.status_code == status
 
 
 def _form_with_files(count: int) -> dict[str, SimpleUploadedFile]:

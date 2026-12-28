@@ -1,183 +1,200 @@
 ---
 name: add-model-endpoint
-description: Add a domain model and its /api/v1 endpoint using this template's layout — BaseModel with UUIDv7 public_id and timestamps, keyword-only services, selectors, Pydantic schemas, Ninja operations with declared error responses, throttle scope, OpenAPI, tests including negative paths, a Bruno request, and a named migration. Use when the user asks to add a model, a resource, a CRUD or list/detail endpoint, or a new API under /api/v1.
+description: Add a domain model and its /api/v1 endpoint using this template's layout — BaseModel with a UUIDv7 public_id and timestamps, keyword-only services, selectors, Ninja schemas and operations, OpenAPI, tests including negative paths, a Bruno request, and a named migration. Use when the user asks to add a model, a resource, a CRUD or list/detail endpoint, or a new API under /api/v1.
 ---
 
 # Add a model and its API endpoint
 
-Follow this checklist in order. Rules: [AGENTS.md](../../../AGENTS.md); reasons: the linked docs.
+Follow the steps in order. Rules: [AGENTS.md](../../../AGENTS.md) and [docs/api.md](../../../docs/api.md), which hold the reasons. Existing example: `apps/users/`; `User` is special (it builds on `AbstractBaseUser`), so new models follow the code below instead.
 
-Worked example: `apps/users/` and the router mount in `config/api.py`. `User` is special (it builds on `AbstractBaseUser`, see [DECISIONS.md#accounts-and-data](../../../docs/DECISIONS.md#accounts-and-data)); **new domain models inherit `core.models.BaseModel`**.
+If `pyproject.toml` still has `name = "project"` and the user is starting a product, run [personalize-django-template](../personalize-django-template/SKILL.md) first. For a file field, read [docs/files.md](../../../docs/files.md) too; for background work, [docs/tasks.md](../../../docs/tasks.md).
 
-## When to run
+Before writing code, settle: English names, fields, routes, who may see a row, and which rules refuse a request. Show them as a short plan if the user asked for one.
 
-Run when the user wants a new persisted resource exposed under `/api/v1/`.
+## 1. App and model
 
-If `pyproject.toml` still has `name = "project"` and the user is starting a product, run [personalize-django-template](../personalize-django-template/SKILL.md) first.
+```text
+apps/orders/
+  __init__.py  apps.py  models.py  services.py  selectors.py
+  api/__init__.py  api/views.py          # schemas and operations
+  migrations/__init__.py
+  tests/__init__.py  tests/factories.py  tests/test_services.py
+  tests/http/__init__.py  tests/http/test_orders.py
+```
 
-If the work is only a background job, a file upload, or an opt-in recipe (append-only table, audit log, field encryption), follow the area doc instead of this whole checklist, then return here for any HTTP surface.
+`AppConfig.name = "apps.orders"`, registered in `LOCAL_APPS`. The first domain model also adds `core/models.py` from [docs/cookbook/base-model.md](../../../docs/cookbook/base-model.md), which also shows custom querysets.
 
-## Before writing code
+```python
+class Order(BaseModel):
+    customer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="orders")
+    number = models.CharField(max_length=20)
+    note = models.CharField(max_length=500, blank=True)
 
-1. Translate non-English domain names yourself ([AGENTS.md](../../../AGENTS.md) Language): "documentos casa" → `HouseDocument`, route `/api/v1/house-documents/`, a short English plural app such as `documents`.
-2. Pick the app (`apps/<app>/`) or create one. Layout: `models.py`, `services.py` (writes), `selectors.py` (reads), `api/views.py` (its schemas and operations; split out `api/schemas.py` only when it grows), `tests/` (`tests/services/`, `tests/selectors/`, `tests/http/` for the HTTP contract, `tests/ninja/` only for tests that need Django Ninja itself, plus `test_models.py` when the model has real behaviour), and `tests/factories.py` (one factory-boy factory per model; no JSON fixtures). `AppConfig.name` must be `"apps.<app>"` (never bare `"<app>"`), and `"apps.<app>"` must be listed in `LOCAL_APPS` (`config/settings/base.py`). Import signals from `AppConfig.ready()` when the app has receivers. Shared helpers stay in `core/`; do not put domain code there.
-3. Read [docs/ARCHITECTURE.md](../../../docs/ARCHITECTURE.md#layers), [performance](../../../docs/ARCHITECTURE.md#performance), [indexes](../../../docs/ARCHITECTURE.md#indexes), [caching](../../../docs/ARCHITECTURE.md#caching), and [docs/api.md](../../../docs/api.md) (`#paths`, `#representation`, `#throttling`, `#error-codes`, `#pagination`).
-4. Show a short plan (English names, model fields, routes, who may see a row, whether the read is cached, whether a write starts a task) and wait for confirmation if the user asked for a plan first. Do not break the Domain invariants listed in `AGENTS.md`.
+    class Meta(BaseModel.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                fields=["customer", "number"], name="orders_order_number_uniq"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["customer", "created_at", "id"], name="orders_order_created_idx"
+            )
+        ]
+```
 
-## 1. Model
-
-In `apps/<app>/models.py`:
-
-- Subclass `core.models.BaseModel`. That gives `public_id` (UUIDv7, unique, non-editable), `created_at` and `updated_at` from the database clock. Custom queryset methods go in a `core.models.BaseQuerySet` subclass ([cookbook/base-model.md#custom-querysets](../../../docs/cookbook/base-model.md#custom-querysets)).
-- Declare fields plainly: `title = models.CharField(max_length=120)`, `owner = models.ForeignKey(User, on_delete=models.PROTECT)`.
-- `class Meta(BaseModel.Meta):` inherits the abstract base's options.
-- mypy is strict on every module; write no `Any`. A keyword argument passed through untouched is `object` (`**extra_fields: object`), and an override of `save()` repeats Django's keyword-only signature (`core.models.BaseModel.save` is the pattern), marked `@override` ([ARCHITECTURE.md#strict-typing](../../../docs/ARCHITECTURE.md#strict-typing)).
-- Put invariants in database constraints where possible (`CheckConstraint`, `UniqueConstraint(..., condition=Q(...))` for partial uniqueness). Services will call `full_clean()` as well.
-- Foreign keys default to `on_delete=models.PROTECT`. Use `CASCADE` only for a child owned by its parent, and add the field to `CASCADE_ALLOWED` in `scripts/checks/on_delete.py` with a reason. Use `SET_NULL` only when losing the link is acceptable. Why: [ARCHITECTURE.md#layers](../../../docs/ARCHITECTURE.md#layers).
-- Records that must persist are deactivated, not deleted, unless the on-delete policy already covers a true child row.
-- File and image fields store a name that `upload_to` generates (never the client filename), have an extension allow-list and a size limit, and must not accept unsanitized HTML/SVG. Why: [files.md#names](../../../docs/files.md#names).
-- Sensitive values follow the encryption recipe in [security.md#recipe-encrypting-sensitive-fields](../../../docs/security.md#recipe-encrypting-sensitive-fields) only when the project opts in.
-- Default list ordering that is not the primary key, every ordering a client may choose, and every list filter must be indexed. Name indexes `<app>_<model>_<cols>_idx`. `BaseModel.created_at` is **not** indexed: `order_by("id")` is safe; `order_by("-created_at")` needs a named index. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes).
-
-Do not expose the integer primary key anywhere in the API.
+- Rules the data must always satisfy are database constraints; add them to the Domain invariants of `AGENTS.md`.
+- `PROTECT` by default. `CASCADE` only for a child its parent owns, listed in `CASCADE_ALLOWED` (`scripts/checks/on_delete.py`).
+- Every filter and ordering a client may use needs an index ([ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes)).
 
 ## 2. Migration
 
 ```bash
-python manage.py makemigrations <app> --name <verb_noun>
+python manage.py makemigrations orders --name create_order
 ```
 
-Example name: `create_house_document`. Never edit a migration that may already have been applied; add a new one. Every `RunPython` has a `reverse_code` (`migrations.RunPython.noop` when reversing is meaningless) and uses `apps.get_model`, never a direct model import. A non-nullable or unique column on a populated table takes three migrations: add it nullable (and not unique), backfill in batches, then set `null=False` (and the unique constraint). A callable default such as `uuid.uuid7` may stamp every existing row with one value; do not rely on it to backfill unique ids. Indexes on large tables use `AddIndexConcurrently` in a migration with `atomic = False`. Why: [ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes), [ci.md#migration-lint](../../../docs/ci.md#migration-lint). `lintmigrations` refuses a `RunPython` without `reverse_code`.
+Never edit an applied migration. Populated tables, data migrations and large indexes: [ci.md#migration-lint](../../../docs/ci.md#migration-lint).
 
-## 3. Services (writes)
+## 3. Service (writes)
 
-In `apps/<app>/services.py` (naming and signature rules: [ARCHITECTURE.md#services-and-selectors](../../../docs/ARCHITECTURE.md#services-and-selectors)):
+```python
+@transaction.atomic
+def order_create(*, customer: User, number: str, note: str = "") -> Order:
+    if Order.objects.filter(customer=customer, number=number).exists():
+        msg = "An order with this number already exists."
+        raise ApplicationError(msg, code="already_exists", extra={"field": "number"})
+    order = Order(customer=customer, number=number, note=note)
+    order.full_clean()
+    order.save()
+    return order
 
-- Import the model at module top. Use `TYPE_CHECKING` only for types that would otherwise be unused at runtime (typically `User`). Do not hide the model import inside the function (ruff `PLC0415`).
-- One function per write, keyword-only arguments, wrapped in `transaction.atomic`, `full_clean()` before `save()`. `BaseModel.save()` already includes `"updated_at"` when `update_fields` is non-empty.
-- Business logic lives here. Operations stay thin: the schema validates, the operation calls one service or selector and returns its result.
-- Side effects (cache invalidation, Celery, email, webhooks, files) run in `transaction.on_commit(...)`. Use `core.tasks.enqueue_on_commit(task, **kwargs)` — it already defers to commit. Never call `task.delay()`, `apply_async()`, or `delay_on_commit()`.
-- Read-modify-write on the same row uses `select_for_update()` inside the service transaction (counters, balances, single-use codes).
-- Business rejections raise `core.exceptions.ApplicationError` (409 unless `status_code` says 403 or 404), with a stable `snake_case` code. Never 400: the request already matched the schema, `ApplicationError` refuses it, and the conformance test would fail with ST202 ([api.md#domain-errors](../../../docs/api.md#domain-errors)). Register a new code in [api.md#error-codes](../../../docs/api.md#error-codes) when it is first used. Never raise a Ninja or Django HTTP exception for a domain rule. Do not catch `ValidationError` in the view; the API exception handlers already map it.
-- A unique field is a named `UniqueConstraint` in `Meta.constraints`, checked in the service before `full_clean()`: a duplicate raises `ApplicationError(..., code="already_exists", extra={"field": "<field>"})`, a 409. `full_clean()` would answer 400 to a request the schema allows, and the conformance test fails with ST202. Why: [api.md#duplicates](../../../docs/api.md#duplicates).
-- `objects.filter(...).update(...)` already bumps `updated_at`. `bulk_update()` does not: include `updated_at` in its fields.
 
-## 4. Selectors (reads)
+class OrderChanges(TypedDict, total=False):
+    note: str
 
-In `apps/<app>/selectors.py`:
 
-- Every read that is more than a plain lookup lives here. The selector owns the query shape: `select_related()` / `prefetch_related()` (or `Prefetch(...)`) for everything the output schema reads. Operations call the selector and return its queryset or object. Counts and sums come from `annotate()` in the selector.
-- Order list querysets deterministically, on an indexed column, and add the list operation's selector to `LIST_SELECTORS` in `scripts/checks/list_indexes.py`: that check fails for a `*_list` operation missing there, and checks the ordering of each selector (once per ordering a client may choose). Why: [ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance), [#indexes](../../../docs/ARCHITECTURE.md#indexes).
-- Look objects up by `public_id`, never by integer pk.
-- Scope the queryset to the requesting user or tenant.
-- Do not query `request.user` again; authentication already loaded it.
+@transaction.atomic
+def order_update(*, order: Order, **changes: Unpack[OrderChanges]) -> Order:
+    for field, value in changes.items():
+        setattr(order, field, value)
+    order.full_clean()
+    order.save(update_fields=[*changes, "updated_at"])
+    return order
 
-### When the read is hot or expensive
 
-The template caches no reads ([ARCHITECTURE.md#caching](../../../docs/ARCHITECTURE.md#caching)). If the story needs one, cache it in the selector, never in the view, so authentication, permissions and throttles always run first, and follow AGENTS.md, "Caching (Valkey)": a TTL on every key, `user.pk` (or the tenant id) in the key of per-user data, no PII in a key, plain data rather than model instances, and stale entries dropped by the writing service on commit. Outages: [security.md#valkey-outages](../../../docs/security.md#valkey-outages).
+@transaction.atomic
+def order_delete(*, order: Order) -> None:
+    order.delete()
+```
 
-## 5. Schemas
+- An update takes only the fields the client sent, so `None` can clear a nullable one.
+- Keyword-only arguments, plain values and instances, never a `request` or a schema.
+- A broken rule raises `ApplicationError` with a code registered in [api.md#error-codes](../../../docs/api.md#error-codes); never an HTTP exception.
+- Read-modify-write locks the row with `select_for_update()`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
 
-In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). mypy refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md#patterns](../../../docs/typing.md#patterns)):
+## 4. Selector (reads)
 
-- Output schemas subclass `core.api.schemas.BaseSchema`; input schemas subclass `core.api.schemas.InputSchema`, so an unknown body key is a 400 with code `unknown_field`, not a silent ignore ([Ninja: schemas](https://django-ninja.dev/guide/schemas/)). Every other field error keeps Pydantic's own type and message (`missing`, `string_type`, `string_too_long`…): do not translate them ([api.md#error-body](../../../docs/api.md#error-body)).
-- Expose `public_id` as `id`, a string, read-only: `id: UUID = Field(json_schema_extra={"readOnly": True})` with a `resolve_id(obj) -> UUID` static method that returns `obj.public_id` ([Ninja: resolvers](https://django-ninja.dev/guide/schemas/#resolvers)). Mark every other server-set field `readOnly` the same way.
-- Datetime and UUID request fields follow [docs/cookbook/request-types.md](../../../docs/cookbook/request-types.md): a request sends RFC 3339 (a datetime with its time zone), `TIME_ZONE` must not change the JSON (`Z` suffix, UTC), and a UUID a request sends is hyphenated. Those types are not in `core/api/schemas.py` until the first field needs one ([api.md#field-types](../../../docs/api.md#field-types)).
-- An input schema states every rule of the model that a schema can express: `max_length=` from the model field, and `min_length=1` for a `CharField` without `blank=True`. Otherwise `full_clean()` answers 400 to a request the schema allows, and the conformance test fails with ST202. `InputSchema` already refuses NUL and lone surrogates in every string ([api.md#field-types](../../../docs/api.md#field-types)).
-- Number and boolean fields of an input schema are Pydantic's `StrictFloat` and `StrictBool`; a query parameter keeps `int`, `FiniteFloat` and `bool`, which parse text, and free text in a query goes through `storable_text`. An integer, an integer choice, a date or a decimal in a body needs a type added to `core/api/schemas.py` first: a plain `int` takes `"1"` and `true`, which the schema forbids and the conformance test sends, and `StrictInt` refuses `1.0`, which the schema allows ([api.md#related-objects-enums-and-other-types](../../../docs/api.md#related-objects-enums-and-other-types)). Do not set `ConfigDict(strict=True)`: Ninja validates in Python mode, where strict refuses the strings a datetime or a UUID arrives as ([api.md#field-types](../../../docs/api.md#field-types)).
-- Every field the output always renders is required in the schema (no default), so oasdiff sees its removal ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
-- A `PATCH` input schema extends `core.api.schemas.PatchSchema` and gives every field a default: the body is required, with at least one field (`{}` is a 400 `too_short`). Read only the keys the client sent with `body.model_dump(exclude_unset=True)`.
-- Why: [api.md#representation](../../../docs/api.md#representation).
+```python
+def order_list(
+    *, user: User, ordering: Literal["created_at", "-created_at"] = "-created_at"
+) -> QuerySet[Order]:
+    return (
+        Order.objects.filter(customer=user)
+        .select_related("customer")
+        .order_by(ordering, "-id")
+    )
+```
 
-## 6. Operations and router
+Scope to the caller first, load everything the output schema reads, and give a total order.
 
-In `apps/<app>/api/views.py`:
+## 5. Schemas and operations
 
-- `router = Router(tags=["<app>"])`. Each operation validates through its schema, calls one service or selector, and returns the model, queryset or `Status(...)`. Do not wrap those calls in `try/except ValidationError`.
-- Every operation declares `response={<2xx>: Schema, **<ERRORS>}`, `openapi_extra=response_docs(<ERRORS>)` with the same map, an explicit `operation_id` equal to the function's name (`<app>_<action>` for the app's own resource, `<app>_<resource>_<action>` for another one; the action is `list`, `get`, `create`, `update` or `delete`), no `url_name` (Ninja names the URL after the function), and a `summary`. Register a path's `GET` before its other methods. Pick the map from `core.api.responses`: `LIST_ERRORS` for a page-number list, `LOOKUP_ERRORS` for a detail, `WRITE_ERRORS` for a body (combine `{**LOOKUP_ERRORS, **WRITE_ERRORS}` on `PATCH`), plus `{**WRITE_ERRORS, 409: ErrorSchema}` on an operation that can break a business rule or create a duplicate, and on the delete of a model that `PROTECT` foreign keys point to. A public operation uses `PUBLIC_ERRORS`. Why: [api.md#error-responses-in-openapi](../../../docs/api.md#error-responses-in-openapi); `core/tests/ninja/test_openapi_responses.py` fails when one is missing.
-- Detail paths are `"/{public_id:id}/"` with a `<model>_id: PublicIdPath` argument (`core.api.schemas`): its alias keeps the contract's `id` without shadowing the builtin, and the `public_id` converter accepts only a UUID (either case), so an integer pk is a plain 404 before the body is parsed. Why: [api.md#paths](../../../docs/api.md#paths).
-- Lists use `@paginate(PageNumberPagination)` under the route decorator and return the selector's ordered queryset ([api.md#pagination](../../../docs/api.md#pagination)).
-- Create: take `response: HttpResponse` as an argument, set `response["Location"]` to the new object's `url`, built as the output schema's `resolve_url` builds it (`request.build_absolute_uri(reverse("api:<app>_get", kwargs={"id": obj.public_id}))`; `build_absolute_uri()` only adds the host), and `return Status(201, obj)` ([Ninja: setting headers](https://django-ninja.dev/guide/temporal-response/#setting-headers)). Delete: `response={204: None, **LOOKUP_ERRORS}` (plus `{**WRITE_ERRORS, 409: ErrorSchema}` when `PROTECT` foreign keys point to the model) and `return Status(204, None)`. Annotate an operation that returns `Status` with what it carries: `-> Status[<Model>]`, or `-> Status[None]` for a 204.
-- Scope every read and write to the caller. `API_AUTH` already rejects anonymous requests with 401, but `request.user` is still typed `User | AnonymousUser`: narrow it once with `core.api.auth.request_user(request, User)` and pass the result to the selector or service. Do not `cast()`. A detail lookup is a selector scoped to the caller that raises `DoesNotExist` for an object they cannot see, which the API answers with 404 (pattern: `apps.users.selectors.user_visible`).
-- Declare only the methods the resource supports. `HEAD`, `OPTIONS`, `Allow` and 405 come from `ApiContractMiddleware` for every route; nothing to register ([api.md#head-options-and-405](../../../docs/api.md#head-options-and-405)). An undeclared `PUT` is 405.
-- The body parameter may have any name (`body` is the convention); errors are keyed by field name without it.
-- Mount the router in `config/api.py`, next to the users one, as `api.add_router("/<resource>/", <app>_router)`. Not in `config/urls.py`: a test that reloads the URLconf would mount it again, and Ninja refuses that. Do not add a second API instance, an API root, or a route under another prefix.
-- Static path segments are kebab-case and end with `/` (`"/{public_id:id}/change-password/"`, never `change_password`). At most one level of nesting. A path without the trailing slash must 404 (not redirect). Enforced by `scripts/checks/route_names.py` (naming) and `core/tests/http/test_rest_conventions.py` (the 404). Why: [api.md#paths](../../../docs/api.md#paths).
-- Everything stays on `/api/v1/`, the template's only API: make every change compatible, and deprecate before removing ([api.md#deprecating-endpoints-and-fields](../../../docs/api.md#deprecating-endpoints-and-fields)).
-- Create endpoints that clients may retry (mobile, lost response) follow [api.md#idempotent-retries](../../../docs/api.md#idempotent-retries). A first internal POST does not have to implement `Idempotency-Key`; say so in the plan if you skip it.
-- Responses are `no-store` by default (`ApiNoStoreMiddleware`). Never `cache_page` or the per-site cache middleware. Why: [api.md#caching](../../../docs/api.md#caching).
+```python
+router = Router(tags=["orders"])
 
-## Model with a file
 
-When the new model has a `FileField` or `ImageField`, also follow [docs/files.md](../../../docs/files.md) — do not stop at the JSON checklist.
+class OrderOut(Schema):
+    id: UUID = Field(validation_alias="public_id")
+    customer_id: UUID = Field(validation_alias="customer.public_id")
+    number: str
+    note: str
+    created_at: datetime
 
-- The `default` storage is public. A user-sensitive file needs a storage nothing serves publicly, never serializes `.url`, and is downloaded through a kebab-case operation (`/download/`) that checks the owner-scoped queryset; the template ships neither ([docs/files.md#names](../../../docs/files.md#names)).
-- The create/upload operation is the only one that accepts `multipart/form-data`: `file: File[UploadedFile]` and `Form[...]` parameters, both imported from `ninja` ([docs/files.md#endpoint](../../../docs/files.md#endpoint)). Every operation with a JSON body still answers a multipart body with 415.
 
-- Services that replace or delete a file remove the old one in `transaction.on_commit`: Django never deletes it.
-- If the story does not name allowed extensions or a size cap, pick a tight allow-list (never unsanitized HTML/SVG) and a cap at or below the proxy `client_max_body_size`, and state the choice. Do not invent a `TextChoices` enum for a kind or type the story does not list.
-- After regenerating `docs/openapi.json`, `apps/users/tests/ninja/test_openapi.py` must allow `multipart/form-data` only on those upload operations (not `== {"application/json"}` for the whole schema).
+class OrderIn(InputSchema):
+    number: str = Field(min_length=1, max_length=20)
+    note: str = Field(default="", max_length=500)
 
-## 7. Throttle scope
 
-Global anon/user throttles are already on. For a sensitive or expensive operation:
+class OrderUpdateIn(InputSchema):
+    note: str = Field(default_factory=str, max_length=500)
 
-- Pass `throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope="<app>.<action>")]` (all from `core.api.throttling`) on the route decorator. `throttle=` replaces the API-level throttles, so keep the first two ([Ninja: router and operation level](https://django-ninja.dev/guide/throttling/#router-and-operation-level)).
-- Register the rate in `NINJA_DEFAULT_THROTTLE_RATES` in `config/settings/base.py`. An unregistered scope raises `ImproperlyConfigured` when the module is imported, so every test fails until it is registered.
-- Why: [api.md#throttling](../../../docs/api.md#throttling).
 
-## 8. OpenAPI
+class OrderFilters(FilterSchema):
+    number: Annotated[str | None, FilterLookup("number__istartswith")] = None
 
-The `response=` maps and `openapi_extra=response_docs(...)` from step 6 are what document the new paths, error bodies and headers ([api.md#error-responses-in-openapi](../../../docs/api.md#error-responses-in-openapi)). Swagger lives at `/api/v1/docs/` (staff). `core/tests/ninja/test_openapi_responses.py` checks every operation declares a 2xx and the common errors and that each status seen at run time is declared.
 
-After any API change, regenerate `docs/openapi.json` with the command in step 12; never hand-edit it.
+@router.get("/", response={200: list[OrderOut], **ERRORS})
+@paginate
+def orders_list(
+    request: UserRequest,
+    filters: Query[OrderFilters],
+    ordering: Literal["created_at", "-created_at"] = "-created_at",
+) -> QuerySet[Order]:
+    return filters.filter(order_list(user=request.user, ordering=ordering))
 
-`scripts/check.sh lint` and `core/tests/ninja/test_openapi_contract.py` fail when the file drifts. A diff that removes or renames a path, field, or enum value is a breaking change, and the `api-contract` job refuses it: add the new one next to the old one and deprecate the old one. Check it with oasdiff as CI does ([api.md#breaking-changes](../../../docs/api.md#breaking-changes)).
 
-## 9. Tests (including negative paths)
+@router.post("/", response={201: OrderOut, 409: ErrorSchema, **ERRORS})
+def orders_create(request: UserRequest, body: OrderIn) -> Status[Order]:
+    return Status(201, order_create(customer=request.user, **body.model_dump()))
 
-Put them under `apps/<app>/tests/` ([test layout](../../../docs/development.md#test-layout)). API tests go in `apps/<app>/tests/http/`: they hit literal `/api/v1/...` paths with `django.test.Client` (`client`, `user_client`), assert the status, the error `code`, and the body shape, and never import `ninja`. Only a test of a schema, a router hook or the OpenAPI document goes in `apps/<app>/tests/ninja/`. Use the root `conftest.py` fixtures and the model factory. Imports used only as annotations go under `TYPE_CHECKING` (ruff `TC001` / `TC002`), including `django.test.Client` in test signatures. Import factory-boy names from its submodules (`factory.django`, `factory.faker`, and `factory.declarations` for `SubFactory`), and call a factory with `.create()` or `.build()`, which factory-boy types as returning the model; `UserFactory()` goes through an untyped metaclass `__call__`, so mypy sees a factory, not a user.
 
-Every new endpoint needs:
+@router.get("/{order_id}/", response={200: OrderOut, **ERRORS})
+def orders_get(request: UserRequest, order_id: UUID) -> Order:
+    return get_object_or_404(order_list(user=request.user), public_id=order_id)
 
-- Happy path (create/list/retrieve/update as exposed).
-- `401` unauthenticated (`WWW-Authenticate: X-Session-Token`).
-- `403` only when a permission other than "must be logged in" applies. Another user's object is `404`, not `403`, when the queryset is scoped.
-- `404` for another user's object, for an unknown `public_id`, and for an integer pk if the detail route uses `public_id`.
-- `400` validation: unknown field, and each field's type and limits. A domain `ApplicationError` is a 409 (or the 403 or 404 it declares), tested like any other status.
-- An exact query budget (`django_assert_num_queries`). Measure it once with `user_client`, which logs in through allauth and sends `X-Session-Token`, the path app clients take (as `apps/users/tests/http/test_query_budget.py` does, with the LocMem cache and `cached_db` sessions), pin the number, and comment what each query is — `full_clean()` often adds existence checks, and a `CheckConstraint` can add a savepoint plus a check query. If the assertion does not print the SQL, dump it with `CaptureQueriesContext`. Do not measure the budget with `force_login()` or a helper that bypasses that authentication path.
-- Every list endpoint also gets `assert_constant_queries` that grows related data.
-- A service test for the `full_clean()` failure.
 
-Behaviour that only a real Valkey can show belongs in `core/tests/test_valkey_integration.py` (marker `valkey`).
+@router.patch("/{order_id}/", response={200: OrderOut, 409: ErrorSchema, **ERRORS})
+def orders_update(request: UserRequest, order_id: UUID, body: OrderUpdateIn) -> Order:
+    order = get_object_or_404(order_list(user=request.user), public_id=order_id)
+    return order_update(order=order, **body.model_dump(exclude_unset=True))
 
-`core/tests/test_openapi_conformance.py` already sends the new operations requests generated from the schema (schemathesis), and fails on any response the schema does not describe. Fix the server or the schema: the test has no exceptions ([api.md#contract-conformance](../../../docs/api.md#contract-conformance)). For a detail route, add a factory to its `OWNED_IDS` that returns the `public_id` of an object the caller owns; without it every generated request to the route is a 404.
 
-If the operation has a scoped throttle, test that the N+1th call returns `429` `throttled`, at the rate the scope has in `NINJA_DEFAULT_THROTTLE_RATES`: the test settings keep it. A throttle reads its rate once, when it is built, so a test never patches rates; a test under `tests/http/` never patches Ninja itself.
+@router.delete("/{order_id}/", response={204: None, 409: ErrorSchema, **ERRORS})
+def orders_delete(request: UserRequest, order_id: UUID) -> Status[None]:
+    order = get_object_or_404(order_list(user=request.user), public_id=order_id)
+    order_delete(order=order)
+    return Status(204, None)
+```
 
-Fix N+1 queries in the selector (`select_related` / `prefetch_related`); do not widen `ZEAL_ALLOWLIST` except for third-party models (`config/settings/test.py`). Paginated querysets must be ordered (`UnorderedObjectListWarning` is an error). Do not add `pytest` markers without registering them in `pyproject.toml`. Do not change coverage `fail_under`: it stays at 98.
+- Imports: `Schema`, `Router`, `Query`, `Status`, `FilterLookup` from `ninja`; `paginate` from `ninja.pagination`; `InputSchema`, `FilterSchema`, `ErrorSchema`, `ERRORS` from `core.api.schemas`; `UserRequest` from `apps.users.requests`. Do not add `from __future__ import annotations` here: Ninja cannot resolve the annotations of a paginated view with it.
+- Mount it in `config/api.py`: `api.add_router("/orders/", orders_router)`.
+- Field types, related objects and `PATCH`: [api.md#schemas](../../../docs/api.md#schemas). A limit of its own: [api.md#throttling](../../../docs/api.md#throttling).
 
-## 10. Bruno request
+## 6. Tests
 
-Add the new resource's requests as a numbered folder after the existing ones (`bruno/NN-<resource>/`, `folder.yml` with the same `seq`), one numbered request per action in usage order (`01-list-<resources>.yml`, `02-create-<resource>.yml`, …). English names; `auth: inherit`; no tests, assertions or scripts. A value a person types or copies is a prompt variable (`{{?<Resource> id (from 01 List)}}`). Pattern: `bruno/05-users/`.
+`tests/http/` calls literal `/api/v1/...` paths with the `client` and `user_client` fixtures and never imports `ninja`. One factory per model, called with `.create()` or `.build()`.
 
-For an upload, the request body is `type: multipartForm` with a `type: file` entry (`value: "@file(<name>.pdf)"`).
+Every endpoint tests:
 
-## 11. Optional extras
+- the happy path, with the exact body;
+- 401 without credentials, 404 for another user's object, and 403 if a permission applies;
+- 422 for an invalid body, and the `code` of each business rule;
+- a query budget (`django_assert_num_queries`), and `assert_constant_queries` for a list.
 
-- **Admin:** if the model is edited in Django admin, use `list_select_related` for FKs in `list_display`, `show_full_result_count = False` on large tables, and `raw_id_fields` or `autocomplete_fields` instead of a `<select>` that loads every row. See [ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance).
-- **Demo data:** create it through the API (the Bruno folder) or the admin. Reference data that every environment needs goes in a data migration.
-- **Domain invariants:** if the new model introduces a rule the data must always satisfy, add a bullet to the Domain invariants section of AGENTS.md (where it is enforced, and which test proves it).
+Every service tests its `full_clean()` failure and its business rules. For a detail route, add a factory to `OWNED_IDS` in `core/tests/test_openapi_conformance.py`.
 
-## 12. Close-out
+## 7. Bruno and optional extras
+
+- A numbered folder in `bruno/` with one request per action, as `bruno/05-users/`.
+- Admin: `list_select_related` for the foreign keys of `list_display`, `raw_id_fields`, and indexed `search_fields` ([ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance)).
+- Demo data goes in through the API or the admin; reference data in a data migration.
+
+## 8. Close-out
 
 ```bash
 docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
 ```
 
-Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, mypy, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. mypy must pass with no new suppression; every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
-
-## When the endpoint also enqueues work
-
-Keep this skill for the HTTP surface. For the task itself follow [tasks.md#writing-a-task](../../../docs/tasks.md#writing-a-task): thin `@shared_task` with `name="<app>.<task>"`, IDs and JSON kwargs only, `enqueue_on_commit`, idempotency. Test the service, run the task with `task.apply()`, and assert enqueue with `django_capture_on_commit_callbacks` and a patched `apply_async` (pattern: `core/tests/test_tasks.py`). The API returns `202 Accepted` and a resource URL; the client polls it. Do not import `django.tasks`.
+Without Docker: `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). Fix every failure at its cause, with no new suppression.

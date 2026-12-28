@@ -52,8 +52,8 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 
 - Declare model fields plainly: `name = CharField(max_length=255)`. Reverse accessors and `<fk>_id` need no annotation.
 - A model with its own queryset methods follows [cookbook/base-model.md#custom-querysets](cookbook/base-model.md#custom-querysets).
-- A Pydantic validator's raw input is `Any`: annotate `object` and narrow with a `TypeIs` guard, not `cast()` (`_is_mapping` in `core/api/schemas.py`).
-- Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
+- Take `request: UserRequest` (`apps/users/requests.py`) where the caller is signed in, so `request.user` is a `User` ([django-stubs](https://github.com/typeddjango/django-stubs#how-can-i-create-a-httprequest-thats-guaranteed-to-have-an-authenticated-user)).
+- A Pydantic validator's raw input is `Any`: annotate `object` and narrow with `isinstance`, not `cast()` (`core/api/schemas.py`).
 - Give an unannotated library method or value its type where it is assigned (`HeadlessAdapter.get_user_dataclass`).
 
 ## Upstream workarounds
@@ -66,17 +66,12 @@ Review on every django-stubs, Django Ninja or django-allauth upgrade.
 | --- | --- |
 | `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.get_user_dataclass` | allauth ships annotations |
 | `cookieAuth` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
-| `UserUpdateIn.name` with `reject_null` (`apps/users/api/views.py`) | Ninja fixes [#1655](https://github.com/vitalik/django-ninja/issues/1655) |
-| Per-request throttle copies (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |
+| Throttles that inherit `threading.local` (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |
 
 ### Django Ninja mechanisms
 
 Where the template relies on Ninja behaviour beyond its guide. Ninja is pinned with `==`; rerun these tests on every upgrade:
 
 - Session auth tries `X-Session-Token` first, so token requests skip CSRF (`core/tests/http/test_csrf_and_credentials.py`).
-- `ApiContractMiddleware` answers HEAD, OPTIONS and 405 for every route ([api.md#head-options-and-405](api.md#head-options-and-405)).
-- Throttles keep per-request state in a `ContextVar` (`core/tests/ninja/test_throttle_state.py`).
-- Parser errors keep a 415 through `__cause__` (`core/tests/ninja/test_parsers.py`).
-- A plain `HttpError` maps to its status's code (`core/tests/ninja/test_http_error_codes.py`); grep Ninja for new `HttpError(` sites.
-- Validation `loc` drops Ninja's source prefix (`core/tests/ninja/test_validation_shape.py`).
-- Schema and docs views are found by URL name (`core/tests/ninja/test_not_acceptable.py`).
+- The error body follows Ninja's exceptions: its `HttpError`, `ValidationError` and the shape of `CursorPagination`'s error (`core/tests/ninja/test_error_format.py`).
+- No module with a paginated view has `from __future__ import annotations`: `@paginate` wraps the view, and Ninja then looks up its string annotations in the wrong module.

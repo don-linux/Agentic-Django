@@ -2,13 +2,9 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from unittest import mock
 
 import pytest
-from django.core.exceptions import ValidationError as DjangoValidationError
-from django.test import override_settings
 
-from apps.users.services import user_update
 from apps.users.tests.factories import UserFactory
 
 if TYPE_CHECKING:
@@ -18,300 +14,124 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.django_db
 
-
-class TestUsersAPI:
-    def test_anonymous_requests_are_rejected(self, user: User, client: Client) -> None:
-        list_response = client.get("/api/v1/users/")
-        assert list_response.status_code == HTTPStatus.UNAUTHORIZED
-        assert list_response.headers["WWW-Authenticate"] == "X-Session-Token"
-
-        assert client.get("/api/v1/users/me/").status_code == HTTPStatus.UNAUTHORIZED
-        for path in (f"/api/v1/users/{user.public_id}/", "/api/v1/users/me/"):
-            response = client.patch(
-                path, {"name": "Denied"}, content_type="application/json"
-            )
-            assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-    def test_me_returns_authenticated_user(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.get("/api/v1/users/me/")
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json() == {
-            "id": str(user.public_id),
-            "url": f"http://testserver/api/v1/users/{user.public_id}/",
-            "name": user.name,
-        }
-
-    def test_format_query_parameter_is_ignored(self, user_client: Client) -> None:
-        response = user_client.get("/api/v1/users/me/?format=xml")
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.headers["Content-Type"] == "application/json"
-        assert "format=" not in response.json()["url"]
-
-    def test_list_is_paginated_and_scoped_to_authenticated_user(
-        self,
-        user: User,
-        user_client: Client,
-    ) -> None:
-        other = UserFactory.create()
-
-        response = user_client.get("/api/v1/users/")
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json() == {
-            "items": [
-                {
-                    "id": str(user.public_id),
-                    "url": f"http://testserver/api/v1/users/{user.public_id}/",
-                    "name": user.name,
-                },
-            ],
-            "count": 1,
-        }
-        assert f"/api/v1/users/{other.public_id}/" not in str(response.json())
-
-    def test_integer_pk_is_not_a_valid_lookup(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.get(f"/api/v1/users/{user.pk}/")
-
-        assert response.status_code == HTTPStatus.NOT_FOUND
-        assert response.json()["code"] == "not_found"
-
-    @override_settings(DEBUG=True)
-    def test_uppercase_public_id_reaches_the_view(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.get(f"/api/v1/users/{str(user.public_id).upper()}/")
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.headers["Content-Type"].startswith("application/json")
-        assert response.json()["id"] == str(user.public_id)
-
-    def test_retrieve_other_user_returns_not_found(self, user_client: Client) -> None:
-        other = UserFactory.create()
-
-        response = user_client.get(f"/api/v1/users/{other.public_id}/")
-
-        assert response.status_code == HTTPStatus.NOT_FOUND
-
-    def test_patch_updates_name_through_service(
-        self,
-        user: User,
-        monkeypatch: pytest.MonkeyPatch,
-        user_client: Client,
-    ) -> None:
-        calls: list[tuple[int, str]] = []
-
-        def tracked_user_update(*, user: User, name: str) -> User:
-            calls.append((user.pk, name))
-            return user_update(user=user, name=name)
-
-        monkeypatch.setattr("apps.users.api.views.user_update", tracked_user_update)
-
-        other = UserFactory.create()
-
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            {"name": "Grace Hopper"},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json()["name"] == "Grace Hopper"
-        assert calls == [(user.pk, "Grace Hopper")]
-        user.refresh_from_db()
-        assert user.name == "Grace Hopper"
-
-        forbidden_other = user_client.patch(
-            f"/api/v1/users/{other.public_id}/",
-            {"name": "Nope"},
-            content_type="application/json",
-        )
-        assert forbidden_other.status_code == HTTPStatus.NOT_FOUND
-
-    def test_patch_me_updates_name_through_service(
-        self,
-        user: User,
-        monkeypatch: pytest.MonkeyPatch,
-        user_client: Client,
-    ) -> None:
-        calls: list[tuple[int, str]] = []
-
-        def tracked_user_update(*, user: User, name: str) -> User:
-            calls.append((user.pk, name))
-            return user_update(user=user, name=name)
-
-        monkeypatch.setattr("apps.users.api.views.user_update", tracked_user_update)
-
-        response = user_client.patch(
-            "/api/v1/users/me/",
-            {"name": "Ada Lovelace"},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json()["id"] == str(user.public_id)
-        assert response.json()["name"] == "Ada Lovelace"
-        assert calls == [(user.pk, "Ada Lovelace")]
-        user.refresh_from_db()
-        assert user.name == "Ada Lovelace"
-
-    def test_patch_rejects_unknown_fields(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.patch(
-            "/api/v1/users/me/",
-            {"name": "Typo Fixer", "is_staff": True},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json() == {
-            "code": "validation_error",
-            "detail": "Invalid input.",
-            "fields": {
-                "is_staff": [
-                    {
-                        "code": "unknown_field",
-                        "detail": "Extra inputs are not permitted",
-                    }
-                ],
-            },
-        }
-        user.refresh_from_db()
-        assert user.name != "Typo Fixer"
-        assert user.is_staff is False
-
-    def test_patch_rejects_the_read_only_fields_of_a_get_body_sent_back(
-        self, user: User, user_client: Client
-    ) -> None:
-        body = user_client.get("/api/v1/users/me/").json()
-
-        response = user_client.patch(
-            "/api/v1/users/me/",
-            {**body, "name": "Echoed Back"},
-            content_type="application/json",
-        )
-
-        # id and url are not fields of UserUpdateIn: unknown_field, like any key.
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        fields = response.json()["fields"]
-        assert set(fields) == {"id", "url"}
-        assert {item["code"] for key in fields for item in fields[key]} == {
-            "unknown_field"
-        }
-        user.refresh_from_db()
-        assert user.name != "Echoed Back"
-
-    def test_an_invalid_body_for_another_user_is_400_before_the_lookup(
-        self, user_client: Client
-    ) -> None:
-        other = UserFactory.create()
-
-        invalid = user_client.patch(
-            f"/api/v1/users/{other.public_id}/",
-            {"name": ["Ada"]},
-            content_type="application/json",
-        )
-        valid = user_client.patch(
-            f"/api/v1/users/{other.public_id}/",
-            {"name": "Ada"},
-            content_type="application/json",
-        )
-
-        # The whole request is validated first, so the answer does not depend
-        # on whether the user exists; a valid one for another user is 404.
-        assert invalid.status_code == HTTPStatus.BAD_REQUEST
-        assert invalid.json()["fields"]["name"][0]["code"] == "string_type"
-        assert valid.status_code == HTTPStatus.NOT_FOUND
-        other.refresh_from_db()
-        assert other.name != "Ada"
-
-    def test_patch_converts_service_validation_error_to_bad_request(
-        self, user: User, monkeypatch: pytest.MonkeyPatch, user_client: Client
-    ) -> None:
-        # autospec: the stand-in refuses a call user_update would refuse.
-        failing_user_update = mock.create_autospec(
-            user_update,
-            side_effect=DjangoValidationError({"name": ["Reserved display name."]}),
-        )
-        monkeypatch.setattr("apps.users.api.views.user_update", failing_user_update)
-
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            {"name": "Root"},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json() == {
-            "code": "validation_error",
-            "detail": "Invalid input.",
-            "fields": {
-                "name": [{"code": "invalid", "detail": "Reserved display name."}],
-            },
-        }
+LIST_URL = "/api/v1/users/"
+ME_URL = "/api/v1/users/me/"
 
 
-@pytest.mark.django_db
+def _detail(user: User) -> str:
+    return f"/api/v1/users/{user.public_id}/"
+
+
+@pytest.mark.parametrize("path", [LIST_URL, ME_URL, "detail"])
+def test_anonymous_requests_are_401(user: User, client: Client, path: str) -> None:
+    url = _detail(user) if path == "detail" else path
+
+    response = client.get(url)
+
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response.json()["code"] == "not_authenticated"
+
+
+@pytest.mark.parametrize("path", ["me", "detail"])
+def test_a_user_reads_and_renames_themselves(
+    user: User, user_client: Client, path: str
+) -> None:
+    url = ME_URL if path == "me" else _detail(user)
+
+    read = user_client.get(url)
+    renamed = user_client.patch(
+        url, {"name": "Grace Hopper"}, content_type="application/json"
+    )
+
+    assert read.json() == {"id": str(user.public_id), "name": user.name}
+    assert renamed.status_code == HTTPStatus.OK
+    assert renamed.json() == {"id": str(user.public_id), "name": "Grace Hopper"}
+    user.refresh_from_db()
+    assert user.name == "Grace Hopper"
+
+
+def test_the_list_is_paginated_and_holds_only_the_caller(
+    user: User, user_client: Client
+) -> None:
+    UserFactory.create()
+
+    response = user_client.get(LIST_URL)
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == {
+        "items": [{"id": str(user.public_id), "name": user.name}],
+        "count": 1,
+    }
+
+
+def test_the_page_number_is_capped_and_the_page_size_cut(
+    user_client: Client,
+) -> None:
+    # One page past the cap, OFFSET would not fit PostgreSQL's bigint: a 500.
+    last = user_client.get(LIST_URL, {"page": 2**31 - 1, "page_size": 101})
+    past = user_client.get(LIST_URL, {"page": 2**31})
+
+    assert last.status_code == HTTPStatus.OK
+    assert last.json() == {"items": [], "count": 1}
+    assert past.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_another_user_is_404(user_client: Client) -> None:
+    other = UserFactory.create()
+
+    read = user_client.get(_detail(other))
+    renamed = user_client.patch(
+        _detail(other), {"name": "Nope"}, content_type="application/json"
+    )
+
+    assert read.status_code == HTTPStatus.NOT_FOUND
+    assert renamed.status_code == HTTPStatus.NOT_FOUND
+    other.refresh_from_db()
+    assert other.name != "Nope"
+
+
+def test_the_integer_pk_is_no_id(user: User, user_client: Client) -> None:
+    response = user_client.get(f"/api/v1/users/{user.pk}/")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
 @pytest.mark.parametrize(
-    ("target", "body", "error"),
+    ("body", "error"),
     [
-        # Both views share PatchSchema: one empty body on each.
-        ("me", "", {"code": "missing", "detail": "Field required"}),
-        (
-            "detail",
-            "{}",
-            {
-                "code": "too_short",
-                "detail": "Dictionary should have at least 1 item after "
-                "validation, not 0",
-            },
-        ),
-        # A body that is not an object keeps Pydantic's own error: PatchSchema
-        # only answers too_short for {}.
-        (
-            "me",
-            "[]",
-            {
-                "code": "model_attributes_type",
-                "detail": "Input should be a valid dictionary or object to "
-                "extract fields from",
-            },
-        ),
+        ({"name": "Ada", "is_staff": True}, "extra_forbidden"),
+        ({"name": "Ada", "id": "x"}, "extra_forbidden"),
+        ({"name": None}, "string_type"),
+        ({"name": "x" * 256}, "string_too_long"),
     ],
 )
-def test_a_patch_without_a_field_is_a_400_and_changes_nothing(
-    user: User, user_client: Client, target: str, body: str, error: dict[str, str]
+def test_an_invalid_patch_changes_nothing(
+    user: User, user_client: Client, body: dict[str, object], error: str
 ) -> None:
-    # The PATCH body is required in the contract, with minProperties: 1.
-    path = "/api/v1/users/me/" if target == "me" else f"/api/v1/users/{user.public_id}/"
     before = user.name
-    response = user_client.patch(path, body, content_type="application/json")
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json() == {
-        "code": "validation_error",
-        "detail": "Invalid input.",
-        "fields": {"non_field_errors": [error]},
-    }
+
+    response = user_client.patch(ME_URL, body, content_type="application/json")
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert [item["type"] for item in response.json()["errors"]] == [error]
     user.refresh_from_db()
     assert user.name == before
+    assert user.is_staff is False
 
 
-@pytest.mark.django_db
-def test_a_nul_character_in_name_is_a_field_error(user_client: Client) -> None:
-    # PostgreSQL text cannot store NUL (docs/DECISIONS.md#api-contract).
-    response = user_client.patch(
-        "/api/v1/users/me/", {"name": "a\x00b"}, content_type="application/json"
-    )
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["fields"]["name"] == [
-        {
-            "code": "null_characters_not_allowed",
-            "detail": "Null characters are not allowed.",
-        }
-    ]
+def test_an_empty_patch_changes_nothing(user: User, user_client: Client) -> None:
+    response = user_client.patch(ME_URL, {}, content_type="application/json")
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["name"] == user.name
+
+
+def test_an_undeclared_method_is_a_json_405(user_client: Client) -> None:
+    response = user_client.delete(ME_URL)
+
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+    assert set(response["Allow"].split(", ")) == {"GET", "PATCH"}
+    assert response.json() == {
+        "code": "method_not_allowed",
+        "detail": "Method Not Allowed",
+    }

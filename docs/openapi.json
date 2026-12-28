@@ -9,14 +9,14 @@
     "/api/v1/users/": {
       "get": {
         "operationId": "users_list",
-        "summary": "List users",
+        "summary": "Users List",
         "parameters": [
           {
             "in": "query",
             "name": "page",
             "schema": {
               "default": 1,
-              "maximum": 1000,
+              "maximum": 2147483647,
               "minimum": 1,
               "title": "Page",
               "type": "integer"
@@ -52,26 +52,28 @@
               }
             }
           },
-          "401": {
-            "description": "Not authenticated.",
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
               }
-            },
-            "headers": {
-              "WWW-Authenticate": {
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
-                },
-                "description": "Authentication scheme (`X-Session-Token`)."
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
               }
             }
           },
           "403": {
-            "description": "Permission denied, or CSRF failed on a cookie-authenticated write. Hidden objects are 404, not 403.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -80,40 +82,32 @@
               }
             }
           },
-          "406": {
-            "description": "The Accept header cannot be satisfied.",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
           },
           "429": {
-            "description": "Throttled.",
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the client may retry."
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error; `fields` lists each error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
@@ -135,7 +129,7 @@
     "/api/v1/users/me/": {
       "get": {
         "operationId": "users_me_get",
-        "summary": "Get the current user",
+        "summary": "Users Me Get",
         "parameters": [],
         "responses": {
           "200": {
@@ -148,26 +142,28 @@
               }
             }
           },
-          "401": {
-            "description": "Not authenticated.",
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
               }
-            },
-            "headers": {
-              "WWW-Authenticate": {
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
-                },
-                "description": "Authentication scheme (`X-Session-Token`)."
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
               }
             }
           },
           "403": {
-            "description": "Permission denied, or CSRF failed on a cookie-authenticated write. Hidden objects are 404, not 403.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -176,31 +172,33 @@
               }
             }
           },
-          "406": {
-            "description": "The Accept header cannot be satisfied.",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
           },
           "429": {
-            "description": "Throttled.",
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the client may retry."
               }
             }
           }
@@ -219,7 +217,7 @@
       },
       "patch": {
         "operationId": "users_me_update",
-        "summary": "Update the current user",
+        "summary": "Users Me Update",
         "parameters": [],
         "responses": {
           "200": {
@@ -232,26 +230,28 @@
               }
             }
           },
-          "401": {
-            "description": "Not authenticated.",
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
               }
-            },
-            "headers": {
-              "WWW-Authenticate": {
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
-                },
-                "description": "Authentication scheme (`X-Session-Token`)."
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
               }
             }
           },
           "403": {
-            "description": "Permission denied, or CSRF failed on a cookie-authenticated write. Hidden objects are 404, not 403.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -260,54 +260,28 @@
               }
             }
           },
-          "406": {
-            "description": "The Accept header cannot be satisfied.",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
           },
           "429": {
-            "description": "Throttled.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the client may retry."
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error (`fields` present), or a request body that cannot be parsed (no `fields`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationErrorSchema"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorSchema"
-                    }
-                  ],
-                  "title": "Response"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request Content-Type is not accepted.",
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -340,17 +314,17 @@
         ]
       }
     },
-    "/api/v1/users/{id}/": {
+    "/api/v1/users/{user_id}/": {
       "get": {
         "operationId": "users_get",
-        "summary": "Get a user",
+        "summary": "Users Get",
         "parameters": [
           {
             "in": "path",
-            "name": "id",
+            "name": "user_id",
             "schema": {
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-              "title": "Id",
+              "format": "uuid",
+              "title": "User Id",
               "type": "string"
             },
             "required": true
@@ -367,26 +341,28 @@
               }
             }
           },
-          "401": {
-            "description": "Not authenticated.",
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
               }
-            },
-            "headers": {
-              "WWW-Authenticate": {
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
-                },
-                "description": "Authentication scheme (`X-Session-Token`)."
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
               }
             }
           },
           "403": {
-            "description": "Permission denied, or CSRF failed on a cookie-authenticated write. Hidden objects are 404, not 403.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -395,36 +371,28 @@
               }
             }
           },
-          "406": {
-            "description": "The Accept header cannot be satisfied.",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
           },
           "429": {
-            "description": "Throttled.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the client may retry."
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not visible to the caller.",
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -448,14 +416,14 @@
       },
       "patch": {
         "operationId": "users_update",
-        "summary": "Update a user",
+        "summary": "Users Update",
         "parameters": [
           {
             "in": "path",
-            "name": "id",
+            "name": "user_id",
             "schema": {
-              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-              "title": "Id",
+              "format": "uuid",
+              "title": "User Id",
               "type": "string"
             },
             "required": true
@@ -472,26 +440,28 @@
               }
             }
           },
-          "401": {
-            "description": "Not authenticated.",
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
                 }
               }
-            },
-            "headers": {
-              "WWW-Authenticate": {
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
-                },
-                "description": "Authentication scheme (`X-Session-Token`)."
+                  "$ref": "#/components/schemas/ErrorSchema"
+                }
               }
             }
           },
           "403": {
-            "description": "Permission denied, or CSRF failed on a cookie-authenticated write. Hidden objects are 404, not 403.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -500,64 +470,28 @@
               }
             }
           },
-          "406": {
-            "description": "The Accept header cannot be satisfied.",
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorSchema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorSchema"
                 }
               }
             }
           },
           "429": {
-            "description": "Throttled.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            },
-            "headers": {
-              "Retry-After": {
-                "schema": {
-                  "type": "integer"
-                },
-                "description": "Seconds until the client may retry."
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not visible to the caller.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorSchema"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Validation error (`fields` present), or a request body that cannot be parsed (no `fields`).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/ValidationErrorSchema"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ErrorSchema"
-                    }
-                  ],
-                  "title": "Response"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The request Content-Type is not accepted.",
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {
@@ -593,11 +527,11 @@
   },
   "components": {
     "schemas": {
-      "PageNumberIn": {
+      "Input": {
         "properties": {
           "page": {
             "default": 1,
-            "maximum": 1000,
+            "maximum": 2147483647,
             "minimum": 1,
             "title": "Page",
             "type": "integer"
@@ -615,7 +549,7 @@
             "title": "Page Size"
           }
         },
-        "title": "PageNumberIn",
+        "title": "Input",
         "type": "object"
       },
       "PagedUserOut": {
@@ -643,35 +577,23 @@
         "properties": {
           "id": {
             "format": "uuid",
-            "readOnly": true,
             "title": "Id",
             "type": "string"
           },
           "name": {
-            "examples": [
-              "Ada Lovelace"
-            ],
             "maxLength": 255,
             "title": "Name",
-            "type": "string"
-          },
-          "url": {
-            "format": "uri",
-            "readOnly": true,
-            "title": "Url",
             "type": "string"
           }
         },
         "required": [
           "id",
-          "name",
-          "url"
+          "name"
         ],
         "title": "UserOut",
         "type": "object"
       },
       "ErrorSchema": {
-        "additionalProperties": false,
         "properties": {
           "code": {
             "title": "Code",
@@ -695,6 +617,40 @@
         "title": "ErrorSchema",
         "type": "object"
       },
+      "FieldErrorSchema": {
+        "properties": {
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "loc": {
+            "description": "Where the value is; the field is last.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Loc",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Msg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "loc",
+          "msg"
+        ],
+        "title": "FieldErrorSchema",
+        "type": "object"
+      },
       "ValidationErrorSchema": {
         "properties": {
           "code": {
@@ -705,28 +661,26 @@
             "title": "Detail",
             "type": "string"
           },
-          "fields": {
-            "additionalProperties": true,
-            "title": "Fields",
-            "type": "object"
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorSchema"
+            },
+            "title": "Errors",
+            "type": "array"
           }
         },
         "required": [
           "code",
           "detail",
-          "fields"
+          "errors"
         ],
         "title": "ValidationErrorSchema",
         "type": "object"
       },
       "UserUpdateIn": {
         "additionalProperties": false,
-        "minProperties": 1,
         "properties": {
           "name": {
-            "examples": [
-              "Ada Lovelace"
-            ],
             "maxLength": 255,
             "title": "Name",
             "type": "string"
@@ -751,10 +705,5 @@
       }
     }
   },
-  "servers": [
-    {
-      "url": "/",
-      "description": "Current host"
-    }
-  ]
+  "servers": []
 }

@@ -61,9 +61,9 @@ def throttled_api(settings: Settings) -> None:
     """
     Serve /api/v1/ with the global throttles at anon 100/min and user 2/min.
 
-    See core/tests/throttled_urls.py.
+    See core/tests/ninja/throttled_urls.py.
     """
-    settings.ROOT_URLCONF = "core.tests.throttled_urls"
+    settings.ROOT_URLCONF = "core.tests.ninja.throttled_urls"
 
 
 @pytest.fixture(autouse=True)

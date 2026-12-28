@@ -16,7 +16,7 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 | Placeholder | What it is | Where |
 | --- | --- | --- |
 | `project` | Python slug | `pyproject.toml`, `bruno/opencollection.yml`, the `DJANGO_CACHE_KEY_PREFIX` default |
-| `Project` | Display name | `NINJA_TITLE`, `NINJA_DESCRIPTION`, email values in the env examples |
+| `Project` | Display name | `title` and `description` in `config/api.py`, email values in the env examples |
 | `project-name` | Docker name, uploads path | `PROJECT_NAME`, `devcontainer.json`, `/srv/project-name` in `docker/prod/.env.example`, `docker/prod/compose.yaml` messages, `docs/NEXT-STEPS.md`, `docs/deploy.md`, `docs/security.md`, `docs/supply-chain.md` |
 | `example.com` | Domain in examples and docs | `docker/prod/.env.example`, `docs/NEXT-STEPS.md` |
 | `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md`, `docs/deploy.md` |
@@ -27,7 +27,7 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 - `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
 - `config/settings/guards.py`: `EXAMPLE_DOMAINS` and its checks.
 
-Real values go in the env examples. In code, change only `NINJA_TITLE`, `NINJA_DESCRIPTION` and the `DJANGO_CACHE_KEY_PREFIX` fallback (two projects must not share Valkey keys).
+Real values go in the env examples. In code, change only the API's `title` and `description` (`config/api.py`) and the `DJANGO_CACHE_KEY_PREFIX` fallback (two projects must not share Valkey keys).
 
 ## Ask
 
@@ -44,7 +44,7 @@ Real values go in the env examples. In code, change only `NINJA_TITLE`, `NINJA_D
 
 - Docker stacks `{docker}-dev` and `{docker}-prod`; uploads path `/srv/{docker}/uploads`.
 - From (env examples only): `{Name} <noreply@{domain}>`; subject prefix `[{Name}]` plus a trailing space.
-- `NINJA_TITLE`: `{Name} API`; `NINJA_DESCRIPTION`: `The {Name} JSON API. Account endpoints under /_allauth/ belong to django-allauth and keep its own format (docs/api.md).`
+- API `title`: `{Name} API`; `description`: `The {Name} JSON API. Account endpoints under /_allauth/ belong to django-allauth and keep its own format (docs/api.md).`
 - `pyproject.toml` and README description: `Backend for {domain}` (or `{Name}` without a domain).
 - Production: `DJANGO_ALLOWED_HOSTS={domain}`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` as `https://app.{domain}`.
 
@@ -54,7 +54,8 @@ Only these files.
 
 ### Code and config
 
-- `config/settings/base.py`: `NINJA_TITLE`, `NINJA_DESCRIPTION`, the `or "project"` cache prefix fallback.
+- `config/api.py`: `title`, `description`.
+- `config/settings/base.py`: the `or "project"` cache prefix fallback.
 - `pyproject.toml`: `name`, `description`, `authors`.
 - `bruno/opencollection.yml`: `info.name: {slug}`.
 - `.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME`, and the commented subject prefix and From.
@@ -95,7 +96,7 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - Denylist defaults in `config/settings/env.py`, `guards.py` and the comment in `production.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in the Compose files.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every example.com / example.org / example.net`).
-   - `# Project` in `.gitignore`, `checks@example.com` in `scripts/checks/list_indexes.py`, `project["project"]` in `scripts/checks/production_imports.py`.
+   - `# Project` in `.gitignore`, `project["project"]` in `scripts/checks/production_imports.py`.
    - The "Project values" bullet in `docs/settings.md`.
    - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.

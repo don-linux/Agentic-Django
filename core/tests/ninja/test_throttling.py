@@ -1,184 +1,118 @@
-"""Global and scoped Ninja throttling (docs/api.md#throttling)."""
+"""The API's throttles (core/api/throttling.py) and the guard on their rates."""
 
-from __future__ import annotations
-
+import threading
+import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from typing import override
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
-from django.http import HttpRequest  # runtime: Ninja signature
-from django.test import RequestFactory
-from django.test import override_settings
+from django.http import HttpRequest
 from hypothesis import example
 from hypothesis import given
 from hypothesis import settings as hypothesis_settings
 from hypothesis import strategies as st
-from ninja import NinjaAPI
-from ninja import Router
-from ninja.testing import TestClient
-from ninja.throttling import AnonRateThrottle
-from ninja.throttling import BaseThrottle
 from ninja.throttling import SimpleRateThrottle
 
-from apps.users.tests.factories import UserFactory
 from config.settings.guards import assert_throttle_rates
 from core.api.throttling import AnonThrottle
-from core.api.throttling import ScopedThrottle
 from core.api.throttling import UserThrottle
-from core.net import get_client_ip
-from core.tests.ninja.support import client_get
-from core.tests.ninja.support import make_api
+from core.tests.ninja.support import client_for
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import load_settings
 
 if TYPE_CHECKING:
+    from django.test import RequestFactory
+
     from apps.users.models import User
+    from conftest import TrustedProxies
 
 
-def _rates(monkeypatch: pytest.MonkeyPatch, **rates: str) -> None:
-    monkeypatch.setattr(SimpleRateThrottle, "THROTTLE_RATES", rates)
+def _ok(request: HttpRequest) -> dict[str, bool]:
+    return {"ok": True}
 
 
-def _open_api() -> NinjaAPI:
-    api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
-    router = Router()
+def test_the_limit_is_429_with_retry_after() -> None:
+    client = client_for(_ok, throttle=[AnonThrottle("1/min")])
 
-    @router.get("/throttled/", auth=None)
-    def ok(request: HttpRequest) -> dict[str, bool]:
-        return {"ok": True}
+    allowed = client.get("/")
+    refused = client.get("/")
 
-    api.add_router("/", router)
-    return api
-
-
-def _scoped_api(scope: str) -> NinjaAPI:
-    # The recipe of docs/api.md#throttling: the API-level throttles plus the
-    # operation's scope (throttle= replaces them, it does not add to them).
-    api = make_api(throttle=[AnonThrottle(), UserThrottle()], auth=None)
-    router = Router()
-
-    @router.get(
-        "/throttled/",
-        auth=None,
-        throttle=[AnonThrottle(), UserThrottle(), ScopedThrottle(scope=scope)],
-    )
-    def ok(request: HttpRequest) -> dict[str, bool]:
-        return {"ok": True}
-
-    api.add_router("/", router)
-    return api
+    assert allowed.status_code == HTTPStatus.OK
+    assert refused.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    assert refused.json() == {"code": "throttled", "detail": "Too many requests."}
+    assert int(refused["Retry-After"]) > 0
 
 
-def test_an_unregistered_scope_fails_when_the_throttle_is_built(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # A scope without a rate in NINJA_DEFAULT_THROTTLE_RATES is a startup
-    # error, not an endpoint left unthrottled.
-    _rates(monkeypatch, anon="100/min", user="100/min")
-    with pytest.raises(ImproperlyConfigured):
-        ScopedThrottle(scope="core.unregistered_scope")
-
-
-def test_anonymous_limit_returns_429_with_retry_after(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _rates(monkeypatch, anon="2/min", user="100/min")
-    api = _open_api()
-
-    assert client_get(api).status_code == HTTPStatus.OK
-    assert client_get(api).status_code == HTTPStatus.OK
-    response = client_get(api)
-
-    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response.json()["code"] == "throttled"
-    assert int(response.headers["Retry-After"]) > 0
+class _CheckoutThrottle(UserThrottle):
+    scope = "orders.checkout"
 
 
 @pytest.mark.django_db
-def test_scoped_limit_applies_only_to_its_view(
-    monkeypatch: pytest.MonkeyPatch,
-    user: User,
+def test_a_subclass_with_a_scope_counts_apart(user: User) -> None:
+    # The recipe of docs/api.md#throttling.
+    own = client_for(_ok, throttle=[UserThrottle("9/min"), _CheckoutThrottle("1/min")])
+    shared = client_for(_ok, throttle=[UserThrottle("9/min")])
+
+    assert own.get("/", user=user).status_code == HTTPStatus.OK
+    assert own.get("/", user=user).status_code == HTTPStatus.TOO_MANY_REQUESTS
+    assert shared.get("/", user=user).status_code == HTTPStatus.OK
+
+
+def test_threads_do_not_share_the_state_of_a_check(rf: RequestFactory) -> None:
+    # Ninja's own throttle fails this: wait() reads the last check of any thread
+    # (https://github.com/vitalik/django-ninja/pull/1857).
+    throttle = AnonThrottle("1/min")
+    limited = rf.get("/", REMOTE_ADDR="198.51.100.1")
+    fresh = rf.get("/", REMOTE_ADDR="198.51.100.2")
+    key = throttle.get_cache_key(limited)
+    assert key is not None
+    throttle.cache.set(key, [time.time() - 50], 60)
+    both_checked = threading.Barrier(2, timeout=5)
+    waits: dict[str, float | None] = {}
+
+    def check(name: str, request: HttpRequest) -> None:
+        throttle.allow_request(request)
+        both_checked.wait()
+        waits[name] = throttle.wait()
+
+    threads = [
+        threading.Thread(target=check, args=("limited", limited)),
+        threading.Thread(target=check, args=("fresh", fresh)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert waits == {"limited": pytest.approx(10, abs=5), "fresh": pytest.approx(60)}
+
+
+def test_a_forged_forwarded_header_does_not_change_the_client(
+    trusted_proxies: TrustedProxies,
 ) -> None:
-    _rates(monkeypatch, anon="100/min", user="100/min", **{"core.test_scope": "1/min"})
-    scoped = _scoped_api("core.test_scope")
-    unscoped = _open_api()
+    client = client_for(_ok, throttle=[AnonThrottle("1/min")])
 
-    assert client_get(scoped, user=user).status_code == HTTPStatus.OK
-    throttled = client_get(scoped, user=user)
-    assert throttled.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert throttled.json()["code"] == "throttled"
-    assert client_get(unscoped, user=user).status_code == HTTPStatus.OK
+    def get(forwarded_for: str) -> int:
+        meta = {"REMOTE_ADDR": "10.0.0.1", "HTTP_X_FORWARDED_FOR": forwarded_for}
+        return client.get("/", META=meta).status_code
 
-
-def _with_num_proxies(num_proxies: int) -> override_settings:
-    return override_settings(
-        TRUSTED_PROXY_COUNT=num_proxies,
-        NINJA_NUM_PROXIES=num_proxies,
-    )
-
-
-def test_one_trusted_proxy_ignores_client_forged_xff_entries(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _rates(monkeypatch, anon="2/min", user="100/min")
-    api = _open_api()
-
-    with _with_num_proxies(1):
-        for n in range(2):
-            response = client_get(api, xff=f"1.2.3.{n}, 203.0.113.7")
-            assert response.status_code == HTTPStatus.OK
-        response = client_get(api, xff="1.2.3.99, 203.0.113.7")
-        assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-        assert client_get(api, xff="203.0.113.8").status_code == HTTPStatus.OK
-
-
-def test_no_trusted_proxy_ignores_xff(monkeypatch: pytest.MonkeyPatch) -> None:
-    _rates(monkeypatch, anon="1/min", user="100/min")
-    api = _open_api()
-
-    with _with_num_proxies(0):
-        assert client_get(api, xff="203.0.113.1").status_code == HTTPStatus.OK
-        response = client_get(api, xff="203.0.113.2")
-        assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
+    with trusted_proxies(1):
+        assert get("1.2.3.4, 203.0.113.7") == HTTPStatus.OK
+        assert get("9.9.9.9, 203.0.113.7") == HTTPStatus.TOO_MANY_REQUESTS
+        assert get("203.0.113.8") == HTTPStatus.OK
 
 
 @pytest.mark.parametrize(
-    ("env", "expected"),
-    [
-        ({}, 1),
-        ({"DJANGO_TRUSTED_PROXY_COUNT": "2"}, 2),
-        # allauth's setting is not an environment variable: only
-        # DJANGO_TRUSTED_PROXY_COUNT sets the count.
-        ({"ALLAUTH_TRUSTED_PROXY_COUNT": "3"}, 1),
-    ],
+    ("env", "expected"), [({}, 1), ({"DJANGO_TRUSTED_PROXY_COUNT": "2"}, 2)]
 )
 def test_production_shares_one_proxy_count(env: dict[str, str], expected: int) -> None:
-    production = load_production_settings(
-        "TRUSTED_PROXY_COUNT",
-        "ALLAUTH_TRUSTED_PROXY_COUNT",
-        "NINJA_NUM_PROXIES",
-        env=env,
-    )
+    names = ("TRUSTED_PROXY_COUNT", "ALLAUTH_TRUSTED_PROXY_COUNT", "NINJA_NUM_PROXIES")
 
-    assert production["TRUSTED_PROXY_COUNT"] == expected
-    assert production["ALLAUTH_TRUSTED_PROXY_COUNT"] == expected
-    assert production["NINJA_NUM_PROXIES"] == expected
+    production = load_production_settings(*names, env=env)
 
-
-def test_a_throttle_taken_straight_from_ninja_finds_the_same_client() -> None:
-    # Ninja's own get_ident reads NINJA_NUM_PROXIES, bound when ninja.conf was
-    # imported; without it a throttle from ninja.throttling, as in Ninja's docs,
-    # would count a forged X-Forwarded-For.
-    request = RequestFactory().get(
-        "/",
-        headers={"X-Forwarded-For": "6.6.6.6, 203.0.113.7"},
-        REMOTE_ADDR="10.0.0.1",
-    )
-
-    assert AnonRateThrottle().get_ident(request) == get_client_ip(request)
+    assert [production[name] for name in names] == [expected] * 3
 
 
 # The alphabet of a rate (docs/api.md#throttling): numbers with and without
@@ -260,81 +194,3 @@ def test_a_malformed_rate_in_the_environment_refuses_to_start() -> None:
 
     assert "DJANGO_THROTTLE_USER_RATE" in excinfo.value.stderr
     assert "600 per minute" not in excinfo.value.stderr
-
-
-class _RefusingThrottle(BaseThrottle):
-    """Ninja's public custom throttle: refuse, and ask for `seconds` (a float)."""
-
-    def __init__(self, seconds: float) -> None:
-        self.seconds = seconds
-
-    @override
-    def allow_request(self, request: HttpRequest) -> bool:
-        return False
-
-    @override
-    def wait(self) -> float:
-        return self.seconds
-
-
-def _refused_after(seconds: float) -> TestClient:
-    api = make_api(throttle=[_RefusingThrottle(seconds)])
-    router = Router()
-
-    @router.get("/refused/", auth=None)
-    def refused(request: HttpRequest) -> None:
-        return None
-
-    api.add_router("/", router)
-    return TestClient(api)
-
-
-def test_a_fractional_wait_is_rounded_up() -> None:
-    # Retry-After is integer delta-seconds (RFC 9110): Ninja's _check_throttles
-    # rounds the wait up (ninja/operation.py), and the detail is Throttled's text.
-    response = _refused_after(1.2).get("/refused/")
-    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response["Retry-After"] == "2"
-    assert response.json() == {"code": "throttled", "detail": "Too many requests."}
-
-
-def _explicit_rate_client(scope: str) -> TestClient:
-    api = make_api(throttle=[])
-    router = Router()
-
-    @router.get("/scoped/", auth=None, throttle=[ScopedThrottle("2/min", scope=scope)])
-    def scoped(request: HttpRequest) -> dict[str, bool]:
-        return {"ok": True}
-
-    api.add_router("/", router)
-    return TestClient(api)
-
-
-@pytest.mark.django_db
-@pytest.mark.usefixtures("user")
-def test_scoped_throttle_is_429_after_the_rate() -> None:
-    client = _explicit_rate_client("g-scope-ip")
-    ip = {"REMOTE_ADDR": "198.51.100.21"}
-    for _ in range(2):
-        assert client.get("/scoped/", META=ip).status_code == HTTPStatus.OK
-    blocked = client.get("/scoped/", META=ip)
-    assert blocked.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert int(blocked["Retry-After"]) >= 1
-    # Another client IP has its own bucket.
-    other = client.get("/scoped/", META={"REMOTE_ADDR": "198.51.100.22"})
-    assert other.status_code == HTTPStatus.OK
-
-
-@pytest.mark.django_db
-def test_scoped_throttle_keys_a_user_by_pk_not_by_ip(user: User) -> None:
-    client = _explicit_rate_client("g-scope-user")
-    for n in range(2):
-        meta = {"REMOTE_ADDR": f"198.51.100.{30 + n}"}
-        assert client.get("/scoped/", user=user, META=meta).status_code == HTTPStatus.OK
-    moved = client.get("/scoped/", user=user, META={"REMOTE_ADDR": "198.51.100.40"})
-    assert moved.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    # Another user at that address has a bucket of their own.
-    other = client.get(
-        "/scoped/", user=UserFactory.create(), META={"REMOTE_ADDR": "198.51.100.40"}
-    )
-    assert other.status_code == HTTPStatus.OK

@@ -12,14 +12,14 @@ from django.test import Client
 from django.test import RequestFactory
 from django.urls import reverse
 
-from apps.users.models import User
+from apps.users.tests.factories import UserFactory
 from core.access_denied import access_denied
 from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import session_token
 
 pytestmark = pytest.mark.django_db
 
-DOCS_URL = "/api/v1/docs/"
+ME_URL = "/api/v1/users/me/"
 
 
 def _denials(security_events: pytest.LogCaptureFixture) -> list[tuple[str, str]]:
@@ -31,17 +31,18 @@ def _denials(security_events: pytest.LogCaptureFixture) -> list[tuple[str, str]]
     ]
 
 
-def test_a_user_refused_the_staff_docs_is_logged_by_public_id(
+def test_a_refused_user_is_logged_by_public_id(
     security_events: pytest.LogCaptureFixture,
 ) -> None:
-    token = session_token("a@example.com")
+    user = UserFactory.create()
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(user)
     security_events.clear()
 
-    response = Client().get(DOCS_URL, HTTP_X_SESSION_TOKEN=token)
+    response = client.post(reverse("admin:login"))
 
     assert response.status_code == HTTPStatus.FORBIDDEN
-    public_id = str(User.objects.get(email="a@example.com").public_id)
-    assert _denials(security_events) == [("WARNING", public_id)]
+    assert _denials(security_events) == [("WARNING", str(user.public_id))]
 
 
 def test_an_anonymous_csrf_failure_is_logged_without_an_account(
@@ -60,9 +61,9 @@ def test_other_refusals_are_not_permission_denied_events(
 ) -> None:
     token = session_token("a@example.com")
 
-    assert Client().get(DOCS_URL).status_code == HTTPStatus.UNAUTHORIZED
+    assert Client().get(ME_URL).status_code == HTTPStatus.UNAUTHORIZED
     assert (
-        Client().get("/api/v1/users/nope/", HTTP_X_SESSION_TOKEN=token).status_code
+        Client().get("/api/v1/nope/", HTTP_X_SESSION_TOKEN=token).status_code
         == HTTPStatus.NOT_FOUND
     )
     assert _denials(security_events) == []
@@ -73,7 +74,7 @@ def test_a_refusal_before_authentication_names_no_account(
 ) -> None:
     # A middleware that refuses ahead of AuthenticationMiddleware leaves the
     # request with no `user` at all.
-    request = RequestFactory().get(DOCS_URL)
+    request = RequestFactory().get(ME_URL)
     assert not hasattr(request, "user")
 
     access_denied.send(sender=None, request=request)

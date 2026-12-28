@@ -1,116 +1,34 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from io import BytesIO
 from typing import TYPE_CHECKING
-from typing import Any
 
 import pytest
 
 if TYPE_CHECKING:
     from django.test import Client
 
-    from apps.users.models import User
+ME_URL = "/api/v1/users/me/"
 
 
 @pytest.mark.django_db
-class TestErrorCodesThroughTheApi:
-    @pytest.mark.parametrize(
-        "headers",
-        [{}, {"X-Session-Token": ""}],
-        ids=["missing", "empty"],
-    )
-    def test_unauthenticated_is_401_with_header(
-        self, client: Client, headers: dict[str, str]
-    ) -> None:
-        response = client.get("/api/v1/users/me/", headers=headers)
+@pytest.mark.parametrize("headers", [{}, {"X-Session-Token": ""}])
+def test_unauthenticated_is_401_with_its_header(
+    client: Client, headers: dict[str, str]
+) -> None:
+    response = client.get(ME_URL, headers=headers)
 
-        assert response.status_code == HTTPStatus.UNAUTHORIZED
-        assert response.headers["WWW-Authenticate"] == "X-Session-Token"
-        assert response.json() == {
-            "code": "not_authenticated",
-            "detail": "Unauthorized",
-        }
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response["WWW-Authenticate"] == "X-Session-Token"
+    assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
 
-    def test_malformed_json_is_parse_error(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            data="{not json",
-            content_type="application/json",
-        )
 
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        # Ninja's message, not the JSON decoder's (docs/api.md#examples-by-status).
-        assert response.json() == {
-            "code": "parse_error",
-            "detail": "Cannot parse request body",
-        }
+@pytest.mark.django_db
+def test_a_malformed_body_is_400(user_client: Client) -> None:
+    response = user_client.patch(ME_URL, "{not json", content_type="application/json")
 
-    def test_unsupported_media_type_is_415(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            data="name=Ada",
-            content_type="text/plain",
-        )
-
-        assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-        # The parser's message, not that of the 400 Ninja raises from it
-        # (docs/DECISIONS.md#api-contract).
-        assert response.json() == {
-            "code": "unsupported_media_type",
-            "detail": 'Unsupported media type "text/plain" in request.',
-        }
-
-    def test_a_body_without_a_content_type_is_415(
-        self, user: User, user_client: Client
-    ) -> None:
-        body = b'{"name": "Ada"}'
-        # With no data, the test client sets no Content-Type; the body goes in
-        # through the WSGI environ instead.
-        environ: dict[str, Any] = {
-            "CONTENT_LENGTH": str(len(body)),
-            "wsgi.input": BytesIO(body),
-        }
-        response = user_client.generic(
-            "PATCH", f"/api/v1/users/{user.public_id}/", **environ
-        )
-
-        assert response.status_code == HTTPStatus.UNSUPPORTED_MEDIA_TYPE
-        assert response.json() == {
-            "code": "unsupported_media_type",
-            "detail": 'Unsupported media type "" in request.',
-        }
-
-    def test_the_json_media_type_matches_in_any_case(
-        self, user: User, user_client: Client
-    ) -> None:
-        # RFC 9110 section 8.3.1: the type and subtype are case-insensitive.
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            data='{"name": "Ada"}',
-            content_type="Application/JSON; charset=utf-8",
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json()["name"] == "Ada"
-
-    def test_too_long_name_is_a_field_error(
-        self, user: User, user_client: Client
-    ) -> None:
-        response = user_client.patch(
-            f"/api/v1/users/{user.public_id}/",
-            {"name": "x" * 256},
-            content_type="application/json",
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        body = response.json()
-        assert body["code"] == "validation_error"
-        assert body["fields"]["name"][0] == {
-            "code": "string_too_long",
-            "detail": "String should have at most 255 characters",
-        }
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json() == {
+        "code": "bad_request",
+        "detail": "Cannot parse request body",
+    }

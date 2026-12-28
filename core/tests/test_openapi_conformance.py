@@ -1,21 +1,18 @@
 """
 The API checked against its own OpenAPI contract, with generated requests.
 
-schemathesis reads the schema the API publishes at /api/v1/schema/, which
-scripts/check.sh keeps identical to docs/openapi.json. It sends every operation
-positive and negative requests through the WSGI application in this process.
+schemathesis reads the schema the API publishes, which scripts/check.sh keeps
+identical to docs/openapi.json. It sends every operation positive and negative
+requests through the WSGI application in this process.
 Each response must match the contract:
 
 - no server error;
 - a declared status code, content type, headers and body;
-- schema-violating input rejected, and schema-valid input accepted;
 - authentication enforced.
 
-Every check runs and no failure is filtered out: the API accepts exactly what
-the schema declares. A new endpoint is covered as soon as it is in the schema;
-a new detail route also adds its factory to OWNED_IDS.
-A failure prints the curl command that reproduces it. See
-docs/api.md#contract-conformance and docs/DECISIONS.md#api-contract.
+A new endpoint is covered as soon as it is in the schema; a new detail route also
+adds its factory to OWNED_IDS. A failure prints the curl command that reproduces it.
+See docs/api.md#contract-conformance.
 """
 
 from __future__ import annotations
@@ -29,9 +26,8 @@ from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
+from config.api import api
 from core.tests.accounts import session_token
-from core.tests.conformance import ACCEPTANCE
-from core.tests.conformance import GENERATION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,15 +37,12 @@ if TYPE_CHECKING:
     from schemathesis.schemas import BaseSchema
 
 CALLER = "conformance@example.com"
-SCHEMA_URL = "/api/v1/schema/"
-# One factory per resource with a detail route: given the caller, it returns
-# the public id of an object the caller can see, creating it if needed. Half of
-# the requests to a detail route draw from these ids (a 2xx when the id fits
-# the route), the rest are unknown ids (a 404). Add a project's resource here,
-# or every request to its detail route is a 404 and its 2xx goes unchecked.
-OWNED_IDS: list[Callable[[User], str]] = [
-    lambda caller: str(caller.public_id),
-]
+# For each path parameter, a factory that returns the id of an object the caller
+# can see. Half of the requests use it, the rest an unknown id (a 404). Add your
+# resources here, or their detail routes are only ever tested as a 404.
+OWNED_IDS: dict[str, Callable[[User], str]] = {
+    "user_id": lambda caller: str(caller.public_id),
+}
 # Generated requests per operation, on top of the edge cases schemathesis always
 # sends. They are the same on every run until Hypothesis or schemathesis changes.
 EXAMPLES_PER_OPERATION = 50
@@ -64,30 +57,36 @@ def caller_token(transactional_db: None) -> str:
 
 @pytest.fixture
 def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
-    staff_token = session_token("conformance-staff@example.com", is_staff=True)
     caller = User.objects.get(email=CALLER)
-    owned_ids = [factory(caller) for factory in OWNED_IDS]
     # schemathesis sends its requests with the Host header "localhost".
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
     config = schemathesis.Config.from_dict(
         {
-            "generation": GENERATION,
-            # A valid request may meet state the generator cannot know, such as
-            # a conflict with stored data (409); 5xx stays a failure of
-            # not_a_server_error (docs/api.md#contract-conformance).
-            **ACCEPTANCE,
-            # Half of the positive requests to a detail route use an id the caller
-            # can see (OWNED_IDS); the rest are unknown ids, which must be 404.
-            "dictionaries": {"caller": {"values": owned_ids}},
-            "parameters": {"path.id": {"dictionary": "caller", "probability": 0.5}},
+            # Pydantic accepts more than the schema says ("1" for an integer) and
+            # full_clean() less (a business rule), so neither is a failure.
+            "checks": {
+                "negative_data_rejection": {"enabled": False},
+                "positive_data_acceptance": {"enabled": False},
+            },
+            "generation": {
+                # The test sends a real session token.
+                "with-security-parameters": False,
+                # The API refuses NUL, which PostgreSQL text cannot store.
+                "allow-x00": False,
+            },
+            "dictionaries": {
+                name: {"values": [factory(caller)]}
+                for name, factory in OWNED_IDS.items()
+            },
+            "parameters": {
+                f"path.{name}": {"dictionary": name, "probability": 0.5}
+                for name in OWNED_IDS
+            },
         }
     )
-    return schemathesis.openapi.from_wsgi(
-        SCHEMA_URL,
-        get_wsgi_application(),
-        config=config,
-        headers={"X-Session-Token": staff_token, "Accept": "application/json"},
-    )
+    schema = schemathesis.openapi.from_dict(api.get_openapi_schema(), config=config)
+    schema.app = get_wsgi_application()
+    return schema
 
 
 schema = schemathesis.pytest.from_fixture("api_schema")

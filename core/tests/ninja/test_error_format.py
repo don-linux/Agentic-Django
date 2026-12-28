@@ -1,180 +1,151 @@
-from __future__ import annotations
+"""What the API answers to each kind of exception (core/api/exceptions.py)."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 
 import pytest
 from django.core.exceptions import PermissionDenied
-from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.db.models import RestrictedError
 from django.http import Http404
 from django.http import HttpRequest
-from ninja import Router
-from ninja.errors import Throttled
-from ninja.testing import TestClient
+from ninja.errors import HttpError
+from ninja.pagination import CursorPagination
+from ninja.pagination import paginate
 
-from apps.users.models import User
+from core.api.schemas import InputSchema
 from core.exceptions import ApplicationError
-from core.tests.ninja.support import make_api
+from core.tests.ninja.support import client_for
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
-
-
-def _client(raises: Callable[[], None]) -> TestClient:
-    api = make_api(throttle=[], auth=None)
-    router = Router()
-
-    @router.api_operation(["GET", "POST"], "/err/", auth=None)
-    def err(request: HttpRequest) -> dict[str, bool]:
-        raises()
-        return {"ok": True}
-
-    api.add_router("/", router)
-    return TestClient(api)
+PROTECTED = {
+    "code": "protected",
+    "detail": "This resource has dependent records and cannot be deleted.",
+}
 
 
-def test_application_error_maps_to_its_status_and_code() -> None:
-    def raises() -> None:
-        msg = "Gone."
-        raise ApplicationError(msg, code="gone", status_code=HTTPStatus.GONE)
-
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.GONE
-    assert response.json() == {"code": "gone", "detail": "Gone."}
-
-
-def test_an_application_error_defaults_to_409_and_includes_extra() -> None:
-    def raises() -> None:
-        msg = "Taken."
-        raise ApplicationError(msg, code="taken", extra={"field": "email"})
-
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.CONFLICT
-    body = response.json()
-    assert body["code"] == "taken"
-    assert body["detail"] == "Taken."
-    assert body.get("extra") == {"field": "email"}
-
-
-def _raise_protected() -> None:
-    msg = "Cannot delete."
-    raise ProtectedError(msg, set())
-
-
-def _raise_restricted() -> None:
-    msg = "Cannot delete."
-    raise RestrictedError(msg, set())
-
-
-@pytest.mark.parametrize("raises", [_raise_protected, _raise_restricted])
-def test_protected_and_restricted_errors_map_to_409(
-    raises: Callable[[], None],
+@pytest.mark.parametrize(
+    ("raised", "status", "body"),
+    [
+        (
+            ApplicationError("Taken.", code="taken", extra={"field": "sku"}),
+            HTTPStatus.CONFLICT,
+            {"code": "taken", "detail": "Taken.", "extra": {"field": "sku"}},
+        ),
+        (
+            ApplicationError("No.", code="no", status_code=HTTPStatus.FORBIDDEN),
+            HTTPStatus.FORBIDDEN,
+            {"code": "no", "detail": "No."},
+        ),
+        (ProtectedError("x", set()), HTTPStatus.CONFLICT, PROTECTED),
+        (RestrictedError("x", set()), HTTPStatus.CONFLICT, PROTECTED),
+        (
+            PermissionDenied("Only the owner."),
+            HTTPStatus.FORBIDDEN,
+            {"code": "permission_denied", "detail": "Only the owner."},
+        ),
+        (
+            PermissionDenied(),
+            HTTPStatus.FORBIDDEN,
+            {"code": "permission_denied", "detail": "Forbidden"},
+        ),
+        (
+            # The message names the model, so the client never sees it.
+            Http404("No User matches the given query."),
+            HTTPStatus.NOT_FOUND,
+            {"code": "not_found", "detail": "Not Found"},
+        ),
+        (
+            HttpError(HTTPStatus.BAD_REQUEST, "Too wide."),
+            HTTPStatus.BAD_REQUEST,
+            {"code": "bad_request", "detail": "Too wide."},
+        ),
+        (
+            HttpError(HTTPStatus.UNAUTHORIZED, "Who?"),
+            HTTPStatus.UNAUTHORIZED,
+            {"code": "not_authenticated", "detail": "Who?"},
+        ),
+        (
+            ValidationError({"name": ["Bad."], "__all__": ["Bad pair."]}),
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            {
+                "code": "validation_error",
+                "detail": "Invalid input.",
+                "errors": [
+                    {"type": "invalid", "loc": ["name"], "msg": "Bad."},
+                    {"type": "invalid", "loc": [], "msg": "Bad pair."},
+                ],
+            },
+        ),
+        (
+            ValidationError("Bad.", code="rule"),
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            {
+                "code": "validation_error",
+                "detail": "Invalid input.",
+                "errors": [{"type": "rule", "loc": [], "msg": "Bad."}],
+            },
+        ),
+    ],
+    ids=[
+        "application-error",
+        "application-error-403",
+        "protected",
+        "restricted",
+        "permission-denied",
+        "permission-denied-without-message",
+        "http404",
+        "http-error",
+        "http-error-401",
+        "validation-by-field",
+        "validation",
+    ],
+)
+def test_an_exception_answers_its_status_and_body(
+    raised: Exception, status: HTTPStatus, body: dict[str, object]
 ) -> None:
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.CONFLICT
-    assert response.json() == {
-        "code": "protected",
-        "detail": "This resource has dependent records and cannot be deleted.",
-    }
+    def view(request: HttpRequest) -> None:
+        raise raised
+
+    response = client_for(view).get("/")
+
+    assert response.status_code == status
+    assert response.json() == body
+    assert response.has_header("WWW-Authenticate") == (
+        status == HTTPStatus.UNAUTHORIZED
+    )
 
 
-def test_django_permission_denied_maps_to_permission_denied() -> None:
-    def raises() -> None:
-        raise PermissionDenied
-
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.FORBIDDEN
-    assert response.json()["code"] == "permission_denied"
+class _ItemIn(InputSchema):
+    size: int
 
 
-def test_django_permission_denied_keeps_its_message() -> None:
-    def raises() -> None:
-        msg = "Only the owner can do this."
-        raise PermissionDenied(msg)
-
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.FORBIDDEN
-    assert response.json() == {
-        "code": "permission_denied",
-        "detail": "Only the owner can do this.",
-    }
+class _OrderIn(InputSchema):
+    items: list[_ItemIn]
 
 
-def test_throttled_keeps_retry_after_header() -> None:
-    wait = 7
+def test_a_validation_error_is_ninjas_own_list() -> None:
+    def view(request: HttpRequest, body: _OrderIn) -> None:
+        return None
 
-    def raises() -> None:
-        raise Throttled(wait=wait)
+    response = client_for(view).post("/", json={"items": [{"size": "x"}], "typo": 1})
 
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response.json()["code"] == "throttled"
-    assert int(response.headers["Retry-After"]) == wait
-
-
-def test_throttled_without_a_wait_has_no_retry_after() -> None:
-    def raises() -> None:
-        raise Throttled(wait=None)
-
-    response = _client(raises).get("/err/")
-    assert response.status_code == HTTPStatus.TOO_MANY_REQUESTS
-    assert response.json() == {"code": "throttled", "detail": "Too many requests."}
-    assert not response.has_header("Retry-After")
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    errors = response.json()["errors"]
+    assert [(error["type"], error["loc"]) for error in errors] == [
+        ("int_parsing", ["body", "body", "items", 0, "size"]),
+        ("extra_forbidden", ["body", "body", "typo"]),
+    ]
 
 
-def test_django_dict_validation_error_maps_to_400_json() -> None:
-    def raises() -> None:
-        raise DjangoValidationError(
-            {"name": ["Invalid name."], "__all__": ["Cross-field rule failed."]}
-        )
+def test_a_tampered_cursor_is_a_validation_error() -> None:
+    # Ninja's CursorPagination raises an error without type, loc or msg.
+    @paginate(CursorPagination)
+    def view(request: HttpRequest) -> list[int]:
+        return []
 
-    response = _client(raises).post("/err/", json={})
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json() == {
-        "code": "validation_error",
-        "detail": "Invalid input.",
-        "fields": {
-            "name": [{"code": "invalid", "detail": "Invalid name."}],
-            "non_field_errors": [
-                {"code": "invalid", "detail": "Cross-field rule failed."}
-            ],
-        },
-    }
+    response = client_for(view, response=list[int]).get("/?cursor=!!")
 
-
-def test_django_plain_validation_error_maps_to_non_field_errors() -> None:
-    def raises() -> None:
-        msg = "Service rule violated."
-        raise DjangoValidationError(msg)
-
-    response = _client(raises).post("/err/", json={})
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json() == {
-        "code": "validation_error",
-        "detail": "Invalid input.",
-        "fields": {
-            "non_field_errors": [
-                {"code": "invalid", "detail": "Service rule violated."}
-            ]
-        },
-    }
-
-
-def test_object_does_not_exist_maps_to_404_json() -> None:
-    def raises() -> None:
-        msg = "User matching query does not exist."
-        raise User.DoesNotExist(msg)
-
-    # Ninja does not catch Model.DoesNotExist; core.api.exceptions maps it, and
-    # Http404, to 404. A 404 never repeats the exception's message, which may
-    # name a model.
-    def raises_404() -> None:
-        msg = "No User matches the given query."
-        raise Http404(msg)
-
-    for raiser in (raises, raises_404):
-        response = _client(raiser).get("/err/")
-        assert response.status_code == HTTPStatus.NOT_FOUND
-        assert response.json() == {"code": "not_found", "detail": "Not Found"}
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert response.json()["errors"] == [
+        {"type": "invalid", "loc": ["query", "cursor"], "msg": "Invalid Cursor"}
+    ]
