@@ -33,4 +33,4 @@ allauth's phone routes are mounted, but `AccountAdapter.clean_phone` refuses eve
 2. Add `"allauth.socialaccount"` and the provider app to `THIRD_PARTY_APPS`, configure `SOCIALACCOUNT_PROVIDERS`, `migrate`.
 3. Add `path("accounts/", include("allauth.urls"))` to `config/urls.py` and a `socialaccount_login_error` page to `build_headless_frontend_urls`.
 4. Add a `SocialAccountAdapter` whose `populate_user` fills `User.name`, with `@override`.
-5. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test.
+5. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test, and let a user without a password [delete the account](../user-deletion.md#anonymize).

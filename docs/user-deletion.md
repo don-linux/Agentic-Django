@@ -10,7 +10,7 @@
 
 ## Deactivate
 
-- `apps.users.services.user_deactivate(user=...)`; `user_reactivate` undoes it. No self-service endpoint ships.
+- `apps.users.services.user_deactivate(user=...)`; `user_reactivate` undoes it.
 - Sets `is_active = False` and deletes every session (API tokens, browser and admin cookies).
 - A login with the right password gets the wrong-password answer (`400 email_password_mismatch`), so nobody learns the password is right.
 - Admin: the "Deactivate selected users" action or the `is_active` box. Only a superuser can deactivate staff.
@@ -18,6 +18,17 @@
 - It is not an answer to "Delete my account": [Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/) refuses an app that only deactivates.
 
 ## Anonymize
+
+The account's owner sends `POST /api/v1/users/me/delete-account/` with `{"password": "..."}`:
+
+- 204: the data is erased and every session ended.
+- 422 `incorrect_password`, or `too_many_login_attempts` after five wrong ones in five minutes.
+- 409 `staff_account`: another administrator runs the command below.
+- An account without a password ([OAuth](auth/README.md#oauth)) gets 422: before you add a provider, accept a recent sign-in instead.
+
+[Apple](https://developer.apple.com/support/offering-account-deletion-in-your-app/) wants the deletion to start inside the app. [Google Play](https://support.google.com/googleplay/android-developer/answer/13327111) wants that and a public web page to ask for it. If the law makes you keep some data, tell the user which.
+
+An operator:
 
 ```bash
 python manage.py anonymize_user <public_id>                                # prompts for the email

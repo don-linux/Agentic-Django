@@ -19,7 +19,7 @@ Product features, all under `/_allauth/` (allauth headless) and `/api/v1/` (Ninj
 - **Sessions**: list and end them, at most 10 per account (`USER_SESSION_LIMIT`: a login past it ends the oldest)
 - **User profile**: `GET` and `PATCH` `/api/v1/users/me/`, plus a paginated user list and lookup by public id
 - **Password change** and **password reset by code**; the account's address is told when its password or email changes
-- **Account removal** for operators: deactivate, anonymize (the recommended erase) or hard delete, by service or management command ([docs/user-deletion.md](docs/user-deletion.md)). No self-service endpoint ships
+- **Account removal** for operators: deactivate, anonymize (the recommended erase) or hard delete, by service or management command ([docs/user-deletion.md](docs/user-deletion.md)). A person deletes their own account from the app
 - **Rate limits**: allauth's per-action limits plus hourly caps per address on reset and confirmation emails, and Ninja throttles (60/min anonymous, 600/min per user by default)
 - **Email**: Mailpit in development, SMTP in production
 - **Errors**: one JSON error body for every failure, also outside the API views
