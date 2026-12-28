@@ -13,8 +13,10 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
 from django.core.validators import MaxLengthValidator
+from django.db import transaction
 
 from apps.users.managers import UserManager
+from apps.users.services import user_lock
 from apps.users.signals import credentials_user_id
 from apps.users.signals import log_security_event
 from apps.users.signals import public_id
@@ -85,10 +87,24 @@ class AccountAdapter(DefaultAccountAdapter):
         # took for a match; pre_authenticate takes it again, so the attempt
         # counts like a wrong password (docs/auth/threat-model.md, T6).
         user = super().authenticate(request, **credentials)
-        if user is None or user.is_active:
+        if user is None:
+            return None
+        # Checking the password takes long enough for another request to deactivate or
+        # erase the account.
+        user.refresh_from_db(fields=["is_active"])
+        if user.is_active:
             return user
         self.pre_authenticate(request, **credentials)
         return None
+
+    @override
+    def set_password(self, user: AbstractBaseUser, password: str) -> None:
+        # allauth saves every column of a user it read before hashing: a deactivation
+        # or an erasure in between would be undone.
+        user.set_password(password)
+        with transaction.atomic():
+            user_lock(user=user)
+            user.save(update_fields=["password"])
 
     # The template stores no phone numbers, but allauth mounts its phone routes: these
     # two answer them with a 400 and an empty list, not a 500.

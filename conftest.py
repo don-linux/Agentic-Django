@@ -15,6 +15,8 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
 from core import cache_backend
+from core.middleware import NO_REQUEST_ID
+from core.middleware import request_id_var
 from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import token_for
 from core.tests.cache_helpers import DEAD_VALKEY
@@ -107,6 +109,15 @@ def _fresh_valkey_breakers(monkeypatch: pytest.MonkeyPatch) -> None:
     # Per process, like the cache: a server one test left failed is not failed
     # for the next one.
     monkeypatch.setattr(cache_backend, "_breakers", {})
+
+
+@pytest.fixture(autouse=True)
+def _outside_a_request() -> Iterator[None]:
+    # The test client raises a view's exception before the request finishes, so its
+    # id would stay for the next test of this process.
+    token = request_id_var.set(NO_REQUEST_ID)
+    yield
+    request_id_var.reset(token)
 
 
 @pytest.fixture

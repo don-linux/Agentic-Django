@@ -31,6 +31,8 @@ from django.contrib.sessions.backends.base import UpdateError
 from django.dispatch import receiver
 from django.utils.crypto import constant_time_compare
 
+from core.session_store import SessionStore
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -42,6 +44,8 @@ LOGGED_IN_AT = "_session_logged_in_at"
 SEEN_AT = "_session_seen_at"
 # The session key whose UserSession row this session already has.
 RECORDED_AS = "_session_recorded_as"
+# Marks the session of an app client.
+IS_APP = "_session_is_app"
 
 
 def keep_alive(session: SessionBase) -> bool:
@@ -95,6 +99,10 @@ def rekey_password_hash(session: SessionBase) -> None:
 def _start_clock(*, request: HttpRequest, **_: object) -> None:
     # Django has just given the login a new session.
     request.session[LOGGED_IN_AT] = request.session[SEEN_AT] = int(time.time())
+    # allauth lists it next, and Django would save its user only after the response:
+    # a request that lists the sessions in between would find one without a user,
+    # and unlist it for good.
+    request.session.save()
 
 
 class LifetimeSessionTokenStrategy(SessionTokenStrategy):
@@ -104,6 +112,11 @@ class LifetimeSessionTokenStrategy(SessionTokenStrategy):
     allauth answers an ended token like an unknown one: 410 under /_allauth/,
     and the API answers 401.
     """
+
+    @override
+    def create_session_token(self, request: HttpRequest) -> str:
+        request.session[IS_APP] = True
+        return super().create_session_token(request)
 
     @override
     def lookup_session(self, session_token: str) -> SessionBase | None:
@@ -129,13 +142,18 @@ class SessionLifetimeMiddleware:
 
     After SessionMiddleware, which saves a session marked as used and sends the
     cookie again with a new expiry, and before AuthenticationMiddleware.
+
+    An app's token is its session's key, so as a cookie it would open the admin for
+    whoever read a staff member's: it counts as an unknown cookie.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
-        if keep_alive(request.session):
+        if IS_APP in request.session:
+            request.session = SessionStore()
+        elif keep_alive(request.session):
             rekey_password_hash(request.session)
         else:
             request.session.flush()

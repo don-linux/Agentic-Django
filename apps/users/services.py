@@ -11,25 +11,39 @@ from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
 from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from apps.users.models import User
 from apps.users.signals import log_security_event
 from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
     from django.db.models import QuerySet
-
-    from apps.users.models import User
 
 
 class UserChanges(TypedDict, total=False):
     name: str
 
 
+def user_lock(*, user: AbstractBaseUser) -> None:
+    """
+    Hold the user's row until the transaction ends.
+
+    Refuses if another request deactivated or erased the account since this one read
+    it: a write would put personal data back.
+    """
+    rows = User.objects.select_for_update().filter(pk=user.pk, is_active=user.is_active)
+    if not rows:
+        raise PermissionDenied
+
+
 @transaction.atomic
 def user_update(*, user: User, **changes: Unpack[UserChanges]) -> User:
     """Change only the fields passed, so None can clear a nullable one."""
+    user_lock(user=user)
     for field, value in changes.items():
         setattr(user, field, value)
     user.full_clean()

@@ -57,13 +57,6 @@ def test_replaces_an_invalid_incoming_id() -> None:
     assert GENERATED.fullmatch(response["X-Request-ID"])
 
 
-@pytest.fixture(autouse=True)
-def _outside_a_request() -> Iterator[None]:
-    token = request_id_var.set(NO_REQUEST_ID)
-    yield
-    request_id_var.reset(token)
-
-
 def _stream(_request: HttpRequest) -> StreamingHttpResponse:
     def lines() -> Iterator[str]:
         yield request_id_var.get()
