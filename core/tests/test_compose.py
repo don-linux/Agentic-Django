@@ -73,14 +73,11 @@ def test_the_valkey_password_never_goes_in_the_arguments(
 
 @pytest.mark.parametrize(
     ("password", "maxmemory"),
-    # One row per alternative of the two case guards in the command: drop an
-    # alternative, and only its row gets its value into valkey.conf.
     [
-        ("line\nfeed" + "x" * 40, "256mb"),  # *"${nl}"*
-        ('quote"' + "x" * 40, "256mb"),  # *'"'*
-        ("back\\slash" + "x" * 40, "256mb"),  # *'\'*
-        ("carriage\rreturn" + "x" * 40, "256mb"),  # *"${cr}"*
-        ("x" * 43, "256mb\nbind 0.0.0.0"),  # *[!0-9A-Za-z]*
+        ("line\nfeed" + "x" * 40, "256mb"),
+        ('quote"' + "x" * 40, "256mb"),
+        ("at@sign" + "x" * 40, "256mb"),
+        ("x" * 43, "256mb\nbind 0.0.0.0"),
         ("x" * 43, ""),  # ""
     ],
 )
@@ -105,7 +102,7 @@ def test_valkey_writes_a_safe_password_into_its_config(
     tmp_path: Path,
 ) -> None:
     conf = tmp_path / "valkey.conf"
-    password = "A-b_c" + "x" * 40
+    password = "A-b_c.~9" + "x" * 40
     result = _run_valkey_command(production, conf, password, "256mb")
 
     # exec valkey-server fails here (no server in the test image): only the
@@ -275,6 +272,31 @@ def test_start_scripts_refuse_any_other_settings_module(
     )
 
 
+@pytest.mark.parametrize("script", ["start.sh", "start-worker.sh"])
+def test_start_scripts_stop_when_a_deploy_check_fails(
+    tmp_path: Path, script: str
+) -> None:
+    # The only programs on PATH log their call; python, which runs the check, fails.
+    for program, status in (("python", 1), ("mkdir", 0), ("sh", 0), ("celery", 0)):
+        stub = tmp_path / program
+        stub.write_text(f'#!/bin/sh\necho "{program} $*"\nexit {status}\n')
+        stub.chmod(0o755)
+
+    result = subprocess.run(
+        ["/bin/sh", str(BASE_DIR / "docker/prod" / script)],
+        env={
+            "PATH": str(tmp_path),
+            "DJANGO_SETTINGS_MODULE": "config.settings.production",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == "python manage.py check --deploy --fail-level ERROR\n"
+
+
 @pytest.mark.parametrize(
     "name",
     ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
@@ -372,25 +394,19 @@ def test_production_builds_the_django_user_from_the_uid_args() -> None:
     assert {"ARG USER_UID=1000", "ARG USER_GID=1000"} <= set(dockerfile)
 
 
-def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
+def test_devcontainer_copies_a_missing_env_file_and_keeps_an_existing_one(
     tmp_path: Path,
 ) -> None:
-    # initializeCommand runs on the host, in the checkout, before Compose reads
-    # both env files.
+    # initializeCommand runs on the host, in the checkout, before Compose reads .env.
     data = json.loads((BASE_DIR / ".devcontainer/devcontainer.json").read_text())
     command = shlex.split(data["initializeCommand"])
-    (tmp_path / "docker/dev").mkdir(parents=True)
     (tmp_path / ".env.example").write_text("ROOT=example\n")
-    (tmp_path / "docker/dev/.env.example").write_text("DEV=example\n")
 
     subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=example\n"
-    assert (tmp_path / "docker/dev/.env").read_text() == "DEV=example\n"
 
     (tmp_path / ".env").write_text("ROOT=mine\n")
-    (tmp_path / "docker/dev/.env").write_text("DEV=mine\n")
     subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=mine\n"
-    assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"

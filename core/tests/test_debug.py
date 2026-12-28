@@ -11,7 +11,6 @@ if TYPE_CHECKING:
 
 VALKEY_SECRET = "tests-only-valkey-secret"
 BROKER_URL = f"redis://:{VALKEY_SECRET}@valkey:6379/1"
-LOCATION = "redis://valkey:6379/0"
 SENTRY_KEY = "testsonlysentrypublickey"
 SENTRY_DSN = f"https://{SENTRY_KEY}@o0.ingest.sentry.invalid/1"
 
@@ -22,19 +21,9 @@ def test_the_project_filter_is_the_default() -> None:
     assert isinstance(default, SafeExceptionReporterFilter)
 
 
-def test_cache_options_hide_the_password_and_keep_the_location() -> None:
-    cleansed = SafeExceptionReporterFilter().cleanse_setting(
-        "CACHES",
-        {"default": {"LOCATION": LOCATION, "OPTIONS": {"password": VALKEY_SECRET}}},
-    )
-
-    assert cleansed["default"]["LOCATION"] == LOCATION
-    # Lowercase, as build_valkey_cache writes it: the match ignores case.
-    assert VALKEY_SECRET not in repr(cleansed)
-
-
 def test_safe_settings_never_contain_the_valkey_password(settings: Settings) -> None:
-    settings.VALKEY_PASSWORD = VALKEY_SECRET
+    settings.VALKEY_URL = BROKER_URL
+    settings.CACHES = {**settings.CACHES, "other": {"LOCATION": BROKER_URL}}
     settings.CELERY_BROKER_URL = BROKER_URL
     settings.SENTRY_DSN = SENTRY_DSN
 

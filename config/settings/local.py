@@ -1,6 +1,7 @@
 # Imported first: it loads the root .env before base.py reads the environment.
 from . import _env_file
 from .base import *  # noqa: F403
+from .base import CELERY_BROKER_URL
 from .base import CORS_ALLOWED_ORIGINS
 from .base import DATABASES
 from .base import INSTALLED_APPS
@@ -58,11 +59,11 @@ if _env.DJANGO_LOG_SQL:
         },
     }
 
-# Refuse a remote DATABASE_URL or VALKEY_URL, from the shell or from the .env file.
 assert_local_targets(
-    database_host=DATABASES["default"].get("HOST") or "",
-    valkey_url=VALKEY_URL,
-    # Only an explicit override: the URL built from VALKEY_URL is already checked.
-    celery_broker_url=_env.CELERY_BROKER_URL.get_secret_value(),
+    {
+        "DATABASE_URL or POSTGRES_HOST": DATABASES["default"].get("HOST") or "",
+        "VALKEY_URL": VALKEY_URL,
+        "CELERY_BROKER_URL": CELERY_BROKER_URL,
+    },
     allow_remote=_env.DJANGO_ALLOW_REMOTE_LOCAL,
 )

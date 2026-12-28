@@ -16,7 +16,6 @@ from typing import Any
 from config.settings.env import BaseEnv
 from config.settings.env import LocalEnv
 from config.settings.env import ProductionEnv
-from config.settings.env import TestEnv
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -37,9 +36,10 @@ PRODUCTION_ENV = {
     "POSTGRES_USER": "tests",
     "POSTGRES_PASSWORD": "tests-only-db-password",
     # On the private network, but not a host local settings take as their own.
-    "VALKEY_URL": "redis://10.0.0.7:6379",
-    "VALKEY_PASSWORD": "tests-only-valkey-password-" + "k" * 20,
+    "VALKEY_URL": "redis://:tests-only-valkey-password@10.0.0.7:6379",
 }
+
+FAKE_DSN = "https://public@o0.ingest.sentry.invalid/1"
 
 # Variables of the developer's shell or of the dev container (VALKEY_URL comes from
 # compose) must never leak into the settings a subprocess test loads.
@@ -56,10 +56,7 @@ _CLEARED_PREFIXES = (
 # And every variable a settings module reads, whatever its name (AXES_FAILURE_LIMIT,
 # APP_RELEASE, FRONTEND_URL).
 _SETTINGS_VARIABLES = frozenset().union(
-    *(
-        env_class.model_fields
-        for env_class in (BaseEnv, LocalEnv, TestEnv, ProductionEnv)
-    )
+    *(env_class.model_fields for env_class in (BaseEnv, LocalEnv, ProductionEnv))
 )
 
 _SETTINGS_PACKAGE = "config.settings"

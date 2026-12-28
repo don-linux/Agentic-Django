@@ -15,7 +15,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from django.conf import settings as django_settings
 from django.core.cache import caches
 from django.core.cache.backends.redis import RedisCache
 from django.test import Client
@@ -24,7 +23,7 @@ from redis.exceptions import AuthenticationError
 from redis.exceptions import NoPermissionError
 
 from config import celery_app
-from config.settings.base import build_broker_url
+from config.settings.base import valkey_url
 from core.cache_backend import MAX_TTL
 from core.cache_backend import ValkeyCache
 from core.tests.accounts import post_login
@@ -250,12 +249,7 @@ def test_readiness_is_503_quickly_when_the_port_is_closed(
 
 
 def test_celery_connects_to_valkey_as_its_broker(server_url: str) -> None:
-    broker_url = build_broker_url(
-        url=server_url,
-        db=BROKER_DB,
-        username=django_settings.VALKEY_USERNAME,
-        password=django_settings.VALKEY_PASSWORD,
-    )
+    broker_url = valkey_url(server_url, BROKER_DB)
 
     # The tests' own broker is in memory: this one is given explicitly.
     with celery_app.connection_for_write(broker_url) as connection:

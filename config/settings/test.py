@@ -4,16 +4,18 @@ Test settings: in-memory cache and broker, inline tasks.
 See docs/settings.md#test.
 """
 
+from typing import TYPE_CHECKING
+
 from .base import *  # noqa: F403
 from .base import INSTALLED_APPS
 from .base import LOCAL_APPS
 from .base import MIDDLEWARE
 from .base import NINJA_DEFAULT_THROTTLE_RATES
 from .base import build_headless_frontend_urls
-from .env import TestEnv
-from .env import read_env
 
-_env = read_env(TestEnv)
+if TYPE_CHECKING:
+    from .shapes import Mailer
+
 DEBUG = False
 
 # Dev Compose injects the root .env into the containers, so the shell running the
@@ -35,12 +37,7 @@ ACCOUNT_SIGNUP_ENABLED = True
 # base.py derives it from the project's signature, before the pin above.
 PASSWORD_CONTEXT_WORDS = (EMAIL_SIGNATURE_NAME,)
 AXES_FAILURE_LIMIT = 5
-SECRET_KEY = (
-    # Development/test only. Production requires DJANGO_SECRET_KEY.
-    "django-insecure-otKr9mZP2VQewcgyiVcGv5qzNzkYhqXEz5_78Z_6grdsa9KFJKOtrxdAdDT0GQaM"
-    if _env.DJANGO_SECRET_KEY is None
-    else _env.DJANGO_SECRET_KEY.get_secret_value()
-)
+SECRET_KEY = "django-insecure-" + "k" * 50
 # WhiteNoise finds static files per request instead of scanning STATIC_ROOT at
 # startup: tests run without collectstatic, and a missing staticfiles/ is a
 # warning, which the suite turns into an error.
@@ -70,7 +67,9 @@ ARGON2_TIME_COST = 1
 ARGON2_MEMORY_COST_KIB = 8
 ARGON2_PARALLELISM = 1
 
-MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+MAILERS: dict[str, Mailer] = {
+    "default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+}
 
 # Throttling stays on: global rates out of reach, scoped rates kept.
 # See docs/api.md#throttling.

@@ -4,18 +4,30 @@ Account threats: [auth/threat-model.md](auth/threat-model.md). Run an OWASP Top 
 
 ## Production secrets
 
-`config/settings/guards.py` refuses to start on example or weak values, naming the variable, never the value:
+Two layers stop a bad deployment. Both name the variable, never the value.
 
-- `DJANGO_SECRET_KEY` (and fallbacks): at least 50 characters, no `change-me` or `django-insecure-`. Generate: `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
-- `DJANGO_ADMIN_URL`: not `admin/` (any case), no leading `/`, ends with `/`, and no whitespace, `?`, `#` or `..`.
-- `POSTGRES_PASSWORD`, `VALKEY_PASSWORD` (32+ characters): set, no placeholder.
-- `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`: no `*`, example domain or localhost; origins are `https://`.
-- Network database and Valkey connections verify TLS ([deploy.md#managed-postgresql-or-valkey](deploy.md#managed-postgresql-or-valkey)).
-- Argon2 cost at or above the [OWASP minimum](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id).
+The settings do not load (`config/settings/env.py`) with:
+
+- a `change-me` in `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `DATABASE_URL` or `VALKEY_URL`;
+- a `DJANGO_SECRET_KEY`, or a fallback, that is short, repetitive or `django-insecure-`. Generate: `python -c "import secrets; print(secrets.token_urlsafe(50))"`;
+- `admin/` as `DJANGO_ADMIN_URL`.
+
+### Deploy checks
+
+`docker/prod/start.sh` and `start-worker.sh` run Django's `check --deploy` first ([Django: deployment checks](https://docs.djangoproject.com/en/stable/howto/deployment/checklist/)). `core/checks.py` adds:
+
+| Id | Refuses |
+| --- | --- |
+| `core.E001` | An example domain, `localhost` or `*` in `DJANGO_ALLOWED_HOSTS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL` or `DJANGO_MAILER_HOST` |
+| `core.E002` | A database, Valkey, broker or SMTP connection over a public network without verified TLS; an `http://` `FRONTEND_URL` |
+| `core.E003` | A `VALKEY_URL` without a password |
+
+- A platform that starts Gunicorn itself must run `python manage.py check --deploy --fail-level ERROR` before it.
+- A provider that cannot meet one, such as a Valkey without a password on a private network: add its id to `SILENCED_SYSTEM_CHECKS` in `config/settings/production.py`.
 
 ### Secret files
 
-To keep secrets out of `docker inspect`, set `DJANGO_SECRETS_DIR=/run/secrets` and mount one file per variable ([Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)). A variable set in both places stops startup. `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` stay in `.env`.
+To keep secrets out of `docker inspect`, set `DJANGO_SECRETS_DIR=/run/secrets` and mount one file per variable ([Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)). A variable set in both places stops startup: empty its line in `.env`. `POSTGRES_PASSWORD`, `VALKEY_PASSWORD` and `VALKEY_URL` stay in `.env`, because Compose itself reads them.
 
 ```yaml
 # docker/prod/compose.secrets.yaml
@@ -73,14 +85,14 @@ Sentry is off until `SENTRY_DSN` is set (`core/sentry.py`).
 
 ## Exception reports
 
-Django's report filter also hides settings named `BROKER`, `DSN` and `username`, plus cookies and auth headers.
+Django's report filter also hides the Valkey and broker URLs, `SENTRY_DSN` and `username`, plus cookies and auth headers.
 
 ## Valkey access
 
 Valkey holds cached values, which Django unpickles, the rate limits, the admin lockout and the task queue: write access means running code in Django.
 
-- No published port in production; always a password, never inside `VALKEY_URL`.
-- Outside the Compose network: `rediss://<host>:<port>?ssl_cert_reqs=required`.
+- No published port in production, and always a password.
+- Over a public network: `rediss://`. The cache and Celery then verify the server.
 - Pass ids to tasks, never secrets.
 
 ## Valkey outages

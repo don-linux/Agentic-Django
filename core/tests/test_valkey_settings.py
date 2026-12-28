@@ -3,41 +3,34 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from django.core.exceptions import ImproperlyConfigured
 
-from config.settings.base import build_valkey_cache
 from config.settings.base import valkey_url
-from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
 
-# Long enough for the production guard (config/settings/guards.py).
-VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
 VALKEY_BACKEND = "core.cache_backend.ValkeyCache"
-SERVER = "redis://cache:6379"
+SERVER = "redis://:tests-only-valkey-secret@cache:6379"
 ONE_SECOND = 1.0
 QUARTER_SECOND = 0.25
 TWO_SECONDS = 2.0
 HEALTH_CHECK_SECONDS = 30
 
 
-def _cache(*, username: str = "", password: str = VALKEY_SECRET) -> dict[str, object]:
-    return build_valkey_cache(url=SERVER, db=0, username=username, password=password)
-
-
 def _default_cache() -> dict[str, Any]:
     """The cache base.py builds when the project sets no Valkey or cache value."""
-    return load_settings(
-        "config.settings.base",
-        "CACHES",
-        env={"VALKEY_URL": SERVER, "VALKEY_PASSWORD": VALKEY_SECRET},
-    )["CACHES"]["default"]
+    return load_settings("config.settings.base", "CACHES", env={"VALKEY_URL": SERVER})[
+        "CACHES"
+    ]["default"]
 
 
 @pytest.mark.parametrize(
     ("base_url", "db", "expected"),
     [
-        ("redis://valkey:6379/7", 1, "redis://valkey:6379/1"),
+        (
+            "redis://u:tests-only-p%40ss@valkey:6379/7",
+            1,
+            "redis://u:tests-only-p%40ss@valkey:6379/1",
+        ),
         (
             "rediss://cache.tests.invalid:6380?ssl_cert_reqs=required",
             0,
@@ -51,47 +44,6 @@ def test_valkey_url_sets_the_database_and_keeps_scheme_and_query(
     expected: str,
 ) -> None:
     assert valkey_url(base_url, db) == expected
-
-
-def test_valkey_url_refuses_credentials_without_echoing_them() -> None:
-    base_url = f"redis://:{VALKEY_SECRET}@valkey:6379"
-
-    with pytest.raises(ImproperlyConfigured, match="VALKEY_PASSWORD") as excinfo:
-        valkey_url(base_url, 0)
-
-    assert VALKEY_SECRET not in str(excinfo.value)
-    assert "cache-user" not in str(excinfo.value)
-
-
-def test_valkey_url_refuses_schemes_the_clients_do_not_speak() -> None:
-    # redis-py and Celery's transport only know redis:// and rediss://; the
-    # server is Valkey, but "fixing" the scheme to valkey:// breaks both.
-    base_url = "valkey://valkey:6379"
-
-    with pytest.raises(ImproperlyConfigured, match="redis://"):
-        valkey_url(base_url, 0)
-
-
-def test_build_valkey_cache_keeps_the_password_out_of_the_location() -> None:
-    config = _cache()
-    options = config["OPTIONS"]
-
-    assert config["BACKEND"] == VALKEY_BACKEND
-    assert config["LOCATION"] == f"{SERVER}/0"
-    assert isinstance(options, dict)
-    assert options["password"] == VALKEY_SECRET
-    assert "username" not in options
-
-
-def test_build_valkey_cache_sends_credentials_only_when_set() -> None:
-    with_user = _cache(username="cache-user")["OPTIONS"]
-    anonymous = _cache(password="")["OPTIONS"]
-
-    assert isinstance(with_user, dict)
-    assert isinstance(anonymous, dict)
-    assert with_user["username"] == "cache-user"
-    assert "username" not in anonymous
-    assert "password" not in anonymous
 
 
 def test_the_cache_fails_fast() -> None:
@@ -110,13 +62,12 @@ def test_every_environment_but_tests_caches_in_valkey(module: str) -> None:
     caches = load_settings(
         module,
         "CACHES",
-        env={"VALKEY_URL": SERVER, "VALKEY_PASSWORD": VALKEY_SECRET},
+        env={"VALKEY_URL": SERVER},
     )["CACHES"]
 
     assert set(caches) == {"default"}
     assert caches["default"]["BACKEND"] == VALKEY_BACKEND
     assert caches["default"]["LOCATION"] == f"{SERVER}/0"
-    assert caches["default"]["OPTIONS"]["password"] == VALKEY_SECRET
 
 
 def test_timeouts_and_database_come_from_the_environment() -> None:
@@ -133,19 +84,6 @@ def test_timeouts_and_database_come_from_the_environment() -> None:
     assert default["OPTIONS"]["socket_connect_timeout"] == QUARTER_SECOND
     assert default["OPTIONS"]["socket_timeout"] == TWO_SECONDS
     assert default["LOCATION"].endswith("/3")
-
-
-def test_a_url_with_credentials_stops_the_settings_import() -> None:
-    with pytest.raises(SettingsRefusedError) as excinfo:
-        load_settings(
-            "config.settings.base",
-            "CACHES",
-            env={"VALKEY_URL": f"redis://:{VALKEY_SECRET}@valkey:6379"},
-        )
-
-    assert "ImproperlyConfigured" in excinfo.value.stderr
-    assert "VALKEY_PASSWORD" in excinfo.value.stderr
-    assert VALKEY_SECRET not in excinfo.value.stderr
 
 
 def test_local_settings_do_not_silence_the_axes_cache_check() -> None:

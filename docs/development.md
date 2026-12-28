@@ -11,7 +11,6 @@
 ## With Docker
 
 ```bash
-cp docker/dev/.env.example docker/dev/.env
 docker compose -f docker/dev/compose.yaml up --build
 ```
 
@@ -24,10 +23,11 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 | PostgreSQL | `localhost:5432` | `DOCKER_DEV_POSTGRES_DB_PORT` |
 | Valkey | `localhost:6379` | `DOCKER_DEV_VALKEY_PORT` |
 
-- "port is already allocated": change the port in `docker/dev/.env`.
-- On Linux, set `HOST_UID` and `HOST_GID` to `id -u` and `id -g` and rebuild, so files the container writes are yours.
+- `docker/dev/.env` is optional: copy `docker/dev/.env.example` to change one of its values.
+- "port is already allocated": change the port there.
+- On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` there to `id -u` and `id -g` and rebuild, so files the container writes are yours.
 - The worker does not reload: `docker compose -f docker/dev/compose.yaml restart celery_worker`. Periodic tasks: `--profile beat up -d celery_beat` (one beat only).
-- Dev Container: open the folder in VS Code; it copies the env examples if missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
+- Dev Container: open the folder in VS Code; it copies `.env.example` if `.env` is missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
 - Root shell: `exec -u root django bash`; permanent packages go in `docker/dev/Dockerfile`.
 - A second stack from another worktree needs its own `PROJECT_NAME` and ports in its `docker/dev/.env`.
 

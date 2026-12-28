@@ -6,8 +6,6 @@ import logging
 from core.logging import JsonFormatter
 from core.tests.production_settings import load_settings
 
-FAKE_DSN = "https://public@o0.ingest.sentry.invalid/1"
-
 
 def _record() -> logging.LogRecord:
     return logging.LogRecord("tests.release", logging.INFO, __file__, 1, "hi", (), None)

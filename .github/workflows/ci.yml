@@ -224,16 +224,15 @@ jobs:
               assert rendered[name] == example[name], f"{name} does not come from docker/prod/.env.example"
           PY
 
-      # Example env files only: no secrets, no registry login, --quiet so values
-      # are not printed. config does not pull images. The copies are trap-cleaned
-      # and are already gitignored.
+      # The example env file only: no secrets, no registry login, --quiet so values
+      # are not printed. config does not pull images. The copy is trap-cleaned and
+      # is already gitignored.
       - name: Validate the development compose file
         run: |
           set -euo pipefail
           docker compose version
           cp .env.example .env
-          cp docker/dev/.env.example docker/dev/.env
-          trap 'rm -f .env docker/dev/.env' EXIT
+          trap 'rm -f .env' EXIT
           unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_HOST POSTGRES_PORT DJANGO_SETTINGS_MODULE PROJECT_NAME
           docker compose -f docker/dev/compose.yaml config --quiet
           docker compose -f docker/dev/compose.yaml -f .devcontainer/compose.yaml config --quiet
@@ -332,8 +331,7 @@ jobs:
             -e POSTGRES_DB=ci \
             -e POSTGRES_USER=ci \
             -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
+            -e VALKEY_URL=redis://:ci-only-valkey-password-never-a-secret@127.0.0.1:6379 \
             django-prod:ci python manage.py check --deploy --fail-level WARNING
 
       - name: Smoke test production startup and healthcheck
@@ -351,8 +349,7 @@ jobs:
             -e POSTGRES_DB=ci \
             -e POSTGRES_USER=ci \
             -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
+            -e VALKEY_URL=redis://:ci-only-valkey-password-never-a-secret@127.0.0.1:6379 \
             django-prod:ci
           trap 'docker logs django-prod-smoke; docker rm -f django-prod-smoke' EXIT
           for _ in $(seq 1 20); do
@@ -412,8 +409,7 @@ jobs:
             -e POSTGRES_DB=ci \
             -e POSTGRES_USER=ci \
             -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
+            -e VALKEY_URL=redis://:ci-only-valkey-password-never-a-secret@127.0.0.1:6379 \
             django-prod:ci sh /app/docker/prod/start-worker.sh
           trap 'docker logs django-prod-worker; docker rm -f django-prod-worker' EXIT
           ready=""

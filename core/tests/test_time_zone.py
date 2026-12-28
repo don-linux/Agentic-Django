@@ -16,9 +16,7 @@ def test_time_zone_comes_from_env_and_defaults_to_utc(
     settings = load_settings(
         "config.settings.base",
         "TIME_ZONE",
-        "USE_TZ",
         env={"DJANGO_TIME_ZONE": env_value},
     )
 
     assert settings["TIME_ZONE"] == expected
-    assert settings["USE_TZ"] is True

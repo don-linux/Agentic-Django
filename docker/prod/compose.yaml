@@ -30,13 +30,12 @@ services:
       - .env
     environment:
       # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # production to development settings (DEBUG on, no TLS).
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      # The scheme stays redis:// (the wire protocol); the server is Valkey. The
-      # password is never part of the URL: django reads VALKEY_PASSWORD from .env.
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
+      # The scheme stays redis:// (the wire protocol); the server is Valkey.
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD}@valkey:6379}"
     volumes:
       # A host folder outside the checkout. See docs/NEXT-STEPS.md#the-uploads-folder.
       - type: bind
@@ -91,7 +90,7 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD}@valkey:6379}"
       # A report may run one query for minutes; a request may not. Never 0: a
       # runaway query in a task would keep its connection forever.
       POSTGRES_STATEMENT_TIMEOUT_MS: "${CELERY_POSTGRES_STATEMENT_TIMEOUT_MS:-300000}"
@@ -167,7 +166,7 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD}@valkey:6379}"
     depends_on:
       valkey:
         condition: service_healthy
@@ -261,13 +260,11 @@ services:
       - -c
       - |
         umask 077
-        # Both values land in valkey.conf: a quote, backslash or line break in
-        # the password would end requirepass "..." and could add directives.
-        nl=$$(printf '\nx'); nl=$${nl%x}
-        cr=$$(printf '\r')
+        # Both values land in valkey.conf, and the password in VALKEY_URL: these
+        # characters mean themselves in both.
         case $${VALKEY_PASSWORD} in
-          *'"'* | *'\'* | *"$${nl}"* | *"$${cr}"*)
-            echo "VALKEY_PASSWORD must not contain quotes, backslashes or line breaks" >&2
+          *[!0-9A-Za-z._~-]*)
+            echo "VALKEY_PASSWORD must have only letters, digits and - . _ ~" >&2
             exit 1
             ;;
         esac

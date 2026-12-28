@@ -35,8 +35,11 @@ services:
         condition: service_healthy
 ```
 
-- PostgreSQL over a network needs `?sslmode=verify-full` ([libpq SSL](https://www.postgresql.org/docs/current/libpq-ssl.html)); plain connections are accepted only on a private network.
-- Valkey needs `rediss://...?ssl_cert_reqs=required` ([security.md#valkey-access](security.md#valkey-access)).
+- Paste the provider's URL, password included. Percent-encode reserved characters in the password, as the provider does.
+- Over a public network, PostgreSQL needs `?sslmode=verify-full&sslrootcert=system` ([libpq SSL](https://www.postgresql.org/docs/current/libpq-ssl.html)) and Valkey `rediss://`. For a provider with its own CA, mount the CA file and give its path as `sslrootcert`.
+- Plain connections are accepted on a private network: an address that is not public, or a name without a dot or under `.internal`, `.flycast`, `.svc` or `.local`.
+- A certificate that cannot be verified: use `?sslmode=require` and silence `core.E002`, which silences it for every connection ([security.md#deploy-checks](security.md#deploy-checks)).
+- A server with only database 0, such as Upstash: `VALKEY_CACHE_DB=0` and `VALKEY_BROKER_DB=0`.
 - Keep `POSTGRES_PASSWORD` and `VALKEY_PASSWORD` set; Compose still reads them.
 
 ### PgBouncer
