@@ -25,3 +25,16 @@ def is_outside_admin(
     except NoReverseMatch:
         return True
     return not request.path.startswith(admin_prefix)
+
+
+def lockout_username(
+    request: HttpRequest, credentials: dict[str, object] | None
+) -> str:
+    """
+    AXES_USERNAME_CALLABLE: one failure count per address, in any letter case.
+
+    allauth's backend signs in STAFF@example.com as staff@example.com, but axes
+    counts the name as typed, so each spelling would get its own five attempts.
+    """
+    username = (credentials or request.POST).get("username")
+    return str(username or "").lower()

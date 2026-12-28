@@ -73,6 +73,20 @@ def test_admin_login_locks_after_failure_limit() -> None:
 
 
 @pytest.mark.usefixtures("staff")
+@pytest.mark.parametrize("username", ["STAFF@example.com", " Staff@Example.com "])
+def test_the_lockout_holds_for_the_same_address_spelled_differently(
+    username: str,
+) -> None:
+    client = Client()
+    _fail_admin_logins(client)
+
+    status = _admin_login(client, PASSWORD, username=username)
+
+    assert status == HTTPStatus.TOO_MANY_REQUESTS
+    assert not _logged_in(client)
+
+
+@pytest.mark.usefixtures("staff")
 def test_failures_below_the_limit_never_lock_and_a_login_clears_them() -> None:
     for _ in range(2):
         client = Client()
