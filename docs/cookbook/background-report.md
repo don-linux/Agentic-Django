@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 
-from core.models import BaseModel  # docs/cookbook/base-model.md
+from core.models import BaseModel
 
 
 class ReportRun(BaseModel):
@@ -43,7 +43,7 @@ class ReportRun(BaseModel):
         blank=True,
     )
 
-    class Meta(BaseModel.Meta):
+    class Meta:
         indexes = [
             # The owner's list, newest first (reports_list).
             models.Index(

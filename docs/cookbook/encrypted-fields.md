@@ -153,7 +153,7 @@ A model keeps the hash next to the encrypted value, and the service sets both:
 from django.db import models
 
 from core.fields import EncryptedTextField
-from core.models import BaseModel  # docs/cookbook/base-model.md
+from core.models import BaseModel
 
 
 def normalize_tax_id(value: str) -> str:

@@ -5,18 +5,27 @@ from http import HTTPStatus
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
+from django.db import transaction
 from django.db.models import ProtectedError
 from django.db.models import RestrictedError
+from django.db.models import Value
 from django.http import Http404
 from django.http import HttpRequest
 from ninja.errors import HttpError
 from ninja.pagination import CursorPagination
 from ninja.pagination import paginate
 
+from apps.users.models import User
+from apps.users.tests.factories import UserFactory
 from core.api.schemas import InputSchema
 from core.exceptions import ApplicationError
 from core.tests.ninja.support import client_for
 
+DUPLICATE = {
+    "code": "already_exists",
+    "detail": "That value is already in use.",
+}
 PROTECTED = {
     "code": "protected",
     "detail": "This resource has dependent records and cannot be deleted.",
@@ -77,6 +86,40 @@ PROTECTED = {
             },
         ),
         (
+            ValidationError({"number": ValidationError("Taken.", code="unique")}),
+            HTTPStatus.CONFLICT,
+            DUPLICATE,
+        ),
+        (
+            ValidationError("Taken.", code="unique_together"),
+            HTTPStatus.CONFLICT,
+            DUPLICATE,
+        ),
+        (
+            # violation_error_code of a constraint with its own message.
+            ValidationError("That room is booked.", code="already_exists"),
+            HTTPStatus.CONFLICT,
+            DUPLICATE,
+        ),
+        (
+            # Two problems: the client gets the list.
+            ValidationError(
+                [
+                    ValidationError("Taken.", code="unique"),
+                    ValidationError("Bad.", code="rule"),
+                ]
+            ),
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            {
+                "code": "validation_error",
+                "detail": "Invalid input.",
+                "errors": [
+                    {"type": "unique", "loc": [], "msg": "Taken."},
+                    {"type": "rule", "loc": [], "msg": "Bad."},
+                ],
+            },
+        ),
+        (
             ValidationError("Bad.", code="rule"),
             HTTPStatus.UNPROCESSABLE_ENTITY,
             {
@@ -97,6 +140,10 @@ PROTECTED = {
         "http-error",
         "http-error-401",
         "validation-by-field",
+        "duplicate-field",
+        "duplicate-fields-together",
+        "duplicate-by-its-own-code",
+        "duplicate-and-another",
         "validation",
     ],
 )
@@ -113,6 +160,31 @@ def test_an_exception_answers_its_status_and_body(
     assert response.has_header("WWW-Authenticate") == (
         status == HTTPStatus.UNAUTHORIZED
     )
+
+
+@pytest.mark.django_db
+def test_a_duplicate_only_the_database_sees_is_a_conflict() -> None:
+    # What the loser of a race gets: its full_clean() ran before the other's insert.
+    def view(request: HttpRequest) -> None:
+        with transaction.atomic():
+            User.objects.bulk_create(
+                [User(email="a@x.invalid"), User(email="A@x.invalid")]
+            )
+
+    response = client_for(view).post("/")
+
+    assert response.status_code == HTTPStatus.CONFLICT
+    assert response.json() == DUPLICATE
+
+
+@pytest.mark.django_db
+def test_any_other_broken_constraint_is_a_bug() -> None:
+    def view(request: HttpRequest) -> None:
+        with transaction.atomic():
+            User.objects.filter(pk=UserFactory.create().pk).update(email=Value(None))
+
+    with pytest.raises(IntegrityError):
+        client_for(view).post("/")
 
 
 class _ItemIn(InputSchema):

@@ -20,9 +20,24 @@ class AppendOnlyError(ApplicationError):
 ## Model and queryset
 
 ```python
-# core/models.py (docs/cookbook/base-model.md), next to BaseModel: add Collection and Mapping to its
-# TYPE_CHECKING imports from collections.abc, and import the error.
+# core/append_only.py
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+from typing import override
+
+from django.db import models
+from django.db.models.functions import Now
+
 from core.exceptions import AppendOnlyError
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
+    from collections.abc import Iterable
+    from collections.abc import Mapping
+
+    from django.db.models.base import ModelBase
 
 
 class AppendOnlyQuerySet[M: models.Model](models.QuerySet[M]):
@@ -76,14 +91,15 @@ class AppendOnlyQuerySet[M: models.Model](models.QuerySet[M]):
 AppendOnlyManager = models.Manager.from_queryset(AppendOnlyQuerySet)
 
 
-class AppendOnlyModel(PublicIdModel):
+class AppendOnlyModel(models.Model):
     """Rows are inserted once and never updated or deleted."""
 
+    public_id = models.UUIDField(default=uuid.uuid7, unique=True, editable=False)
     created_at = models.DateTimeField(db_default=Now(), editable=False)
 
     objects = AppendOnlyManager()
 
-    class Meta(PublicIdModel.Meta):
+    class Meta:
         abstract = True
 
     @override

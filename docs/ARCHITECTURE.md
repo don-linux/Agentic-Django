@@ -17,7 +17,7 @@ flowchart LR
   Tasks --> Services
 ```
 
-- `models.py`: fields, constraints, small properties. Domain models inherit `core.models.BaseModel` once you add it ([cookbook/base-model.md](cookbook/base-model.md)).
+- `models.py`: fields, constraints, small properties. Domain models inherit `core.models.BaseModel` ([Models](#models)).
 - `services.py`: every write. Example: `apps.users.services.user_update`.
 - `selectors.py`: every non-trivial read. Example: `apps.users.selectors.user_list`.
 - `tasks.py`: thin Celery tasks, only when needed ([tasks.md](tasks.md)).
@@ -47,7 +47,12 @@ mypy is strict on every module ([typing.md](typing.md)). Production code takes n
 - Inside an app: `api` → `admin` | `management` | `views` | `adapters` → `services` : `tasks` → `signals` → `selectors` → `models` → `managers`.
 - An `ignore_imports` entry needs a comment.
 
-Model details: `public_id` is UUIDv7; timestamps come from the database clock; foreign keys default to `PROTECT`, with `CASCADE` only for owned children listed in `CASCADE_ALLOWED`.
+### Models
+
+- `BaseModel` gives `public_id` (UUIDv7, the API's `id`), `created_at` and `updated_at`. `User` declares its own `public_id`.
+- `updated_at` is Django's [`auto_now`](https://docs.djangoproject.com/en/stable/ref/models/fields/#django.db.models.DateField.auto_now), which `BaseModel.save()` also adds to `update_fields`. Set it yourself in `QuerySet.update()` and `bulk_update()`.
+- Foreign keys default to `PROTECT`, with `CASCADE` only for owned children listed in `CASCADE_ALLOWED`.
+- Query methods go in a `QuerySet` subclass: `objects = OrderQuerySet.as_manager()` ([Django: managers](https://docs.djangoproject.com/en/stable/topics/db/managers/#creating-a-manager-with-queryset-methods)).
 
 ## Performance
 

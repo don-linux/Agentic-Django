@@ -124,7 +124,9 @@ raise ApplicationError(
 )
 ```
 
-Django's `ValidationError` answers 422, with the field in `loc`; `ProtectedError` answers 409 `protected`. Check a unique value inside the transaction, before `full_clean()`, and raise 409 `already_exists`; the named `UniqueConstraint` stays the guarantee. `IntegrityError` is not mapped: it is a bug, a 500.
+Django's `ValidationError` answers 422, with the field in `loc`; `ProtectedError` answers 409 `protected`. A duplicate answers 409 `already_exists`, whether `full_clean()` finds it or the database does because two requests raced. Give a constraint with a condition, an expression or its own message, and an `ExclusionConstraint`, `violation_error_code="already_exists"`, or `full_clean()` answers 422. Any other `IntegrityError` is a bug, a 500.
+
+A duplicate tells the caller that the value exists: when that is private, make it unique per owner.
 
 Keep `ATOMIC_REQUESTS` off: Ninja turns an exception into a response before Django sees it, so nothing would roll back. The service's `transaction.atomic` does.
 
