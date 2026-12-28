@@ -1,6 +1,6 @@
 # Recipe: the base for domain models
 
-Add this as `core/models.py` with the first domain model; later models inherit `BaseModel`. In the same pull request, add `"core.models"` to the strict mypy modules and to the domain layer of the import contract in `pyproject.toml`.
+Add this as `core/models.py` with the first domain model; later models inherit `BaseModel`. In the same pull request, add `"core.models"` to the domain layer of the import contract in `pyproject.toml`.
 
 - `public_id`: UUIDv7 for the API; the pk stays internal.
 - `created_at`, `updated_at`: database clock (`Now()`). `save(update_fields=[...])` and `QuerySet.update()` bump `updated_at`; `bulk_update()` does not.
@@ -37,7 +37,7 @@ class PublicIdModel(models.Model):
         abstract = True
 
 
-class BaseQuerySet[M: models.Model](models.QuerySet[M]):
+class BaseQuerySet[M: models.Model, Row = M](models.QuerySet[M, Row]):
     """
     A QuerySet whose bulk `update()` also bumps `updated_at`.
 
@@ -62,7 +62,7 @@ class BaseModel(PublicIdModel):
 
     Both timestamps come from the database clock (`Now()`). User builds on
     AbstractBaseUser and PermissionsMixin and declares its own `public_id`. Custom
-    managers derive from `BaseManager`.
+    querysets derive from `BaseQuerySet`.
     See docs/ARCHITECTURE.md#layers.
     """
 
@@ -103,6 +103,22 @@ class BaseModel(PublicIdModel):
             using=using,
             update_fields=update_fields,
         )
+```
+
+## Custom querysets
+
+Subclass `BaseQuerySet` and set `objects` from it. mypy needs the `ClassVar` to accept the override, and `Row` keeps what `annotate()` and `values()` return.
+
+```python
+class ItemQuerySet[Row = "Item"](BaseQuerySet["Item", Row]):
+    def titled(self) -> Self:
+        return self.exclude(title="")
+
+
+class Item(BaseModel):
+    title = models.CharField(max_length=120)
+
+    objects: ClassVar = ItemQuerySet.as_manager()
 ```
 
 ## Tests to write with it

@@ -28,10 +28,10 @@ If the work is only a background job, a file upload, or an opt-in recipe (append
 
 In `apps/<app>/models.py`:
 
-- Subclass `core.models.BaseModel`. That gives `public_id` (UUIDv7, unique, non-editable), `created_at` and `updated_at` from the database clock. Custom managers subclass `core.models.BaseManager`.
-- Declare fields plainly: `title = models.CharField(max_length=120)`, `owner = models.ForeignKey(User, on_delete=models.PROTECT)`. `User.is_active` is the exception ([typing.md#model-fields](../../../docs/typing.md#model-fields)).
+- Subclass `core.models.BaseModel`. That gives `public_id` (UUIDv7, unique, non-editable), `created_at` and `updated_at` from the database clock. Custom queryset methods go in a `core.models.BaseQuerySet` subclass ([cookbook/base-model.md#custom-querysets](../../../docs/cookbook/base-model.md#custom-querysets)).
+- Declare fields plainly: `title = models.CharField(max_length=120)`, `owner = models.ForeignKey(User, on_delete=models.PROTECT)`.
 - `class Meta(BaseModel.Meta):` inherits the abstract base's options.
-- mypy checks `models.py` and `managers.py` in strict mode, as it does services and selectors: no `Any`. A keyword argument passed through untouched is `object` (`**extra_fields: object`), and an override of `save()` repeats Django's keyword-only signature (`core.models.BaseModel.save` is the pattern), marked `@override` ([ARCHITECTURE.md#strict-typing](../../../docs/ARCHITECTURE.md#strict-typing)).
+- mypy is strict on every module; write no `Any`. A keyword argument passed through untouched is `object` (`**extra_fields: object`), and an override of `save()` repeats Django's keyword-only signature (`core.models.BaseModel.save` is the pattern), marked `@override` ([ARCHITECTURE.md#strict-typing](../../../docs/ARCHITECTURE.md#strict-typing)).
 - Put invariants in database constraints where possible (`CheckConstraint`, `UniqueConstraint(..., condition=Q(...))` for partial uniqueness). Services will call `full_clean()` as well.
 - Foreign keys default to `on_delete=models.PROTECT`. Use `CASCADE` only for a child owned by its parent, and add the field to `CASCADE_ALLOWED` in `scripts/checks/on_delete.py` with a reason. Use `SET_NULL` only when losing the link is acceptable. Why: [ARCHITECTURE.md#layers](../../../docs/ARCHITECTURE.md#layers).
 - Records that must persist are deactivated, not deleted, unless the on-delete policy already covers a true child row.
@@ -78,7 +78,7 @@ The template caches no reads ([ARCHITECTURE.md#caching](../../../docs/ARCHITECTU
 
 ## 5. Schemas
 
-In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). pyrefly checks `apps/<app>/api/` with the unknown-type rules on, and ty refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md#strict-api](../../../docs/typing.md#strict-api)):
+In `apps/<app>/api/views.py`, above the operations (pattern: `UserOut` and `UserUpdateIn` in `apps/users/api/views.py`). mypy refuses an `Any` returned where a type is promised, so a validator gives its raw `Any` input a real type before using it ([typing.md#patterns](../../../docs/typing.md#patterns)):
 
 - Output schemas subclass `core.api.schemas.BaseSchema`; input schemas subclass `core.api.schemas.InputSchema`, so an unknown body key is a 400 with code `unknown_field`, not a silent ignore ([Ninja: schemas](https://django-ninja.dev/guide/schemas/)). Every other field error keeps Pydantic's own type and message (`missing`, `string_type`, `string_too_long`…): do not translate them ([api.md#error-body](../../../docs/api.md#error-body)).
 - Expose `public_id` as `id`, a string, read-only: `id: UUID = Field(json_schema_extra={"readOnly": True})` with a `resolve_id(obj) -> UUID` static method that returns `obj.public_id` ([Ninja: resolvers](https://django-ninja.dev/guide/schemas/#resolvers)). Mark every other server-set field `readOnly` the same way.
@@ -136,7 +136,7 @@ After any API change, regenerate `docs/openapi.json` with the command in step 12
 
 ## 9. Tests (including negative paths)
 
-Put them under `apps/<app>/tests/` ([test layout](../../../docs/development.md#test-layout)). API tests go in `apps/<app>/tests/http/`: they hit literal `/api/v1/...` paths with `django.test.Client` (`client`, `user_client`), assert the status, the error `code`, and the body shape, and never import `ninja`. Only a test of a schema, a router hook or the OpenAPI document goes in `apps/<app>/tests/ninja/`. Use the root `conftest.py` fixtures and the model factory. Imports used only as annotations go under `TYPE_CHECKING` (ruff `TC001` / `TC002`), including `django.test.Client` in test signatures. Import factory-boy names from its submodules (`factory.django`, `factory.faker`, and `factory.declarations` for `SubFactory`), and call a factory with `.create()` or `.build()`, which factory-boy types as returning the model; `UserFactory()` goes through an untyped metaclass `__call__`, so the type checkers see a factory, not a user.
+Put them under `apps/<app>/tests/` ([test layout](../../../docs/development.md#test-layout)). API tests go in `apps/<app>/tests/http/`: they hit literal `/api/v1/...` paths with `django.test.Client` (`client`, `user_client`), assert the status, the error `code`, and the body shape, and never import `ninja`. Only a test of a schema, a router hook or the OpenAPI document goes in `apps/<app>/tests/ninja/`. Use the root `conftest.py` fixtures and the model factory. Imports used only as annotations go under `TYPE_CHECKING` (ruff `TC001` / `TC002`), including `django.test.Client` in test signatures. Import factory-boy names from its submodules (`factory.django`, `factory.faker`, and `factory.declarations` for `SubFactory`), and call a factory with `.create()` or `.build()`, which factory-boy types as returning the model; `UserFactory()` goes through an untyped metaclass `__call__`, so mypy sees a factory, not a user.
 
 Every new endpoint needs:
 
@@ -176,7 +176,7 @@ docker compose -f docker/dev/compose.yaml exec -T django python manage.py export
 docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
 ```
 
-Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, ty, pyrefly, mypy, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. The three checkers must pass with no new suppression (pyrefly's unknown-type rules on `apps/<app>/api/`); every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
+Without Docker, run the same with `uv run --env-file .env` ([development.md#without-docker](../../../docs/development.md#without-docker)). `scripts/check.sh` runs ruff, mypy, the import contracts, the repository checks, the OpenAPI drift check, `makemigrations --check`, the migration linter and pytest with coverage. mypy must pass with no new suppression; every override carries `@override` ([typing.md#overrides](../../../docs/typing.md#overrides)). Commits follow Conventional Commits in English.
 
 ## When the endpoint also enqueues work
 

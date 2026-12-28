@@ -97,7 +97,6 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every example.com / example.org / example.net`).
    - `# Project` in `.gitignore`, `checks@example.com` in `scripts/checks/list_indexes.py`, `project["project"]` in `scripts/checks/production_imports.py`.
    - The "Project values" bullet in `docs/settings.md`.
-   - `"project-excludes"` and `"project-includes"` in `scripts/checks/type_checker_scopes.py`.
    - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
    - Anything left pending (domain, `DJANGO_ADMINS`).

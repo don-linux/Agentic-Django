@@ -35,7 +35,7 @@ Operations:
 
 For the people and agents who change it:
 
-- Type checked with **ty** on the whole repository, **pyrefly** (strict on the API layer and the Sentry hooks), and **mypy** with the django-stubs plugin ([docs/typing.md](docs/typing.md))
+- Type checked with **mypy** in strict mode, with the django-stubs and Pydantic plugins ([docs/typing.md](docs/typing.md))
 - A **Bruno** collection with the account journey in order: sign up, verify, log in, profile, users, sessions, change password, log out, reset password
 - `AGENTS.md` and three agent skills (`personalize-django-template`, `add-model-endpoint`, `maintain-django-template`)
 

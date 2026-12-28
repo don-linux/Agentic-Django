@@ -21,6 +21,8 @@ from apps.users.signals import credentials_user_id
 from apps.users.signals import log_security_event
 
 if typing.TYPE_CHECKING:
+    from collections.abc import Callable
+
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.core.mail import EmailMessage
     from django.http import HttpRequest
@@ -197,7 +199,9 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
     @override
     def get_user_dataclass(self) -> type:
         fields: list[tuple[str, object, object]] = []
-        for field in dataclasses.fields(super().get_user_dataclass()):
+        # allauth does not annotate it: declared here, so the call is typed.
+        allauth_dataclass: Callable[[], type] = super().get_user_dataclass
+        for field in dataclasses.fields(allauth_dataclass()):
             if field.name == "id":
                 metadata = {
                     "description": self.ID_DESCRIPTION,
@@ -217,7 +221,10 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
     @override
     def user_as_dataclass(self, user: AbstractBaseUser) -> HeadlessUser:
         # DefaultHeadlessAdapter types `user` as AbstractBaseUser. Narrowing the
-        # parameter to User is an incompatible override for ty and pyrefly.
+        # parameter to User is an incompatible override.
         data = super().user_as_dataclass(user)
         public_id = getattr(user, "public_id", None)
-        return dataclasses.replace(data, id=str(public_id) if user.pk else None)
+        with_public_id: HeadlessUser = dataclasses.replace(
+            data, id=str(public_id) if user.pk else None
+        )
+        return with_public_id

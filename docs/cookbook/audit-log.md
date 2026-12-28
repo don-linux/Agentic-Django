@@ -135,7 +135,7 @@ def audit_actor(request: HttpRequest) -> Actor:
     return Actor(user=request.user, ip_address=get_client_ip(request) or None)
 
 
-class AuditedAdmin[M: models.Model](../admin.ModelAdmin[M]):
+class AuditedAdmin[M: models.Model](admin.ModelAdmin[M]):
     """Record every create, change and delete made through this admin."""
 
     # Never stored, not even as old and new values. password1 and password2 are

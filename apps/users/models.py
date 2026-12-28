@@ -24,12 +24,7 @@ from .managers import UserManager
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from allauth.account.models import EmailAddress
-    from allauth.mfa.models import Authenticator
-    from django.contrib.admin.models import LogEntry
     from django.db.models.base import ModelBase
-    from django.db.models.expressions import Combinable
-    from django_stubs_ext.db.models.manager import RelatedManager
 
 
 class User(AbstractBaseUser, PermissionsMixin):
@@ -47,13 +42,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         default=False,
         help_text="Designates whether the user can log into this admin site.",
     )
-    # ty refuses `user.is_active = False` through the union django-stubs gives
-    # AbstractBaseUser.is_active (`bool | BooleanField`). The field annotation
-    # is what ty accepts; pyrefly calls it a bad override of that union
-    # (docs/typing.md#upstream-workarounds).
-    is_active: BooleanField[  # pyrefly: ignore[bad-override]
-        bool | Combinable, bool
-    ] = BooleanField(
+    is_active = BooleanField(
         "active",
         default=True,
         help_text=(
@@ -70,13 +59,6 @@ class User(AbstractBaseUser, PermissionsMixin):
     # internal. Declared here rather than inherited from a base model, which would add a
     # third Meta parent for one field (docs/DECISIONS.md#accounts-and-data).
     public_id = UUIDField(default=uuid.uuid7, unique=True, editable=False)
-
-    # Reverse accessors. The django-stubs mypy plugin declares them; ty and pyrefly
-    # do not run the plugin, so they are declared here (django-stubs README, "Do I
-    # need to annotate reverse relations?"). Annotations only: no runtime effect.
-    emailaddress_set: RelatedManager[EmailAddress]
-    authenticator_set: RelatedManager[Authenticator]
-    logentry_set: RelatedManager[LogEntry]
 
     EMAIL_FIELD = "email"
     USERNAME_FIELD = "email"

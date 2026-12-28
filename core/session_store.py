@@ -75,7 +75,7 @@ class SessionStore(cached_db.SessionStore):
     @override
     def load(self) -> dict[str, object]:
         cache = caches[settings.SESSION_CACHE_ALIAS]
-        copy = cache.get(self.cache_key)
+        copy: dict[str, object] | None = cache.get(self.cache_key)
         if copy is not None:
             return copy
         # Read from the row and cached again. Checked after the copy exists: a

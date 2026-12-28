@@ -20,9 +20,11 @@ from django.db import IntegrityError
 from django.db import transaction
 from django.http import JsonResponse
 
+from apps.users.models import User
 from apps.users.services import sessions_end
 from apps.users.session_ids import session_public_id
 from apps.users.signals import log_security_event
+from core.api.auth import request_user
 
 if TYPE_CHECKING:
     from allauth.headless.account.inputs import ChangePasswordInput
@@ -189,7 +191,7 @@ class SessionsView(AuthenticatedAPIView):
         # the list below purges, and a second purge would read each user again.
         by_id = {
             session_public_id(session): session
-            for session in UserSession.objects.filter(user_id=request.user.pk)
+            for session in UserSession.objects.filter(user=request_user(request, User))
         }
         # The field's own messages and codes (required, invalid_list,
         # invalid_choice), which allauth's input gives too.
@@ -222,22 +224,15 @@ class SessionsView(AuthenticatedAPIView):
         return JsonResponse(
             {
                 "status": HTTPStatus.OK,
-                "data": [_session_data(session) for session in _live_sessions(request)],
+                "data": [
+                    _session_data(session)
+                    # It drops the rows of sessions that have ended.
+                    for session in UserSession.objects.purge_and_list(
+                        request_user(request, User)
+                    )
+                ],
             }
         )
-
-
-def _live_sessions(request: HttpRequest) -> list[UserSession]:
-    """The caller's sessions that still exist; it drops the rows of ended ones.
-
-    What UserSession.objects.purge_and_list does, which takes an
-    AbstractBaseUser where request.user may be anonymous for the type checkers.
-    """
-    return [
-        session
-        for session in UserSession.objects.filter(user_id=request.user.pk)
-        if not session.purge()
-    ]
 
 
 def _session_data(session: UserSession) -> dict[str, object]:

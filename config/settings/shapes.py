@@ -2,8 +2,8 @@
 The shapes of the settings Django reads as nested dicts.
 
 Django hands each of these to code that looks keys up by name, so a misspelled
-or mistyped key is a bug at startup or never. Typing them makes the checkers
-refuse that. DATABASES entries are dj_database_url.DBConfig, the library's own
+or mistyped key is a bug at startup or never. Typing them makes mypy refuse
+that. DATABASES entries are dj_database_url.DBConfig, the library's own
 TypedDict of Django's database settings.
 """
 

@@ -8,7 +8,7 @@ from .models import User
 
 
 def _clean_unique_email(
-    form: admin_forms.UserChangeForm | admin_forms.AdminUserCreationForm,
+    form: admin_forms.UserChangeForm[User] | admin_forms.AdminUserCreationForm[User],
 ) -> str:
     email = User.objects.normalize_email(form.cleaned_data["email"])
     users = User.objects.filter(email__iexact=email)
@@ -27,7 +27,7 @@ def _clean_unique_email(
     return email
 
 
-class UserAdminChangeForm(admin_forms.UserChangeForm):
+class UserAdminChangeForm(admin_forms.UserChangeForm[User]):
     class Meta(admin_forms.UserChangeForm.Meta):
         model = User
         error_messages: ClassVar = {
@@ -38,7 +38,7 @@ class UserAdminChangeForm(admin_forms.UserChangeForm):
         return _clean_unique_email(self)
 
 
-class UserAdminCreationForm(admin_forms.AdminUserCreationForm):
+class UserAdminCreationForm(admin_forms.AdminUserCreationForm[User]):
     """Admin-only user creation; API signup goes through allauth headless."""
 
     class Meta(admin_forms.AdminUserCreationForm.Meta):

@@ -79,10 +79,8 @@ dev = [
   "ruff==0.17.7",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.36.1",
-  "pyrefly==1.5.3",
   # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.5",
-  "ty==1.5.0",
 ]
 
 [tool.ruff]
@@ -251,7 +249,7 @@ source = [ "apps", "config", "core" ]
 omit = [
   "*/migrations/*",
   "*/tests/*",
-  # TypedDicts that only the type checkers import (under TYPE_CHECKING).
+  # TypedDicts that only the type checker imports (under TYPE_CHECKING).
   "config/settings/shapes.py",
   "config/wsgi.py",
 ]
@@ -264,87 +262,43 @@ show_missing = true
 skip_covered = true
 exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
 
-# Three type checkers, each for what only it checks (docs/DECISIONS.md#tooling, docs/typing.md).
-# ty checks the whole repository first, in a fraction of a second. It reads
-# django-stubs as plain stubs, without a plugin, which is why mypy stays.
-[tool.ty.environment]
-python-version = "3.14"
-
-[tool.ty.analysis]
-# ty reads only `# ty: ignore[rule]`; `# type: ignore[code]` belongs to mypy.
-# See docs/typing.md#suppressions.
-respect-type-ignore-comments = false
-
-[tool.ty.terminal]
-# ty's default, stated: a rule at "warn" fails the check too.
-error-on-warning = true
-
-[tool.ty.rules]
-# The same rules pyrefly and mypy enforce (docs/typing.md#overrides,
-# docs/typing.md#deprecated-apis), and a suppression always names its rule and
-# fails once it is no longer needed.
-missing-override-decorator = "error"
-deprecated = "error"
-blanket-ignore-comment = "error"
-unused-ignore-comment = "error"
-
-[[tool.ty.overrides]]
-# The API layer and the Sentry hooks: an Any returned where the signature
-# promises a type (pyrefly's strict sub-config reports Unknown, not an explicit Any),
-# and a generic without its type arguments. Not on the domain: a model's
-# `objects` is Manager[Unknown] to ty, and there mypy's warn_return_any with the
-# plugin already checks returns. See docs/typing.md#what-each-one-catches.
-include = [ "apps/*/api/**", "core/api/**", "core/sentry.py" ]
-
-[tool.ty.overrides.rules]
-unsound-return = "error"
-missing-type-argument = "error"
-
+# mypy with the django-stubs and Pydantic plugins, strict everywhere, so a new
+# module is strict too (docs/DECISIONS.md#tooling, docs/typing.md).
 [tool.mypy]
 python_version = "3.14"
 exclude_gitignore = true
-check_untyped_defs = true
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-no_implicit_reexport = true
-strict_equality = true
-extra_checks = true
-warn_unused_ignores = true
-warn_redundant_casts = true
-warn_unused_configs = true
-enable_error_code = ["possibly-undefined", "truthy-bool", "ignore-without-code", "exhaustive-match", "unimported-reveal", "explicit-override", "deprecated"]
-plugins = [
-  "mypy_django_plugin.main",
-]
-
-[[tool.mypy.overrides]]
-# Third-party packages that ship no type information (no stubs, no py.typed).
-module = [ "allauth.*" ]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-# The framework-neutral layers, and the Sentry hooks that filter every event, are
-# typed strictly: no Any, no bare generics, no untyped calls. The flags --strict
-# adds on top of [tool.mypy]; explicit Any is refused too. See
-# docs/ARCHITECTURE.md#strict-typing.
-module = [
-  "apps.*.services",
-  "apps.*.selectors",
-  "apps.*.models",
-  "apps.*.managers",
-  "core.exceptions",
-  "core.errors",
-  "core.tasks",
-  "core.sentry",
-]
-disallow_any_generics = true
-disallow_any_explicit = true
-disallow_any_decorated = true
-disallow_subclassing_any = true
-disallow_untyped_calls = true
-disallow_untyped_decorators = true
-warn_return_any = true
+strict = true
 warn_unreachable = true
+warn_unused_configs = true
+enable_error_code = [
+  "deprecated",
+  "exhaustive-match",
+  "explicit-override",
+  "ignore-without-code",
+  "possibly-undefined",
+  "truthy-bool",
+  "unimported-reveal",
+]
+plugins = [ "mypy_django_plugin.main", "pydantic.mypy" ]
+
+# allauth ships no py.typed: read its source instead of typing all of it as Any.
+# Its modules import names from each other without __all__.
+[[tool.mypy.overrides]]
+module = [ "allauth.*" ]
+follow_untyped_imports = true
+implicit_reexport = true
+
+# Tests read JSON and factory-boy values, which are Any or unannotated.
+[[tool.mypy.overrides]]
+module = [ "apps.*.tests.*", "conftest", "core.tests.*" ]
+disallow_any_generics = false
+disallow_untyped_calls = false
+warn_return_any = false
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings.test"
@@ -416,90 +370,3 @@ ignore_imports = [
   # Under TYPE_CHECKING only: the manager annotates what it returns.
   "apps.*.managers -> apps.*.models",
 ]
-
-[tool.pyrefly]
-# Whole repository, in pyrefly's default preset. The unknown-type rules stay
-# on the API scope (sub-config below). Outside it, a NotRequired read and an
-# unreachable except stay at pyrefly's defaults and do not fail
-# `pyrefly check` (docs/DECISIONS.md#tooling, docs/typing.md). ty and mypy
-# check the whole repository too.
-preset = "default"
-python-version = "3.14"
-# Migrations are generated. Pyrefly appends its defaults (virtualenvs,
-# dot-directories, node_modules, __pycache__) unless
-# disable-project-excludes-heuristics is set. Dotfiles are excluded explicitly.
-# scripts/checks/type_checker_scopes.py flags a `# pyrefly:` comment in a file
-# this list drops.
-project-excludes = [
-  "**/migrations/**",
-  "**/.*",
-]
-# Honor `# pyrefly: ignore` only. `# type: ignore[code]` belongs to mypy
-# (warn_unused_ignores) and must not hide a pyrefly error.
-enabled-ignores = [ "pyrefly" ]
-
-[tool.pyrefly.errors]
-# The same rules ty and mypy enforce (docs/typing.md#overrides,
-# docs/typing.md#deprecated-apis). A suppression names its rule
-# (`# pyrefly: ignore[rule]`); a blanket one and an unused one fail. An unused
-# `# type: ignore` fails too, so a mypy comment pyrefly does not need cannot
-# linger. See docs/typing.md#suppressions.
-missing-override-decorator = "error"
-deprecated = "error"
-unused-ignore = "error"
-unused-type-ignore = "error"
-
-# The API layer and the Sentry hooks: no Unknown, no implicit Any, no
-# NotRequired read without a check, no except that can never run. These are the
-# rules ty and mypy miss (docs/typing.md#what-each-one-catches). One sub-config
-# per glob: pyrefly 1.5 rejects a list. auth.py stays in core/api/**: pyrefly
-# reads allauth's source, and the strict rules are clean there
-# (docs/typing.md#strict-api). scripts/checks/type_checker_scopes.py keeps the
-# globs aligned with [[tool.ty.overrides]].
-[[tool.pyrefly.sub-config]]
-matches = "apps/*/api/**"
-
-[tool.pyrefly.sub-config.errors]
-unknown-variable-type = "error"
-unknown-argument-type = "error"
-unknown-attribute-type = "error"
-implicit-any-lambda = "error"
-partially-unknown-type = "error"
-unknown-from-error = "error"
-implicit-any-type-argument = "error"
-untyped-function-decorator = "error"
-untyped-class-decorator = "error"
-not-required-key-access = "error"
-unreachable-except-clause = "error"
-
-[[tool.pyrefly.sub-config]]
-matches = "core/api/**"
-
-[tool.pyrefly.sub-config.errors]
-unknown-variable-type = "error"
-unknown-argument-type = "error"
-unknown-attribute-type = "error"
-implicit-any-lambda = "error"
-partially-unknown-type = "error"
-unknown-from-error = "error"
-implicit-any-type-argument = "error"
-untyped-function-decorator = "error"
-untyped-class-decorator = "error"
-not-required-key-access = "error"
-unreachable-except-clause = "error"
-
-[[tool.pyrefly.sub-config]]
-matches = "core/sentry.py"
-
-[tool.pyrefly.sub-config.errors]
-unknown-variable-type = "error"
-unknown-argument-type = "error"
-unknown-attribute-type = "error"
-implicit-any-lambda = "error"
-partially-unknown-type = "error"
-unknown-from-error = "error"
-implicit-any-type-argument = "error"
-untyped-function-decorator = "error"
-untyped-class-decorator = "error"
-not-required-key-access = "error"
-unreachable-except-clause = "error"

@@ -105,26 +105,16 @@ def test_a_lone_surrogate_is_400(body: dict[str, object], field: str) -> None:
     assert _errors(_post(body), field)[0]["code"] == "string_unicode"
 
 
-def _nest_list(value: object) -> object:
-    return [value]
-
-
-def _nest_dict(value: object) -> object:
-    return {"k": value}
-
-
 def test_deep_nesting_is_walked_without_recursion() -> None:
     # A JSON body nested thousands deep decodes fine; the check must not be
-    # the thing that fails with RecursionError (a 500). The helpers keep the
-    # value typed as object: assigning the list or dict in the loop makes
-    # pyrefly build an ever-deeper inferred type.
+    # the thing that fails with RecursionError (a 500).
     deep: object = "ok"
     for _ in range(10_000):
-        deep = _nest_list(deep)
+        deep = [deep]
     assert storable_text(deep) is deep
     bad: object = "a\x00b"
     for _ in range(10_000):
-        bad = _nest_dict(bad)
+        bad = {"k": bad}
     with pytest.raises(PydanticCustomError):
         storable_text(bad)
 

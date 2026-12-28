@@ -36,7 +36,7 @@ flowchart LR
 
 ### Strict typing
 
-Services, selectors, models, managers and `core.{exceptions,errors,tasks,sentry,models}` get the rest of mypy `--strict` plus `disallow_any_explicit` ([typing.md](typing.md)).
+mypy is strict on every module ([typing.md](typing.md)). Production code takes no explicit `Any`: `scripts/checks/suppressions.py` counts each one.
 
 ### Import contracts
 

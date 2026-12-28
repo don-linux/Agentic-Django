@@ -25,7 +25,7 @@ class AppendOnlyError(ApplicationError):
 from core.exceptions import AppendOnlyError
 
 
-class AppendOnlyQuerySet[M: models.Model](../models.QuerySet[M]):
+class AppendOnlyQuerySet[M: models.Model](models.QuerySet[M]):
     """Refuses every ORM write except an insert."""
 
     @override
@@ -127,7 +127,7 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
 
-class AppendOnlyAdmin[M: models.Model](../admin.ModelAdmin[M]):
+class AppendOnlyAdmin[M: models.Model](admin.ModelAdmin[M]):
     """Staff can read append-only rows, never change or delete them."""
 
     @override
