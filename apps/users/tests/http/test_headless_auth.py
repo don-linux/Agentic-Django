@@ -15,6 +15,7 @@ import config.urls
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.accounts import emailed_code
+from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
@@ -104,7 +105,7 @@ def test_signup_ignores_privilege_fields_in_the_body(client: Client) -> None:
 def test_signup_respects_closed_registration(
     settings: Settings, client: Client
 ) -> None:
-    settings.SIGNUP_OPEN = False
+    settings.ACCOUNT_SIGNUP_ENABLED = False
 
     response = client.post(
         SIGNUP_URL,
@@ -114,6 +115,36 @@ def test_signup_respects_closed_registration(
 
     assert response.status_code == HTTPStatus.FORBIDDEN
     assert not User.objects.filter(email="closed@example.com").exists()
+
+
+@pytest.mark.parametrize("letter", ["\u0130", "\u0131"], ids=["dotted", "dotless"])
+def test_an_address_smtp_cannot_deliver_to_is_refused(
+    client: Client, letter: str
+) -> None:
+    # Django's validator accepts a Turkish i before the @; its SMTP backend raises.
+    response = client.post(
+        SIGNUP_URL,
+        {"email": f"{letter}lker@example.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert [e["param"] for e in response.json()["errors"]] == ["email"]
+
+
+def test_a_unicode_spelling_of_an_address_does_not_log_in(client: Client) -> None:
+    # Failed logins are counted per spelling: one that opened the account would let
+    # a guesser start a new count.
+    verified_user("alice@example.com")
+
+    response = client.post(
+        LOGIN_URL,
+        {"email": "alice@ex\uff41mple.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert response.json()["errors"][0]["code"] == "email_password_mismatch"
 
 
 def test_unverified_login_is_not_authenticated(client: Client) -> None:

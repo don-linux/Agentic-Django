@@ -12,7 +12,8 @@ Whichever you turn on: test every new route for anonymous and logged-in clients,
 2. Replace `apps/users/tests/http/test_mfa.py` with tests for setup, an MFA login and recovery codes.
 3. Add `templates/mfa/email/` overrides and `password_set`.
 4. Keep the server clock synchronized ([../NEXT-STEPS.md#server-clock](../NEXT-STEPS.md#server-clock)).
-5. Shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h ([../security.md#session-lifetime](../security.md#session-lifetime)).
+5. The admin login does not ask for it ([../security.md#admin-lockout](../security.md#admin-lockout)).
+6. Shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h ([../security.md#session-lifetime](../security.md#session-lifetime)).
 
 ## Phone
 
@@ -31,5 +32,5 @@ allauth's phone routes are mounted, but `AccountAdapter.clean_phone` refuses eve
 1. Use the extra `django-allauth[headless,mfa,socialaccount]` and `uv lock`.
 2. Add `"allauth.socialaccount"` and the provider app to `THIRD_PARTY_APPS`, configure `SOCIALACCOUNT_PROVIDERS`, `migrate`.
 3. Add `path("accounts/", include("allauth.urls"))` to `config/urls.py` and a `socialaccount_login_error` page to `build_headless_frontend_urls`.
-4. Add a `SocialAccountAdapter` whose `is_open_for_signup` returns `settings.SIGNUP_OPEN` and whose `populate_user` fills `User.name`; both with `@override`.
+4. Add a `SocialAccountAdapter` whose `populate_user` fills `User.name`, with `@override`.
 5. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test.

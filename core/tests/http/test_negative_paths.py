@@ -9,9 +9,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
-from django.contrib.sessions.backends.cached_db import KEY_PREFIX as SESSION_PREFIX
 from django.contrib.sessions.models import Session
-from django.core.cache import caches
 from django.template import TemplateSyntaxError
 from django.test import Client
 from django.urls import reverse
@@ -26,8 +24,6 @@ from core import cache_backend
 from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
-from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import outage_session_token
 from core.tests.credentials import PASSWORD
 from core.tests.sockets import hanging_tcp_server
 
@@ -41,20 +37,6 @@ VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 ME_URL = "/api/v1/users/me/"
 # Seconds the hung Valkey tests wait per attempt.
 HUNG_VALKEY_TIMEOUT = 0.2
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "token",
-    ["abcdefgh ijklmnop", "a" * 300, "abcdefgh\x00"],
-    ids=["space", "too_long", "nul"],
-)
-def test_a_token_django_could_not_have_made_is_401(client: Client, token: str) -> None:
-    # Never looked up: the cache would warn about the key (an error here, a log
-    # line per request in production), and PostgreSQL refuses a NUL.
-    response = client.get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
 
 
 @pytest.mark.django_db
@@ -77,8 +59,6 @@ def test_expired_session_token_is_401() -> None:
     Session.objects.filter(session_key=token).update(
         expire_date=timezone.now() - timedelta(days=1)
     )
-
-    caches["default"].delete(f"{SESSION_PREFIX}{token}")
 
     response = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
 
@@ -263,26 +243,6 @@ def test_login_rejects_a_wrong_password_without_enumeration() -> None:
     assert all(
         error["code"] == "email_password_mismatch" for error in wrong.json()["errors"]
     )
-
-
-@pytest.mark.django_db
-@pytest.mark.usefixtures("valkey_outage")
-def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
-    token = outage_session_token()
-    response = Client(raise_request_exception=False).delete(
-        SESSION_URL, HTTP_X_SESSION_TOKEN=token
-    )
-
-    assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert response.headers["Content-Type"] == "application/json"
-    assert response.json() == {
-        "code": "server_error",
-        "detail": "Internal Server Error",
-    }
-    assert b"127.0.0.1" not in response.content
-    assert b"Connection" not in response.content
-    # A logout that failed changed nothing (docs/security.md#valkey-outages).
-    assert Session.objects.filter(session_key=token).exists()
 
 
 def _hung_valkey(port: int) -> dict[str, Any]:

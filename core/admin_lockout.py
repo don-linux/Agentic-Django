@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from django.urls import NoReverseMatch
-from django.urls import reverse
+from django.conf import settings
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -17,14 +16,10 @@ def is_outside_admin(
     """
     AXES_WHITELIST_CALLABLE: axes ignores every login attempt outside the admin.
 
-    Without it, axes counts those failures and can lock the admin. See
-    docs/security.md#admin-lockout.
+    AXES_ONLY_ADMIN_SITE would skip the lockout there but still count the failures,
+    which then lock the admin. See docs/security.md#admin-lockout.
     """
-    try:
-        admin_prefix = reverse("admin:index")
-    except NoReverseMatch:
-        return True
-    return not request.path.startswith(admin_prefix)
+    return not request.path_info.startswith(f"/{settings.ADMIN_URL}")
 
 
 def lockout_username(

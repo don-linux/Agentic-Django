@@ -3,46 +3,32 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
-from datetime import timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
-from django.contrib.auth import SESSION_KEY
-from django.contrib.sessions.backends.base import VALID_KEY_CHARS
-from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
 from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
-from django.utils import timezone
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
-from apps.users.models import User
 from core import cache_backend
 from core.cache_backend import RETRY_AFTER
 from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import Breaker
 from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
-from core.session_store import SessionStore
 from core.tests.cache_helpers import DEAD_OPTIONS
 from core.tests.cache_helpers import MAX_TTL
 from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
 from core.tests.cache_helpers import closed_port_backend
 from core.tests.cache_helpers import outage_session_token
-from core.tests.credentials import PASSWORD
-
-if TYPE_CHECKING:
-    from pytest_django import DjangoAssertNumQueries
-    from pytest_django.fixtures import Settings
 
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
-PASSWORD_CHANGE_URL = "/_allauth/app/v1/account/password/change"
 
 
 @pytest.fixture(autouse=True)
@@ -332,7 +318,7 @@ def test_a_failed_server_does_not_stop_calls_to_another() -> None:
 
 
 def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache) -> None:
-    # A value or a session that could not be removed must not look removed.
+    # A value that could not be removed must not look removed.
     key = "users.user:v1:42"
 
     with pytest.raises(ValkeyConnectionError):
@@ -389,93 +375,11 @@ def test_login_and_the_session_work_during_an_outage(
 
 
 @pytest.mark.django_db
-def test_a_logout_that_fails_during_an_outage_changes_nothing(
-    settings: Settings, request: pytest.FixtureRequest
-) -> None:
-    # Signed in while Valkey answers: the session has its cached copy.
+def test_a_logout_works_during_an_outage(request: pytest.FixtureRequest) -> None:
     token = outage_session_token()
-    in_service = settings.CACHES
     request.getfixturevalue("valkey_outage")
 
-    # The cached copy cannot be removed, so the logout must not look done: the
-    # request fails (a 500 in production) and the client retries.
-    with pytest.raises(ValkeyConnectionError):
-        Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
-    during = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-    settings.CACHES = in_service
+    Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
+
     after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-
-    # Not half done either: the row and the cached copy still agree.
-    assert during.status_code == HTTPStatus.OK
-    assert after.status_code == HTTPStatus.OK
-    assert SESSION_KEY in Session.objects.get(session_key=token).get_decoded()
-
-
-@pytest.mark.django_db
-def test_a_password_change_that_fails_during_an_outage_changes_nothing(
-    settings: Settings, request: pytest.FixtureRequest
-) -> None:
-    token = outage_session_token()
-    in_service = settings.CACHES
-    request.getfixturevalue("valkey_outage")
-
-    # Keeping the session signed in replaces its key, and the old key's cached
-    # copy cannot be removed: the change must not look done, nor be half done.
-    change = Client(raise_request_exception=False).post(
-        PASSWORD_CHANGE_URL,
-        {"current_password": PASSWORD, "new_password": "A-new-pass-phrase-42"},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-    settings.CACHES = in_service
-    after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-
-    assert change.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert User.objects.get(email="outage@example.com").check_password(PASSWORD)
-    assert after.status_code == HTTPStatus.OK
-
-
-@pytest.mark.django_db
-def test_a_session_whose_cached_copy_cannot_be_deleted_keeps_its_row(
-    request: pytest.FixtureRequest,
-) -> None:
-    # How the session list and a deactivation end a session: by its key.
-    token = outage_session_token()
-    request.getfixturevalue("valkey_outage")
-
-    with pytest.raises(ValkeyConnectionError):
-        SessionStore(token).delete()
-
-    assert Session.objects.filter(session_key=token).exists()
-
-
-SESSION_KEY_COLUMN_LENGTH = 40
-
-
-@pytest.mark.django_db
-def test_a_key_as_long_as_the_session_column_still_opens_its_session() -> None:
-    # django_session.session_key holds 40 characters, here every one Django
-    # draws keys from; only a longer key or another character is one Django
-    # could not have made (test_a_token_django_could_not_have_made_is_401).
-    key = VALID_KEY_CHARS.ljust(SESSION_KEY_COLUMN_LENGTH, "a")
-    Session.objects.create(
-        session_key=key,
-        session_data=SessionStore().encode({"kept": True}),
-        expire_date=timezone.now() + timedelta(minutes=1),
-    )
-
-    assert SessionStore().exists(key)
-    assert SessionStore(key).load() == {"kept": True}
-
-
-@pytest.mark.django_db
-def test_a_cached_session_opens_without_the_database(
-    django_assert_num_queries: DjangoAssertNumQueries,
-) -> None:
-    # The row is read, and checked again, only when the copy is missing.
-    store = SessionStore()
-    store["kept"] = True
-    store.save()
-
-    with django_assert_num_queries(0):
-        assert SessionStore(store.session_key).load() == {"kept": True}
+    assert after.status_code == HTTPStatus.UNAUTHORIZED

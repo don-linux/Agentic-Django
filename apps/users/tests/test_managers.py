@@ -5,8 +5,11 @@ from io import StringIO
 import pytest
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
+from django.core.management import CommandError
 from django.core.management import call_command
 from django.db import IntegrityError
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 
 from apps.users.adapters import AccountAdapter
 from apps.users.models import User
@@ -158,3 +161,27 @@ class TestEmailNormalizedOnEveryWrite:
         raw = f"  {_fullwidth('M')}ixed@Example.COM "
 
         assert AccountAdapter().clean_email(raw) == "mixed@example.com"
+
+
+@pytest.mark.django_db
+def test_commands_find_an_address_in_any_case() -> None:
+    User.objects.create_user(email="ops@example.com", password=PASSWORD)
+
+    assert User.objects.get_by_natural_key(" Ops@Example.com ").email == (
+        "ops@example.com"
+    )
+    with pytest.raises(CommandError, match="already taken"):
+        call_command(
+            "createsuperuser", "--noinput", "--email", "Ops@Example.com", stderr=None
+        )
+
+
+@pytest.mark.django_db
+def test_create_user_in_a_migration_normalizes_the_email() -> None:
+    # A migration's historical model has the manager but not User.save().
+    state = MigrationExecutor(connection).loader.project_state()
+    historical = state.apps.get_model("users", "User").objects
+
+    assert historical.create_user(" Seed@Example.com ").email == "seed@example.com"
+    with pytest.raises(ValueError, match="email must be set"):
+        historical.create_user(" ")

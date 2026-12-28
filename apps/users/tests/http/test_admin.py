@@ -5,6 +5,7 @@ import pytest
 from allauth.account.models import EmailAddress
 from django.contrib import admin
 from django.contrib import messages
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
 from django.test import Client
 from django.test import RequestFactory
@@ -253,6 +254,43 @@ class TestUserDeactivationInAdmin:
             (messages.SUCCESS, "Deactivated 1 user(s)."),
         ]
 
+    def test_the_skip_is_told_under_a_status_filter_too(
+        self, admin_client: Client, admin_user: User, user: User
+    ) -> None:
+        # Deactivated users leave the filtered list while the action runs.
+        response = admin_client.post(
+            reverse("admin:users_user_changelist") + "?is_active__exact=1",
+            {
+                "action": "deactivate_users",
+                "_selected_action": [admin_user.pk, user.pk],
+            },
+            follow=True,
+        )
+
+        assert (messages.WARNING, "Skipped your own account.") in _messages(response)
+
+    def test_an_action_is_in_the_history_of_the_user(
+        self, admin_client: Client, admin_user: User, user: User
+    ) -> None:
+        admin_client.post(
+            reverse("admin:users_user_changelist"),
+            {"action": "deactivate_users", "_selected_action": [user.pk]},
+        )
+
+        entry = LogEntry.objects.get(object_id=str(user.pk))
+        assert (entry.user, entry.get_change_message()) == (admin_user, "Deactivated.")
+
+    def test_a_user_is_found_by_the_public_id_and_shows_it(
+        self, admin_client: Client, user: User
+    ) -> None:
+        found = admin_client.get(
+            reverse("admin:users_user_changelist"), {"q": str(user.public_id)}
+        )
+        page = admin_client.get(reverse("admin:users_user_change", args=[user.pk]))
+
+        assert user.email in found.content.decode()
+        assert str(user.public_id) in page.content.decode()
+
     def test_an_action_without_skip_self_runs_on_the_admins_own_account(
         self, admin_client: Client, admin_user: User
     ) -> None:
@@ -437,6 +475,7 @@ class TestStaffWithoutSuperuser:
         request = rf.get("/")
         request.user = _staff_with_change_user("staff-base-ro@example.com")
         assert list(model_admin.get_readonly_fields(request)) == [
+            "public_id",
             "last_login",
             "is_staff",
             "is_superuser",
@@ -444,7 +483,10 @@ class TestStaffWithoutSuperuser:
             "user_permissions",
         ]
         request.user = UserFactory.create(is_staff=True, is_superuser=True)
-        assert list(model_admin.get_readonly_fields(request)) == ["last_login"]
+        assert list(model_admin.get_readonly_fields(request)) == [
+            "public_id",
+            "last_login",
+        ]
 
     def test_privilege_fields_are_read_only(self, client: Client) -> None:
         staff = _staff_with_change_user("staff-ro@example.com")

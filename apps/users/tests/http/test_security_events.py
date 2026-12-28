@@ -11,7 +11,7 @@ from http import HTTPStatus
 import pytest
 from allauth.account.signals import password_set
 from axes.signals import user_locked_out
-from django.contrib.sessions.backends.cached_db import SessionStore
+from django.contrib.sessions.backends.db import SessionStore
 from django.test import Client
 from django.test import RequestFactory
 from django.urls import reverse
@@ -99,6 +99,30 @@ def test_a_login_and_a_logout_are_logged(
     assert _security(security_events) == [
         ("INFO", "login", account),
         ("INFO", "logout", account),
+    ]
+
+
+def test_a_logout_by_an_anonymous_client_is_not_an_event(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
+    assert Client().delete(SESSION_URL).status_code == HTTPStatus.UNAUTHORIZED
+
+    assert _security(security_events) == []
+
+
+def test_a_wrong_password_at_reauthentication_is_a_wrong_current_password(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
+    user = verified_user("held@example.com")
+    client = Client(headers={"X-Session-Token": log_in(user)})
+    security_events.clear()
+
+    client.post(
+        REAUTH_URL, {"password": WRONG_PASSWORD}, content_type="application/json"
+    )
+
+    assert _security(security_events) == [
+        ("WARNING", "current_password_rejected", str(user.public_id))
     ]
 
 

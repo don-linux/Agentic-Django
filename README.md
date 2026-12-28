@@ -9,14 +9,14 @@ Stack:
 - **Python 3.14** and **Django 6.1** (6.1.4), installed and locked with **uv**
 - **Django Ninja** 1.8 with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`, not in production)
 - **django-allauth** 65.23 in headless mode, with **django-axes** for admin lockout
-- **PostgreSQL 19**, **Valkey** (cache, `cached_db` sessions, throttle state and the Celery broker), **Gunicorn** and **WhiteNoise** in production
+- **PostgreSQL 19**, **Valkey** (cache, throttle state and the Celery broker), **Gunicorn** and **WhiteNoise** in production
 - **Celery**, wired, with a worker that runs by default. The only shipped task is `core.ping`; there are no business tasks
 
 Product features, all under `/_allauth/` (allauth headless) and `/api/v1/` (Ninja):
 
 - **Signup** with a mandatory email verification **by code** (10 minutes, resend supported); signup can be closed with `DJANGO_SIGNUP_OPEN`
 - **Login and logout**, session cookie with CSRF, admin lockout after repeated failures
-- **Sessions**: list and end them, an opaque id per session, at most 10 per account (`USER_SESSION_LIMIT`: a login past it ends the oldest)
+- **Sessions**: list and end them, at most 10 per account (`USER_SESSION_LIMIT`: a login past it ends the oldest)
 - **User profile**: `GET` and `PATCH` `/api/v1/users/me/`, plus a paginated user list and lookup by public id
 - **Password change** and **password reset by code**; the account's address is told when its password or email changes
 - **Account removal** for operators: deactivate, anonymize (the recommended erase) or hard delete, by service or management command ([docs/user-deletion.md](docs/user-deletion.md)). No self-service endpoint ships

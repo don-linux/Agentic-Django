@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from allauth.account.adapter import get_adapter
 from allauth.account.signals import email_added
+from django.dispatch import receiver
 
 if TYPE_CHECKING:
     from allauth.account.models import EmailAddress
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
 
+@receiver(email_added)
 def _on_email_added(
     *,
     request: HttpRequest,
@@ -36,8 +38,3 @@ def _on_email_added(
         user,
         {"added_email": email_address.email},
     )
-
-
-def connect_receivers() -> None:
-    """Connect the receiver above (UsersConfig.ready); the uid makes it idempotent."""
-    email_added.connect(_on_email_added, dispatch_uid="notification_email_added")

@@ -88,6 +88,8 @@ def test_a_verified_new_address_is_announced_to_the_primary_address() -> None:
     [notice] = _to(OWNER)
     _assert_notification(notice, "An email address was added to your account")
     assert ADDED in str(notice.body)
+    # A reset alone leaves the address, which can reset the password again.
+    assert "remove every email address" in str(notice.body)
     assert _to(ADDED) == []
 
 

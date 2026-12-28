@@ -14,11 +14,11 @@ from django.contrib import messages
 from django.contrib.auth import admin as auth_admin
 from django.contrib.auth.models import PermissionsMixin
 from django.db import transaction
+from django.db.models import Q
 
 from .forms import UserAdminChangeForm
 from .forms import UserAdminCreationForm
 from .models import User
-from .services import sessions_end
 from .services import user_deactivate
 from .services import user_primary_email_sync
 from .services import user_reactivate
@@ -65,7 +65,7 @@ class UserAdmin(auth_admin.UserAdmin[User]):
     form = UserAdminChangeForm
     add_form = UserAdminCreationForm
     fieldsets = (
-        (None, {"fields": ("email", "password")}),
+        (None, {"fields": ("public_id", "email", "password")}),
         ("Personal info", {"fields": ("name",)}),
         (
             "Permissions",
@@ -85,7 +85,8 @@ class UserAdmin(auth_admin.UserAdmin[User]):
     list_filter = ("is_active", "is_staff", "is_superuser")
     # Prefixes, not icontains: a search for "%text%" reads every row of a table
     # that grows. User.Meta.indexes backs both prefixes (docs/ARCHITECTURE.md#indexes).
-    search_fields = ("^email", "^name")
+    # The id is what the API and the security log call the user.
+    search_fields = ("public_id__exact", "^email", "^name")
     # No COUNT(*) of the whole table on every changelist page.
     show_full_result_count = False
     actions = ("deactivate_users", "reactivate_users", "sign_out_users")
@@ -135,7 +136,7 @@ class UserAdmin(auth_admin.UserAdmin[User]):
     def get_readonly_fields(
         self, request: HttpRequest, obj: User | None = None
     ) -> tuple[str, ...] | list[str]:
-        readonly = list(super().get_readonly_fields(request, obj))
+        readonly = ["public_id", *super().get_readonly_fields(request, obj)]
         if not _is_superuser(request.user):
             readonly += [f for f in self._PRIVILEGE_FIELDS if f not in readonly]
         return readonly
@@ -184,6 +185,8 @@ class UserAdmin(auth_admin.UserAdmin[User]):
         the admin's own account. The admin is told what was skipped and why.
         """
         superuser = _is_superuser(request.user)
+        # Before the loop: under a status filter the users it changes leave queryset.
+        selected = queryset.count()
         targets = queryset
         if action.skip_self and request.user.pk is not None:
             targets = targets.exclude(pk=request.user.pk)
@@ -192,8 +195,9 @@ class UserAdmin(auth_admin.UserAdmin[User]):
         count = 0
         for user in targets:
             action.service(user=user)
+            self.log_change(request, user, f"{action.done}.")
             count += 1
-        if count < queryset.count():
+        if count < selected:
             skipped = ["your own account"] if action.skip_self else []
             reason = ""
             if not superuser:
@@ -212,14 +216,11 @@ admin.site.unregister(UserSession)
 @admin.register(UserSession)
 class UserSessionAdmin(admin.ModelAdmin[UserSession]):
     """
-    allauth's session list, read-only, where deleting a row ends its session.
+    allauth's session list, read-only: "Sign out selected users" ends sessions.
 
-    allauth's admin searches user__username, which this user model does not
-    have: every search was a 500. Its delete removed the row and left the
-    session working, and then no sign-out found it, since they end the sessions
-    the rows name. Here a delete ends the session (services.sessions_end), and
-    only a superuser deletes, as only a superuser acts on staff in UserAdmin.
-    See docs/security.md#session-list.
+    allauth's admin searches user__username, which this user model does not have, and
+    its delete removed the row but left the session working, with the user's IP address
+    in the admin history for good. See docs/security.md#session-list.
     """
 
     list_display = ("user", "created_at", "last_seen_at", "ip", "user_agent")
@@ -239,19 +240,7 @@ class UserSessionAdmin(admin.ModelAdmin[UserSession]):
     def has_delete_permission(
         self, request: HttpRequest, obj: UserSession | None = None
     ) -> bool:
-        return _is_superuser(request.user) and super().has_delete_permission(
-            request, obj
-        )
-
-    @override
-    def delete_model(self, request: HttpRequest, obj: UserSession) -> None:
-        sessions_end(sessions=UserSession.objects.filter(pk=obj.pk))
-
-    @override
-    def delete_queryset(
-        self, request: HttpRequest, queryset: QuerySet[UserSession]
-    ) -> None:
-        sessions_end(sessions=queryset)
+        return False
 
 
 # allauth registers its own admin for email addresses; this one replaces it.
@@ -266,10 +255,7 @@ class EmailAddressAdmin(admin.ModelAdmin[EmailAddress]):
     allauth's admin edited and deleted addresses directly: changing the primary
     one left User.email on the old address, and deleting it left the user with
     no address to sign in with. The email changes on the user's page, which
-    keeps the two in step (services.user_primary_email_sync). Marking an
-    address verified sends allauth's email_confirmed, as allauth's own action
-    does, so the accounts that only claimed it are released
-    (apps/users/email_claims.py).
+    keeps the two in step (services.user_primary_email_sync).
     """
 
     list_display = ("email", "user", "primary", "verified")
@@ -305,11 +291,26 @@ class EmailAddressAdmin(admin.ModelAdmin[EmailAddress]):
     ) -> None:
         verified = 0
         refused: list[str] = []
-        for address in queryset.filter(verified=False):
+        pending = queryset.filter(verified=False)
+        if not _is_superuser(request.user):
+            # An address signs in to its account and resets its password.
+            staff = Q(user__is_staff=True) | Q(user__is_superuser=True)
+            if pending.filter(staff).exists():
+                self.message_user(
+                    request,
+                    "Skipped any staff address: only a superuser can verify them.",
+                    messages.WARNING,
+                )
+            pending = pending.exclude(staff)
+        for address in pending:
             # False when another account has already verified the address.
             if address.set_verified():
                 email_confirmed.send(
                     sender=EmailAddress, request=request, email_address=address
+                )
+                # Without the address: anonymizing the user leaves this message.
+                self.admin_site.get_model_admin(User).log_change(
+                    request, address.user, "Verified an email address."
                 )
                 verified += 1
             else:
@@ -338,8 +339,7 @@ class AuthenticatorAdmin(admin.ModelAdmin[Authenticator]):
 
     allauth's admin left `data` editable, which holds the TOTP secret and the
     recovery codes. Here the change page lists only user, type and timestamps,
-    and only a superuser deletes, as only a superuser ends a session in
-    UserSessionAdmin.
+    and only a superuser deletes, as only a superuser acts on staff in UserAdmin.
     """
 
     list_display = ("user", "type", "created_at", "last_used_at")

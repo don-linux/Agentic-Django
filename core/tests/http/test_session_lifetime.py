@@ -16,18 +16,20 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.users.tests.factories import UserFactory
+from core import sessions
 from core.sessions import LOGGED_IN_AT
-from core.sessions import SEEN_AT
-from core.sessions import SEEN_RESOLUTION
 from core.tests.accounts import session_token
 
 if TYPE_CHECKING:
+    from django.contrib.sessions.backends.base import SessionBase
+
     from core.tests.clock import Clock
 
 pytestmark = pytest.mark.django_db
 
 DAY = 24 * 60 * 60
 IDLE = 7 * DAY
+SAVED_EVERY = IDLE // 100
 ABSOLUTE = 14 * DAY
 ME_URL = "/api/v1/users/me/"
 SESSION_URL = "/_allauth/app/v1/auth/session"
@@ -48,14 +50,11 @@ def test_a_token_used_within_the_idle_timeout_still_works(clock: Clock) -> None:
     assert _me(token) == HTTPStatus.OK
 
 
-def test_a_token_unused_for_the_idle_timeout_is_refused_and_deleted(
-    clock: Clock,
-) -> None:
+def test_a_token_unused_for_the_idle_timeout_is_refused(clock: Clock) -> None:
     token = session_token("a@example.com")
     clock.advance(IDLE)
 
     assert _me(token) == HTTPStatus.UNAUTHORIZED
-    assert not Session.objects.filter(session_key=token).exists()
 
 
 def test_allauth_answers_an_idle_token_as_an_ended_session(clock: Clock) -> None:
@@ -90,7 +89,7 @@ def test_an_active_token_ends_at_the_absolute_lifetime(clock: Clock) -> None:
 def test_a_use_is_saved_at_most_once_per_resolution(clock: Clock) -> None:
     token = session_token("a@example.com")
     after_login = _saved_expiry(token)
-    clock.advance(SEEN_RESOLUTION - 1)
+    clock.advance(SAVED_EVERY - 1)
     assert _me(token) == HTTPStatus.OK
     assert _saved_expiry(token) == after_login
     clock.advance(1)
@@ -99,24 +98,30 @@ def test_a_use_is_saved_at_most_once_per_resolution(clock: Clock) -> None:
     assert _saved_expiry(token) != after_login
 
 
-@pytest.mark.parametrize(
-    "missing",
-    [(LOGGED_IN_AT, SEEN_AT), (LOGGED_IN_AT,), (SEEN_AT,)],
-    ids=["both", "login time", "last use"],
-)
-def test_a_session_from_before_the_limits_counts_them_from_its_next_use(
-    clock: Clock, missing: tuple[str, ...]
-) -> None:
+def test_a_session_without_a_login_time_is_ended() -> None:
     token = session_token("a@example.com")
     session = Session.objects.get(session_key=token)
     data = session.get_decoded()
-    for key in missing:
-        del data[key]
+    del data[LOGGED_IN_AT]
     Session.objects.save(token, data, session.expire_date)
-    clock.advance(ABSOLUTE)
 
-    assert _me(token) == HTTPStatus.OK
-    clock.advance(IDLE)
+    assert _me(token) == HTTPStatus.UNAUTHORIZED
+
+
+def test_a_request_that_loses_its_session_while_saving_it_is_401(
+    clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = session_token("a@example.com")
+    clock.advance(SAVED_EVERY)
+
+    def ended_meanwhile(session: SessionBase) -> None:
+        # Not for the empty cookie session, which passes here first.
+        if session.session_key == token:
+            Session.objects.filter(session_key=token).delete()
+
+    # Runs between the lookup of the session and its save.
+    monkeypatch.setattr(sessions, "rekey_password_hash", ended_meanwhile)
+
     assert _me(token) == HTTPStatus.UNAUTHORIZED
 
 

@@ -185,4 +185,4 @@ allauth's format is `{"status": 400, "errors": [{"code", "message", "param"}]}` 
 - A failed-login rate limit is 400 `too_many_login_attempts`; an unknown token is 410 (drop it).
 - No trailing slash on allauth routes.
 - MFA and phone routes are inert ([auth/README.md](auth/README.md)).
-- Concurrent signups for one address make one account; promoting an address another account uses is 400 `email_taken` ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)).
+- Of two signups that race for one address, one makes the account and the other may get 400 `email_taken`; promoting an address another account uses is 400 `email_taken` ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)).

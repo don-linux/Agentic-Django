@@ -1,9 +1,8 @@
 """
 An address another account signed up with but never verified.
 
-Once its owner verifies it, an unused account that only claimed it is
-anonymized; an account that was used keeps it, and making it primary elsewhere
-is refused. See docs/auth/threat-model.md#squatted-addresses and docs/api.md.
+Its owner can still verify it and sign in with it, but not make it primary while the
+other account holds it. See docs/auth/threat-model.md#squatted-addresses.
 """
 
 from __future__ import annotations
@@ -18,8 +17,6 @@ from django.db.models.signals import pre_save
 from django.test import Client
 
 from apps.users.models import User
-from apps.users.services import anonymized_email
-from core.tests.accounts import SECURITY_LOGGER
 from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -67,39 +64,13 @@ def _make_primary(client: Client, email: str) -> ClientResponse:
     )
 
 
-@pytest.mark.django_db(transaction=True)
-def test_an_unused_account_that_claimed_the_address_is_anonymized(
-    clock: Clock, security_events: pytest.LogCaptureFixture
-) -> None:
-    squatter = _sign_up_without_verifying(CLAIMED)
-
-    client = _owner_verifies(clock, CLAIMED)
-
-    squatter.refresh_from_db()
-    assert squatter.email == anonymized_email(user=squatter)
-    assert not squatter.is_active
-    assert not EmailAddress.objects.filter(user=squatter).exists()
-    events = [
-        (r.__dict__["security_event"], r.__dict__["user_id"])
-        for r in security_events.records
-        if r.name == SECURITY_LOGGER
-    ]
-    assert ("unverified_account_anonymized", str(squatter.public_id)) in events
-    # The address is free: the owner can sign in with it.
-    assert _make_primary(client, CLAIMED).status_code == HTTPStatus.OK
-    assert User.objects.get(email=CLAIMED).email == CLAIMED
-    assert User.objects.get(email=CLAIMED) != squatter
-
-
 # transaction=True: in production each statement commits on its own, which is how
 # a 500 can leave the primary flag moved.
 @pytest.mark.django_db(transaction=True)
-def test_a_primary_address_an_account_in_use_signs_in_with_is_refused_whole(
+def test_making_an_address_another_account_holds_primary_is_refused_whole(
     clock: Clock,
 ) -> None:
-    # An operator made the account staff: it is in use, so it keeps the address.
     claimant = _sign_up_without_verifying(CLAIMED)
-    User.objects.filter(pk=claimant.pk).update(is_staff=True)
     client = _owner_verifies(clock, CLAIMED)
 
     response = _make_primary(client, CLAIMED)

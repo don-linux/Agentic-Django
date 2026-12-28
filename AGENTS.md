@@ -44,7 +44,7 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 Plain [Django Ninja](https://django-ninja.dev/), as its guide documents it. [api.md](docs/api.md)
 
 - `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, call one service or selector, return a schema.
-- Expose `public_id` as `id`; integer pks never leave the server. Scope lookups to the requester; another user's object is 404.
+- Expose `public_id` as `id`; integer pks never leave the server (allauth's session ids are the exception). Scope lookups to the requester; another user's object is 404.
 - Request bodies subclass `core.api.schemas.InputSchema`, list filters `core.api.schemas.FilterSchema`; fields are plain Pydantic types ([schemas](docs/api.md#schemas)).
 - Errors are `{"code", "detail"}`; raise `ApplicationError` with a code registered in [api.md#error-codes](docs/api.md#error-codes), never an HTTP exception for a domain rule. Every operation spreads `ERRORS` into `response=`.
 - Lists use a bare `@paginate`, on an indexed ordering.
@@ -67,7 +67,7 @@ Template:
 
 - Email is unique case-insensitively (`users_user_email_ci_uniq`; `apps/users/tests/test_managers.py`).
 - Users are never deleted through the ORM (`apps/users/tests/test_deletion.py`).
-- The API identifier is `public_id`, never the pk, `/_allauth/` included (`apps/users/tests/http/test_views.py`).
+- The API identifier is `public_id`, never the pk; allauth shows a user by it too (`apps/users/tests/http/test_views.py`).
 
 Product:
 
@@ -79,7 +79,7 @@ Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side e
 
 ## Caching (Valkey)
 
-Valkey is the only shared-state store. The template caches no reads; a project caches in the selector, with `user.pk` in per-user keys, a TTL on every key, plain data only, and invalidation on commit. Never cache auth or permissions. Delete sessions with `SessionStore`. Never `cache.clear()` outside `conftest.py`. [ARCHITECTURE.md#caching](docs/ARCHITECTURE.md#caching)
+Valkey is the only shared-state store. The template caches no reads; a project caches in the selector, with `user.pk` in per-user keys, a TTL on every key, plain data only, and invalidation on commit. Never cache auth or permissions. Never `cache.clear()` outside `conftest.py`. [ARCHITECTURE.md#caching](docs/ARCHITECTURE.md#caching)
 
 ## Background tasks
 
