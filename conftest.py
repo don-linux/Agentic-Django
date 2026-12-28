@@ -146,8 +146,7 @@ def user_client(user: User) -> Client:
     """
     A Django test client signed in as `user` the way app clients are.
 
-    The API takes the session cookie from staff only (core.api.auth.cookieAuth),
-    so `user` logs in through allauth headless and every request sends its
+    `user` logs in through allauth headless and every request sends its
     X-Session-Token: the authentication, and the queries, of a real client.
     Independent of `client`, which unauthenticated tests use; a staff browser
     session is `admin_client`.

@@ -205,7 +205,7 @@ Copy `docker/prod/.env.example` to `docker/prod/.env` (`chmod 600`) and replace:
 - [ ] `DJANGO_ADMIN_URL`: a hard-to-guess path with a trailing slash
 - [ ] `POSTGRES_PASSWORD`, `VALKEY_PASSWORD`: `python -c "import secrets; print(secrets.token_urlsafe(32))"`
 - [ ] `DJANGO_MAILER_*`, `DJANGO_DEFAULT_FROM_EMAIL` ([email.md](email.md))
-- [ ] `FRONTEND_URL`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`
+- [ ] `FRONTEND_URL`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS` ([clients.md](clients.md))
 - [ ] `DJANGO_TRUSTED_PROXY_COUNT` if more than one proxy appends `X-Forwarded-For`
 
 Rotation later: [security.md#rotating-secret_key](security.md#rotating-secret_key).
