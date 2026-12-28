@@ -12,7 +12,7 @@ GitHub Actions. Run the same checks locally with `scripts/check.sh` ([developmen
 | `lint` | pre-commit (including zizmor and markdownlint), then `scripts/check.sh lint` |
 | `api-contract` | pull requests only: oasdiff against the base commit ([api.md#breaking-changes](api.md#breaking-changes)) |
 | `test` | `scripts/check.sh test` on PostgreSQL and Valkey services |
-| `docker` | Compose validation, image build, Trivy scan, SBOM, `check --deploy`, startup smoke |
+| `docker` | Compose validation, image build, Trivy scan, then `scripts/smoke-production.sh` |
 
 Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publish.yml`](../.github/workflows/publish.yml), which does nothing until you set `PUBLISH_IMAGE` ([supply-chain.md#publishing](supply-chain.md#publishing)).
 
@@ -25,15 +25,10 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 - A foreign key on a table with rows: `db_index=False`, then the index with `AddIndexConcurrently`.
 - Never import the linter's `IgnoreMigration`: production does not install the package.
 
-### Docker compose validation
-
-Both Compose files must parse with the example env files alone. CI unsets its own `POSTGRES_*` first, because Compose prefers shell values.
-
-### Docker smoke
+### Docker
 
 - Trivy fails on a fixed HIGH or CRITICAL vulnerability: bump the base image digest or the package.
-- A failed login must answer 400 and leave allauth's counters in Valkey.
-- The worker answers a ping and logs a task.
+- `scripts/smoke-production.sh` fills `docker/prod/.env.example`, starts `docker/prod/compose.yaml` with every profile and uses it as [deploy.md](deploy.md) says: the nginx sample, a failed login that Valkey counts, a task, a backup and its restore. Run it by hand on a machine with ports 80 and 443 free.
 
 ## Required checks
 
@@ -79,8 +74,8 @@ Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQ
 
 ## Tool pins
 
-Bump by hand: uv (`.github/actions/setup-python-env`, both Dockerfiles, the pre-commit hook), gitleaks and oasdiff (version and checksum in `ci.yml`), and pre-commit (`uvx pre-commit@<version>` in `ci.yml`). The [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill lists them.
+Dependabot bumps uv in the Dockerfiles: copy it to `.github/actions/setup-python-env` and the pre-commit hook on the same branch. Bump by hand: gitleaks and oasdiff (version and checksum in `ci.yml`), and pre-commit (`uvx pre-commit@<version>` in `ci.yml`), and nginx in `scripts/smoke-production.sh`. The [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill lists them.
 
 ## Image pins
 
-Dependabot updates each Dockerfile's first `FROM` and the Compose images, not workflow service images: copy a Postgres or Valkey bump into `ci.yml` on the same branch.
+Dependabot updates the Dockerfiles and the Compose images, not workflow service images: copy a Postgres or Valkey bump into `ci.yml` on the same branch. `core/tests/test_pins.py` fails until every file has the same version.

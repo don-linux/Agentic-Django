@@ -11,7 +11,7 @@ What to pick when a feature needs new cryptography ([NIST IR 8547](https://doi.o
 
 ## TLS on the host
 
-nginx with OpenSSL 3.5 or newer negotiates the hybrid `X25519MLKEM768` by default ([RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)). Don't set `ssl_ecdh_curve` in the [nginx sample](../NEXT-STEPS.md#nginx): pinning a list breaks older OpenSSL builds.
+nginx with OpenSSL 3.5 or newer negotiates the hybrid `X25519MLKEM768` by default ([RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html)). Don't set `ssl_ecdh_curve` in the [nginx sample](../deploy.md#nginx): pinning a list breaks older OpenSSL builds.
 
 ```bash
 nginx -V 2>&1 | grep -i openssl        # "built with OpenSSL 3.5" or newer

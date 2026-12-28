@@ -30,7 +30,7 @@ Operations:
 - **Health checks**: `/health/` (queries PostgreSQL and pings Valkey) and `/health/live/` (never touches the database or the cache)
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
 - **Production guards**: the settings refuse example and weak secrets, and `check --deploy` refuses example hosts, unencrypted connections over a public network and a Valkey without a password ([docs/security.md](docs/security.md#production-secrets))
-- **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, Mailpit; an optional Dev Container) and production (the same stack without Mailpit). TLS stays on a host proxy: [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md) has the nginx sample, which negotiates post-quantum hybrid key exchange with OpenSSL 3.5 or newer ([docs/cookbook/post-quantum.md](docs/cookbook/post-quantum.md))
+- **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, Mailpit; an optional Dev Container) and production (the same stack without Mailpit), with an nginx configuration, a backup script and a smoke test that uses all of it ([docs/deploy.md](docs/deploy.md))
 - **GitHub Actions** CI: secrets scan, lint, API contract, tests, production image with a smoke test and a dependency audit; image publishing is opt-in ([docs/ci.md](docs/ci.md))
 
 For the people and agents who change it:

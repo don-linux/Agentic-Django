@@ -107,4 +107,4 @@ Only for work that does not fit a request ([tasks.md](docs/tasks.md)). `@shared_
 
 ## Dependencies and commits
 
-Pin with `==` and commit `uv.lock` (`uv add --no-sync`, then `uv sync --locked` in the container). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.
+Pin with `==` and commit `uv.lock` (`uv add --no-sync 'name==x.y.z'`, then `uv sync --locked` in the container). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.

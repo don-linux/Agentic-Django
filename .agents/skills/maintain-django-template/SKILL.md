@@ -46,7 +46,7 @@ Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types`
 ### Docker images
 
 ```bash
-rg -n --no-heading -e '^FROM ' -e 'COPY --from=\S+:' -e 'image: \S+@sha256' docker .github
+rg -n --no-heading -e '\S+@sha256:' docker .github scripts
 docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of a tag
 ```
 
@@ -57,7 +57,7 @@ docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of 
 
 | Tool | Where |
 | --- | --- |
-| uv | `.github/actions/setup-python-env/action.yml`, `COPY --from` in both Dockerfiles, the `uv-pre-commit` hook |
+| uv | `.github/actions/setup-python-env/action.yml`, `FROM` in both Dockerfiles, the `uv-pre-commit` hook |
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`; ids in `.github/oasdiff-levels.txt` must still exist |
 | pre-commit | `uvx pre-commit@<version>` in `ci.yml`, `docs/development.md#pre-commit` |

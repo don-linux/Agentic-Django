@@ -73,7 +73,7 @@ services:
       - sh
       - -c
       - |
-        until python manage.py migrate --check >/dev/null 2>&1; do
+        until python manage.py migrate --check >/dev/null; do
           echo "celery_worker: waiting for migrations" >&2
           sleep 5
         done

@@ -152,7 +152,7 @@ Add every new code here in the same pull request; never rename one. A status wit
 
 ## Throttling
 
-`user` counts per user (`DJANGO_THROTTLE_USER_RATE`, 600/min) and `anon` per IP on operations with `auth=None` (`DJANGO_THROTTLE_ANON_RATE`, 60/min); nginx `limit_req` covers failed logins ([NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx)). An operation with a limit of its own subclasses `UserThrottle`, with its rate in `NINJA_DEFAULT_THROTTLE_RATES` under the scope:
+`user` counts per user (`DJANGO_THROTTLE_USER_RATE`, 600/min) and `anon` per IP on operations with `auth=None` (`DJANGO_THROTTLE_ANON_RATE`, 60/min); nginx `limit_req` covers failed logins ([deploy.md#nginx](deploy.md#nginx)). An operation with a limit of its own subclasses `UserThrottle`, with its rate in `NINJA_DEFAULT_THROTTLE_RATES` under the scope:
 
 ```python
 class CheckoutThrottle(UserThrottle):

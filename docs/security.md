@@ -73,7 +73,7 @@ Each login is a session that ends after 7 days idle or 14 days total (`core/sess
 
 - Users list and end their own sessions: `GET`/`DELETE /_allauth/{app,browser}/v1/auth/sessions` ([allauth usersessions](https://docs.allauth.org/en/latest/usersessions/index.html)).
 - At most `USER_SESSION_LIMIT` (10) live sessions; a new login ends the oldest.
-- Admin: "Sign out selected users"; a daily `clear_usersessions` purges ended rows ([NEXT-STEPS.md#expired-sessions](NEXT-STEPS.md#expired-sessions)).
+- Admin: "Sign out selected users"; a daily `clear_usersessions` purges ended rows ([deploy.md#expired-sessions](deploy.md#expired-sessions)).
 
 ## Error tracking
 
@@ -104,7 +104,7 @@ Valkey holds cached values, which Django unpickles, the rate limits, the admin l
 
 ## HTTPS
 
-Production redirects to HTTPS, uses `__Host-` cookies and trusts `X-Forwarded-Proto` only from the proxy ([deploy.md#proxy](deploy.md#proxy)).
+Production redirects to HTTPS, uses `__Host-` cookies and trusts `X-Forwarded-Proto` only from the proxy ([deploy.md#nginx](deploy.md#nginx)).
 
 ### HSTS
 
@@ -115,7 +115,7 @@ Production redirects to HTTPS, uses `__Host-` cookies and trusts `X-Forwarded-Pr
 django-axes locks a username and IP for 15 minutes after 5 failed admin logins (`AXES_*`). It ignores the login of the clients, which allauth limits to 5 failures in 5 minutes per address from any IP. A staff account that signs in as a browser client is also signed in to the admin on that host: it is the same session.
 
 - Unlock: `python manage.py axes_reset_ip_username <ip> <email in lower case>`. The other `axes_reset` commands do not work with the cache handler.
-- The admin never asks for a second factor, even with [MFA](auth/README.md#mfa) on: allauth's `secure_admin_login` needs the HTML login that `HEADLESS_ONLY` removes. Restrict its path at the proxy ([NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx)).
+- The admin never asks for a second factor, even with [MFA](auth/README.md#mfa) on: allauth's `secure_admin_login` needs the HTML login that `HEADLESS_ONLY` removes. Restrict its path at the proxy ([deploy.md#nginx](deploy.md#nginx)).
 
 ### Admin permissions
 

@@ -22,9 +22,10 @@ if ! mkdir -p "$DJANGO_MEDIA_ROOT" 2>/dev/null \
 fi
 
 # Migrations (docker/prod/migrate.sh). See docs/deploy.md#migrate.
-if [ "${DJANGO_MIGRATE_ON_START:-true}" = "true" ]; then
-    sh /app/docker/prod/migrate.sh
-fi
+case "${DJANGO_MIGRATE_ON_START:-true}" in
+    [Ff]alse | 0) ;;
+    *) sh /app/docker/prod/migrate.sh ;;
+esac
 
 # Workers, threads, timeouts and logging: docker/prod/gunicorn.conf.py.
 exec gunicorn config.wsgi:application --config /app/docker/prod/gunicorn.conf.py

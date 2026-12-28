@@ -45,7 +45,7 @@ The admin finds a user by email and shows the public id.
 4. Sets the email to `deleted-<public_id>@anonymized.invalid`, freeing the real one.
 5. Clears `name` and `last_login`; sets an unusable password.
 
-When you add personal data about users, extend `user_anonymize` to erase it in the same transaction, with a test. Logs, error reports, backups and third-party copies follow their own retention ([NEXT-STEPS.md#backups](NEXT-STEPS.md#backups)).
+When you add personal data about users, extend `user_anonymize` to erase it in the same transaction, with a test. Logs, error reports, backups and third-party copies follow their own retention ([deploy.md#backups](deploy.md#backups)).
 
 ## Hard delete
 

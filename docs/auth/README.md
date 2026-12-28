@@ -11,7 +11,7 @@ Whichever you turn on: test every new route for anonymous and logged-in clients,
 1. Set `MFA_SUPPORTED_TYPES = ["totp", "recovery_codes"]` in `config/settings/base.py`.
 2. Replace `apps/users/tests/http/test_mfa.py` with tests for setup, an MFA login and recovery codes.
 3. Add `templates/mfa/email/` overrides and `password_set`.
-4. Keep the server clock synchronized ([../NEXT-STEPS.md#server-clock](../NEXT-STEPS.md#server-clock)).
+4. Keep the server clock synchronized (`timedatectl status`).
 5. The admin login does not ask for it ([../security.md#admin-lockout](../security.md#admin-lockout)).
 6. Shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h ([../security.md#session-lifetime](../security.md#session-lifetime)).
 

@@ -1,12 +1,11 @@
-# One reference to the base image, pinned by tag and digest: Dependabot only
-# updates the first FROM of a multi-stage Dockerfile, so both stages build on it.
+# Images are pinned by tag and digest; Dependabot updates both. Keep uv in sync with
+# .github/actions/setup-python-env.
+FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
 FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS base
 
 FROM base AS builder
 
-# Keep uv in sync with .github/actions/setup-python-env: Dependabot does not
-# update images referenced by COPY --from.
-COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /uvx /bin/
+COPY --from=uv /uv /uvx /bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential libpq-dev \

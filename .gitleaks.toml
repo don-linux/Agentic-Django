@@ -14,20 +14,6 @@ useDefault = true
 id = "generic-api-key"
 
     [[rules.allowlists]]
-    description = "Example values in env examples"
-    condition = "AND"
-    regexTarget = "line"
-    paths = ['''(^|/)\.env\.example$''']
-    regexes = ['''change-me''']
-
-    [[rules.allowlists]]
-    description = "Development and test SECRET_KEY defaults"
-    condition = "AND"
-    regexTarget = "line"
-    paths = ['''^config/settings/(local|test)\.py$''']
-    regexes = ['''django-insecure-''']
-
-    [[rules.allowlists]]
     description = "Throwaway passwords and keys in tests"
     condition = "AND"
     regexTarget = "line"
@@ -40,13 +26,6 @@ id = "generic-api-key"
     regexTarget = "line"
     paths = ['''\.(md|ya?ml)$''']
     regexes = ['''valkey/valkey:[0-9]''']
-
-    [[rules.allowlists]]
-    description = "Bruno local environment: the example password for local signups"
-    condition = "AND"
-    regexTarget = "line"
-    paths = ['''^bruno/environments/local\.yml$''']
-    regexes = ['''value: My_R@ndom-P@ssw0rd$''']
 
 # The default rules do not flag an inline password in a redis:// URL. Interpolations
 # and placeholders ({...}, ${...}, <...>, **) are not passwords and do not match.
@@ -64,7 +43,7 @@ keywords = ["redis://", "rediss://"]
     regexes = ['''rediss?://.*(?:localhost|127\.0\.0\.1|tests-only-)''']
 
     [[rules.allowlists]]
-    description = "The password of CI's throwaway Valkey"
+    description = "The password of CI's throwaway Valkey, in the history"
     condition = "AND"
     regexTarget = "line"
     paths = ['''^\.github/workflows/ci\.yml$''']

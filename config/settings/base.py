@@ -281,7 +281,7 @@ STATIC_URL = "/static/"
 
 # Uploads live in media/ at the repo root in development (/app/media in the image).
 MEDIA_ROOT = _env.DJANGO_MEDIA_ROOT
-# Can be an absolute URL for a separate media host (docs/NEXT-STEPS.md, nginx).
+# Can be an absolute URL for a separate media host (docs/deploy.md#nginx).
 MEDIA_URL = _env.DJANGO_MEDIA_URL
 # The host proxy reads uploads as another user: never leave modes to the umask.
 # Django sets the files' own mode. See docs/files.md#permissions.

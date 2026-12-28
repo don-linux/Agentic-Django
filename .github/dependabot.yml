@@ -33,8 +33,9 @@ updates:
         update-types:
           - 'version-update:semver-major'
           - 'version-update:semver-minor'
+    # uv too: copy its version to the other two files (docs/ci.md#tool-pins).
     groups:
-      docker-python:
+      docker:
         patterns:
           - '*'
 
@@ -92,3 +93,7 @@ updates:
     ignore:
       - dependency-name: '*astral-sh/uv-pre-commit'
       - dependency-name: '*gitleaks/gitleaks'
+    groups:
+      pre-commit:
+        patterns:
+          - '*'
