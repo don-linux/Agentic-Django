@@ -1,5 +1,6 @@
 from allauth.headless.account.views import ManagePhoneView
 from allauth.headless.constants import Client
+from allauth.idp.oidc import views as oauth_views
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -43,6 +44,10 @@ urlpatterns = [
         for client in settings.HEADLESS_CLIENTS
     ),
     path("_allauth/", include("allauth.headless.urls")),
+    # The two OAuth endpoints another server needs (docs/clients.md#another-server),
+    # not allauth.idp.urls: its consent and logout pages are HTML.
+    path("identity/o/api/token", oauth_views.token),
+    path("identity/o/api/revoke", oauth_views.revoke),
     *static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT),
 ]
 

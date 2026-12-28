@@ -319,6 +319,7 @@ THIRD_PARTY_APPS = [
     "allauth",
     "allauth.account",
     "allauth.headless",
+    "allauth.idp.oidc",
     "allauth.mfa",
     # One row per signed-in session, by user: a user lists and ends their own
     # sessions, and signing a user out reads only their rows.
@@ -600,6 +601,10 @@ HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
 # "browser" keeps the session in a cookie, "app" in the X-Session-Token header.
 # See docs/clients.md.
 HEADLESS_CLIENTS = ("app", "browser")
+# What another server may be allowed to do, such as "stock:read"; an operation asks
+# for it with ClientToken(scope=...). See docs/clients.md#another-server.
+IDP_OIDC_SCOPE_CHOICES: list[str] = []
+IDP_OIDC_ADAPTER = "apps.users.adapters.OIDCAdapter"
 FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 

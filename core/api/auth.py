@@ -1,4 +1,4 @@
-"""How a client signs in to the API: a session token or a session cookie."""
+"""How a client signs in to the API: a session token, a cookie or a client token."""
 
 from typing import TYPE_CHECKING
 from typing import override
@@ -6,10 +6,12 @@ from typing import override
 from allauth.headless.contrib.ninja.security import (
     XSessionTokenAuth as AllauthXSessionTokenAuth,
 )
+from allauth.idp.oidc.contrib.ninja.security import TokenAuth
+from django.http import HttpRequest
 from ninja.security import SessionAuth
 
 if TYPE_CHECKING:
-    from django.http import HttpRequest
+    from allauth.idp.oidc.models import Token
 
 
 class SessionToken(AllauthXSessionTokenAuth):
@@ -46,6 +48,25 @@ class SessionCookie(SessionAuth):
         if not request.user.is_authenticated:
             return None
         return super().__call__(request)
+
+
+class ClientToken(TokenAuth):
+    """
+    The access token of another server, for the operations that name a scope.
+
+    `auth=ClientToken(scope="stock:read")`. allauth's class, plus the attributes
+    Ninja publishes in the OpenAPI schema. See docs/clients.md#another-server.
+    """
+
+    openapi_type = "http"
+    openapi_scheme = "bearer"
+    openapi_description = "Servers: an access token of POST /identity/o/api/token."
+
+
+class ClientRequest(HttpRequest):
+    """The request of an operation with ClientToken: no user, but a client."""
+
+    auth: Token
 
 
 # The token first: Ninja stops at the first one that returns a user, so a request

@@ -5,6 +5,7 @@ One line per decision that shapes the template. To change one, edit its line in 
 ## Accounts and data
 
 - **Accounts through allauth headless.** `HEADLESS_ONLY = True`; every account flow is under `/_allauth/`. Browsers keep the session in an `HttpOnly` cookie with CSRF, other clients in the `X-Session-Token` header ([clients.md](clients.md)). Customize through `apps/users/adapters.py`, never by rewriting allauth views. ([allauth headless](https://docs.allauth.org/en/latest/headless/index.html))
+- **Servers through OAuth client credentials.** Another server gets a scoped, one-hour token from allauth's provider, not a user account or a hand-written API key. Only its token and revoke endpoints are mounted. ([clients.md](clients.md#another-server))
 - **Custom user.** `User` extends `AbstractBaseUser` and `PermissionsMixin` with email as the login, and declares `is_staff`, `is_active` and `date_joined` with `AbstractUser`'s options. ([Django: custom user](https://docs.djangoproject.com/en/stable/topics/auth/customizing/#specifying-a-custom-user-model))
 - **Public UUIDv7 ids.** Exposed models get a `public_id` (UUIDv7) shown as `id`; the integer `pk` never leaves the server. ([RFC 9562](https://www.rfc-editor.org/rfc/rfc9562))
 - **Users are deactivated, not deleted.** `User.delete()` raises `ProtectedError`; deactivate, anonymize, or run `hard_delete_user` ([user-deletion.md](user-deletion.md)). Foreign keys default to `PROTECT`.

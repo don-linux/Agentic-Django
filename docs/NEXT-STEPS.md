@@ -268,4 +268,5 @@ Django never deletes expired session rows. Daily, from the host's crontab:
 ```text
 15 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django python manage.py clearsessions
 30 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django python manage.py clear_usersessions
+45 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django python manage.py oidc_cleartokens
 ```
