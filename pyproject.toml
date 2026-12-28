@@ -18,7 +18,7 @@ dependencies = [
   # DATABASE_URL into a DATABASES entry (config/settings/base.py).
   "dj-database-url==3.1.2",
   "django==6.1.4",
-  "django-allauth[headless,mfa]==65.23.1",
+  "django-allauth[headless,mfa]==65.23.4",
   "django-axes==9.1.0",
   "django-cors-headers==4.9.0",
   "django-ninja==1.8.0",
@@ -37,7 +37,7 @@ dependencies = [
   # dependency of pydantic-settings.
   "python-dotenv==1.2.4",
   "kombu==5.7.0",
-  "psycopg[c]==3.3.10",
+  "psycopg[c]==3.3.11",
   "redis[hiredis]==8.2.1",
   "sentry-sdk==3.1.0",
   "whitenoise==6.12.0",
