@@ -86,11 +86,14 @@ MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
 ZEAL_RAISE = True
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
-ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+# allauth reads the same address several times in one request.
+ZEAL_ALLOWLIST = [{"model": "account.EmailAddress", "field": "get()"}]
 
 # scripts/check.sh test lints the local apps' migrations for operations that lock or
 # break a live database. See docs/deploy.md#migrate.
 INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
 MIGRATION_LINTER_OPTIONS = {
     "include_apps": [name.rpartition(".")[2] for name in LOCAL_APPS],
+    # Migrations the linter is wrong about, by name: docs/ci.md#migration-lint.
+    "ignore_name": [],
 }

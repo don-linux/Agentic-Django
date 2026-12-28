@@ -32,11 +32,11 @@ flowchart LR
 - Reads return a `QuerySet` or one instance; the selector owns `select_related`, ordering and caching.
 - Views, admin, commands and tasks all write through services. allauth owns the account flows; customize it in `apps/users/adapters.py`.
 
-`scripts/checks/layers.py` enforces signatures.
+`core/tests/test_conventions.py` enforces the keyword-only signatures.
 
 ### Strict typing
 
-mypy is strict on every module ([typing.md](typing.md)). Production code takes no explicit `Any`: `scripts/checks/suppressions.py` counts each one.
+mypy is strict on every module ([typing.md](typing.md)). Production code takes no explicit `Any` (`disallow_any_explicit`).
 
 ### Import contracts
 

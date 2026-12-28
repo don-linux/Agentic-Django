@@ -48,35 +48,28 @@ The test database role needs `CREATEDB`. Run the checks with `uv run --env-file 
 
 `scripts/check.sh` is the one entry point, locally and in CI ([ci.md](ci.md)):
 
-- `lint`: ruff, [repository checks](#repository-checks), mypy ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
-- `test`: missing migrations, migration lint, pytest in parallel with coverage.
+- `lint`: ruff, deptry, mypy ([typing.md](typing.md)), `lint-imports`, `docs/openapi.json` drift.
+- `test`: missing migrations, migration lint, pytest in parallel with coverage, [conventions](#conventions) included.
 - `openapi`: only the schema drift check. Regenerate the schema:
 
 ```bash
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
-## Repository checks
+## Conventions
 
-`python -m scripts.checks` runs every module in `scripts/checks/`: rules no linter knows. Each states its rule in `RULE`.
+ruff, mypy, import-linter and [deptry](https://deptry.com/) check what they can (`pyproject.toml`). The rest are tests in `core/tests/test_conventions.py`:
 
-| Check | Fails when |
-| --- | --- |
-| `cache_clear` | `cache.clear()` outside `conftest.py` |
-| `suppressions` | a `noqa`, a type-checker ignore, a skip, xfail or `--deselect`, or a per-file-ignores rule or exclusion goes above `suppressions-allowed.txt`, or an entry there is stale ([typing.md#suppressions](typing.md#suppressions)) |
-| `public_apis` | code imports a dependency's private API |
-| `production_imports` | production loads a dev-only package |
-| `layers` | a service or selector takes positional or HTTP arguments |
-| `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
-| `env_reference` | a variable the code reads is in no `.env.example` |
-| `route_names` | an API route is not kebab-case with a trailing slash |
-| `test_modules` | a test module holds no test, or a support module holds one pytest never runs |
-| `action_pins` | an action is not pinned to a commit SHA, or a `docker://` image to a digest |
-| `workflow_permissions` | a pull-request workflow can write or sign, or a signing workflow uses the shared build cache |
-| `workflow_refs` | a workflow checks out a pull request's branch by name |
-| `nginx_sample` | the nginx sample in [NEXT-STEPS.md](NEXT-STEPS.md) loses a production directive or pins TLS groups |
+- a foreign key cascades only if it is in `CASCADE_ALLOWED`;
+- services and selectors take keyword-only arguments and know nothing of HTTP;
+- API paths are kebab-case with a trailing slash;
+- no new inline `noqa`, type-checker ignore, skip or xfail ([typing.md#suppressions](typing.md#suppressions)); review looks for the ones in `pyproject.toml` and `scripts/check.sh`;
+- only `conftest.py` clears a cache;
+- only the settings read the environment.
 
-To add one: a module with `RULE` and `problems()`; break it once by hand to see it fail.
+`core/tests/test_env_examples.py` fails when a variable that production reads is missing from `docker/prod/.env.example`, or one that only development reads from its two examples.
+
+A dependency used only by its name in the settings goes in deptry's `DEP002` list.
 
 ## Pre-commit
 

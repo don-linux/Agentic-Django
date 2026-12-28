@@ -198,7 +198,7 @@ The trigger raises SQLSTATE `restrict_violation`, which Django turns into an `In
 
 ## Rules
 
-- Foreign keys that point to an append-only model use `on_delete=models.PROTECT`: a cascade would try to delete rows the trigger protects. When you adopt the recipe, extend `scripts/checks/on_delete.py` so it fails on any other `on_delete` toward an `AppendOnlyModel` subclass. It does not do that today.
+- Foreign keys that point to an append-only model use `on_delete=models.PROTECT`: a cascade would try to delete rows the trigger protects.
 - Corrections are new rows; a selector computes the current state (for example the sum of movements and reversals).
 
 ## Test checklist

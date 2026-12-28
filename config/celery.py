@@ -32,7 +32,9 @@ def add_request_id(headers: dict[str, object], **_kwargs: object) -> None:
 
 
 @task_prerun.connect
-def bind_log_context(task_id: str, task: Task[..., object], **_kwargs: object) -> None:
+def bind_log_context[**P](
+    task_id: str, task: Task[P, object], **_kwargs: object
+) -> None:
     """Give every log line and Sentry event of a task its ids and its name."""
     headers = task.request.headers or {}
     bind_task(

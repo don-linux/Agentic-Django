@@ -4,7 +4,7 @@ For national IDs, tax IDs, TOTP secrets or third-party tokens. AES-256-GCM ([pos
 
 ## Option A: a small helper (recommended)
 
-Add `cryptography` as a direct dependency (`uv add --no-sync cryptography`) and two settings read from the environment. List both, commented, in `.env.example` and `docker/prod/.env.example` (`scripts/checks/env_reference.py` checks it).
+Add `cryptography` as a direct dependency (`uv add --no-sync cryptography`) and two settings read from the environment. List both, commented, in `.env.example` and `docker/prod/.env.example` (`core/tests/test_env_examples.py` checks it).
 
 ```python
 # config/settings/env.py, in BaseEnv

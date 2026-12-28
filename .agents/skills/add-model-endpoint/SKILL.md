@@ -44,7 +44,7 @@ class Order(BaseModel):
 ```
 
 - Rules the data must always satisfy are database constraints; add them to the Domain invariants of `AGENTS.md`.
-- `PROTECT` by default. `CASCADE` only for a child its parent owns, listed in `CASCADE_ALLOWED` (`scripts/checks/on_delete.py`).
+- `PROTECT` by default. `CASCADE` only for a child its parent owns, listed in `CASCADE_ALLOWED` (`core/tests/test_conventions.py`).
 - Every filter and ordering a client may use needs an index ([ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes)).
 
 ## 2. Migration

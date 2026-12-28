@@ -46,7 +46,8 @@ MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
 ZEAL_RAISE = False
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
-ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+# allauth reads the same address several times in one request.
+ZEAL_ALLOWLIST = [{"model": "account.EmailAddress", "field": "get()"}]
 
 # DJANGO_LOG_SQL=True prints every query. See docs/development.md#sql-log.
 if _env.DJANGO_LOG_SQL:

@@ -4,7 +4,7 @@ Rules for every endpoint under `/api/v1/`. It is plain [Django Ninja](https://dj
 
 ## Paths
 
-- Plural lowercase nouns, kebab-case segments, at most one nesting level, `/users/me/` for the caller; `snake_case` query parameters and JSON keys (`scripts/checks/route_names.py`).
+- Plural lowercase nouns, kebab-case segments, at most one nesting level, `/users/me/` for the caller; `snake_case` query parameters and JSON keys.
 - Detail path `"/{user_id}/"`, taken as `user_id: UUID`: the object's `public_id`.
 - Paths end with `/`; a missing slash is 404, never a redirect.
 - One `NinjaAPI` in `config/api.py`, one `Router` per app. The `operationId` is the view's name (`users_get`, `users_me_update`).

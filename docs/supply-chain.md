@@ -3,7 +3,7 @@
 ## Pins
 
 - Python packages: `uv.lock` with hashes; every install is `uv sync --locked`.
-- Images (Python, uv, Postgres, Valkey, Mailpit, nginx): tag plus `@sha256:` digest.
+- Images (Python, uv, Postgres, Valkey, Mailpit): tag plus `@sha256:` digest.
 - GitHub Actions: full commit SHA, enforced by zizmor (`.github/zizmor.yml`) in pre-commit ([zizmor](https://docs.zizmor.sh/)).
 - gitleaks and oasdiff: version plus SHA-256 checksum ([ci.md#tool-pins](ci.md#tool-pins)).
 - Vulnerabilities: pip-audit on the lock ([ci.md#audit](ci.md#audit)), Trivy on the image ([ci.md#docker-smoke](ci.md#docker-smoke)).

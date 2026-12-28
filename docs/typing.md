@@ -4,7 +4,7 @@
 
 - A new module or a package split is strict without any configuration. `[tool.mypy]` in `pyproject.toml` has two overrides:
   - `allauth.*` ships no `py.typed`: mypy reads its source (`follow_untyped_imports`), so lookups on its models are checked.
-  - Tests may use bare generics, call untyped functions and return `Any`.
+  - Tests may use `Any` and bare generics, and call untyped functions.
 - The [django-stubs plugin](https://github.com/typeddjango/django-stubs) checks settings, ORM lookups and `pk`; the [Pydantic plugin](https://docs.pydantic.dev/latest/integrations/mypy/) checks schema construction and assignment to a frozen model.
 - ruff `ANN` rules catch a missing annotation before mypy runs.
 
@@ -32,7 +32,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - Fix the type first: `isinstance`, an annotation, `cast()` for a library returning `Any`.
 - If a suppression is unavoidable, it names its rule (`# type: ignore[code]`); blanket and unused ones fail ruff and mypy.
 - `ANN401` refuses `Any` parameters and returns: use `object`, a `ParamSpec`, or `TypedDict` + `Unpack`.
-- `scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, linter directive, skipped or deselected test, per-file-ignores rule, file exclusion and explicit production `Any` against [suppressions-allowed.txt](../scripts/checks/suppressions-allowed.txt). A count may only go down, and an entry that is no longer needed fails too.
+- `core/tests/test_conventions.py` fails on an inline suppression, a skip or an xfail that `SUPPRESSIONS_ALLOWED` does not list. When the cause cannot be fixed, add it there and to the table below, with the reason, in the same commit.
 
 ### Permanent
 
@@ -41,7 +41,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 | `F403` | `config/settings/{local,production,test}.py` | Django reads settings as module globals |
 | `S104` | `config/settings/local.py` | A Host header value, not a bind |
 | `INP001`, `S108` | `docker/prod/gunicorn.conf.py` | Read by path; heartbeat file on `/dev/shm` |
-| `S101`, `S105`, `S106`, `S603` | tests | pytest asserts, fake credentials |
+| `S101`, `S105`, `S106`, `S603`, `PLR2004` | tests | pytest asserts, fake credentials, expected numbers |
 | `COM812` | `lint.ignore` | [Conflicts with the formatter](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) |
 | `ARG001`–`ARG003` | files listed in `pyproject.toml` | The framework passes the argument by name (error handlers, password validators, pytest fixtures, Ninja `request`) |
 | `*/migrations/*.py` | `extend-exclude` | Generated; django-migration-linter checks them |
