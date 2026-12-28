@@ -12,8 +12,6 @@ from django.db import transaction
 from kombu.exceptions import OperationalError
 
 from config import celery_app
-from core.logging import REQUEST_ID_HEADER
-from core.middleware import request_id_var
 from core.tasks import enqueue_on_commit
 from core.tasks import ping
 from core.tests.sockets import hanging_tcp_server
@@ -30,8 +28,8 @@ pytestmark = pytest.mark.django_db
 # timeout, so a broker outage does not hold the request that enqueues.
 SOCKET_TIMEOUT = 0.2
 ENQUEUE_ANSWER_SECONDS = 2
-# A request that enqueues tries the broker at most this often (config/settings/base.py).
-PUBLISH_ATTEMPTS = 3
+# Celery's default: the first and three retries.
+PUBLISH_ATTEMPTS = 4
 
 
 class _RollbackError(Exception):
@@ -59,19 +57,12 @@ def test_a_task_is_published_once_after_the_commit(
     apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
-    token = request_id_var.set("req-123")
-    try:
-        with django_capture_on_commit_callbacks(execute=True):
-            enqueue_on_commit(ping, report_id=7)
-            # Still inside the transaction: nothing has been sent.
-            apply_async.assert_not_called()
-    finally:
-        request_id_var.reset(token)
+    with django_capture_on_commit_callbacks(execute=True):
+        enqueue_on_commit(ping, report_id=7)
+        # Still inside the transaction: nothing has been sent.
+        apply_async.assert_not_called()
 
-    apply_async.assert_called_once_with(
-        kwargs={"report_id": 7},
-        headers={REQUEST_ID_HEADER: "req-123"},
-    )
+    apply_async.assert_called_once_with(kwargs={"report_id": 7})
 
 
 def test_nothing_is_published_when_the_transaction_rolls_back(
@@ -171,8 +162,6 @@ def real_broker() -> Iterator[Callable[[str], None]]:
             "socket_timeout": SOCKET_TIMEOUT,
             "socket_keepalive": True,
         }
-        # The production publish retry policy stays: it is what bounds the
-        # request.
 
     # Celery keeps its broker pools from the first publish: the test gets fresh
     # ones for its broker, and the suite gets its own back afterwards.
@@ -232,8 +221,7 @@ def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
         errors, _ = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
     assert errors == [("core.tasks", "could not enqueue task core.ping")]
-    # Bounded however busy the machine: the first attempt and two retries at
-    # most, each given up by the client at its socket timeout rather than by the
-    # server.
+    # Bounded however busy the machine: each attempt is given up by the client at its
+    # socket timeout rather than by the server.
     assert 1 <= server.connections <= PUBLISH_ATTEMPTS
     assert server.hung_up_on == 0

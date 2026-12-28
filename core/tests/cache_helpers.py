@@ -8,7 +8,6 @@ from core.tests.accounts import session_token
 # A closed port: building the backend opens no connection, and every call to it
 # fails at once, as when Valkey is down.
 LOCATION = "redis://127.0.0.1:1/15"
-MAX_TTL = 3600
 ONE_MINUTE = 60
 SESSION_URL = "/_allauth/app/v1/auth/session"
 # The default cache of the outage tests: a closed port with short timeouts.

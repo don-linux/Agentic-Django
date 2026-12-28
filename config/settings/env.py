@@ -96,10 +96,7 @@ class BaseEnv(EnvironmentVariables):
     VALKEY_BROKER_DB: int = 1
     VALKEY_CONNECT_TIMEOUT: float = 1.0
     VALKEY_SOCKET_TIMEOUT: float = 1.0
-    VALKEY_MAX_TTL: int = 2_592_000
     DJANGO_CACHE_KEY_PREFIX: str = ""
-    DJANGO_CACHE_VERSION: int = 1
-    DJANGO_CACHE_TIMEOUT: int = 300
     # A full broker URL, which may hold a password; empty builds it from VALKEY_*.
     CELERY_BROKER_URL: SecretStr = SecretStr("")
     CELERY_TASK_SOFT_TIME_LIMIT: int = 1500

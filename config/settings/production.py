@@ -15,8 +15,7 @@ from .base import CELERY_BROKER_URL
 from .base import CORS_ALLOWED_ORIGINS
 from .base import DATABASES
 from .base import DEFAULT_FROM_EMAIL
-from .base import LOG_FORMATTERS
-from .base import LOGGERS_FOR_CELERY
+from .base import LOGGING
 from .base import STORAGES
 from .base import VALKEY_BROKER_DB
 from .base import VALKEY_CACHE_DB
@@ -171,53 +170,23 @@ ADMIN_URL = _env.DJANGO_ADMIN_URL
 # because LOGGING depends on it.
 SENTRY_DSN = _env.SENTRY_DSN.get_secret_value()
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "filters": {
-        "require_debug_false": {"()": "django.utils.log.RequireDebugFalse"},
-        "request_id": {"()": "core.logging.RequestIdFilter"},
-    },
-    "formatters": LOG_FORMATTERS,
-    "handlers": {
-        "mail_admins": {
-            "level": "ERROR",
-            "filters": ["require_debug_false"],
-            "class": "django.utils.log.AdminEmailHandler",
-            "using": "admin-logging",
-        },
-        "console": {
-            "level": "DEBUG",
-            "class": "logging.StreamHandler",
-            "filters": ["request_id"],
-            # JSON by default in production; DJANGO_LOG_FORMAT=text for plain lines.
-            "formatter": _env.DJANGO_LOG_FORMAT,
-        },
-    },
-    "root": {"level": "INFO", "handlers": ["console"]},
-    "loggers": {
-        # Without them the worker's task lines would be plain text (base.py).
-        **LOGGERS_FOR_CELERY,
-        "django": {
-            "handlers": ["console"],
-            "level": "INFO",
-            "propagate": False,
-        },
-        "django.request": {
-            # Error emails only when someone receives them and Sentry does not
-            # already report the error (it would send every alert twice).
-            "handlers": ["console", "mail_admins"]
-            if ADMINS and not SENTRY_DSN
-            else ["console"],
-            "level": "ERROR",
-            "propagate": False,
-        },
-        "django.security.DisallowedHost": {
-            "level": "ERROR",
-            "handlers": ["console"],
-            "propagate": False,
-        },
-    },
+LOGGING["filters"]["require_debug_false"] = {"()": "django.utils.log.RequireDebugFalse"}
+LOGGING["handlers"]["mail_admins"] = {
+    "level": "ERROR",
+    "filters": ["require_debug_false"],
+    "class": "django.utils.log.AdminEmailHandler",
+    "using": "admin-logging",
+}
+# JSON by default in production; DJANGO_LOG_FORMAT=text for plain lines.
+LOGGING["handlers"]["console"]["formatter"] = _env.DJANGO_LOG_FORMAT
+LOGGING["loggers"]["django.request"] = {
+    # Error emails only when someone receives them and Sentry does not already
+    # report the error (it would send every alert twice).
+    "handlers": ["console", "mail_admins"]
+    if ADMINS and not SENTRY_DSN
+    else ["console"],
+    "level": "ERROR",
+    "propagate": False,
 }
 
 # No schema and no Swagger UI: both redirect to the admin's login, which would tell

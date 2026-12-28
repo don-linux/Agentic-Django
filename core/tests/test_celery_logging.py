@@ -8,13 +8,11 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
-from types import SimpleNamespace
-from typing import TYPE_CHECKING
 from typing import Any
 
 import pytest
 from celery import shared_task
+from celery.signals import before_task_publish
 
 from core.logging import REQUEST_ID_HEADER
 from core.logging import JsonFormatter
@@ -23,22 +21,16 @@ from core.logging import task_var
 from core.logging import unbind_task
 from core.middleware import NO_REQUEST_ID
 from core.middleware import request_id_var
-from core.tasks import enqueue_on_commit
 from core.tests.production_settings import load_settings
-
-if TYPE_CHECKING:
-    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 
 TASK_NAME = "core.tests.log_context"
 # Any extra of the line other than `data`.
 ROWS = 3
-_SEEN: list[str] = []
 
 
 @shared_task(name=TASK_NAME)
 def _log_context() -> dict[str, Any]:
     """Return what a log line written inside this task would carry."""
-    _SEEN.append(request_id_var.get())
     return {"request_id": request_id_var.get(), "task": task_var.get()}
 
 
@@ -64,40 +56,16 @@ def test_without_a_request_the_task_id_stands_in() -> None:
     assert result.get()["request_id"] == result.id
 
 
-@pytest.mark.django_db
-def test_enqueue_on_commit_hands_the_request_id_to_the_task(
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    _SEEN.clear()
+def test_a_published_task_carries_the_request_id() -> None:
+    # Celery sends this signal for every message, however it is published.
+    headers: dict[str, object] = {}
     token = request_id_var.set("req-77")
     try:
-        with django_capture_on_commit_callbacks(execute=True):
-            enqueue_on_commit(_log_context)
+        before_task_publish.send(sender=TASK_NAME, headers=headers)
     finally:
         request_id_var.reset(token)
 
-    assert _SEEN == ["req-77"]
-
-
-def _sentry_tags(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Stand in for an initialized sentry_sdk; return the tags it is given."""
-    tags: dict[str, str] = {}
-    fake_sentry = SimpleNamespace(
-        is_initialized=lambda: True,
-        set_tag=lambda key, value: tags.update({key: value}),
-    )
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry)
-    return tags
-
-
-def test_without_a_request_the_task_id_tags_the_sentry_events(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    tags = _sentry_tags(monkeypatch)
-
-    result = _log_context.apply()
-
-    assert tags == {"request_id": result.id}
+    assert headers == {REQUEST_ID_HEADER: "req-77"}
 
 
 def test_unbinding_a_task_that_was_never_bound_changes_nothing() -> None:
@@ -142,13 +110,12 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     ["config.settings.base", "config.settings.local", "config.settings.production"],
 )
 def test_celery_loggers_write_through_the_console_handler(module: str) -> None:
-    # Celery gives celery.task a plain-text handler of its own when it has none,
-    # and production.py defines its own LOGGING: both files must declare them.
+    # Celery gives celery.task a plain-text handler of its own when it has none. No
+    # level: the worker's --loglevel sets it.
     loggers = load_settings(module, "LOGGING")["LOGGING"]["loggers"]
 
     for name in ("celery", "celery.task"):
         assert loggers[name] == {
             "handlers": ["console"],
-            "level": "INFO",
             "propagate": False,
         }

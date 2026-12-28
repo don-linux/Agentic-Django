@@ -101,7 +101,7 @@ Only for work that does not fit a request ([tasks.md](docs/tasks.md)). `@shared_
 ## Security, email and files
 
 - Read settings only through `config/settings/env.py` (`_env.NAME`), never `os.environ`; add new variables to the `.env.example` files ([settings.md](docs/settings.md#environment-variables)).
-- New auth or secret headers go in `core.sentry.SENSITIVE_HEADERS` ([security.md#error-tracking](docs/security.md#error-tracking)).
+- No personal data or secrets in log and exception messages: Sentry gets them as written ([security.md#error-tracking](docs/security.md#error-tracking)).
 - Email uses `MAILERS` and is sent in the request ([email.md](docs/email.md)).
 - File fields generate their names, with an extension allow-list and a size limit; the default storage is public ([files.md](docs/files.md)).
 

@@ -7,6 +7,7 @@ Celery with a Valkey broker ([Celery: Django](https://docs.celeryq.dev/en/stable
 - `config/celery.py` reads the `CELERY_*` settings and autodiscovers each app's `tasks.py`.
 - Broker: Valkey DB 1, built from `VALKEY_URL` and `VALKEY_PASSWORD` (`CELERY_BROKER_URL` overrides). No result backend; JSON only.
 - `CELERY_TASK_ACKS_LATE`, `RETRY_ON_WORKER_LOST`, prefetch 1: a task can run more than once.
+- Every message carries the request id, so a task logs under the id of the request that enqueued it.
 - Eager mode exists only in test settings.
 
 ## Writing a task
@@ -16,7 +17,8 @@ Celery with a Valkey broker ([Celery: Django](https://docs.celeryq.dev/en/stable
 3. Pass keyword arguments with ids and JSON values; never models, files or secrets.
 4. Enqueue with `core.tasks.enqueue_on_commit(task, **kwargs)`: published after commit, never on rollback.
 5. Write the outcome to the row; clients poll it.
-6. Make it [idempotent](#idempotency) and retry only [transient errors](#retries).
+6. Return nothing, or ids: Celery logs the return value and the exception message.
+7. Make it [idempotent](#idempotency) and retry only [transient errors](#retries).
 
 Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work that must not be lost: [cookbook/outbox.md](cookbook/outbox.md).
 
@@ -44,7 +46,7 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 
 ## The worker in production
 
-- `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `--scale celery_worker=0`.
+- `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `DOCKER_PROD_CELERY_WORKER_REPLICAS=0` in `docker/prod/.env`.
 - Running tasks get 20 s on stop, then go back to the queue.
 - Inspect: `docker compose -f docker/prod/compose.yaml exec celery_worker celery --app config inspect active`.
 - Tune `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT` < `CELERY_TASK_TIME_LIMIT` < 3600 ([docker/prod/.env.example](../docker/prod/.env.example)).
