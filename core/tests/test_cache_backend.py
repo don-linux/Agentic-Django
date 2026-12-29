@@ -8,20 +8,16 @@ from unittest import mock
 
 import pytest
 from django.core.cache.backends.redis import RedisCache
-from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
-from core import cache_backend
+from core.cache_backend import MAX_TTL
 from core.cache_backend import RETRY_AFTER
-from core.cache_backend import WARNING_INTERVAL
 from core.cache_backend import Breaker
-from core.cache_backend import OutageLog
 from core.cache_backend import ValkeyCache
 from core.tests.cache_helpers import DEAD_OPTIONS
-from core.tests.cache_helpers import MAX_TTL
 from core.tests.cache_helpers import ONE_MINUTE
 from core.tests.cache_helpers import SESSION_URL
 from core.tests.cache_helpers import closed_port_backend
@@ -31,12 +27,6 @@ DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
 
 
-@pytest.fixture(autouse=True)
-def _silent_outage_log(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The log is rate limited per process: every test starts with a fresh one.
-    monkeypatch.setattr(cache_backend, "outage_log", OutageLog(WARNING_INTERVAL))
-
-
 @pytest.fixture
 def dead() -> ValkeyCache:
     """A backend whose server is a closed port."""
@@ -44,19 +34,11 @@ def dead() -> ValkeyCache:
 
 
 def test_a_key_without_timeout_gets_max_ttl() -> None:
-    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
-
-    assert backend.get_backend_timeout(None) == MAX_TTL
-
-
-@pytest.mark.parametrize("max_ttl", [None, True, [3600]])
-def test_max_ttl_must_be_a_number_of_seconds(max_ttl: object) -> None:
-    with pytest.raises(ImproperlyConfigured, match="MAX_TTL"):
-        closed_port_backend(MAX_TTL=max_ttl)
+    assert closed_port_backend().get_backend_timeout(None) == MAX_TTL
 
 
 def test_explicit_and_default_timeouts_are_kept() -> None:
-    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
+    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL)
 
     assert backend.get_backend_timeout() == DEFAULT_TTL
     assert backend.get_backend_timeout(ONE_MINUTE) == ONE_MINUTE
@@ -67,7 +49,7 @@ def test_explicit_and_default_timeouts_are_kept() -> None:
     assert backend.get_backend_timeout(-ONE_MINUTE) == 0
 
 
-def test_reads_fail_open_as_on_an_empty_cache(dead: ValkeyCache) -> None:
+def test_reads_answer_as_an_empty_cache(dead: ValkeyCache) -> None:
     assert dead.get("key") is None
     assert dead.get("key", "fallback") == "fallback"
     assert dead.get_many(["one", "two"]) == {}
@@ -83,6 +65,8 @@ def test_writes_fail_open_without_raising(dead: ValkeyCache) -> None:
     assert dead.add("key", "value") is True
     assert dead.touch("key") is False
     assert dead.set_many({"one": 1, "two": 2}) == ["one", "two"]
+    assert dead.delete("key") is False
+    dead.delete_many(["one", "two"])
 
 
 def test_counters_find_no_key(dead: ValkeyCache) -> None:
@@ -109,35 +93,6 @@ def test_an_error_valkey_answered_with_still_raises() -> None:
         backend.get("key")
 
 
-def test_an_outage_is_logged_once_per_interval(
-    dead: ValkeyCache,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = [0.0]
-    monkeypatch.setattr(
-        cache_backend,
-        "outage_log",
-        OutageLog(WARNING_INTERVAL, clock=lambda: now[0]),
-    )
-
-    with caplog.at_level(logging.WARNING, logger="core.cache"):
-        dead.get("key")
-        dead.set("key", "value")
-        dead.has_key("key")
-        first_burst = len(caplog.records)
-        now[0] += WARNING_INTERVAL
-        dead.get("key")
-
-    assert first_burst == 1
-    assert [record.name for record in caplog.records] == ["core.cache"] * 2
-    message = caplog.records[0].getMessage()
-    assert "cache get failed open" in message
-    assert "ConnectionError" in message
-    # The error's own text says which server did not answer.
-    assert "127.0.0.1:1" in message
-
-
 class _Server:
     """A Valkey stand-in for Breaker: counts the calls that reach it."""
 
@@ -151,6 +106,18 @@ class _Server:
             message = "Error 111 connecting to valkey:6379."
             raise ValkeyConnectionError(message)
         return "PONG"
+
+
+def test_an_outage_is_logged_only_by_the_call_that_found_it(
+    dead: ValkeyCache, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="core.cache"):
+        dead.get("key")
+        dead.set("key", "value")
+
+    [record] = caplog.records
+    # The error's own text says which server did not answer.
+    assert "127.0.0.1:1" in record.getMessage()
 
 
 def test_after_a_failure_calls_fail_at_once_until_one_retries() -> None:
@@ -198,6 +165,7 @@ _SERVER_CALLS = [
     ("touch", ("key",)),
     ("incr", ("key",)),
     ("delete", ("key",)),
+    ("delete_many", (["one", "two"],)),
 ]
 
 
@@ -315,23 +283,6 @@ def test_a_failed_server_does_not_stop_calls_to_another() -> None:
 
     # The other server was called; the failed one was not, within RETRY_AFTER.
     assert other_calls == ["get"]
-
-
-def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache) -> None:
-    # A value that could not be removed must not look removed.
-    key = "users.user:v1:42"
-
-    with pytest.raises(ValkeyConnectionError):
-        dead.delete(key)
-
-
-def test_rate_limit_bookkeeping_deletes_fail_open(
-    dead: ValkeyCache,
-) -> None:
-    # allauth and django-axes delete these keys on every login.
-    key = "allauth:rl:allauth.account:login:30/60/ip:ip:127.0.0.1:lock"
-
-    assert dead.delete(key) is False
 
 
 def test_ping_never_fails_open(dead: ValkeyCache) -> None:

@@ -65,7 +65,11 @@ Each login is a session that ends after 7 days idle or 14 days total (`core/sess
 
 ## Error tracking
 
-Sentry is off until `SENTRY_DSN` is set. `core/sentry.py` turns off PII collection, sends no incoming request bodies or stack-frame locals, and replaces auth headers, passwords, tokens, emails and URL credentials with `[Filtered]`. **Add every new auth or secret header to `SENSITIVE_HEADERS`.**
+Sentry is off until `SENTRY_DSN` is set (`core/sentry.py`).
+
+- Never collected from a request, a query or a task: the user, cookies, bodies, query strings, local variables, arguments, SQL parameters and cache keys. Of the request headers, only `SENT_HEADERS` keep their value.
+- Filtered: values under a secret name (`password`, `token`, `email`, `code`...) and the credentials of URLs, in log extras, breadcrumbs and messages.
+- Sent as written: every other log extra, and exception and log messages. A database error can quote an email address, and Celery logs the whole body of a task it does not know, so never put personal data or secrets in them, and keep Sentry's own [data scrubbing](https://docs.sentry.io/security-legal-pii/scrubbing/) on.
 
 ## Exception reports
 
@@ -83,8 +87,8 @@ Valkey holds cached values, which Django unpickles, the rate limits, the admin l
 
 - Reads and writes fail open (rate limits and the admin lockout stop counting): treat an outage as urgent. `/health/` answers 503.
 - Sign-in, sessions and logout keep working: they are in PostgreSQL.
-- Deletes raise, except of rate-limit keys, so a stale value never looks removed.
-- 1 s timeouts, then each process skips Valkey for 5 s.
+- Deletes do nothing: a value that should be gone is served again, until its TTL ends, once Valkey is back.
+- 1 s timeouts, then each process skips Valkey for 5 s and logs one warning.
 
 ## HTTPS
 

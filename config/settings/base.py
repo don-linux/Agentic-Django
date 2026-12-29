@@ -20,7 +20,6 @@ from .env import required
 from .guards import assert_throttle_rates
 
 if TYPE_CHECKING:
-    from .shapes import LoggerConfig
     from .shapes import LoggingConfig
     from .shapes import Storage
 
@@ -121,28 +120,13 @@ def valkey_url(base_url: str, db: int) -> str:
     return urlunsplit(parts._replace(path=f"/{db}"))
 
 
-def positive_seconds(name: str, value: int) -> int:
-    """Return `value`, refusing zero or less: Valkey only evicts keys with a TTL."""
-    if value <= 0:
-        msg = f"{name} must be a positive number of seconds."
-        raise ImproperlyConfigured(msg)
-    return value
-
-
 # Seconds to wait for a connection and for each reply. Short on purpose: a stalled
 # Valkey must not hold a gunicorn thread.
 VALKEY_CONNECT_TIMEOUT = _env.VALKEY_CONNECT_TIMEOUT
 VALKEY_SOCKET_TIMEOUT = _env.VALKEY_SOCKET_TIMEOUT
-# The TTL of a key written with timeout=None (30 days): Valkey evicts only keys
-# that have one (core.cache_backend.ValkeyCache).
-VALKEY_MAX_TTL = positive_seconds("VALKEY_MAX_TTL", _env.VALKEY_MAX_TTL)
 # The project slug, so two projects never share keys. An empty value would leave
 # the keys unprefixed, so it falls back to the default too.
 CACHE_KEY_PREFIX = _env.DJANGO_CACHE_KEY_PREFIX or "project"
-# Raise it to drop every entry after a change of format. Never derive it from
-# APP_RELEASE: each deploy would reset throttles and rate limits.
-CACHE_VERSION = _env.DJANGO_CACHE_VERSION
-CACHE_TIMEOUT = positive_seconds("DJANGO_CACHE_TIMEOUT", _env.DJANGO_CACHE_TIMEOUT)
 
 
 def build_valkey_cache(
@@ -156,7 +140,6 @@ def build_valkey_cache(
     options: dict[str, object] = {
         "socket_connect_timeout": VALKEY_CONNECT_TIMEOUT,
         "socket_timeout": VALKEY_SOCKET_TIMEOUT,
-        "retry_on_timeout": False,
         "health_check_interval": 30,
     }
     if username:
@@ -168,9 +151,6 @@ def build_valkey_cache(
         "BACKEND": "core.cache_backend.ValkeyCache",
         "LOCATION": valkey_url(url, db),
         "KEY_PREFIX": CACHE_KEY_PREFIX,
-        "VERSION": CACHE_VERSION,
-        "TIMEOUT": CACHE_TIMEOUT,
-        "MAX_TTL": VALKEY_MAX_TTL,
         "OPTIONS": options,
     }
 
@@ -245,14 +225,6 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {
     "socket_keepalive": True,
     "health_check_interval": 30,
 }
-# A web request that enqueues while the broker is down gives up after two quick
-# retries instead of holding its thread (core.tasks.enqueue_on_commit logs it).
-CELERY_TASK_PUBLISH_RETRY_POLICY = {
-    "max_retries": 2,
-    "interval_start": 0,
-    "interval_step": 0.5,
-    "interval_max": 1,
-}
 # The worker keeps Django's LOGGING (one JSON object per line in production)
 # instead of replacing the root handler with Celery's plain-text one.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
@@ -261,12 +233,8 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
 # No result backend: the outcome of a task lives in the model it updates.
 CELERY_TASK_IGNORE_RESULT = True
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_ACCEPT_CONTENT = ["json"]
 # Only the crontab schedules of beat read it; stored datetimes stay in UTC.
 CELERY_TIMEZONE = TIME_ZONE
-CELERY_ENABLE_UTC = True
 # A message is acknowledged after its task ran, so a worker that dies in the middle
 # does not lose it. Every task may therefore run twice and must be idempotent.
 CELERY_TASK_ACKS_LATE = True
@@ -294,10 +262,6 @@ CELERY_WORKER_MAX_MEMORY_PER_CHILD = _env.CELERY_WORKER_MAX_MEMORY_PER_CHILD
 CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT = 20.0
 # Periodic tasks. Nothing runs them unless a beat process is started.
 CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
-
-# Background work goes through Celery: this backend runs nothing, so a stray
-# django.tasks enqueue() shows. See docs/tasks.md#how-it-is-wired.
-TASKS = {"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}}
 
 
 ROOT_URLCONF = "config.urls"
@@ -479,12 +443,6 @@ LOG_FORMATTERS: dict[str, dict[str, object]] = {
     },
     "json": {"()": "core.logging.JsonFormatter", "release": APP_RELEASE},
 }
-# The worker writes through the same handler as the web process: both celery
-# loggers need it. See docs/settings.md#logging.
-LOGGERS_FOR_CELERY: dict[str, LoggerConfig] = {
-    "celery": {"handlers": ["console"], "level": "INFO", "propagate": False},
-    "celery.task": {"handlers": ["console"], "level": "INFO", "propagate": False},
-}
 LOGGING: LoggingConfig = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -499,7 +457,15 @@ LOGGING: LoggingConfig = {
         },
     },
     "root": {"level": "INFO", "handlers": ["console"]},
-    "loggers": LOGGERS_FOR_CELERY,
+    "loggers": {
+        # Without handlers of its own: Django's default ones would print each line
+        # again, next to the root's.
+        "django": {"level": "INFO"},
+        # Celery gives them plain-text handlers unless they have one. No level: they
+        # follow the root's, which is the worker's --loglevel.
+        "celery": {"handlers": ["console"], "propagate": False},
+        "celery.task": {"handlers": ["console"], "propagate": False},
+    },
 }
 
 # Brute-force lockout for the Django admin login only. allauth headless logins

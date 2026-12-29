@@ -16,12 +16,8 @@ from typing import TYPE_CHECKING
 from typing import Final
 from typing import override
 
-from django.http import HttpRequest
-
 from core.middleware import NO_REQUEST_ID
 from core.middleware import request_id_var
-from core.middleware import request_ids
-from core.middleware import tag_error_reports
 
 if TYPE_CHECKING:
     from contextvars import Token
@@ -52,7 +48,6 @@ def bind_task(*, task_id: str, task_name: str, request_id: str | None) -> None:
         request_id_var.set(request_id),
         task_var.set((task_id, task_name)),
     )
-    tag_error_reports(request_id)
 
 
 def unbind_task(*, task_id: str) -> None:
@@ -69,14 +64,7 @@ class RequestIdFilter(logging.Filter):
 
     @override
     def filter(self, record: logging.LogRecord) -> bool:
-        request_id = request_id_var.get()
-        if request_id == NO_REQUEST_ID:
-            # Django logs a 4xx or 5xx response after the middleware returned;
-            # the record carries the request (extra={"request": ...}).
-            request = getattr(record, "request", None)
-            if isinstance(request, HttpRequest):
-                request_id = request_ids.get(request, NO_REQUEST_ID)
-        record.request_id = request_id
+        record.request_id = request_id_var.get()
         return True
 
 
@@ -118,9 +106,8 @@ class JsonFormatter(logging.Formatter):
             if key in _STANDARD_ATTRIBUTES or key in entry:
                 continue
             if key == "data" and record.name.startswith("celery"):
-                # Celery attaches the arguments of the task to its own lines.
-                # Arguments never go to the log; the id and the name are above.
-                # See docs/settings.md#logging.
+                # Celery attaches the arguments of the task to its own lines; the id
+                # and the name are above. See docs/tasks.md#writing-a-task.
                 continue
             entry[key] = value
         return entry

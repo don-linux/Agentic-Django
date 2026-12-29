@@ -20,8 +20,6 @@ from apps.users.services import user_deactivate
 from apps.users.services import user_reactivate
 from apps.users.tests.factories import UserFactory
 from config.settings.base import build_valkey_cache
-from core import cache_backend
-from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -268,8 +266,7 @@ def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.content == b"cache unavailable\n"
-    # One attempt, given up at the socket timeout: the probe is not retried and
-    # does not wait for the server.
+    # One attempt, given up at the socket timeout.
     assert server.connections == 1
     assert server.hung_up_on == 0
 
@@ -278,24 +275,19 @@ def test_readiness_is_503_after_one_timeout_when_valkey_hangs(
 def test_the_api_is_served_when_valkey_hangs_after_a_single_wait(
     user_client: Client,
     settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # One warning per cache call that failed open, instead of one per 30 seconds.
-    monkeypatch.setattr(cache_backend, "outage_log", OutageLog(0))
     with (
         hanging_tcp_server() as server,
         caplog.at_level(logging.WARNING, logger="core.cache"),
     ):
         settings.CACHES = _hung_valkey(server.port)
         response = user_client.get(ME_URL)
-    failed_calls = [r for r in caplog.records if r.name == "core.cache"]
 
     assert response.status_code == HTTPStatus.OK
-    # One socket timeout for the whole request, however many cache calls it
-    # makes: the first is given up at its timeout (not retried), and the others
+    # However many cache calls the request makes, only the first waits; the others
     # fail at once without a connection (core.cache_backend.Breaker).
-    assert len(failed_calls) > 1
+    assert [r.name for r in caplog.records] == ["core.cache"]
     assert server.connections == 1
     assert server.hung_up_on == 0
 

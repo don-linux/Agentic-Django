@@ -6,7 +6,6 @@ import pytest
 from django.core.exceptions import ImproperlyConfigured
 
 from config.settings.base import build_valkey_cache
-from config.settings.base import positive_seconds
 from config.settings.base import valkey_url
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
@@ -95,36 +94,12 @@ def test_build_valkey_cache_sends_credentials_only_when_set() -> None:
     assert "password" not in anonymous
 
 
-def test_the_cache_fails_fast_and_never_retries() -> None:
+def test_the_cache_fails_fast() -> None:
     options = _default_cache()["OPTIONS"]
 
     assert options["socket_connect_timeout"] == ONE_SECOND
     assert options["socket_timeout"] == ONE_SECOND
-    assert options["retry_on_timeout"] is False
     assert options["health_check_interval"] == HEALTH_CHECK_SECONDS
-
-
-def test_every_cache_entry_gets_a_ttl() -> None:
-    config = _default_cache()
-
-    # Valkey only evicts keys that have a TTL: neither default may be None or 0.
-    for name in ("TIMEOUT", "MAX_TTL"):
-        value = config[name]
-        assert isinstance(value, int)
-        assert value > 0
-    assert config["KEY_PREFIX"]
-    assert config["VERSION"] == 1
-
-
-def test_positive_seconds_refuses_zero_or_less() -> None:
-    value = 0
-
-    with pytest.raises(ImproperlyConfigured, match="DJANGO_CACHE_TIMEOUT"):
-        positive_seconds("DJANGO_CACHE_TIMEOUT", value)
-
-
-def test_positive_seconds_accepts_one_second() -> None:
-    assert positive_seconds("VALKEY_MAX_TTL", 1) == 1
 
 
 @pytest.mark.parametrize(

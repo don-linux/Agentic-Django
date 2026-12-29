@@ -83,28 +83,6 @@ def test_filter_outside_a_request_uses_a_dash() -> None:
     assert REQUEST_ID_FORMAT.format(record) == "-"
 
 
-def test_a_request_the_middleware_never_saw_logs_a_dash(rf: RequestFactory) -> None:
-    # HealthCheckMiddleware answers before RequestIdMiddleware, and Django logs
-    # a 503 from /health/ with that request: it never got an id.
-    record = _record()
-    record.request = rf.get("/health/")
-
-    RequestIdFilter().filter(record)
-
-    assert REQUEST_ID_FORMAT.format(record) == "-"
-
-
-def test_a_request_extra_that_is_not_an_http_request_logs_a_dash() -> None:
-    # Any library may pass extra={"request": ...}; only Django's request has an
-    # id, and looking another object up must not fail the log call.
-    record = _record()
-    record.request = "GET / HTTP/1.1"
-
-    RequestIdFilter().filter(record)
-
-    assert REQUEST_ID_FORMAT.format(record) == "-"
-
-
 def test_json_formatter_writes_an_extra_json_cannot_encode_as_text(
     rf: RequestFactory,
 ) -> None:
@@ -230,11 +208,10 @@ class _Collect(logging.Handler):
 
 @pytest.mark.django_db
 def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
-    # Django logs a 4xx (django.request) after the middleware chain returned
-    # and RequestIdMiddleware reset request_id_var; the record carries the
-    # request, and the filter takes the id from it.
+    # Django logs a 4xx (django.request) after the middleware chain returned.
     request_id = uuid.uuid4().hex
     handler = _Collect()
+    handler.addFilter(RequestIdFilter())
     logger = logging.getLogger("django.request")
     logger.addHandler(handler)
     try:
@@ -244,7 +221,6 @@ def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert request_id_var.get() == NO_REQUEST_ID
     (record,) = handler.records
-    assert RequestIdFilter().filter(record)
     assert getattr(record, "request_id", None) == request_id
 
 

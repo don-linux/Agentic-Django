@@ -50,4 +50,4 @@ Requires `VALKEY_URL` and `VALKEY_PASSWORD`, and runs `config/settings/guards.py
 
 ## Logging
 
-`DJANGO_LOG_FORMAT`: `json` (one object per line) or `text`. Celery must not hijack the root logger, and both `celery` and `celery.task` need the handler.
+`DJANGO_LOG_FORMAT`: `json` (one object per line) or `text`. The worker writes the same lines; `CELERY_WORKER_LOG_LEVEL` sets its level. Error emails go to `DJANGO_ADMINS` when `SENTRY_DSN` is empty.

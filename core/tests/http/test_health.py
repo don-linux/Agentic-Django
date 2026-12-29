@@ -186,6 +186,17 @@ def test_liveness_ignores_disallowed_host(client: Client) -> None:
     assert response.content == b"ok\n"
 
 
+@pytest.mark.django_db
+def test_a_script_prefix_does_not_hide_the_probe(
+    client: Client, settings: Settings
+) -> None:
+    settings.FORCE_SCRIPT_NAME = "/svc"
+
+    response = client.get("/health/live/", HTTP_HOST="not-allowed.example")
+
+    assert response.status_code == HTTPStatus.OK
+
+
 def test_head_answers_each_probe_as_get_does_without_the_body(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:

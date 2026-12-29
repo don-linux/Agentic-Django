@@ -25,6 +25,7 @@ from redis.exceptions import NoPermissionError
 
 from config import celery_app
 from config.settings.base import build_broker_url
+from core.cache_backend import MAX_TTL
 from core.cache_backend import ValkeyCache
 from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
@@ -72,7 +73,7 @@ def test_round_trip_and_ttl(valkey: ValkeyCache, valkey_client: Redis) -> None:
     assert 0 < _ttl(valkey_client, valkey, "answer") <= HALF_A_MINUTE
     # A key written without a timeout still expires: Valkey evicts only keys
     # that have a TTL, and the broker shares the server.
-    assert 0 < _ttl(valkey_client, valkey, "no-timeout") <= valkey.max_ttl
+    assert 0 < _ttl(valkey_client, valkey, "no-timeout") <= MAX_TTL
 
 
 def test_add_is_atomic_and_incr_keeps_the_ttl(
@@ -94,7 +95,7 @@ def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
 ) -> None:
     valkey.set("key", "value", timeout=None)
 
-    assert _close_to(_ttl(valkey_client, valkey, "key"), valkey.max_ttl)
+    assert _close_to(_ttl(valkey_client, valkey, "key"), MAX_TTL)
 
 
 def test_has_key_and_get_many_forward_the_key(valkey: ValkeyCache) -> None:

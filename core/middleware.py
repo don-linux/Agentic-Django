@@ -10,17 +10,17 @@ from __future__ import annotations
 import json
 import logging
 import re
-import sys
 import uuid
 from contextvars import ContextVar
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from typing import override
-from weakref import WeakKeyDictionary
 
+from django.core.signals import request_finished
 from django.db import Error
 from django.db import connection
+from django.dispatch import receiver
 from django.http import HttpResponse
 from django.http import HttpResponseNotAllowed
 from django.middleware.common import CommonMiddleware
@@ -53,15 +53,9 @@ REQUEST_ID_HEADER = "X-Request-ID"
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
 # What request_id_var holds outside a request (a shell, a command, a worker).
 NO_REQUEST_ID = "-"
-# The current request id; the request object has no attribute for it.
-# core.logging.RequestIdFilter and core.tasks.enqueue_on_commit read it; other code
-# calls request_id_var.get() (docs/ARCHITECTURE.md#deployment).
+# The current request id, for log lines, error reports and task messages.
+# See docs/ARCHITECTURE.md#deployment.
 request_id_var: ContextVar[str] = ContextVar("request_id", default=NO_REQUEST_ID)
-# The id of each request still in flight. Django logs a 4xx or 5xx response
-# (django.request, django.security) after the middleware has returned and reset
-# request_id_var; those records carry the request, and the logging filter finds
-# its id here. Weak keys: the entry goes with the request.
-request_ids: WeakKeyDictionary[HttpRequest, str] = WeakKeyDictionary()
 
 
 class HealthCheckMiddleware:
@@ -78,7 +72,7 @@ class HealthCheckMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
-        if request.path not in (_HEALTH_PATH, _LIVE_PATH):
+        if request.path_info not in (_HEALTH_PATH, _LIVE_PATH):
             return self.get_response(request)
         # HEAD answers as GET does, without the body (the server drops it).
         if request.method not in _PROBE_METHODS:
@@ -89,7 +83,7 @@ class HealthCheckMiddleware:
                 content_type=_PROBE_CONTENT_TYPE,
                 headers=_PROBE_HEADERS,
             )
-        if request.path == _LIVE_PATH:
+        if request.path_info == _LIVE_PATH:
             return _plain_text(_OK, HTTPStatus.OK)
         failure = _readiness_failure()
         if failure is not None:
@@ -139,29 +133,17 @@ class RequestIdMiddleware:
         request_id = (
             incoming if _VALID_REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
         )
-        token = request_id_var.set(request_id)
-        request_ids[request] = request_id
-        try:
-            tag_error_reports(request_id)
-            response = self.get_response(request)
-            response[REQUEST_ID_HEADER] = request_id
-            return response
-        finally:
-            request_id_var.reset(token)
+        request_id_var.set(request_id)
+        response = self.get_response(request)
+        response[REQUEST_ID_HEADER] = request_id
+        return response
 
 
-def tag_error_reports(request_id: str) -> None:
-    """
-    Tag the Sentry events of the current request or task with its request id.
-
-    Only when Sentry is on. production.py imports sentry_sdk only when
-    SENTRY_DSN is set, so it is looked up here instead of imported. The SDK
-    gives each request and each task a scope of its own, so the tag never
-    reaches the next one. See docs/security.md#error-tracking.
-    """
-    sentry_sdk = sys.modules.get("sentry_sdk")
-    if sentry_sdk is not None and sentry_sdk.is_initialized():
-        sentry_sdk.set_tag("request_id", request_id)
+@receiver(request_finished)
+def _forget_request_id(**_: object) -> None:
+    # Not when the middleware returns: Django logs a 4xx or 5xx after that, and a
+    # streaming response runs its generator after that.
+    request_id_var.set(NO_REQUEST_ID)
 
 
 class ApiCommonMiddleware(CommonMiddleware):

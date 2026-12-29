@@ -79,9 +79,10 @@ services:
 
   # Runs the Celery tasks (docs/tasks.md). It is on by default: without a worker,
   # an enqueued task waits in the queue forever, without any error. A project that
-  # has no tasks yet may stop it: docker compose ... up -d --scale celery_worker=0
+  # has no tasks yet may set DOCKER_PROD_CELERY_WORKER_REPLICAS=0.
   celery_worker:
     <<: *django-image
+    scale: ${DOCKER_PROD_CELERY_WORKER_REPLICAS:-1}
     command: ["sh", "/app/docker/prod/start-worker.sh"]
     env_file:
       - .env

@@ -6,6 +6,7 @@ docs/security.md#exception-reports.
 
 from __future__ import annotations
 
+import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ import pytest
 from allauth.account.adapter import DefaultAccountAdapter
 from django.core import mail
 from django.test import Client
+from django.utils.log import AdminEmailHandler
 
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -41,6 +43,9 @@ def test_a_server_error_report_leaves_out_every_credential_of_the_request(
     monkeypatch.setattr(DefaultAccountAdapter, "send_mail", boom)
     client = Client(raise_request_exception=False)
     client.cookies["sessionid"] = SESSION_COOKIE
+    # As production.py configures it.
+    handler, logger = AdminEmailHandler(), logging.getLogger("django.request")
+    logger.addHandler(handler)
 
     # The notice of a password change goes through the adapter that now fails.
     response = client.post(
@@ -49,6 +54,7 @@ def test_a_server_error_report_leaves_out_every_credential_of_the_request(
         content_type="application/json",
         headers={"X-Session-Token": session_token, "Authorization": "Bearer abc"},
     )
+    logger.removeHandler(handler)
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
     [report] = [m for m in mail.outbox if "ops@example.com" in m.to]
