@@ -9,8 +9,9 @@ from __future__ import annotations
 from typing import override
 
 from django.db import models
+from django.db.models.functions import Now
 
-from core.models import BaseModel  # docs/cookbook/base-model.md
+from core.models import BaseModel
 
 
 class OutboxMessage(BaseModel):
@@ -24,12 +25,14 @@ class OutboxMessage(BaseModel):
     # blank: a message may need no data besides its kind.
     payload = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
+    # When the task was last enqueued.
+    enqueued_at = models.DateTimeField(db_default=Now())
 
-    class Meta(BaseModel.Meta):
+    class Meta:
         indexes = [
             # The sweep reads only what is still pending.
             models.Index(
-                fields=["created_at"],
+                fields=["enqueued_at"],
                 name="orders_outbox_pending_idx",
                 condition=models.Q(status="pending"),
             ),
@@ -81,13 +84,21 @@ def outbox_deliver(*, message_id: int) -> None:
     message.save(update_fields=["status"])
 
 
+@transaction.atomic
 def outbox_sweep() -> int:
     """Enqueue again what is still pending after SWEEP_AFTER."""
-    pending = OutboxMessage.objects.filter(
-        status=OutboxMessage.Status.PENDING,
-        created_at__lt=Now() - SWEEP_AFTER,
-    ).order_by("created_at")
+    pending = (
+        # A message that a worker is delivering now is locked: leave it alone.
+        OutboxMessage.objects.select_for_update(skip_locked=True)
+        .filter(
+            status=OutboxMessage.Status.PENDING,
+            enqueued_at__lt=Now() - SWEEP_AFTER,
+        )
+        .order_by("enqueued_at")
+    )
     message_ids = list(pending.values_list("pk", flat=True)[:SWEEP_BATCH])
+    # To the back of the queue: rows that keep failing do not hold up the rest.
+    OutboxMessage.objects.filter(pk__in=message_ids).update(enqueued_at=Now())
     for message_id in message_ids:
         enqueue_on_commit(tasks.outbox_deliver, message_id=message_id)
     return len(message_ids)
@@ -123,7 +134,7 @@ A service records the message together with its own write:
 ```python
 @transaction.atomic
 def order_pay(*, order: Order) -> Order:
-    order.status = Order.Status.PAID
+    order.status = OrderStatus.PAID
     order.full_clean()
     order.save(update_fields=["status"])
     outbox_add(kind="order.paid", payload={"order": str(order.public_id)})
@@ -141,5 +152,5 @@ CELERY_BEAT_SCHEDULE = {
 - **The row and the change commit together.** A rollback removes both and a commit keeps both, whatever the broker does.
 - **The task enqueued with the row is the fast path.** The sweep is the guarantee: it enqueues again whatever is still pending after two minutes.
 - **At least once, not exactly once.** If `_send` succeeds and the commit after it fails, the message is sent again. Send the row's `public_id` as an idempotency key, so the receiver can drop the repeat.
-- **A send that fails raises.** The transaction rolls back, the row stays pending, and the next sweep tries again. In a real project, count the attempts and alert when a message stays pending for long.
+- **A send that fails raises.** The transaction rolls back, the row stays pending, and a sweep tries again two minutes later, for as long as it takes. Alert when a message has been pending for long: `created_at` says since when.
 - **Delete what is done** from another periodic task, once it is older than support needs.

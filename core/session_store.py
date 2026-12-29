@@ -1,111 +1,88 @@
 """
-The session engine (SESSION_ENGINE): Django's cached_db, deleting the cache first.
+The session engine (SESSION_ENGINE): Django's database sessions, with an idle timeout
+of their own for apps, a session key that outlives a SECRET_KEY rotation, and two 500s
+less.
 
-Django's cached_db deletes a session's database row, then its cached copy, and
-its flush() empties the session before deleting it. When Valkey is down the
-cache delete fails and the request with it, but by then the row is gone (or
-saved empty): the session stops working during the outage, and once Valkey is
-back its cached copy signs the client in again until the copy expires. A
-logout, or an end of session from the session list, that answered 500 had
-half happened. Here the cached copy goes first, before the session is emptied
-or its row deleted: when that fails nothing has changed, and the session keeps
-working, during the outage and after, until the client retries.
-See docs/security.md#valkey-outages.
-
-A cached copy alone signs a token in, and a session ended inside a transaction
-(sessions_end) loses its row for other connections only at the commit: a
-request with that key in between reads the row and caches it again, and the
-ended session works on, missing from the session list. So the cached copy goes
-once more after the commit, and a copy cached from the row is dropped when the
-row is gone by the time it is in the cache.
-See docs/security.md#session-list.
-
-A key Django could not have made (characters outside VALID_KEY_CHARS, or
-longer than the session_key column) is no session, the same as an unknown
-key, before the cache or the database sees it. Django checks only a key's
-length: a token or cookie with a space, a control character or 300 characters
-reached the cache, whose CacheKeyWarning ends the request (or floods the log
-with one warning per request), and a NUL reached PostgreSQL, a 500 on every
-page for that cookie (Django ticket #37478).
-
-The template serves WSGI only (config/wsgi.py): Django's async variants, which
-nothing calls, are left as they are.
+Sessions live in PostgreSQL only. A copy in Valkey (Django's cached_db) would make
+logout fail while Valkey is down, and a request that saves its session while that
+session is being ended would write the copy back: the ended session works again.
+See docs/security.md#session-lifetime.
 """
 
 from __future__ import annotations
 
-from functools import partial
 from typing import override
 
 from django.conf import settings
-from django.contrib.sessions.backends import cached_db
-from django.contrib.sessions.backends.base import VALID_KEY_CHARS
-from django.core.cache import caches
-from django.db import router
-from django.db import transaction
+from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY, get_user_model
+from django.contrib.sessions.backends import db
+from django.contrib.sessions.backends.base import UpdateError
+from django.contrib.sessions.exceptions import SessionInterrupted
+from django.utils.crypto import constant_time_compare
 
-# The session_key column of AbstractBaseSession (django_session).
-_KEY_MAX_LENGTH = 40
-
-
-def _is_well_formed(session_key: str | None) -> bool:
-    # A key Django could have made: get_random_string over VALID_KEY_CHARS.
-    return (
-        session_key is not None
-        and len(session_key) <= _KEY_MAX_LENGTH
-        and set(session_key) <= set(VALID_KEY_CHARS)
-    )
+# Marks the session of an app client, which lasts longer than a browser's.
+IS_APP = "_session_is_app"
 
 
-class SessionStore(cached_db.SessionStore):
+def rekey_password_hash(data: dict[str, object]) -> bool:
+    """
+    Re-sign the password hash of a session with SECRET_KEY if a key in
+    SECRET_KEY_FALLBACKS signed it, and return whether it did.
+
+    Django's get_user() accepts such a session but moves it to a new session key. The
+    token of an app is that key, and allauth calls get_user() on every session of a
+    user to list them: nobody would tell each device its new key, so rotating
+    SECRET_KEY as docs/security.md describes would sign them out. A hash no key
+    verifies (the password changed) is left for get_user() to refuse. Costs one query
+    per session read, only while SECRET_KEY_FALLBACKS is set.
+    """
+    session_hash = data.get(HASH_SESSION_KEY)
+    # login() stores the user's primary key as a string.
+    user_id = data.get(SESSION_KEY)
+    if not (
+        settings.SECRET_KEY_FALLBACKS
+        and isinstance(session_hash, str)
+        and isinstance(user_id, str)
+    ):
+        return False
+    user = get_user_model()._default_manager.filter(pk=user_id).first()
+    if user is None or not any(
+        constant_time_compare(session_hash, fallback_hash)
+        for fallback_hash in user.get_session_auth_fallback_hash()
+    ):
+        return False
+    data[HASH_SESSION_KEY] = user.get_session_auth_hash()
+    return True
+
+
+class SessionStore(db.SessionStore):
     def __init__(self, session_key: str | None = None) -> None:
-        super().__init__(session_key if _is_well_formed(session_key) else None)
+        # A quoted cookie can hold a NUL ("\000"), which PostgreSQL refuses: Django
+        # answered 500 on every page (Django ticket #37478). No key has one.
+        super().__init__(None if "\0" in (session_key or "") else session_key)
 
     @override
-    def exists(self, session_key: str) -> bool:
-        # allauth looks an app token up with exists() before it opens the session.
-        return _is_well_formed(session_key) and super().exists(session_key)
-
-    def _delete_cached_copy(self, session_key: str | None) -> None:
-        # Raises during an outage, before anything else is touched.
-        if session_key is not None:
-            cache = caches[settings.SESSION_CACHE_ALIAS]
-            cache.delete(self.cache_key_prefix + session_key)
+    def get_session_cookie_age(self) -> int:
+        # The idle timeout: Django sets the session to expire this long after a save.
+        # A method to override in a custom engine
+        # (https://docs.djangoproject.com/en/stable/topics/http/sessions/).
+        if IS_APP in self:
+            return settings.SESSION_APP_IDLE_AGE
+        return settings.SESSION_COOKIE_AGE
 
     @override
     def load(self) -> dict[str, object]:
-        cache = caches[settings.SESSION_CACHE_ALIAS]
-        copy: dict[str, object] | None = cache.get(self.cache_key)
-        if copy is not None:
-            return copy
-        # Read from the row and cached again. Checked after the copy exists: a
-        # delete committed since the read finds this copy gone or leaves the
-        # row gone for this check.
         data = super().load()
-        if (
-            data
-            and not self.model.objects.filter(session_key=self.session_key).exists()
-        ):
-            self._delete_cached_copy(self.session_key)
-            # Neither copy nor row now: Django's answer for an unknown key.
-            return super().load()
+        if rekey_password_hash(data):
+            self.modified = True
         return data
 
     @override
-    def delete(self, session_key: str | None = None) -> None:
-        key = self.session_key if session_key is None else session_key
-        self._delete_cached_copy(key)
-        # Django's order next: the row, then the cache again, which also removes
-        # a copy that a request loaded from the row in between.
-        super().delete(session_key)
-        # And after the commit of a surrounding transaction, until which other
-        # requests still read the row (at once without one).
-        transaction.on_commit(
-            partial(self._delete_cached_copy, key),
-            using=router.db_for_write(self.model),
-        )
-
-    @override
-    def flush(self) -> None:
-        self._delete_cached_copy(self.session_key)
-        super().flush()
+    def save(self, must_create: bool = False) -> None:
+        try:
+            super().save(must_create=must_create)
+        except UpdateError as error:
+            # Another request ended the session. Django's middleware answers a cookie
+            # with this error, a 400; allauth saves a token's session outside it.
+            message = "The session ended before the request completed."
+            raise SessionInterrupted(message) from error

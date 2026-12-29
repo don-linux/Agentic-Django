@@ -22,7 +22,7 @@ apps/orders/
   tests/http/__init__.py  tests/http/test_orders.py
 ```
 
-`AppConfig.name = "apps.orders"`, registered in `LOCAL_APPS`. The first domain model also adds `core/models.py` from [docs/cookbook/base-model.md](../../../docs/cookbook/base-model.md), which also shows custom querysets.
+`AppConfig.name = "apps.orders"`, registered in `LOCAL_APPS`.
 
 ```python
 class Order(BaseModel):
@@ -30,7 +30,7 @@ class Order(BaseModel):
     number = models.CharField(max_length=20)
     note = models.CharField(max_length=500, blank=True)
 
-    class Meta(BaseModel.Meta):
+    class Meta:
         constraints = [
             models.UniqueConstraint(
                 fields=["customer", "number"], name="orders_order_number_uniq"
@@ -41,10 +41,14 @@ class Order(BaseModel):
                 fields=["customer", "created_at", "id"], name="orders_order_created_idx"
             )
         ]
+
+    @override
+    def __str__(self) -> str:
+        return self.number
 ```
 
 - Rules the data must always satisfy are database constraints; add them to the Domain invariants of `AGENTS.md`.
-- `PROTECT` by default. `CASCADE` only for a child its parent owns, listed in `CASCADE_ALLOWED` (`scripts/checks/on_delete.py`).
+- `PROTECT` by default. `CASCADE` only for a child its parent owns, listed in `CASCADE_ALLOWED` (`core/tests/test_conventions.py`).
 - Every filter and ordering a client may use needs an index ([ARCHITECTURE.md#indexes](../../../docs/ARCHITECTURE.md#indexes)).
 
 ## 2. Migration
@@ -60,9 +64,6 @@ Never edit an applied migration. Populated tables, data migrations and large ind
 ```python
 @transaction.atomic
 def order_create(*, customer: User, number: str, note: str = "") -> Order:
-    if Order.objects.filter(customer=customer, number=number).exists():
-        msg = "An order with this number already exists."
-        raise ApplicationError(msg, code="already_exists", extra={"field": "number"})
     order = Order(customer=customer, number=number, note=note)
     order.full_clean()
     order.save()
@@ -78,7 +79,7 @@ def order_update(*, order: Order, **changes: Unpack[OrderChanges]) -> Order:
     for field, value in changes.items():
         setattr(order, field, value)
     order.full_clean()
-    order.save(update_fields=[*changes, "updated_at"])
+    order.save(update_fields=list(changes))
     return order
 
 
@@ -89,8 +90,11 @@ def order_delete(*, order: Order) -> None:
 
 - An update takes only the fields the client sent, so `None` can clear a nullable one.
 - Keyword-only arguments, plain values and instances, never a `request` or a schema.
+- A duplicate needs no code: the API answers 409 `already_exists` when `full_clean()` or the database finds one ([api.md#domain-errors](../../../docs/api.md#domain-errors)).
 - A broken rule raises `ApplicationError` with a code registered in [api.md#error-codes](../../../docs/api.md#error-codes); never an HTTP exception.
-- Read-modify-write locks the row with `select_for_update()`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
+- If the client sends a decimal or a datetime, end with `order.refresh_from_db(fields=["total"])`: the answer is then what a later `GET` gives (`10.00`, UTC), not the value as sent.
+- Personal data about a user is erased with the account: add it to `user_anonymize` ([user-deletion.md](../../../docs/user-deletion.md#anonymize)).
+- Read-modify-write locks the row with `select_for_update(no_key=True)`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
 
 ## 4. Selector (reads)
 
@@ -131,7 +135,7 @@ class OrderUpdateIn(InputSchema):
 
 
 class OrderFilters(FilterSchema):
-    number: Annotated[str | None, FilterLookup("number__istartswith")] = None
+    number: str | None = None
 
 
 @router.get("/", response={200: list[OrderOut], **ERRORS})
@@ -167,13 +171,22 @@ def orders_delete(request: UserRequest, order_id: UUID) -> Status[None]:
     return Status(204, None)
 ```
 
-- Imports: `Schema`, `Router`, `Query`, `Status`, `FilterLookup` from `ninja`; `paginate` from `ninja.pagination`; `InputSchema`, `FilterSchema`, `ErrorSchema`, `ERRORS` from `core.api.schemas`; `UserRequest` from `apps.users.requests`. Do not add `from __future__ import annotations` here: Ninja cannot resolve the annotations of a paginated view with it.
+- Imports: `Schema`, `Router`, `Query`, `Status` from `ninja`; `paginate` from `ninja.pagination`; `InputSchema`, `FilterSchema`, `ErrorSchema`, `ERRORS` from `core.api.schemas`; `UserRequest` from `apps.users.requests`. Do not add `from __future__ import annotations` here: Ninja cannot resolve the annotations of a paginated view with it.
 - Mount it in `config/api.py`: `api.add_router("/orders/", orders_router)`.
 - Field types, related objects and `PATCH`: [api.md#schemas](../../../docs/api.md#schemas). A limit of its own: [api.md#throttling](../../../docs/api.md#throttling).
 
 ## 6. Tests
 
-`tests/http/` calls literal `/api/v1/...` paths with the `client` and `user_client` fixtures and never imports `ninja`. One factory per model, called with `.create()` or `.build()`.
+`tests/http/` calls literal `/api/v1/...` paths with the `client` and `user_client` fixtures and never imports `ninja`. One factory per model, called with `.create()` or `.build()`:
+
+```python
+class OrderFactory(factory.django.DjangoModelFactory[Order]):
+    class Meta:
+        model = Order
+
+    customer = factory.SubFactory(UserFactory)
+    number = factory.Sequence(lambda n: f"A-{n}")
+```
 
 Every endpoint tests:
 
@@ -188,6 +201,26 @@ Every service tests its `full_clean()` failure and its business rules. For a det
 
 - A numbered folder in `bruno/` with one request per action, as `bruno/05-users/`.
 - Admin: `list_select_related` for the foreign keys of `list_display`, `raw_id_fields`, and indexed `search_fields` ([ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance)).
+- Admin of a model with a column that services change under a lock (a stock, a balance): `ModelAdmin` writes every column back, so a sale during the edit would be undone. Make the column read-only and save only what staff changed:
+
+```python
+readonly_fields = ["stock"]
+
+
+@override
+def save_model(
+    self,
+    request: HttpRequest,
+    obj: Product,
+    form: forms.ModelForm[Product],
+    change: bool,
+) -> None:
+    # changed_data also names many-to-many fields, which save() refuses.
+    many = {field.name for field in obj._meta.many_to_many}
+    changed = [name for name in form.changed_data if name not in many]
+    obj.save(update_fields=changed if change else None)
+```
+
 - Demo data goes in through the API or the admin; reference data in a data migration.
 
 ## 8. Close-out

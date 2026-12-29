@@ -5,8 +5,7 @@ from __future__ import annotations
 from importlib import import_module
 
 from django.conf import settings
-from django.urls import URLPattern
-from django.urls import URLResolver
+from django.urls import URLPattern, URLResolver
 
 
 def root_urlpatterns() -> list[URLPattern | URLResolver]:

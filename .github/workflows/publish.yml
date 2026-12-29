@@ -3,9 +3,9 @@ name: Publish image
 # Opt-in: nothing runs until the repository variable PUBLISH_IMAGE is "true"
 # (Settings > Secrets and variables > Actions > Variables). A version tag then
 # builds the production image, scans it, pushes it to GitHub Container Registry
-# with an SBOM and SLSA provenance, signs it with Sigstore keyless signing and
-# attests its provenance. Never on a pull request: only this workflow holds a
-# write token or an OIDC token. See docs/supply-chain.md#publishing.
+# with an SBOM and SLSA provenance, and signs it with Sigstore keyless signing.
+# Never on a pull request: only this workflow holds a write token or an OIDC
+# token. See docs/supply-chain.md#publishing.
 on:
   push:
     tags: ["v*"]
@@ -24,16 +24,29 @@ jobs:
     permissions:
       # Check out the tagged commit.
       contents: read
-      # Push the image, its signature and its attestations to ghcr.io.
+      # Look for its CI run.
+      actions: read
+      # Push the image and its signature to ghcr.io.
       packages: write
       # Sigstore keyless signing: the job's OIDC token is the signing identity.
       id-token: write
-      # actions/attest stores the signed provenance with the repository.
-      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # A tag starts no CI run: the commit has to have passed on main.
+      - name: Refuse a commit without a green CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs="$(gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" \
+            --branch main --event push --status success --json databaseId --jq length)"
+          if [ "$runs" -eq 0 ]; then
+            echo "CI has not passed on main for this commit" >&2
+            exit 1
+          fi
 
       # ghcr.io wants a lowercase name; a Git tag may hold characters an image
       # tag cannot.
@@ -115,26 +128,12 @@ jobs:
           IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
         run: cosign sign --yes "$IMAGE"
 
-      - name: Attest the build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ${{ steps.image.outputs.name }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
-          # Storage records exist for organization-owned repositories only.
-          create-storage-record: false
-
-      # The commands docs/supply-chain.md gives a deployer, run against what was
-      # just published.
-      - name: Verify the signature and the attestation
+      # As docs/supply-chain.md tells a deployer to, on what was just published.
+      - name: Verify the signature
         env:
           IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
           IDENTITY: ${{ github.server_url }}/${{ github.workflow_ref }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
           cosign verify "$IMAGE" \
             --certificate-identity "$IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-          gh attestation verify "oci://$IMAGE" --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish.yml"

@@ -11,6 +11,8 @@ pytestmark = pytest.mark.django_db
 
 
 def test_an_address_typed_differently_names_the_same_account() -> None:
+    UserFactory.create(email="another@example.com")
     user = UserFactory.create(email="someone@example.com")
 
     assert user_public_id_by_email(email=" SomeOne@Example.com ") == user.public_id
+    assert user_public_id_by_email(email="nobody@example.com") is None

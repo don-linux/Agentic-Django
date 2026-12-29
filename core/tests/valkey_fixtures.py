@@ -9,24 +9,19 @@ from __future__ import annotations
 
 import os
 import uuid
-from typing import TYPE_CHECKING
-from typing import Any
-from typing import Self
+from typing import TYPE_CHECKING, Any, Self
 
 import pytest
 from axes.handlers.proxy import AxesProxyHandler
-from django.conf import settings as django_settings
 from django.core.cache import caches
-from redis import ConnectionPool
-from redis import Redis
+from redis import ConnectionPool, Redis
 from redis.exceptions import RedisError
 
-from config.settings.base import build_valkey_cache
+from config.settings.base import build_valkey_cache, valkey_url
 from core.cache_backend import ValkeyCache
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from pytest_django.fixtures import Settings
 
@@ -132,12 +127,7 @@ def second_worker(cache_config: dict[str, Any]) -> Callable[[], ValkeyCache]:
 
 def _server_config(url: str) -> dict[str, Any]:
     """The CACHES entry the settings build for the database of the cache."""
-    return build_valkey_cache(
-        url=url,
-        db=CACHE_DB,
-        username=django_settings.VALKEY_USERNAME,
-        password=django_settings.VALKEY_PASSWORD,
-    )
+    return build_valkey_cache(valkey_url(url, CACHE_DB))
 
 
 def run_keys(client: Redis, run_prefix: str) -> list[str]:

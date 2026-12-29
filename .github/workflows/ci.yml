@@ -100,8 +100,8 @@ jobs:
       # The oasdiff CLI pinned by version and checksum, like gitleaks.
       - name: Install oasdiff
         env:
-          OASDIFF_VERSION: "1.41.0"
-          OASDIFF_SHA256: "96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7"
+          OASDIFF_VERSION: "1.46.0"
+          OASDIFF_SHA256: "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9"
         run: |
           set -euo pipefail
           curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
@@ -126,7 +126,7 @@ jobs:
     services:
       postgres:
         # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
-        image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
         env:
           POSTGRES_DB: ci
           POSTGRES_USER: ci
@@ -140,7 +140,7 @@ jobs:
           --health-retries 10
       valkey:
         # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
-        image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        image: valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
         ports:
           - 6379:6379
         options: >-
@@ -162,89 +162,23 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
-        image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
-        env:
-          POSTGRES_DB: ci
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ci -d ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      valkey:
-        # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
-        image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
-        env:
-          # A service cannot override its command; the image appends these flags.
-          # The throwaway password is repeated in the steps that start django.
-          VALKEY_EXTRA_FLAGS: "--requirepass ci-only-valkey-password-never-a-secret --maxmemory 64mb --maxmemory-policy volatile-lru"
-          VALKEYCLI_AUTH: ci-only-valkey-password-never-a-secret
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "valkey-cli ping | grep -q PONG"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # The production compose file must parse with the example values alone, with
-      # and without beat. See docs/ci.md#docker-compose-validation.
-      - name: Validate the production compose file
-        run: |
-          set -euo pipefail
-          docker compose version
-          cp docker/prod/.env.example docker/prod/.env
-          trap 'rm -f docker/prod/.env' EXIT
-          unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_HOST POSTGRES_PORT DJANGO_SETTINGS_MODULE
-          docker compose -f docker/prod/compose.yaml config --quiet
-          docker compose -f docker/prod/compose.yaml --profile beat config --quiet
-          # The database must get the example's values. The django services read
-          # them through env_file, so only postgres_db shows an interpolation that
-          # came from the shell instead. Only names are printed, never values.
-          docker compose -f docker/prod/compose.yaml config --format json > "$RUNNER_TEMP/prod-compose.json"
-          python3 - "$RUNNER_TEMP/prod-compose.json" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          lines = Path("docker/prod/.env").read_text().splitlines()
-          example = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
-          rendered = json.loads(Path(sys.argv[1]).read_text())["services"]["postgres_db"]["environment"]
-          for name in ("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"):
-              assert rendered[name] == example[name], f"{name} does not come from docker/prod/.env.example"
-          PY
-
-      # Example env files only: no secrets, no registry login, --quiet so values
-      # are not printed. config does not pull images. The copies are trap-cleaned
-      # and are already gitignored.
+      # With the example env file alone. The smoke test does the same for production.
       - name: Validate the development compose file
         run: |
           set -euo pipefail
-          docker compose version
           cp .env.example .env
-          cp docker/dev/.env.example docker/dev/.env
-          trap 'rm -f .env docker/dev/.env' EXIT
-          unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD POSTGRES_HOST POSTGRES_PORT DJANGO_SETTINGS_MODULE PROJECT_NAME
           docker compose -f docker/dev/compose.yaml config --quiet
           docker compose -f docker/dev/compose.yaml -f .devcontainer/compose.yaml config --quiet
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Only the builder is written to the gha cache. mode=max would also export
-      # the runtime layers, which this job rebuilds every time (no-cache-filters)
-      # and which therefore change on every run. mode=min on --target builder
-      # exports the dependency install, which is what the next run
-      # reuses. See docs/ci.md#docker-smoke.
+      # Only the dependency install is cached: the build below always redoes the
+      # runtime stage, so exporting its layers would be waste.
       - name: Export the builder stage to the shared layer cache
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -263,7 +197,8 @@ jobs:
           context: .
           file: docker/prod/Dockerfile
           load: true
-          tags: django-prod:ci
+          # The name docker/prod/compose.yaml gives it in the smoke test.
+          tags: smoke-prod-django
           build-args: |
             APP_RELEASE=${{ github.sha }}
             APP_NAME=${{ github.event.repository.name }}
@@ -279,36 +214,17 @@ jobs:
       - name: Scan the image for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: django-prod:ci
+          image-ref: smoke-prod-django
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
-
-      # The packages in the image as a CycloneDX SBOM, kept with the run. Trivy
-      # reuses the layers it just analysed. See docs/supply-chain.md#sboms.
-      - name: Write the image SBOM
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: django-prod:ci
-          format: cyclonedx
-          output: ${{ runner.temp }}/image.cdx.json
-          # The scan above installed Trivy and restored its cache.
-          skip-setup-trivy: true
-          cache: "false"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sbom-image
-          path: ${{ runner.temp }}/image.cdx.json
-          if-no-files-found: error
-          retention-days: 30
 
       # Only what production runs is in the image (.dockerignore denies the
       # rest). See docs/deploy.md#image.
       - name: Check the image holds only runtime files
         run: |
           set -euo pipefail
-          docker run --rm --entrypoint sh django-prod:ci -c '
+          docker run --rm --entrypoint sh smoke-prod-django -c '
             cd /app
             ls -A | sort | paste -sd " "
             ls -A docker | paste -sd " "
@@ -319,126 +235,5 @@ jobs:
             ".venv apps config core docker manage.py pyproject.toml staticfiles templates uploads uv.lock" \
             "prod" | diff - "$RUNNER_TEMP/image-files.txt"
 
-      - name: Check production settings
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            -e DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')" \
-            -e DJANGO_ADMIN_URL=ci-admin/ \
-            -e DJANGO_ALLOWED_HOSTS=api.ci.invalid \
-            -e DJANGO_MAILER_HOST=smtp.ci.invalid \
-            -e DJANGO_DEFAULT_FROM_EMAIL="CI <noreply@ci.invalid>" \
-            -e FRONTEND_URL=https://app.ci.invalid \
-            -e POSTGRES_DB=ci \
-            -e POSTGRES_USER=ci \
-            -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
-            django-prod:ci python manage.py check --deploy --fail-level WARNING
-
-      - name: Smoke test production startup and healthcheck
-        run: |
-          set -euo pipefail
-          docker run -d --name django-prod-smoke --network host \
-            -e DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')" \
-            -e DJANGO_ADMIN_URL=ci-admin/ \
-            -e DJANGO_ALLOWED_HOSTS=api.ci.invalid \
-            -e DJANGO_MAILER_HOST=smtp.ci.invalid \
-            -e DJANGO_DEFAULT_FROM_EMAIL="CI <noreply@ci.invalid>" \
-            -e FRONTEND_URL=https://app.ci.invalid \
-            -e POSTGRES_HOST=127.0.0.1 \
-            -e POSTGRES_PORT=5432 \
-            -e POSTGRES_DB=ci \
-            -e POSTGRES_USER=ci \
-            -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
-            django-prod:ci
-          trap 'docker logs django-prod-smoke; docker rm -f django-prod-smoke' EXIT
-          for _ in $(seq 1 20); do
-            if docker exec django-prod-smoke python /app/docker/prod/healthcheck.py; then
-              docker exec django-prod-smoke sh -c 'test -w "$DJANGO_MEDIA_ROOT"'
-              test "$(docker exec django-prod-smoke printenv APP_RELEASE)" = "$GITHUB_SHA"
-              # Left running: the next step sends it a request.
-              trap - EXIT
-              exit 0
-            fi
-            sleep 1
-          done
-          exit 1
-
-      # A failed login must answer 400 and leave allauth's counters in Valkey: a
-      # fail-open cache would answer 400 too. See docs/ci.md#docker-smoke.
-      - name: Smoke test a rate-limited login against Valkey
-        env:
-          VALKEY_CONTAINER: ${{ job.services.valkey.id }}
-        run: |
-          set -euo pipefail
-          trap 'docker logs django-prod-smoke; docker rm -f django-prod-smoke' EXIT
-          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            --header 'Host: api.ci.invalid' \
-            --header 'X-Forwarded-Proto: https' \
-            --header 'Content-Type: application/json' \
-            --data '{"email": "nobody@ci.invalid", "password": "not-the-password"}' \
-            http://127.0.0.1:8000/_allauth/app/v1/auth/login)"
-          echo "The login answered HTTP $status"
-          test "$status" = 400
-          counters="$(docker exec "$VALKEY_CONTAINER" valkey-cli --scan --pattern '*allauth:rl:*' | wc -l)"
-          echo "allauth rate-limit keys in Valkey: $counters"
-          test "$counters" -ge 1
-          if docker logs django-prod-smoke 2>&1 | grep -F 'Valkey is unreachable'; then
-            exit 1
-          fi
-          # gunicorn's access line is JSON like Django's, with the request id
-          # Django answered (docker/prod/gunicorn.conf.py, logconfig_dict).
-          line="$(docker logs django-prod-smoke 2>/dev/null | grep -F '"logger": "gunicorn.access"' | grep -F '/_allauth/app/v1/auth/login' | tail -n 1)"
-          echo "gunicorn logged: $line"
-          echo "$line" | python3 -c 'import json, re, sys; line = json.loads(sys.stdin.read()); assert (line["method"], line["path"], line["status"]) == ("POST", "/_allauth/app/v1/auth/login", "400"), line; assert re.fullmatch("[0-9a-f]{32}", line["request_id"]), line'
-          trap 'docker rm -f django-prod-smoke' EXIT
-
-      # The same image runs the Celery worker. See docs/ci.md#docker-smoke.
-      - name: Smoke test the Celery worker
-        run: |
-          set -euo pipefail
-          docker run -d --name django-prod-worker --network host \
-            -e DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(50))')" \
-            -e DJANGO_ADMIN_URL=ci-admin/ \
-            -e DJANGO_ALLOWED_HOSTS=api.ci.invalid \
-            -e DJANGO_MAILER_HOST=smtp.ci.invalid \
-            -e DJANGO_DEFAULT_FROM_EMAIL="CI <noreply@ci.invalid>" \
-            -e FRONTEND_URL=https://app.ci.invalid \
-            -e POSTGRES_HOST=127.0.0.1 \
-            -e POSTGRES_PORT=5432 \
-            -e POSTGRES_DB=ci \
-            -e POSTGRES_USER=ci \
-            -e POSTGRES_PASSWORD=ci \
-            -e VALKEY_URL=redis://127.0.0.1:6379 \
-            -e VALKEY_PASSWORD=ci-only-valkey-password-never-a-secret \
-            django-prod:ci sh /app/docker/prod/start-worker.sh
-          trap 'docker logs django-prod-worker; docker rm -f django-prod-worker' EXIT
-          ready=""
-          for _ in $(seq 1 20); do
-            if docker exec django-prod-worker sh -c \
-              'celery --app config inspect ping --destination "worker@$HOSTNAME" --timeout 5' \
-              > /dev/null 2>&1; then
-              ready=yes
-              break
-            fi
-            sleep 2
-          done
-          test -n "$ready"
-          task_id="$(docker exec django-prod-worker celery --app config call core.ping)"
-          test -n "$task_id"
-          # The line Celery writes when the task ends. No request enqueued it, so
-          # the task id stands in for the request id.
-          line=""
-          for _ in $(seq 1 20); do
-            line="$(docker logs django-prod-worker 2>&1 | grep -F "$task_id" | grep -F succeeded || true)"
-            if [ -n "$line" ]; then
-              break
-            fi
-            sleep 1
-          done
-          echo "The worker logged: $line"
-          echo "$line" | python3 -c 'import json, sys; line = json.loads(sys.stdin.read()); assert (line["task_id"], line["task_name"], line["request_id"]) == (sys.argv[1], "core.ping", sys.argv[1]), line' "$task_id"
-          trap 'docker rm -f django-prod-worker' EXIT
+      - name: Start production and use it
+        run: scripts/smoke-production.sh

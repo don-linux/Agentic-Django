@@ -11,12 +11,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.test import Client
+from django.urls import reverse
 
 from apps.users.models import User
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 
 if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
     from core.tests.responses import ClientResponse
 
 pytestmark = pytest.mark.django_db
@@ -39,22 +41,8 @@ def _csrf_token(client: Client) -> str:
 
 def _assert_401(response: ClientResponse) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED, response.content
-    assert response["WWW-Authenticate"] == "X-Session-Token"
+    assert response["WWW-Authenticate"] == "X-Session-Token, Bearer"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
-
-
-def test_a_token_alone_writes() -> None:
-    token = log_in(verified_user("token-only@example.com"))
-
-    response = _csrf_client().patch(
-        ME_URL,
-        {"name": "Token Only"},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-
-    assert response.status_code == HTTPStatus.OK
-    assert response.json()["name"] == "Token Only"
 
 
 def test_a_session_cookie_writes_with_the_csrf_token() -> None:
@@ -129,20 +117,14 @@ def test_a_bad_token_falls_back_to_the_session_cookie_and_its_csrf_token() -> No
     assert response.json()["name"] == "Fallback"
 
 
-def test_a_write_without_valid_credentials_is_401_not_a_csrf_403() -> None:
-    response = _csrf_client().patch(
-        ME_URL,
-        {"name": "Nobody"},
-        content_type="application/json",
-        headers={"X-Session-Token": BAD_TOKEN},
-    )
-
-    _assert_401(response)
-
-
-def test_a_write_with_a_logged_out_token_is_401() -> None:
-    token = log_in(verified_user("logged-out@example.com"))
-    Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
+@pytest.mark.parametrize("logged_out", [False, True], ids=["bogus", "logged-out"])
+def test_a_write_without_valid_credentials_is_401_not_a_csrf_403(
+    *, logged_out: bool
+) -> None:
+    token = BAD_TOKEN
+    if logged_out:
+        token = log_in(verified_user("logged-out@example.com"))
+        Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
 
     response = _csrf_client().patch(
         ME_URL,
@@ -162,3 +144,15 @@ def test_a_live_session_of_a_deactivated_user_is_no_credential() -> None:
     User.objects.filter(pk=user.pk).update(is_active=False)
 
     _assert_401(client.get(ME_URL))
+
+
+def test_a_session_cookie_with_a_nul_is_no_session(
+    client: Client, settings: Settings
+) -> None:
+    # Django ticket #37478: http.cookies unquotes the escape into a NUL.
+    response = client.get(
+        reverse("admin:login"),
+        HTTP_COOKIE=f'{settings.SESSION_COOKIE_NAME}="AAAAAAAA\\000"',
+    )
+
+    assert response.status_code == HTTPStatus.OK

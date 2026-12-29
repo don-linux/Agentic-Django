@@ -1,4 +1,4 @@
-"""Every request body the API publishes is closed (AGENTS.md: extra="forbid").
+"""Every JSON request body the API publishes is closed (AGENTS.md: extra="forbid").
 
 A body built on Schema instead of InputSchema would ignore an unknown key
 instead of refusing it, and schemathesis would not notice: it
@@ -49,8 +49,9 @@ def _request_body_problems(document: dict[str, Any]) -> list[str]:
             body = operation.get("requestBody")
             if not body:
                 continue
-            for media_type, content in body["content"].items():
-                where = f"{method.upper()} {path} {media_type}"
+            # A form or an upload is built by Ninja, which ignores an unknown field.
+            if content := body["content"].get("application/json"):
+                where = f"{method.upper()} {path}"
                 problems += _open_objects(content["schema"], components, where)
     return problems
 

@@ -3,15 +3,14 @@
 ## Start
 
 1. Copy `.env.example` to `.env`.
-2. Pick a setup: [with Docker](#with-docker) (recommended) or [without](#without-docker).
-3. Personalize the names: ask your agent to run the `personalize-django-template` skill, or follow [its file list](../.agents/skills/personalize-django-template/SKILL.md) by hand.
+2. Personalize the names before the first start, so the database gets its final name: ask your agent to run the `personalize-django-template` skill, or follow [its file list](../.agents/skills/personalize-django-template/SKILL.md) by hand.
+3. Pick a setup: [with Docker](#with-docker) (recommended) or [without](#without-docker).
 4. `python manage.py createsuperuser` for `/admin/` and the staff-only `/api/v1/docs/`.
 5. Try the API with [Bruno](../bruno/README.md): sign up, read the code in Mailpit, verify.
 
 ## With Docker
 
 ```bash
-cp docker/dev/.env.example docker/dev/.env
 docker compose -f docker/dev/compose.yaml up --build
 ```
 
@@ -24,10 +23,13 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 | PostgreSQL | `localhost:5432` | `DOCKER_DEV_POSTGRES_DB_PORT` |
 | Valkey | `localhost:6379` | `DOCKER_DEV_VALKEY_PORT` |
 
-- "port is already allocated": change the port in `docker/dev/.env`.
-- On Linux, set `HOST_UID` and `HOST_GID` to `id -u` and `id -g` and rebuild, so files the container writes are yours.
+- `docker/dev/.env` is optional: copy `docker/dev/.env.example` to change one of its values.
+- "port is already allocated": change the port there.
+- On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` there to `id -u` and `id -g` and rebuild, so files the container writes are yours.
+- PostgreSQL creates `POSTGRES_DB` only in an empty volume. After changing it in `.env`: `docker compose -f docker/dev/compose.yaml up -d --wait postgres_db`, then `docker compose -f docker/dev/compose.yaml exec postgres_db createdb -U django <name>`, then `up`.
+- A changed `uv.lock` or Dockerfile needs a new image: `docker compose -f docker/dev/compose.yaml up -d --build`.
 - The worker does not reload: `docker compose -f docker/dev/compose.yaml restart celery_worker`. Periodic tasks: `--profile beat up -d celery_beat` (one beat only).
-- Dev Container: open the folder in VS Code; it copies the env examples if missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
+- Dev Container: open the folder in VS Code; it copies `.env.example` if `.env` is missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
 - Root shell: `exec -u root django bash`; permanent packages go in `docker/dev/Dockerfile`.
 - A second stack from another worktree needs its own `PROJECT_NAME` and ports in its `docker/dev/.env`.
 
@@ -36,49 +38,45 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 Needs Python 3.14, [uv](https://docs.astral.sh/uv/), `build-essential` and `libpq-dev` (for `psycopg[c]`), PostgreSQL 19, Valkey on `localhost:6379` and [Mailpit](https://mailpit.axllent.org/) on `localhost:1025`.
 
 ```bash
+sudo -u postgres psql -c "CREATE ROLE django LOGIN CREATEDB PASSWORD 'password123'" -c 'CREATE DATABASE project_db OWNER django'
 uv sync --locked
 uv run python manage.py migrate
 uv run python manage.py runserver 127.0.0.1:8000
 DJANGO_SETTINGS_MODULE=config.settings.local uv run celery --app config worker --loglevel INFO --concurrency 1
 ```
 
-The test database role needs `CREATEDB`. Run the checks with `uv run --env-file .env scripts/check.sh`.
+`CREATEDB` is for the test database. Run the checks with `uv run --env-file .env scripts/check.sh`.
 
 ## Checks
 
 `scripts/check.sh` is the one entry point, locally and in CI ([ci.md](ci.md)):
 
-- `lint`: ruff, [repository checks](#repository-checks), mypy ([typing.md](typing.md)), `lint-imports`, django-upgrade, `docs/openapi.json` drift.
-- `test`: missing migrations, migration lint, pytest in parallel with coverage.
+- `lint`: ruff, deptry, mypy ([typing.md](typing.md)), `lint-imports`, `docs/openapi.json` drift.
+- `test`: missing migrations, migration lint, pytest in parallel with coverage, [conventions](#conventions) included.
 - `openapi`: only the schema drift check. Regenerate the schema:
 
 ```bash
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
-## Repository checks
+## Conventions
 
-`python -m scripts.checks` runs every module in `scripts/checks/`: rules no linter knows. Each states its rule in `RULE`.
+ruff, mypy, import-linter and [deptry](https://deptry.com/) check what they can (`pyproject.toml`). The rest are tests in `core/tests/test_conventions.py`:
 
-| Check | Fails when |
-| --- | --- |
-| `cache_clear` | `cache.clear()` outside `conftest.py` |
-| `suppressions` | a `noqa`, a type-checker ignore, a skip, xfail or `--deselect`, or a per-file-ignores rule or exclusion goes above `suppressions-allowed.txt`, or an entry there is stale ([typing.md#suppressions](typing.md#suppressions)) |
-| `public_apis` | code imports a dependency's private API |
-| `production_imports` | production loads a dev-only package |
-| `layers` | a service or selector takes positional or HTTP arguments |
-| `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
-| `env_reference` | a variable the code reads is in no `.env.example` |
-| `route_names` | an API route is not kebab-case with a trailing slash |
-| `test_modules` | a test module holds no test, or a support module holds one pytest never runs |
-| `action_pins` | an action is not pinned to a commit SHA, or a `docker://` image to a digest |
-| `workflow_permissions` | a pull-request workflow can write or sign, or a signing workflow uses the shared build cache |
-| `workflow_refs` | a workflow checks out a pull request's branch by name |
-| `nginx_sample` | the nginx sample in [NEXT-STEPS.md](NEXT-STEPS.md) loses a production directive or pins TLS groups |
+- a foreign key cascades only if it is in `CASCADE_ALLOWED`;
+- services and selectors take keyword-only arguments and know nothing of HTTP;
+- API paths are kebab-case with a trailing slash;
+- no new inline `noqa`, type-checker ignore, skip or xfail ([typing.md#suppressions](typing.md#suppressions)); review looks for the ones in `pyproject.toml` and `scripts/check.sh`;
+- only `conftest.py` clears a cache;
+- only the settings read the environment.
 
-To add one: a module with `RULE` and `problems()`; break it once by hand to see it fail.
+`core/tests/test_env_examples.py` fails when a variable that production reads is missing from `docker/prod/.env.example`, or one that only development reads from its two examples.
+
+A dependency used only by its name in the settings goes in deptry's `DEP002` list.
 
 ## Pre-commit
+
+Run this where you run `git commit`, because a hook installed on the host does not work in the Dev Container, nor the other way round. It needs [uv](https://docs.astral.sh/uv/), also with the Docker setup. In the Dev Container, which has it, write `~/.local/bin/pre-commit`:
 
 ```bash
 uv tool install pre-commit==4.7.0
@@ -89,6 +87,10 @@ pre-commit run --all-files
 ## Pytest
 
 Tests marked `valkey` need the dev Valkey and fail without it; `pytest -m "not valkey"` runs the rest. `scripts/check.sh test` runs in parallel ([pytest-xdist](https://pytest-xdist.readthedocs.io/)); plain `pytest` runs in one process.
+
+### Concurrent requests
+
+`@pytest.mark.django_db(transaction=True)`, a thread per request, a `threading.Barrier` to start them together, and `connection.close()` in each: see `apps/users/tests/http/test_signup_race.py`.
 
 ### Coverage
 
@@ -115,13 +117,14 @@ Test async code from a sync test with `async_to_sync` ([Django: testing async](h
 
 ## Test fixtures
 
-From the root `conftest.py` and `core/tests/accounts.py`:
+Fixtures, from the root `conftest.py`:
 
-- `client`, `user_client` (session token), `admin_client` (staff cookie).
-- `verified_user`, `session_token`, `log_in`, `emailed_code`; passwords from `core/tests/credentials.py`.
+- `client`, `user`, `user_client` (signed in as `user` with a session token), `admin_client` (staff cookie).
 - `assert_constant_queries(call, grow)`: the N+1 guard for lists.
 - `security_events`, `clock`, `valkey_outage`, `no_email_rate_limits`.
 - `on_commit_errors` fails a test whose `on_commit` callback raised unobserved.
+
+Functions to import from `core/tests/accounts.py`: `verified_user(email)`, `session_token(email)`, `log_in(user)`, `emailed_code()`, and `client_token(*scopes)` for [another server](clients.md#another-server). Passwords are in `core/tests/credentials.py`.
 
 ### Production settings loader
 

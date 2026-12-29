@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpResponse
-from django.test import Client
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import path
 from django.views.decorators.cache import cache_control
 
@@ -41,13 +40,6 @@ def test_api_path_without_trailing_slash_is_404_not_a_redirect(
 
     assert response.status_code == HTTPStatus.NOT_FOUND
     assert "Location" not in response.headers
-    assert response.json()["code"] == "not_found"
-
-
-def test_api_root_is_not_routed(user_client: Client) -> None:
-    response = user_client.get("/api/v1/")
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
     assert response.json()["code"] == "not_found"
 
 

@@ -21,13 +21,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 import schemathesis
-from django.core.wsgi import get_wsgi_application
 from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
 from config.api import api
-from core.tests.accounts import session_token
+from config.wsgi import application
+from core.tests.accounts import client_token, session_token
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,14 +49,18 @@ EXAMPLES_PER_OPERATION = 50
 
 
 @pytest.fixture
-def caller_token(transactional_db: None) -> str:
+def credentials(transactional_db: None, settings: Settings) -> dict[str, str]:
+    """The headers of a signed-in user, and of a server with every scope."""
     # transactional_db: the WSGI handler sends request_started, which closes the
     # connection of a test that runs inside a transaction.
-    return session_token(CALLER)
+    headers = {"X-Session-Token": session_token(CALLER)}
+    if scopes := settings.IDP_OIDC_SCOPE_CHOICES:
+        headers["Authorization"] = f"Bearer {client_token(*scopes)}"
+    return headers
 
 
 @pytest.fixture
-def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
+def api_schema(credentials: dict[str, str], settings: Settings) -> BaseSchema:
     caller = User.objects.get(email=CALLER)
     # schemathesis sends its requests with the Host header "localhost".
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
@@ -69,7 +73,7 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
                 "positive_data_acceptance": {"enabled": False},
             },
             "generation": {
-                # The test sends a real session token.
+                # The test sends real credentials.
                 "with-security-parameters": False,
                 # The API refuses NUL, which PostgreSQL text cannot store.
                 "allow-x00": False,
@@ -85,8 +89,22 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
         }
     )
     schema = schemathesis.openapi.from_dict(api.get_openapi_schema(), config=config)
-    schema.app = get_wsgi_application()
+    schema.app = application
     return schema
+
+
+def test_every_path_parameter_has_an_owned_id() -> None:
+    # Without one, a new detail route only ever answers 404 below and still passes.
+    parameters = {
+        parameter["name"]
+        for path in api.get_openapi_schema()["paths"].values()
+        for operation in path.values()
+        for parameter in operation.get("parameters", [])
+        if parameter["in"] == "path"
+    }
+
+    assert parameters
+    assert parameters - OWNED_IDS.keys() == set()
 
 
 schema = schemathesis.pytest.from_fixture("api_schema")
@@ -98,9 +116,11 @@ schema = schemathesis.pytest.from_fixture("api_schema")
     derandomize=True,
     database=None,
     deadline=None,
-    # caller_token is created once per operation, not once per example: the
-    # requests share one user, as a real client does.
+    # schemathesis creates the fixtures once for every operation, so a DELETE uses
+    # up its object and the routes after it answer 404: their own tests cover them.
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
-def test_every_operation_matches_the_contract(case: Case, caller_token: str) -> None:
-    case.call_and_validate(headers={"X-Session-Token": caller_token})
+def test_every_operation_matches_the_contract(
+    case: Case, credentials: dict[str, str]
+) -> None:
+    case.call_and_validate(headers=credentials)

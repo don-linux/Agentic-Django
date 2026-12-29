@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import pytest
 
-from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
+from config.settings.env import BaseEnv, LocalEnv, ProductionEnv
+from core.tests.production_settings import (
+    PRODUCTION_ENV,
+    SettingsRefusedError,
+    load_production_settings,
+    load_settings,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROD_EXAMPLE = BASE_DIR / "docker" / "prod" / ".env.example"
+# Set by the image and the Compose files, not by the operator.
+SET_BY_COMPOSE = {
+    *("DJANGO_MEDIA_ROOT", "DJANGO_SETTINGS_MODULE", "POSTGRES_HOST", "POSTGRES_PORT"),
+}
 
 
 def _assignments(path: Path) -> dict[str, str]:
@@ -25,54 +33,86 @@ def _assignments(path: Path) -> dict[str, str]:
     return values
 
 
-def _production_env(**overrides: str) -> dict[str, str | None]:
-    env: dict[str, str | None] = dict(_assignments(PROD_EXAMPLE))
-    # Compose supplies this when the example leaves it commented.
-    env.setdefault("VALKEY_URL", "redis://valkey:6379")
-    env["DJANGO_SETTINGS_MODULE"] = "config.settings.production"
-    env.update(overrides)
-    return env
-
-
-def _refusal(env: dict[str, str | None]) -> str:
+def _refusal(**overrides: str) -> str:
+    # Compose builds VALKEY_URL from the password when the example leaves it out.
+    example = _assignments(PROD_EXAMPLE)
+    env = {
+        **example,
+        "VALKEY_URL": f"redis://:{example['VALKEY_PASSWORD']}@valkey:6379",
+        **overrides,
+    }
     with pytest.raises(SettingsRefusedError) as excinfo:
         load_production_settings(env=env)
-    assert "ImproperlyConfigured" in excinfo.value.stderr
-    return excinfo.value.stderr
+    return excinfo.value.stderr.strip().rsplit("\n", 1)[-1]
 
 
 def test_a_verbatim_copy_of_the_production_example_is_refused() -> None:
-    stderr = _refusal(_production_env())
+    message = _refusal()
 
     for variable in ("DJANGO_SECRET_KEY", "DJANGO_ADMIN_URL", "POSTGRES_PASSWORD"):
-        assert variable in stderr
+        assert f"{variable}: " in message
+    assert "VALKEY_URL: " in message
 
 
 def test_real_secrets_alone_do_not_make_the_example_start() -> None:
-    secrets = {
-        key: PRODUCTION_ENV[key]
-        for key in (
-            "DJANGO_SECRET_KEY",
-            "DJANGO_ADMIN_URL",
-            "POSTGRES_PASSWORD",
-            "VALKEY_PASSWORD",
-        )
+    secrets = ("DJANGO_SECRET_KEY", "DJANGO_ADMIN_URL", "POSTGRES_PASSWORD")
+
+    message = _refusal(
+        VALKEY_URL=PRODUCTION_ENV["VALKEY_URL"],
+        **{name: PRODUCTION_ENV[name] for name in secrets},
+    )
+
+    # The example leaves it empty: the settings still do not load.
+    assert message.endswith("Set the DJANGO_MAILER_HOST environment variable.")
+
+
+def test_a_filled_production_example_loads() -> None:
+    env = {**_assignments(PROD_EXAMPLE), **PRODUCTION_ENV}
+
+    values = load_production_settings("ALLOWED_HOSTS", env=env)
+
+    assert values["ALLOWED_HOSTS"] == [PRODUCTION_ENV["DJANGO_ALLOWED_HOSTS"]]
+
+
+def test_a_verbatim_copy_of_the_development_example_loads() -> None:
+    env = {"DJANGO_ALLOW_REMOTE_LOCAL": None, **_assignments(BASE_DIR / ".env.example")}
+
+    values = load_settings("config.settings.local", "DEBUG", env=env)
+
+    assert values["DEBUG"] is True
+
+
+def _keys(*examples: str) -> set[str]:
+    # A key line, set or commented out: KEY=value or # KEY=value.
+    pattern = re.compile(r"^(?:# )?([A-Z][A-Z0-9_]*)=", re.MULTILINE)
+    return {
+        key
+        for name in examples
+        for key in pattern.findall((BASE_DIR / name).read_text())
     }
 
-    stderr = _refusal(_production_env(**secrets))
 
-    # The example host refuses until the personalize skill writes the real
-    # domain; after that, the blank mailer host still does.
-    if _assignments(PROD_EXAMPLE)["DJANGO_ALLOWED_HOSTS"] == "example.com":
-        assert "DJANGO_ALLOWED_HOSTS" in stderr
-    else:
-        assert "DJANGO_MAILER_HOST" in stderr
+def _shell_variables(*paths: Path) -> set[str]:
+    # ${NAME}, not the $${NAME} that Compose leaves for the container's shell.
+    pattern = re.compile(r"(?<!\$)\$\{([A-Z][A-Z0-9_]*)")
+    return {name for path in paths for name in pattern.findall(path.read_text())}
 
 
-def test_production_example_points_csrf_and_cors_at_the_frontend() -> None:
-    values = _assignments(PROD_EXAMPLE)
-    frontend = values["FRONTEND_URL"]
+def test_the_production_example_lists_every_variable() -> None:
+    folder = BASE_DIR / "docker/prod"
+    gunicorn = (folder / "gunicorn.conf.py").read_text()
+    read = (
+        {*BaseEnv.model_fields, *ProductionEnv.model_fields}
+        | _shell_variables(folder / "compose.yaml", *folder.glob("*.sh"))
+        | set(re.findall(r'_int_env\(\s*"([A-Z_]+)"', gunicorn))
+    )
 
-    assert values["DJANGO_CSRF_TRUSTED_ORIGINS"] == frontend
-    assert values["CORS_ALLOWED_ORIGINS"] == frontend
-    assert urlsplit(frontend).hostname != values["DJANGO_ALLOWED_HOSTS"]
+    assert read - SET_BY_COMPOSE - _keys("docker/prod/.env.example") == set()
+
+
+def test_the_development_examples_list_what_only_development_reads() -> None:
+    read = {*LocalEnv.model_fields} | _shell_variables(
+        BASE_DIR / "docker/dev/compose.yaml"
+    )
+
+    assert read - _keys(".env.example", "docker/dev/.env.example") == set()

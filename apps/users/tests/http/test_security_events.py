@@ -11,19 +11,20 @@ from http import HTTPStatus
 import pytest
 from allauth.account.signals import password_set
 from axes.signals import user_locked_out
-from django.contrib.sessions.backends.cached_db import SessionStore
-from django.test import Client
-from django.test import RequestFactory
+from django.contrib.sessions.backends.db import SessionStore
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.logging import JsonFormatter
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import emailed_code
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import (
+    SECURITY_LOGGER,
+    emailed_code,
+    log_in,
+    post_login,
+    verified_user,
+)
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
@@ -99,6 +100,30 @@ def test_a_login_and_a_logout_are_logged(
     assert _security(security_events) == [
         ("INFO", "login", account),
         ("INFO", "logout", account),
+    ]
+
+
+def test_a_logout_by_an_anonymous_client_is_not_an_event(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
+    assert Client().delete(SESSION_URL).status_code == HTTPStatus.UNAUTHORIZED
+
+    assert _security(security_events) == []
+
+
+def test_a_wrong_password_at_reauthentication_is_a_wrong_current_password(
+    security_events: pytest.LogCaptureFixture,
+) -> None:
+    user = verified_user("held@example.com")
+    client = Client(headers={"X-Session-Token": log_in(user)})
+    security_events.clear()
+
+    client.post(
+        REAUTH_URL, {"password": WRONG_PASSWORD}, content_type="application/json"
+    )
+
+    assert _security(security_events) == [
+        ("WARNING", "current_password_rejected", str(user.public_id))
     ]
 
 
@@ -286,23 +311,6 @@ def test_adding_confirming_and_removing_an_email_is_logged(
         ("INFO", "email_confirmed", account),
         ("INFO", "email_changed", account),
         ("INFO", "email_removed", account),
-    ]
-
-
-def test_a_reauthentication_is_logged_once(
-    security_events: pytest.LogCaptureFixture,
-) -> None:
-    user = verified_user("again@example.com")
-    client = Client(headers={"X-Session-Token": log_in(user)})
-    security_events.clear()
-
-    reauthenticated = client.post(
-        REAUTH_URL, {"password": PASSWORD}, content_type="application/json"
-    )
-
-    assert reauthenticated.status_code == HTTPStatus.OK
-    assert _security(security_events) == [
-        ("INFO", "reauthenticated", str(user.public_id))
     ]
 
 

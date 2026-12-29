@@ -14,12 +14,5 @@ http:
         "key": "{{?Code from Mailpit}}"
       }
 
-runtime:
-  scripts:
-    - type: after-response
-      code: |-
-        const token = res.body?.meta?.session_token;
-        if (token) bru.setVar("sessionToken", token);
-
 settings:
   encodeUrl: true

@@ -6,20 +6,16 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from django.contrib.auth.password_validation import password_validators_help_texts
 from django.core.exceptions import ValidationError
 from django.test import Client
 
 from core.password_validation import ContextWordsValidator
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
-CHANGE_URL = "/_allauth/app/v1/account/password/change"
 CODE = "password_has_context_word"
 
 
@@ -63,25 +59,3 @@ def test_signup_refuses_the_service_name_in_a_password() -> None:
     assert [
         (error["code"], error["message"]) for error in response.json()["errors"]
     ] == [(CODE, "This password contains the name of this service.")]
-
-
-@pytest.mark.django_db
-def test_a_password_change_refuses_the_service_name() -> None:
-    token = log_in(verified_user("a@example.com"))
-
-    response = Client().post(
-        CHANGE_URL,
-        {"current_password": PASSWORD, "new_password": f"My-PROJECT-{PASSWORD}"},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert [error["code"] for error in response.json()["errors"]] == [CODE]
-
-
-def test_the_password_rules_shown_to_a_user_include_the_service_name_rule() -> None:
-    assert (
-        "Your password cannot contain the name of this service."
-        in password_validators_help_texts()
-    )

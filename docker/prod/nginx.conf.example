@@ -1,0 +1,155 @@
+# nginx on the host, in front of docker/prod/compose.yaml. To install it, see
+# docs/deploy.md#nginx. Replace example.com, /srv/project-name, staff-path (your
+# DJANGO_ADMIN_URL), 203.0.113.0/24 (the addresses that may open the admin) and, if you
+# changed DOCKER_PROD_DJANGO_PORT, 127.0.0.1:8000.
+# TLS follows Mozilla's intermediate profile (https://ssl-config.mozilla.org/).
+
+limit_req_zone $binary_remote_addr zone=per_ip:10m rate=20r/s;
+# Passwords and codes: every POST outside /api/. The rate is allauth's own for a login,
+# but this one also counts while Valkey is down. An empty key is not counted.
+map $request_method $sign_in_ip {
+    default "";
+    POST $binary_remote_addr;
+}
+limit_req_zone $sign_in_ip zone=sign_in:10m rate=30r/m;
+ssl_session_cache shared:TLS:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+
+# A frontend on another origin (CORS_ALLOWED_ORIGINS) can read the errors nginx answers
+# by itself only if it is listed here too.
+map $http_origin $cors_origin {
+    default "";
+    # "https://app.example.com" $http_origin;
+}
+
+# Any other host name: close the connection before Django sees it.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    ssl_reject_handshake on;
+    return 444;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com;
+    server_tokens off;
+
+    # certbot renews the certificate through this folder.
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    # API clients are refused on plain HTTP, never redirected with their token.
+    location ~ ^/(api|_allauth|identity)/ {
+        default_type application/json;
+        return 403 '{"code":"permission_denied","detail":"HTTPS is required."}';
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    # nginx before 1.25.1 (Ubuntu 24.04): delete the next line and add "http2" to the
+    # two above.
+    http2 on;
+    server_name example.com;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+
+    # At least the largest upload limit of a field (docs/files.md).
+    client_max_body_size 20m;
+    limit_req_status 429;
+
+    # Inherited by every location below that sets no header of its own.
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    # DJANGO_TRUSTED_PROXY_COUNT is the number of proxies that append to it: 1 here.
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_connect_timeout 5s;
+    # Just above PostgreSQL's 30 s statement timeout.
+    proxy_read_timeout 35s;
+
+    # The errors nginx answers by itself, in the API's format (docs/api.md#error-codes).
+    error_page 413 = @too_large;
+    location @too_large {
+        default_type application/json;
+        add_header Access-Control-Allow-Origin $cors_origin always;
+        add_header Access-Control-Allow-Credentials true always;
+        return 413 '{"code":"request_too_large","detail":"Request body is larger than the server accepts."}';
+    }
+    error_page 429 = @throttled;
+    location @throttled {
+        default_type application/json;
+        add_header Access-Control-Allow-Origin $cors_origin always;
+        add_header Access-Control-Allow-Credentials true always;
+        add_header Access-Control-Expose-Headers Retry-After always;
+        add_header Retry-After 1 always;
+        return 429 '{"code":"throttled","detail":"Too many requests."}';
+    }
+    error_page 502 504 = @unavailable;
+    location @unavailable {
+        default_type application/json;
+        add_header Access-Control-Allow-Origin $cors_origin always;
+        add_header Access-Control-Allow-Credentials true always;
+        add_header Access-Control-Expose-Headers Retry-After always;
+        add_header Retry-After 1 always;
+        return 503 '{"code":"server_error","detail":"The service is unavailable."}';
+    }
+
+    location / {
+        # Counts what Django's throttles never see. Clients behind one NAT share it.
+        limit_req zone=per_ip burst=40 nodelay;
+        limit_req zone=sign_in burst=20 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+    }
+
+    # gzip here only: /_allauth/ answers carry the session token
+    # (https://www.breachattack.com/).
+    location /api/ {
+        limit_req zone=per_ip burst=40 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+        gzip on;
+        gzip_types application/json;
+        gzip_min_length 1024;
+        gzip_proxied any;
+        gzip_vary on;
+    }
+
+    # The health checks are for this host: curl http://127.0.0.1:8000/health/
+    location /health/ {
+        return 404;
+    }
+
+    # Public uploads. The sandbox keeps a page or an SVG that a user uploaded from
+    # running scripts on this domain.
+    location /media/ {
+        alias /srv/project-name/uploads/public/;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; sandbox" always;
+        # Safe because stored names are generated (docs/files.md#names).
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+
+    # The admin asks for no second factor: open it to your network only.
+    location /staff-path/ {
+        allow 203.0.113.0/24;
+        deny all;
+        limit_req zone=sign_in burst=20 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+    }
+}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,21 +16,23 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
 from core import cache_backend
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import token_for
+from core.middleware import NO_REQUEST_ID, request_id_var
+from core.tests.accounts import SECURITY_LOGGER, token_for
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
+    from django.http import HttpResponseBase
     from django.test import override_settings
     from pytest_django.fixtures import Settings
 
     from apps.users.models import User
 
-    ConstantQueriesCheck = Callable[[Callable[[], object], Callable[[], object]], None]
+    ConstantQueriesCheck = Callable[
+        [Callable[[], HttpResponseBase], Callable[[], object]], None
+    ]
     TrustedProxies = Callable[[int], override_settings]
 
 # Fixture modules: the adapter between framework-neutral tests and Ninja
@@ -66,22 +69,13 @@ def throttled_api(settings: Settings) -> None:
     settings.ROOT_URLCONF = "core.tests.ninja.throttled_urls"
 
 
-@pytest.fixture(autouse=True)
-def _media_storage(settings: Settings) -> None:
-    # Uploads go to memory: tests never touch the disk.
-    settings.STORAGES = {
-        **settings.STORAGES,
-        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
-    }
-
-
 @pytest.fixture
 def clear_caches() -> Callable[[], None]:
     """
     Return a function that empties every configured cache.
 
     It refuses any backend that is not in memory: on Valkey, clear() is FLUSHDB,
-    which would wipe the sessions, rate limits and throttles of a real server.
+    which would wipe the rate limits and throttles of a real server.
     """
 
     def clear() -> None:
@@ -109,6 +103,15 @@ def _fresh_valkey_breakers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cache_backend, "_breakers", {})
 
 
+@pytest.fixture(autouse=True)
+def _outside_a_request() -> Iterator[None]:
+    # The test client raises a view's exception before the request finishes, so its
+    # id would stay for the next test of this process.
+    token = request_id_var.set(NO_REQUEST_ID)
+    yield
+    request_id_var.reset(token)
+
+
 @pytest.fixture
 def no_email_rate_limits(settings: Settings) -> None:
     """Lift allauth's caps on verification and password reset emails."""
@@ -128,10 +131,8 @@ def security_events(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixtur
 
 @pytest.fixture
 def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the default cache at a closed port, with sessions in cached_db."""
+    """Point the default cache at a closed port."""
     settings.CACHES = DEAD_VALKEY
-    # The production engine: cached_db, deleting the cached copy first.
-    settings.SESSION_ENGINE = "core.session_store"
     # django-axes keeps the cache it was built with: build it again on this one.
     monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 
@@ -160,15 +161,16 @@ def assert_constant_queries() -> ConstantQueriesCheck:
     Return a check that fails when a request's query count grows with the data.
 
     `check(call, grow)` runs `call()`, then `grow()` to add rows, then `call()`
-    again, and asserts both runs made the same number of queries (an N+1 guard).
+    again, and asserts both answered 200 with the same number of queries (an N+1
+    guard).
     """
 
-    def check(call: Callable[[], object], grow: Callable[[], object]) -> None:
+    def check(call: Callable[[], HttpResponseBase], grow: Callable[[], object]) -> None:
         with CaptureQueriesContext(connection) as small:
-            call()
+            assert call().status_code == HTTPStatus.OK
         grow()
         with CaptureQueriesContext(connection) as large:
-            call()
+            assert call().status_code == HTTPStatus.OK
         assert len(small) == len(large), (
             f"query count grew from {len(small)} to {len(large)} when data grew: N+1?"
         )

@@ -9,16 +9,13 @@ user's email.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
-from typing import TypedDict
-from typing import Unpack
-from typing import override
+from typing import TYPE_CHECKING, TypedDict, Unpack, override
 
-from django.core.management.base import BaseCommand
-from django.core.management.base import CommandError
+from django.core.management.base import BaseCommand, CommandError
 
 from apps.users.models import User
 from apps.users.services import user_anonymize
+from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
@@ -71,5 +68,8 @@ class Command(BaseCommand):
         if User.objects.normalize_email(typed) != user.email:
             msg = "The confirmation does not match the user's email; nothing changed."
             raise CommandError(msg)
-        user_anonymize(user=user)
+        try:
+            user_anonymize(user=user)
+        except ApplicationError as error:
+            raise CommandError(str(error)) from None
         self.stdout.write(self.style.SUCCESS(f"Anonymized user {user.public_id}."))

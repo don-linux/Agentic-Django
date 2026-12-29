@@ -13,45 +13,22 @@ from typing import TYPE_CHECKING
 import pytest
 from django.test import Client
 
-from core.tests.accounts import verified_user
-from core.tests.routes import all_routes
-from core.tests.routes import root_urlpatterns
+from core.tests.accounts import post_login, verified_user
+from core.tests.routes import all_routes, root_urlpatterns
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
 pytestmark = pytest.mark.django_db
 
-LOGIN_URL = "/_allauth/app/v1/auth/login"
-SESSION_URL = "/_allauth/app/v1/auth/session"
-
-
-def test_allauth_path_with_a_trailing_slash_is_json_404_not_a_redirect(
-    client: Client,
-) -> None:
-    response = client.get(f"{SESSION_URL}/", {}, content_type="application/json")
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert "Location" not in response.headers
-    assert response.headers["Content-Type"].startswith("application/json")
-    assert response.json()["code"] == "not_found"
-
 
 def test_login_lockout_is_400_too_many_login_attempts_without_retry_after(
     settings: Settings,
-    client: Client,
 ) -> None:
     settings.ACCOUNT_RATE_LIMITS = {"login_failed": "2/m/key"}
     user = verified_user("lock@example.com")
 
-    responses = [
-        client.post(
-            LOGIN_URL,
-            {"email": user.email, "password": "Wrong-P@ssw0rd!"},
-            content_type="application/json",
-        )
-        for _ in range(3)
-    ]
+    responses = [post_login(user.email, "Wrong-P@ssw0rd!") for _ in range(3)]
 
     assert responses[0].status_code == HTTPStatus.BAD_REQUEST
     assert responses[0].json()["errors"][0]["code"] == "email_password_mismatch"

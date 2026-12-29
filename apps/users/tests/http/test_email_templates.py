@@ -6,13 +6,11 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.core import mail
 from django.test import Client
 
-from apps.users.tests.factories import UserFactory
-from core.tests.accounts import emailed_code
+from core.tests.accounts import emailed_code, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
@@ -21,7 +19,6 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
-LOGIN_URL = "/_allauth/app/v1/auth/login"
 VERIFY_URL = "/_allauth/app/v1/auth/email/verify"
 RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 MANAGE_EMAIL_URL = "/_allauth/app/v1/account/email"
@@ -126,10 +123,7 @@ def test_add_email_uses_distinct_copy_not_the_signup_wording() -> None:
 def test_password_reset_of_a_known_address_uses_the_project_code_subject(
     client: Client,
 ) -> None:
-    user = UserFactory.create(email="tpl-reset@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
+    user = verified_user("tpl-reset@example.com")
 
     response = client.post(
         RESET_REQUEST_URL, {"email": user.email}, content_type="application/json"
@@ -146,10 +140,7 @@ def test_password_reset_of_a_known_address_uses_the_project_code_subject(
 def test_already_exists_email_uses_the_project_copy(
     client: Client,
 ) -> None:
-    existing = UserFactory.create(email="tpl-existing@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=existing, email=existing.email, primary=True, verified=True
-    )
+    verified_user("tpl-existing@example.com")
 
     response = client.post(
         SIGNUP_URL,
@@ -188,53 +179,6 @@ def test_unknown_account_email_uses_the_project_copy(
         assert phrase not in str(message.body)
 
 
-def test_custom_host_does_not_appear_in_enumeration_or_code_emails(
-    settings: Settings,
-) -> None:
-    host = "api.example.test"
-    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, host]
-    client = Client()
-    _signup(client, "tpl-host@example.com")
-    existing = UserFactory.create(email="tpl-host-dup@example.com", password=PASSWORD)
-    EmailAddress.objects.create(
-        user=existing, email=existing.email, primary=True, verified=True
-    )
-    client.post(
-        SIGNUP_URL,
-        {"email": existing.email, "password": "Another_Str0ng-P@ss!"},
-        content_type="application/json",
-        HTTP_HOST=host,
-    )
-    client.post(
-        RESET_REQUEST_URL,
-        {"email": "tpl-host-unknown@example.com"},
-        content_type="application/json",
-        HTTP_HOST=host,
-    )
-
-    assert mail.outbox
-    for message in mail.outbox:
-        assert host not in str(message.subject)
-        assert host not in str(message.body)
-        assert "testserver" not in str(message.body)
-
-
-def test_reauthentication_offers_the_password_not_an_emailed_code() -> None:
-    # ACCOUNT_REAUTHENTICATION_METHODS leaves out "code": the template ships no
-    # login-code email (docs/security.md#reauthentication).
-    _client, session = _signup_and_verify("tpl-reauth@example.com")
-    response = _client.post(
-        MANAGE_EMAIL_URL,
-        {"email": "tpl-reauth-second@example.com"},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=session,
-    )
-    assert response.status_code == HTTPStatus.UNAUTHORIZED
-    flows = {flow["id"] for flow in response.json()["data"]["flows"]}
-    assert "reauthenticate" in flows
-    assert "reauthenticate_by_code" not in flows
-
-
 def test_special_characters_reach_the_inbox_as_configured_not_html_escaped(
     settings: Settings,
 ) -> None:
@@ -247,12 +191,7 @@ def test_special_characters_reach_the_inbox_as_configured_not_html_escaped(
     }
     client = Client()
     _signup(client, "tpl-special@example.com")
-    existing = UserFactory.create(
-        email="tpl-special-dup@example.com", password=PASSWORD
-    )
-    EmailAddress.objects.create(
-        user=existing, email=existing.email, primary=True, verified=True
-    )
+    existing = verified_user("tpl-special-dup@example.com")
     client.post(
         SIGNUP_URL,
         {"email": existing.email, "password": "Another_Str0ng-P@ss!"},

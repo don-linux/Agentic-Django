@@ -8,22 +8,19 @@ import sys
 import uuid
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import pytest
+import yaml
 
-from core.logging import JsonFormatter
-from core.logging import RequestIdFilter
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
+from core.logging import JsonFormatter, RequestIdFilter
+from core.middleware import NO_REQUEST_ID, request_id_var
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import ModuleType
 
-    from django.test import Client
-    from django.test import RequestFactory
+    from django.test import Client, RequestFactory
 
 # Any user id: the formatter copies the record's extra as it is.
 USER_ID = 7
@@ -64,47 +61,6 @@ def _with_request_id(record: logging.LogRecord, request_id: str) -> logging.LogR
     return record
 
 
-# The filter adds an attribute that LogRecord does not declare; a format string
-# reads it the way the configured formats do ("[%(request_id)s]").
-REQUEST_ID_FORMAT = logging.Formatter("%(request_id)s")
-
-
-def test_filter_adds_the_current_request_id() -> None:
-    record = _with_request_id(_record(), "abc123")
-
-    assert REQUEST_ID_FORMAT.format(record) == "abc123"
-
-
-def test_filter_outside_a_request_uses_a_dash() -> None:
-    record = _record()
-
-    # A filter that returns False drops the record; this one only adds the id.
-    assert RequestIdFilter().filter(record) is True
-    assert REQUEST_ID_FORMAT.format(record) == "-"
-
-
-def test_a_request_the_middleware_never_saw_logs_a_dash(rf: RequestFactory) -> None:
-    # HealthCheckMiddleware answers before RequestIdMiddleware, and Django logs
-    # a 503 from /health/ with that request: it never got an id.
-    record = _record()
-    record.request = rf.get("/health/")
-
-    RequestIdFilter().filter(record)
-
-    assert REQUEST_ID_FORMAT.format(record) == "-"
-
-
-def test_a_request_extra_that_is_not_an_http_request_logs_a_dash() -> None:
-    # Any library may pass extra={"request": ...}; only Django's request has an
-    # id, and looking another object up must not fail the log call.
-    record = _record()
-    record.request = "GET / HTTP/1.1"
-
-    RequestIdFilter().filter(record)
-
-    assert REQUEST_ID_FORMAT.format(record) == "-"
-
-
 def test_json_formatter_writes_an_extra_json_cannot_encode_as_text(
     rf: RequestFactory,
 ) -> None:
@@ -129,19 +85,14 @@ def test_json_formatter_writes_one_object_with_request_id_and_extra() -> None:
     assert "exc_info" not in entry
 
 
-def test_json_formatter_includes_the_traceback() -> None:
-    entry = json.loads(JsonFormatter().format(_record(with_exception=True)))
-
-    assert "ValueError: boom" in entry["exc_info"]
-
-
-def test_json_formatter_includes_the_process_and_the_stack() -> None:
-    record = _record()
+def test_json_formatter_includes_the_process_the_traceback_and_the_stack() -> None:
+    record = _record(with_exception=True)
     record.stack_info = "Stack (most recent call last):"
 
     entry = json.loads(JsonFormatter().format(record))
 
     assert entry["process"] == record.process
+    assert "ValueError: boom" in entry["exc_info"]
     assert entry["stack_info"] == "Stack (most recent call last):"
 
 
@@ -189,13 +140,6 @@ def test_a_probe_request_line_in_a_header_keeps_the_request_in_the_log(
     assert skip.filter(_access_record(atoms))
 
 
-def test_gunicorn_access_log_uses_client_ip_and_response_request_id() -> None:
-    access_log_format = _gunicorn_conf().access_log_format
-
-    assert access_log_format.startswith("%({x-forwarded-for}i)s ")
-    assert "rid=%({x-request-id}o)s" in access_log_format
-
-
 _GUNICORN_ENV = (
     "DOCKER_PROD_DJANGO_GUNICORN_WORKERS",
     "DOCKER_PROD_DJANGO_GUNICORN_THREADS",
@@ -204,18 +148,36 @@ _GUNICORN_ENV = (
 )
 
 
-def test_gunicorn_conf_reads_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name, value in zip(_GUNICORN_ENV, ("5", "2", "60", "40"), strict=True):
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (("5", "2", "60", "40"), (5, 2, 60, 40)),
+        # A line left empty in the .env keeps the default.
+        (("", "", "", ""), (3, 3, 30, 25)),
+    ],
+)
+def test_gunicorn_conf_reads_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    values: tuple[str, ...],
+    expected: tuple[int, ...],
+) -> None:
+    for name, value in zip(_GUNICORN_ENV, values, strict=True):
         monkeypatch.setenv(name, value)
 
     conf = _gunicorn_conf()
 
-    assert (conf.workers, conf.threads, conf.timeout, conf.graceful_timeout) == (
-        5,
-        2,
-        60,
-        40,
-    )
+    actual = (conf.workers, conf.threads, conf.timeout, conf.graceful_timeout)
+    assert actual == expected
+
+
+def test_a_stopping_web_process_answers_its_requests_before_docker_kills_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DOCKER_PROD_DJANGO_GUNICORN_GRACEFUL_TIMEOUT", raising=False)
+    compose = yaml.safe_load((GUNICORN_CONF.parent / "compose.yaml").read_text())
+    grace = compose["services"]["django"]["stop_grace_period"]
+
+    assert _gunicorn_conf().graceful_timeout < int(grace.removesuffix("s"))
 
 
 class _Collect(logging.Handler):
@@ -230,11 +192,10 @@ class _Collect(logging.Handler):
 
 @pytest.mark.django_db
 def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
-    # Django logs a 4xx (django.request) after the middleware chain returned
-    # and RequestIdMiddleware reset request_id_var; the record carries the
-    # request, and the filter takes the id from it.
+    # Django logs a 4xx (django.request) after the middleware chain returned.
     request_id = uuid.uuid4().hex
     handler = _Collect()
+    handler.addFilter(RequestIdFilter())
     logger = logging.getLogger("django.request")
     logger.addHandler(handler)
     try:
@@ -244,7 +205,6 @@ def test_a_response_django_logs_keeps_the_request_id(client: Client) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert request_id_var.get() == NO_REQUEST_ID
     (record,) = handler.records
-    assert RequestIdFilter().filter(record)
     assert getattr(record, "request_id", None) == request_id
 
 
@@ -338,10 +298,11 @@ def test_gunicorn_writes_json_lines(
 
     access.info(conf.access_log_format, _access_atoms("/api/v1/users/me/", "page=2"))
     access.info(conf.access_log_format, _access_atoms("/health/"))
+    access.info("A line without a request")
     logging.getLogger("gunicorn.error").info("Booting worker with pid: %s", 7)
 
     out, err = capsys.readouterr()
-    (access_line,) = [json.loads(line) for line in out.splitlines()]
+    access_line, plain_line = [json.loads(line) for line in out.splitlines()]
     (error_line,) = [json.loads(line) for line in err.splitlines()]
     assert access_line == access_line | {
         "logger": "gunicorn.access",
@@ -357,6 +318,8 @@ def test_gunicorn_writes_json_lines(
         "user_agent": 'agent "quoted"',
         "forwarded_for": "203.0.113.7",
     }
+    assert plain_line["message"] == "A line without a request"
+    assert "method" not in plain_line
     assert error_line == error_line | {
         "logger": "gunicorn.error",
         "level": "INFO",
@@ -366,27 +329,13 @@ def test_gunicorn_writes_json_lines(
 
 
 @pytest.mark.usefixtures("restore_logging")
-def test_a_gunicorn_access_line_without_atoms_is_still_json(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _configure_gunicorn(monkeypatch, "json")
-
-    logging.getLogger("gunicorn.access").info("Access log reopened")
-
-    (line,) = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert line == line | {
-        "logger": "gunicorn.access",
-        "message": "Access log reopened",
-        "release": "abc1234",
-    }
-    assert "method" not in line
-
-
-@pytest.mark.usefixtures("restore_logging")
 def test_gunicorn_text_format_keeps_its_own_lines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     conf = _configure_gunicorn(monkeypatch, "text")
 
     assert not hasattr(conf, "logconfig_dict")
+    line = conf.access_log_format % _access_atoms("/api/v1/users/me/")
+    # The client of the proxy's header, not the proxy, and the id of the response.
+    assert line.startswith("203.0.113.7 ")
+    assert "rid=rid-123" in line

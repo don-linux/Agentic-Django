@@ -4,81 +4,36 @@ import re
 from pathlib import Path
 
 import pytest
-from django.core.exceptions import ImproperlyConfigured
-from kombu import Connection
 
 from config import celery_app
-from config.settings.base import build_broker_url
-from config.settings.base import check_task_time_limits
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_settings
-from core.tests.production_settings import run_python
+from core.tests.production_settings import load_settings, run_python
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-# Long enough for the production guard (config/settings/guards.py).
-VALKEY_SECRET = "tests-only-valkey-secret-never-used-anywhere"
-SERVER = "redis://cache:6379"
-HOST = "cache"
-BROKER_DB = 1
+SERVER = "redis://:tests-only-valkey-secret@cache:6379"
 ONE_HOUR = 3600
-SETTINGS_MODULES = [
-    "config.settings.base",
-    "config.settings.local",
-    "config.settings.production",
-]
 
 
-def _broker_url(*, username: str = "", password: str = VALKEY_SECRET) -> str:
-    return build_broker_url(
-        url=SERVER,
-        db=BROKER_DB,
-        username=username,
-        password=password,
-    )
-
-
-def test_the_broker_url_carries_the_database_and_the_password() -> None:
-    connection = Connection(_broker_url())
-
-    assert connection.transport_cls == "redis"
-    assert connection.hostname == HOST
-    assert connection.virtual_host == str(BROKER_DB)
-    assert connection.password == VALKEY_SECRET
-
-
-def test_the_broker_url_has_no_credentials_when_there_are_none() -> None:
-    assert _broker_url(password="") == f"{SERVER}/{BROKER_DB}"
-
-
-def test_a_username_with_reserved_characters_survives_the_url() -> None:
-    awkward = "ops/queue:1@team"
-
-    connection = Connection(_broker_url(username=awkward))
-
-    assert connection.userid == awkward
-    assert connection.password == VALKEY_SECRET
-    assert connection.hostname == HOST
-
-
-def test_a_password_with_reserved_characters_survives_the_url() -> None:
-    awkward = "p@ss:w/rd?#%&+ and spaces"
-
-    connection = Connection(_broker_url(password=awkward))
-
-    assert connection.password == awkward
-    assert connection.hostname == HOST
-    assert connection.virtual_host == str(BROKER_DB)
-
-
-@pytest.mark.parametrize("module", SETTINGS_MODULES)
-def test_the_broker_is_database_one_of_the_same_valkey(module: str) -> None:
+def test_the_broker_is_database_one_of_the_same_valkey() -> None:
     broker_url = load_settings(
-        module,
+        "config.settings.base",
         "CELERY_BROKER_URL",
-        env={"VALKEY_URL": SERVER, "VALKEY_PASSWORD": VALKEY_SECRET},
+        env={"VALKEY_URL": SERVER},
     )["CELERY_BROKER_URL"]
 
-    assert broker_url == f"redis://:{VALKEY_SECRET}@{HOST}:6379/{BROKER_DB}"
+    assert broker_url == f"{SERVER}/1"
+
+
+# kombu reads the scheme in any case.
+@pytest.mark.parametrize("scheme", ["rediss", "REDISS"])
+def test_the_certificate_of_a_tls_broker_is_verified(scheme: str) -> None:
+    # Celery alone would connect to any server: the URL is as a provider gives it.
+    values = load_settings(
+        "config.settings.base",
+        "CELERY_BROKER_USE_SSL",
+        env={"CELERY_BROKER_URL": f"{scheme}://:tests-only-secret@broker:6380"},
+    )
+
+    assert values["CELERY_BROKER_USE_SSL"] == {"ssl_cert_reqs": "required"}
 
 
 def test_an_explicit_broker_url_replaces_the_built_one() -> None:
@@ -109,50 +64,18 @@ def test_time_limits_are_below_the_visibility_timeout() -> None:
 
     # Otherwise a task that is still running would be delivered to another worker.
     assert 0 < conf.task_soft_time_limit < conf.task_time_limit < visibility_timeout
-    assert visibility_timeout == conf.visibility_timeout == ONE_HOUR
+    assert visibility_timeout == ONE_HOUR
 
 
-@pytest.mark.parametrize(
-    ("soft", "hard"),
-    # Each bound of 0 < soft < hard < visibility_timeout, met exactly.
-    [(0, 1800), (1800, 1800), (1500, 3600)],
-)
-def test_limits_that_would_redeliver_a_running_task_are_refused(
-    soft: int,
-    hard: int,
-) -> None:
-    with pytest.raises(ImproperlyConfigured, match="CELERY_TASK_TIME_LIMIT"):
-        check_task_time_limits(soft=soft, hard=hard, visibility_timeout=ONE_HOUR)
-
-
-def test_the_smallest_limits_in_order_pass() -> None:
-    check_task_time_limits(soft=1, hard=2, visibility_timeout=3)
-    with pytest.raises(ImproperlyConfigured, match="CELERY_TASK_TIME_LIMIT"):
-        check_task_time_limits(soft=0, hard=2, visibility_timeout=3)
-
-
-def test_a_time_limit_from_the_environment_is_checked_at_import() -> None:
-    with pytest.raises(SettingsRefusedError) as excinfo:
-        load_settings(
-            "config.settings.base",
-            "CELERY_TASK_TIME_LIMIT",
-            env={"CELERY_TASK_TIME_LIMIT": "7200"},
-        )
-
-    assert "ImproperlyConfigured" in excinfo.value.stderr
-    assert "CELERY_TASK_TIME_LIMIT" in excinfo.value.stderr
-
-
-@pytest.mark.parametrize("module", SETTINGS_MODULES)
-def test_eager_mode_exists_only_in_the_test_settings(module: str) -> None:
-    result = run_python(
-        "import importlib, sys\n"
-        "module = importlib.import_module(sys.argv[1])\n"
-        "print(getattr(module, 'CELERY_TASK_ALWAYS_EAGER', False))\n",
-        module,
+def test_a_longer_time_limit_moves_the_redelivery_too() -> None:
+    values = load_settings(
+        "config.settings.base",
+        "CELERY_BROKER_TRANSPORT_OPTIONS",
+        env={"CELERY_TASK_TIME_LIMIT": "7200"},
     )
 
-    assert result.stdout.strip() == "False"
+    options = values["CELERY_BROKER_TRANSPORT_OPTIONS"]
+    assert options["visibility_timeout"] == 4 * ONE_HOUR
 
 
 def test_a_stopping_worker_finishes_its_tasks_before_docker_kills_it() -> None:

@@ -8,8 +8,7 @@ owner seeing a word. See docs/auth/threat-model.md#email-change.
 from __future__ import annotations
 
 import re
-from datetime import UTC
-from datetime import datetime
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -18,9 +17,7 @@ from django.core import mail
 from django.test import Client
 from django.utils import timezone
 
-from core.tests.accounts import CODE
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import CODE, emailed_code, log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
@@ -36,19 +33,13 @@ RESET_REQUEST_URL = "/_allauth/app/v1/auth/password/request"
 RESET_CONFIRM_URL = "/_allauth/app/v1/auth/password/reset"
 NEW_PASSWORD = f"{PASSWORD}-changed"
 OWNER = "owner@example.com"
-ADDED = "added@example.com"
+# With "&": a plain-text email is not HTML, "&amp;" would be wrong in it.
+ADDED = "r&d@example.com"
 ATTACKER_AGENT = "Call +1 555 0100 to keep your account"
 
 
 def _to(address: str) -> list[mail.EmailMessage]:
     return [m for m in mail.outbox if address in m.to]
-
-
-def _code(address: str) -> str:
-    for message in reversed(_to(address)):
-        if match := CODE.search(str(message.body)):
-            return match.group(1)
-    raise AssertionError(address)
 
 
 def _reauthenticated_client() -> Client:
@@ -78,7 +69,7 @@ def _assert_notification(message: mail.EmailMessage, subject: str) -> None:
 def test_a_verified_new_address_is_announced_to_the_primary_address() -> None:
     client = _reauthenticated_client()
     client.post(EMAIL_URL, {"email": ADDED}, content_type="application/json")
-    code = _code(ADDED)
+    code = emailed_code()
     mail.outbox.clear()
 
     # With codes, allauth adds the address once its code is verified.
@@ -88,13 +79,15 @@ def test_a_verified_new_address_is_announced_to_the_primary_address() -> None:
     [notice] = _to(OWNER)
     _assert_notification(notice, "An email address was added to your account")
     assert ADDED in str(notice.body)
+    # A reset alone leaves the address, which can reset the password again.
+    assert "remove every email address" in str(notice.body)
     assert _to(ADDED) == []
 
 
 def test_a_takeover_through_a_new_primary_address_reaches_the_old_one() -> None:
     client = _reauthenticated_client()
     client.post(EMAIL_URL, {"email": ADDED}, content_type="application/json")
-    client.post(VERIFY_URL, {"key": _code(ADDED)}, content_type="application/json")
+    client.post(VERIFY_URL, {"key": emailed_code()}, content_type="application/json")
     mail.outbox.clear()
 
     primary = client.patch(
@@ -138,7 +131,7 @@ def test_a_password_reset_is_announced() -> None:
     requested = client.post(
         RESET_REQUEST_URL, {"email": OWNER}, content_type="application/json"
     )
-    code = _code(OWNER)
+    code = emailed_code()
     mail.outbox.clear()
 
     reset = client.post(
@@ -207,17 +200,3 @@ def test_the_notice_gives_the_time_in_utc_whatever_the_server_time_zone(
     assert match, body
     shown = datetime.strptime(match.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
     assert before <= shown <= timezone.now()
-
-
-def test_an_address_with_an_ampersand_is_written_as_typed() -> None:
-    # A plain-text email is not HTML: "&amp;" would be wrong in it.
-    address = "r&d@example.com"
-    client = _reauthenticated_client()
-    client.post(EMAIL_URL, {"email": address}, content_type="application/json")
-    code = _code(address)
-    mail.outbox.clear()
-
-    client.post(VERIFY_URL, {"key": code}, content_type="application/json")
-
-    [notice] = _to(OWNER)
-    assert f"The address {address} was added" in str(notice.body)

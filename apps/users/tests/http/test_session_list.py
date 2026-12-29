@@ -12,7 +12,6 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from allauth.account.models import EmailAddress
 from allauth.usersessions.models import UserSession
 from django.db import connection
 from django.test import Client
@@ -20,10 +19,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.users.services import user_sign_out
-from apps.users.tests.factories import UserFactory
 from core.sessions import RECORDED_AS
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
@@ -40,13 +37,7 @@ DEVICES = 2
 
 
 def _staff() -> User:
-    user = UserFactory.create(
-        email="staff@example.com", password=PASSWORD, is_staff=True, is_superuser=True
-    )
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
-    return user
+    return verified_user("staff@example.com", is_staff=True, is_superuser=True)
 
 
 def _admin_client(staff: User) -> Client:
@@ -82,6 +73,21 @@ def test_an_app_login_is_listed_and_another_session_can_be_ended() -> None:
         HTTPStatus.UNAUTHORIZED
     )
     assert client.get(ME_URL).status_code == HTTPStatus.OK
+
+
+def test_another_users_session_cannot_be_ended() -> None:
+    mine = Client(headers={"X-Session-Token": log_in(verified_user("me@example.com"))})
+    theirs = log_in(verified_user("them@example.com"))
+    target = UserSession.objects.get(session_key=theirs).pk
+
+    refused = mine.delete(
+        SESSIONS_URL, {"sessions": [target]}, content_type="application/json"
+    )
+
+    assert refused.status_code == HTTPStatus.BAD_REQUEST
+    assert Client().get(ME_URL, HTTP_X_SESSION_TOKEN=theirs).status_code == (
+        HTTPStatus.OK
+    )
 
 
 def test_an_admin_login_is_recorded_by_the_login_request() -> None:

@@ -12,12 +12,10 @@ from http import HTTPStatus
 
 import pytest
 from django.conf import settings
-from django.test import Client
-from django.test import override_settings
+from django.test import Client, override_settings
 
 from apps.users.models import User
-from core.tests.accounts import session_token
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, session_token, verified_user
 
 pytestmark = pytest.mark.django_db
 
@@ -31,6 +29,7 @@ def _me(token: str) -> int:
 
 
 def test_an_app_token_outlives_a_rotation_it_was_used_during() -> None:
+    verified_user("an-older-account@example.com")
     token = session_token("a@example.com")
     old_key = settings.SECRET_KEY
 
@@ -43,6 +42,24 @@ def test_an_app_token_outlives_a_rotation_it_was_used_during() -> None:
 
     assert session.status_code == HTTPStatus.OK
     assert "session_token" not in session.json()["meta"]
+
+
+@pytest.mark.parametrize("path", ["auth/sessions", "auth/login"])
+def test_another_device_does_not_end_a_token_during_a_rotation(path: str) -> None:
+    # Both make allauth read every session of the user.
+    user = verified_user("a@example.com")
+    phone, laptop = log_in(user), log_in(user)
+    old_key = settings.SECRET_KEY
+
+    with override_settings(SECRET_KEY=NEW_KEY, SECRET_KEY_FALLBACKS=[old_key]):
+        if path == "auth/login":
+            log_in(user)
+        else:
+            listed = Client().get(
+                f"/_allauth/app/v1/{path}", headers={"X-Session-Token": phone}
+            )
+            assert len(listed.json()["data"]) == 2
+        assert _me(laptop) == HTTPStatus.OK
 
 
 def test_a_password_change_during_a_rotation_still_ends_other_tokens() -> None:

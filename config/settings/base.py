@@ -3,9 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import quote
-from urllib.parse import urlsplit
-from urllib.parse import urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import dj_database_url
 import django_stubs_ext
@@ -14,15 +12,10 @@ from dj_database_url import DBConfig
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
-from .env import BaseEnv
-from .env import read_env
-from .env import required
-from .guards import assert_throttle_rates
+from .env import BaseEnv, read_env
 
 if TYPE_CHECKING:
-    from .shapes import LoggerConfig
-    from .shapes import LoggingConfig
-    from .shapes import Storage
+    from .shapes import LoggingConfig, Storage
 
 # Adds __class_getitem__ to Django generics such as QuerySet, so annotations
 # like QuerySet[User] work at run time (django-stubs-ext README).
@@ -32,213 +25,112 @@ BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 # Typed env classes: config/settings/env.py (docs/settings.md#environment-variables).
 _env = read_env(BaseEnv)
 
-DEBUG = _env.DJANGO_DEBUG
 # The running release (the git commit in CI), stamped into the production image
 # by the APP_RELEASE build arg. Sentry and JSON log lines report it.
 APP_RELEASE = _env.APP_RELEASE
 # Display and date-boundary zone. Data is always stored in UTC (USE_TZ=True).
 TIME_ZONE = _env.DJANGO_TIME_ZONE
-LANGUAGE_CODE = "en-us"
 # English-only API; no translations are shipped.
 USE_I18N = False
-USE_TZ = True
 
 
 default_database: DBConfig
-if _env.DATABASE_URL is not None:
+if _env.DATABASE_URL:
     default_database = {**dj_database_url.parse(_env.DATABASE_URL.get_secret_value())}
-else:
+elif _env.POSTGRES_DB and _env.POSTGRES_USER and _env.POSTGRES_PASSWORD:
     default_database = {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": required(_env.POSTGRES_DB, "POSTGRES_DB"),
-        "USER": required(_env.POSTGRES_USER, "POSTGRES_USER"),
-        "PASSWORD": required(
-            _env.POSTGRES_PASSWORD, "POSTGRES_PASSWORD"
-        ).get_secret_value(),
+        "NAME": _env.POSTGRES_DB,
+        "USER": _env.POSTGRES_USER,
+        "PASSWORD": _env.POSTGRES_PASSWORD.get_secret_value(),
         "HOST": _env.POSTGRES_HOST,
         "PORT": _env.POSTGRES_PORT,
     }
+else:
+    msg = "Set DATABASE_URL, or POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD."
+    raise ImproperlyConfigured(msg)
 DATABASES: dict[str, DBConfig] = {"default": default_database}
 # Give up on an unreachable server instead of hanging the request (and /health/):
 # connect_timeout bounds a new connection; tcp_user_timeout (milliseconds) ends a
 # kept one whose server stops acknowledging what is sent, which TCP alone would
 # retry for about 15 minutes. A slow query is not affected: the server's kernel
-# still acknowledges. See docs/ARCHITECTURE.md#deployment.
-_database_options = DATABASES["default"].setdefault("OPTIONS", {})
-_database_options["connect_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT
-_database_options["tcp_user_timeout"] = _env.POSTGRES_CONNECT_TIMEOUT * 1000
+# still acknowledges. The query string of DATABASE_URL wins.
+# See docs/ARCHITECTURE.md#deployment.
+DATABASES["default"]["OPTIONS"] = {
+    "connect_timeout": _env.POSTGRES_CONNECT_TIMEOUT,
+    "tcp_user_timeout": _env.POSTGRES_CONNECT_TIMEOUT * 1000,
+    **DATABASES["default"].get("OPTIONS", {}),
+}
 
 
-def build_postgres_options(
-    *,
-    statement_timeout_ms: int,
-    lock_timeout_ms: int,
-    idle_in_transaction_timeout_ms: int,
-) -> str:
-    """
-    Return the libpq `options` string for server-side timeouts (0 = no limit).
-
-    Passed as DATABASES OPTIONS["options"], which takes precedence over PGOPTIONS.
-    """
-    parts = []
-    if statement_timeout_ms > 0:
-        parts.append(f"-c statement_timeout={statement_timeout_ms}")
-    if lock_timeout_ms > 0:
-        parts.append(f"-c lock_timeout={lock_timeout_ms}")
-    if idle_in_transaction_timeout_ms > 0:
-        parts.append(
-            f"-c idle_in_transaction_session_timeout={idle_in_transaction_timeout_ms}"
-        )
-    return " ".join(parts)
-
-
-# Valkey, the shared cache everywhere but tests. VALKEY_URL is redis:// or
-# rediss://, with no credentials (VALKEY_PASSWORD) and no database number.
+# Valkey, the shared cache everywhere but tests, as redis:// or rediss:// with its
+# password. The database number in it is ignored: the cache and the task broker have
+# their own, the same one on a server that has only database 0.
 # See docs/ARCHITECTURE.md#caching.
-VALKEY_URL = _env.VALKEY_URL
-VALKEY_USERNAME = _env.VALKEY_USERNAME
-VALKEY_PASSWORD = _env.VALKEY_PASSWORD.get_secret_value()
-# The cache and the task broker use different databases of the same server.
+VALKEY_URL = _env.VALKEY_URL.get_secret_value()
 VALKEY_CACHE_DB = _env.VALKEY_CACHE_DB
 VALKEY_BROKER_DB = _env.VALKEY_BROKER_DB
-VALKEY_SCHEMES = ("redis", "rediss")
 
 
-def valkey_url(base_url: str, db: int) -> str:
-    """
-    Return `base_url` pointing at database `db`, keeping its scheme and query.
-
-    Refuses credentials in the URL, which would reach logs and error reports,
-    and any scheme other than redis:// or rediss://. Messages never echo the URL.
-    """
-    parts = urlsplit(base_url)
-    if parts.scheme not in VALKEY_SCHEMES:
-        msg = "VALKEY_URL must start with redis:// or rediss:// (not valkey://)."
-        raise ImproperlyConfigured(msg)
-    if "@" in parts.netloc:
-        msg = "VALKEY_URL must not contain credentials: use VALKEY_PASSWORD."
-        raise ImproperlyConfigured(msg)
-    return urlunsplit(parts._replace(path=f"/{db}"))
-
-
-def positive_seconds(name: str, value: int) -> int:
-    """Return `value`, refusing zero or less: Valkey only evicts keys with a TTL."""
-    if value <= 0:
-        msg = f"{name} must be a positive number of seconds."
-        raise ImproperlyConfigured(msg)
-    return value
+def valkey_url(url: str, db: int) -> str:
+    """Return `url` pointing at database `db`."""
+    return urlunsplit(urlsplit(url)._replace(path=f"/{db}"))
 
 
 # Seconds to wait for a connection and for each reply. Short on purpose: a stalled
 # Valkey must not hold a gunicorn thread.
 VALKEY_CONNECT_TIMEOUT = _env.VALKEY_CONNECT_TIMEOUT
 VALKEY_SOCKET_TIMEOUT = _env.VALKEY_SOCKET_TIMEOUT
-# The TTL of a key written with timeout=None (30 days): Valkey evicts only keys
-# that have one (core.cache_backend.ValkeyCache).
-VALKEY_MAX_TTL = positive_seconds("VALKEY_MAX_TTL", _env.VALKEY_MAX_TTL)
-# The project slug, so two projects never share keys. An empty value would leave
-# the keys unprefixed, so it falls back to the default too.
-CACHE_KEY_PREFIX = _env.DJANGO_CACHE_KEY_PREFIX or "project"
-# Raise it to drop every entry after a change of format. Never derive it from
-# APP_RELEASE: each deploy would reset throttles and rate limits.
-CACHE_VERSION = _env.DJANGO_CACHE_VERSION
-CACHE_TIMEOUT = positive_seconds("DJANGO_CACHE_TIMEOUT", _env.DJANGO_CACHE_TIMEOUT)
 
 
-def build_valkey_cache(
-    *,
-    url: str,
-    db: int,
-    username: str,
-    password: str,
-) -> dict[str, object]:
-    """Return the CACHES entry for database `db` of the Valkey server at `url`."""
-    options: dict[str, object] = {
-        "socket_connect_timeout": VALKEY_CONNECT_TIMEOUT,
-        "socket_timeout": VALKEY_SOCKET_TIMEOUT,
-        "retry_on_timeout": False,
-        "health_check_interval": 30,
-    }
-    if username:
-        options["username"] = username
-    if password:
-        # In OPTIONS, never in LOCATION: error reports hide a key named "password".
-        options["password"] = password
+def build_valkey_cache(location: str) -> dict[str, object]:
+    """Return the CACHES entry for the Valkey database at `location`."""
     return {
         "BACKEND": "core.cache_backend.ValkeyCache",
-        "LOCATION": valkey_url(url, db),
-        "KEY_PREFIX": CACHE_KEY_PREFIX,
-        "VERSION": CACHE_VERSION,
-        "TIMEOUT": CACHE_TIMEOUT,
-        "MAX_TTL": VALKEY_MAX_TTL,
-        "OPTIONS": options,
+        "LOCATION": location,
+        # The project slug, so two projects never share keys.
+        "KEY_PREFIX": _env.DJANGO_CACHE_KEY_PREFIX,
+        "OPTIONS": {
+            "socket_connect_timeout": VALKEY_CONNECT_TIMEOUT,
+            "socket_timeout": VALKEY_SOCKET_TIMEOUT,
+            "health_check_interval": 30,
+        },
     }
 
 
-CACHES = {
-    "default": build_valkey_cache(
-        url=VALKEY_URL,
-        db=VALKEY_CACHE_DB,
-        username=VALKEY_USERNAME,
-        password=VALKEY_PASSWORD,
-    ),
-}
-# cached_db, never "cache" alone: a Valkey restart must sign nobody out.
-# core.session_store deletes the cached copy before the row, so a delete that
-# fails during an outage changes nothing. See docs/ARCHITECTURE.md#caching.
+CACHES = {"default": build_valkey_cache(valkey_url(VALKEY_URL, VALKEY_CACHE_DB))}
+# Django's database sessions: they do not depend on Valkey (core/session_store.py).
 SESSION_ENGINE = "core.session_store"
 # A signed-in session ends after SESSION_COOKIE_AGE without a request (the idle
 # timeout) or SESSION_ABSOLUTE_AGE after its login, whichever comes first
 # (core/sessions.py). See docs/security.md#session-lifetime.
 SESSION_COOKIE_AGE = int(timedelta(days=7).total_seconds())
 SESSION_ABSOLUTE_AGE = int(timedelta(days=14).total_seconds())
+# The same two limits for an app, whose token is in the phone's protected store.
+SESSION_APP_IDLE_AGE = int(timedelta(days=14).total_seconds())
+SESSION_APP_ABSOLUTE_AGE = int(timedelta(days=30).total_seconds())
 # The live sessions an account keeps; an allauth login past it ends the oldest
 # (apps/users/session_limit.py). See docs/security.md#session-list.
 USER_SESSION_LIMIT = 10
 
 
-# Background tasks. The broker is database VALKEY_BROKER_DB of the same Valkey.
-def build_broker_url(*, url: str, db: int, username: str, password: str) -> str:
-    """
-    Return the broker URL: `url` on database `db`, with the credentials in it.
-
-    Celery only takes the password inside the URL, so this value is a secret:
-    it is built here, in memory, and never written to the environment or a log.
-    Error reports hide it (core/debug.py), and Celery masks it where it prints it.
-    """
-    parts = urlsplit(valkey_url(url, db))
-    if not (username or password):
-        return urlunsplit(parts)
-    credentials = f"{quote(username, safe='')}:{quote(password, safe='')}"
-    return urlunsplit(parts._replace(netloc=f"{credentials}@{parts.netloc}"))
-
-
-def check_task_time_limits(*, soft: int, hard: int, visibility_timeout: int) -> None:
-    """
-    Refuse limits under which a task that is still running is delivered again.
-
-    With late acknowledgement the broker hands a message to another worker once
-    `visibility_timeout` passes, so the hard limit must end the task before that.
-    The soft limit comes first, so the task can record its failure.
-    """
-    if not 0 < soft < hard < visibility_timeout:
-        msg = (
-            "CELERY_TASK_SOFT_TIME_LIMIT must be below CELERY_TASK_TIME_LIMIT, and "
-            f"both below the broker visibility timeout ({visibility_timeout} s)."
-        )
-        raise ImproperlyConfigured(msg)
-
-
-# A full URL in CELERY_BROKER_URL replaces the one built from VALKEY_* (a project
-# whose broker runs somewhere else). Celery itself reads that variable first.
-CELERY_BROKER_URL = _env.CELERY_BROKER_URL.get_secret_value() or build_broker_url(
-    url=VALKEY_URL,
-    db=VALKEY_BROKER_DB,
-    username=VALKEY_USERNAME,
-    password=VALKEY_PASSWORD,
+# Background tasks. A full URL in CELERY_BROKER_URL replaces Valkey's (a project whose
+# broker runs somewhere else).
+CELERY_BROKER_URL = (
+    _env.CELERY_BROKER_URL.get_secret_value()
+    if _env.CELERY_BROKER_URL
+    else valkey_url(VALKEY_URL, VALKEY_BROKER_DB)
 )
-# Seconds an unacknowledged message stays invisible before it is delivered again.
-CELERY_VISIBILITY_TIMEOUT = 3600
+if urlsplit(CELERY_BROKER_URL).scheme == "rediss":
+    # Celery does not verify the server unless told to; the cache does.
+    CELERY_BROKER_USE_SSL = {"ssl_cert_reqs": "required"}
+# Seconds. The soft limit raises SoftTimeLimitExceeded inside the task; the hard
+# one kills its process.
+CELERY_TASK_SOFT_TIME_LIMIT = _env.CELERY_TASK_SOFT_TIME_LIMIT
+CELERY_TASK_TIME_LIMIT = _env.CELERY_TASK_TIME_LIMIT
+# Seconds an unacknowledged message stays invisible before another worker gets it:
+# always longer than a task may run, or a running task would run twice.
+CELERY_VISIBILITY_TIMEOUT = 2 * CELERY_TASK_TIME_LIMIT
 CELERY_BROKER_TRANSPORT_OPTIONS = {
     "visibility_timeout": CELERY_VISIBILITY_TIMEOUT,
     # Longer than the cache's: a worker can wait, a web request cannot.
@@ -247,28 +139,15 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {
     "socket_keepalive": True,
     "health_check_interval": 30,
 }
-# A web request that enqueues while the broker is down gives up after two quick
-# retries instead of holding its thread (core.tasks.enqueue_on_commit logs it).
-CELERY_TASK_PUBLISH_RETRY_POLICY = {
-    "max_retries": 2,
-    "interval_start": 0,
-    "interval_step": 0.5,
-    "interval_max": 1,
-}
 # The worker keeps Django's LOGGING (one JSON object per line in production)
 # instead of replacing the root handler with Celery's plain-text one.
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
-# Set explicitly: left unset, Celery logs a deprecation warning for each.
-CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+# Set explicitly: left unset, Celery logs a deprecation warning.
 CELERY_WORKER_CANCEL_LONG_RUNNING_TASKS_ON_CONNECTION_LOSS = True
 # No result backend: the outcome of a task lives in the model it updates.
 CELERY_TASK_IGNORE_RESULT = True
-CELERY_TASK_SERIALIZER = "json"
-CELERY_RESULT_SERIALIZER = "json"
-CELERY_ACCEPT_CONTENT = ["json"]
 # Only the crontab schedules of beat read it; stored datetimes stay in UTC.
 CELERY_TIMEZONE = TIME_ZONE
-CELERY_ENABLE_UTC = True
 # A message is acknowledged after its task ran, so a worker that dies in the middle
 # does not lose it. Every task may therefore run twice and must be idempotent.
 CELERY_TASK_ACKS_LATE = True
@@ -277,15 +156,6 @@ CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_RETRY_ON_WORKER_LOST = True
 # One message per process at a time: a long task does not sit on four others.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
-# Seconds. The soft limit raises SoftTimeLimitExceeded inside the task; the hard
-# one kills its process.
-CELERY_TASK_SOFT_TIME_LIMIT = _env.CELERY_TASK_SOFT_TIME_LIMIT
-CELERY_TASK_TIME_LIMIT = _env.CELERY_TASK_TIME_LIMIT
-check_task_time_limits(
-    soft=CELERY_TASK_SOFT_TIME_LIMIT,
-    hard=CELERY_TASK_TIME_LIMIT,
-    visibility_timeout=CELERY_VISIBILITY_TIMEOUT,
-)
 CELERY_WORKER_CONCURRENCY = _env.CELERY_WORKER_CONCURRENCY
 # A pool process is replaced after this many tasks, or once it holds this much
 # memory (KiB): a leak in one task cannot grow forever.
@@ -296,10 +166,6 @@ CELERY_WORKER_MAX_MEMORY_PER_CHILD = _env.CELERY_WORKER_MAX_MEMORY_PER_CHILD
 CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT = 20.0
 # Periodic tasks. Nothing runs them unless a beat process is started.
 CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
-
-# Background work goes through Celery: this backend runs nothing, so a stray
-# django.tasks enqueue() shows. See docs/tasks.md#how-it-is-wired.
-TASKS = {"default": {"BACKEND": "django.tasks.backends.dummy.DummyBackend"}}
 
 
 ROOT_URLCONF = "config.urls"
@@ -339,7 +205,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 AUTHENTICATION_BACKENDS = [
     # First, so a locked-out admin login is refused before the password is checked.
     "axes.backends.AxesStandaloneBackend",
-    "django.contrib.auth.backends.ModelBackend",
+    # A ModelBackend: the admin's logins and permissions too.
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 AUTH_USER_MODEL = "users.User"
@@ -380,7 +246,7 @@ MIDDLEWARE = [
     # Right after the probe, so every logged request has an id.
     "core.middleware.RequestIdMiddleware",
     # Sees the final status of every request, so each 403 becomes a security event.
-    "core.access_denied.AccessDeniedMiddleware",
+    "apps.users.middleware.PermissionDeniedLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Outside CorsMiddleware and ApiJsonErrorMiddleware, so the responses they
@@ -415,28 +281,27 @@ WHITENOISE_ALLOW_ALL_ORIGINS = False
 STATIC_ROOT = str(BASE_DIR / "staticfiles")
 STATIC_URL = "/static/"
 
-# Uploads live in media/ at the repo root in development (/app/media in the image).
+# media/public/ in development, the uploads folder of the host in production.
 MEDIA_ROOT = _env.DJANGO_MEDIA_ROOT
-# Can be an absolute URL for a separate media host (docs/NEXT-STEPS.md, nginx).
+# Can be an absolute URL for a separate media host (docs/deploy.md#nginx).
 MEDIA_URL = _env.DJANGO_MEDIA_URL
 # The host proxy reads uploads as another user: never leave modes to the umask.
-# See docs/files.md#permissions.
-FILE_UPLOAD_PERMISSIONS = 0o644
+# Django sets the files' own mode. See docs/files.md#permissions.
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
-# "default" is public: nginx serves MEDIA_ROOT (docs/files.md#names).
+# "default" is public: nginx serves MEDIA_ROOT. "private", next to it, is for files that
+# only an operation of the API gives out (docs/files.md#public-and-private).
 STORAGES: dict[str, Storage] = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "private": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {
+            "location": str(Path(MEDIA_ROOT).with_name("private")),
+            "file_permissions_mode": 0o600,
+            "directory_permissions_mode": 0o700,
+        },
+    },
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
-# Upload limits, at Django's defaults (docs/files.md#limits-and-content-type).
-# The non-file part of a body; a larger JSON body is refused with 400 bad_request.
-DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
-# Larger uploaded files spool to a temporary file instead of memory.
-FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
-DATA_UPLOAD_MAX_NUMBER_FILES = 100
-# Django has no global file-size cap: the hard cap per request is the proxy's
-# client_max_body_size, and each file field validates its own size
-# (docs/files.md#names).
 
 TEMPLATES = [
     {
@@ -458,16 +323,7 @@ TEMPLATES = [
     },
 ]
 
-SESSION_COOKIE_HTTPONLY = True
-# Django's default, set explicitly: the browser leaves the cookies out of
-# cross-site POSTs. The CSRF cookie is readable by scripts, so that a browser
-# client can send it back in X-CSRFToken.
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SAMESITE = "Lax"
-X_FRAME_OPTIONS = "DENY"
-# Django's filter plus BROKER and DSN: the debug page and the error emails must
-# not print the broker URL, which embeds the Valkey password, or SENTRY_DSN,
-# which holds the project's key (core/debug.py).
+# Django's filter plus the URLs that carry a password or a key (core/debug.py).
 DEFAULT_EXCEPTION_REPORTER_FILTER = "core.debug.SafeExceptionReporterFilter"
 
 ADMIN_URL = "admin/"
@@ -481,12 +337,6 @@ LOG_FORMATTERS: dict[str, dict[str, object]] = {
         "format": "%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s",
     },
     "json": {"()": "core.logging.JsonFormatter", "release": APP_RELEASE},
-}
-# The worker writes through the same handler as the web process: both celery
-# loggers need it. See docs/settings.md#logging.
-LOGGERS_FOR_CELERY: dict[str, LoggerConfig] = {
-    "celery": {"handlers": ["console"], "level": "INFO", "propagate": False},
-    "celery.task": {"handlers": ["console"], "level": "INFO", "propagate": False},
 }
 LOGGING: LoggingConfig = {
     "version": 1,
@@ -502,7 +352,17 @@ LOGGING: LoggingConfig = {
         },
     },
     "root": {"level": "INFO", "handlers": ["console"]},
-    "loggers": LOGGERS_FOR_CELERY,
+    "loggers": {
+        # Without handlers of its own: Django's default ones would print each line
+        # again, next to the root's.
+        "django": {"level": "INFO"},
+        # Celery gives them plain-text handlers unless they have one. No level: they
+        # follow the root's, which is the worker's --loglevel.
+        "celery": {"handlers": ["console"], "propagate": False},
+        "celery.task": {"handlers": ["console"], "propagate": False},
+        # At DEBUG it writes the arguments of every task.
+        "celery.pool": {"level": "INFO"},
+    },
 }
 
 # Brute-force lockout for the Django admin login only. allauth headless logins
@@ -519,6 +379,8 @@ AXES_USERNAME_FORM_FIELD = "username"
 AXES_USERNAME_CALLABLE = "core.admin_lockout.lockout_username"
 # Counters live in the default cache, shared by every worker in production.
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"
+# Its admin pages list database rows, which that handler never writes.
+AXES_ENABLE_ADMIN = False
 # Reads TRUSTED_PROXY_COUNT, like Ninja throttles and allauth; see core/net.py.
 AXES_CLIENT_IP_CALLABLE = "core.net.get_client_ip"
 
@@ -537,12 +399,11 @@ EMAIL_SIGNATURE_NAME = _env.DJANGO_EMAIL_SIGNATURE_NAME
 # See docs/security.md#passwords.
 PASSWORD_CONTEXT_WORDS: tuple[str, ...] = (EMAIL_SIGNATURE_NAME,)
 
-# Whether anyone may sign up (AccountAdapter.is_open_for_signup). A project
-# setting, so it stays out of allauth's ACCOUNT_ namespace.
-SIGNUP_OPEN = _env.DJANGO_SIGNUP_OPEN
+ACCOUNT_SIGNUP_ENABLED = _env.DJANGO_SIGNUP_OPEN
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_SIGNUP_FORM_CLASS = "apps.users.forms.SignupForm"
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
 # Verifying the signup code signs the account in, so it is an out-of-band
@@ -595,7 +456,8 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
 
 
 HEADLESS_ONLY = True
-# allauth's session tokens, ended at the session limits (core/sessions.py).
+# allauth's session tokens, ended at the session limits (core/sessions.py). Through
+# another name: ruff reads a string assigned to a *_TOKEN_* name as a password (S105).
 SESSION_LIFETIME_STRATEGY = "core.sessions.LifetimeSessionTokenStrategy"
 HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
 # "browser" keeps the session in a cookie, "app" in the X-Session-Token header.
@@ -629,8 +491,6 @@ NINJA_DEFAULT_THROTTLE_RATES = {
     "user": _env.DJANGO_THROTTLE_USER_RATE,
     # An endpoint's own throttle: its scope and rate (docs/api.md#throttling).
 }
-# A bad rate is a 500 on every request: refuse it at startup.
-assert_throttle_rates(NINJA_DEFAULT_THROTTLE_RATES)
 
 CORS_URLS_REGEX = r"^/(api|_allauth)/.*$"
 CORS_ALLOWED_ORIGINS = _env.CORS_ALLOWED_ORIGINS

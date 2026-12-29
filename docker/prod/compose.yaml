@@ -30,15 +30,14 @@ services:
       - .env
     environment:
       # Wins over env_file: a DJANGO_SETTINGS_MODULE line in .env cannot switch
-      # production to development settings (DEBUG on, no guards).
+      # production to development settings (DEBUG on, no TLS).
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      # The scheme stays redis:// (the wire protocol); the server is Valkey. The
-      # password is never part of the URL: django reads VALKEY_PASSWORD from .env.
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
+      # The scheme stays redis:// (the wire protocol); the server is Valkey.
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD:-}@valkey:6379}"
     volumes:
-      # A host folder outside the checkout. See docs/NEXT-STEPS.md#the-uploads-folder.
+      # A host folder outside the checkout. See docs/deploy.md#start.
       - type: bind
         source: ${DOCKER_PROD_DJANGO_UPLOADS_PATH:?Set DOCKER_PROD_DJANGO_UPLOADS_PATH to an absolute host path outside the repo, e.g. /srv/project-name/uploads}
         target: /app/uploads
@@ -47,10 +46,13 @@ services:
     ports:
       - "${DOCKER_PROD_DJANGO_BIND:-127.0.0.1}:${DOCKER_PROD_DJANGO_PORT:-8000}:8000"
     depends_on:
+      # Not required: COMPOSE_PROFILES leaves out the one a provider runs.
       postgres_db:
         condition: service_healthy
+        required: false
       valkey:
         condition: service_healthy
+        required: false
     init: true
     restart: unless-stopped
     # No privilege escalation, no capabilities, a read-only root. The /tmp tmpfs
@@ -70,7 +72,17 @@ services:
     # requests finish before Docker sends SIGKILL.
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "python", "/app/docker/prod/healthcheck.py"]
+      # Readiness: the database and Valkey answer. Docker only reports it; for an
+      # orchestrator that restarts what fails, probe /health/live/.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client
+          probe = http.client.HTTPConnection("127.0.0.1", 8000, timeout=3)
+          probe.request("GET", "/health/")
+          raise SystemExit(probe.getresponse().status != 200)
       interval: 10s
       timeout: 5s
       retries: 3
@@ -79,9 +91,10 @@ services:
 
   # Runs the Celery tasks (docs/tasks.md). It is on by default: without a worker,
   # an enqueued task waits in the queue forever, without any error. A project that
-  # has no tasks yet may stop it: docker compose ... up -d --scale celery_worker=0
+  # has no tasks yet may set DOCKER_PROD_CELERY_WORKER_REPLICAS=0.
   celery_worker:
     <<: *django-image
+    scale: ${DOCKER_PROD_CELERY_WORKER_REPLICAS:-1}
     command: ["sh", "/app/docker/prod/start-worker.sh"]
     env_file:
       - .env
@@ -90,16 +103,7 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
-      # A report may run one query for minutes; a request may not. Never 0: a
-      # runaway query in a task would keep its connection forever.
-      POSTGRES_STATEMENT_TIMEOUT_MS: "${CELERY_POSTGRES_STATEMENT_TIMEOUT_MS:-300000}"
-      # A task may wait on a slow service inside a transaction for longer than a
-      # request may.
-      POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS: "${CELERY_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS:-300000}"
-      # TERM handled as QUIT: running tasks get CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT
-      # seconds, then go back to the queue. See docs/tasks.md#the-worker-in-production.
-      REMAP_SIGTERM: SIGQUIT
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD:-}@valkey:6379}"
     volumes:
       # Tasks write files (reports, exports) to the same uploads folder.
       - type: bind
@@ -110,8 +114,10 @@ services:
     depends_on:
       postgres_db:
         condition: service_healthy
+        required: false
       valkey:
         condition: service_healthy
+        required: false
       # django applies the migrations when it starts: no task runs on an old schema.
       django:
         condition: service_healthy
@@ -141,7 +147,7 @@ services:
     # No ports: it only talks to postgres_db and valkey.
 
   # Sends the periodic tasks of CELERY_BEAT_SCHEDULE to the queue (docs/tasks.md).
-  # Optional: it starts only with `--profile beat`. Run exactly one, and never
+  # Optional: it starts with `beat` in COMPOSE_PROFILES. Run exactly one, and never
   # scale it: two beats send every periodic task twice.
   celery_beat:
     <<: *django-image
@@ -166,10 +172,11 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.production
       POSTGRES_HOST: postgres_db
       POSTGRES_PORT: 5432
-      VALKEY_URL: "${VALKEY_URL:-redis://valkey:6379}"
+      VALKEY_URL: "${VALKEY_URL:-redis://:${VALKEY_PASSWORD:-}@valkey:6379}"
     depends_on:
       valkey:
         condition: service_healthy
+        required: false
       django:
         condition: service_healthy
     init: true
@@ -186,9 +193,12 @@ services:
     logging: *logging
     # No ports, and no healthcheck: a beat that stops shows as a restarting container.
 
+  # Leave `postgres` out of COMPOSE_PROFILES for a managed one
+  # (docs/deploy.md#managed-postgresql-or-valkey).
   postgres_db:
+    profiles: ["postgres"]
     # Pinned by tag and digest; Dependabot updates both.
-    image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
     # The image's postgres user (uid 70 on Alpine) from the start, so the
     # entrypoint needs no capabilities: as root it would chown the data directory
     # and drop privileges itself. It initializes an empty volume and starts on one
@@ -212,7 +222,7 @@ services:
     # connection: raise it with POSTGRES_SHARED_BUFFERS (docs/deploy.md#capacity).
     mem_limit: "${DOCKER_PROD_POSTGRES_MEM_LIMIT:-1g}"
     # pg_stat_statements and the slow-query log, with memory sized from the environment
-    # (docs/NEXT-STEPS.md, "Slow queries"). The image's entrypoint still runs first.
+    # (docs/deploy.md#slow-queries). The image's entrypoint still runs first.
     command:
       - postgres
       - -c
@@ -230,12 +240,16 @@ services:
       - -c
       - random_page_cost=1.1
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in docker/prod/.env}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in docker/prod/.env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in docker/prod/.env}
+      # The image refuses to start without a password.
+      POSTGRES_DB: ${POSTGRES_DB:-}
+      POSTGRES_USER: ${POSTGRES_USER:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     volumes:
       - postgres_db_data:/var/lib/postgresql
     restart: unless-stopped
+    # Time to end every connection and write its last checkpoint; killed, it recovers
+    # at the next start.
+    stop_grace_period: 2m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h 127.0.0.1 || exit 1"]
       interval: 5s
@@ -244,14 +258,16 @@ services:
       start_period: 20s
     logging: *logging
 
+  # Leave `valkey` out of COMPOSE_PROFILES for a managed one.
   valkey:
+    profiles: ["valkey"]
     # Pinned by tag and digest; Dependabot updates both.
-    image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    image: valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     # The image drops root only for valkey-server; this command is a shell, so run
     # as its valkey user (uid 999). See docs/security.md#valkey-access.
     user: "999:1000"
     environment:
-      VALKEY_PASSWORD: "${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in docker/prod/.env}"
+      VALKEY_PASSWORD: "${VALKEY_PASSWORD:-}"
       VALKEY_MAXMEMORY: "${VALKEY_MAXMEMORY:-256mb}"
     # The password goes into a config file on a tmpfs, never the arguments (`ps`).
     # appendonly and volatile-lru: see docs/ARCHITECTURE.md#deployment.
@@ -260,19 +276,11 @@ services:
       - -c
       - |
         umask 077
-        # Both values land in valkey.conf: a quote, backslash or line break in
-        # the password would end requirepass "..." and could add directives.
-        nl=$$(printf '\nx'); nl=$${nl%x}
-        cr=$$(printf '\r')
+        # These characters mean themselves both in valkey.conf and in VALKEY_URL. An
+        # empty one would turn the password off.
         case $${VALKEY_PASSWORD} in
-          *'"'* | *'\'* | *"$${nl}"* | *"$${cr}"*)
-            echo "VALKEY_PASSWORD must not contain quotes, backslashes or line breaks" >&2
-            exit 1
-            ;;
-        esac
-        case $${VALKEY_MAXMEMORY} in
-          "" | *[!0-9A-Za-z]*)
-            echo "VALKEY_MAXMEMORY must be a size such as 256mb" >&2
+          "" | *[!0-9A-Za-z._~-]*)
+            echo "VALKEY_PASSWORD must have only letters, digits and - . _ ~" >&2
             exit 1
             ;;
         esac

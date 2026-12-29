@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from axes.helpers import get_client_ip_address
-from django.test import RequestFactory
-from django.test import override_settings
-from hypothesis import given
-from hypothesis import settings
+from django.test import RequestFactory, override_settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from core.net import get_client_ip
@@ -58,6 +55,13 @@ def test_what_the_client_writes_before_the_trusted_hops_does_not_count(
 
     with override_settings(TRUSTED_PROXY_COUNT=trusted):
         assert get_client_ip(_request(xff)) == appended[-trusted], xff
+
+
+def test_fewer_hops_than_trusted_proxies_take_the_leftmost(
+    trusted_proxies: TrustedProxies,
+) -> None:
+    with trusted_proxies(3):
+        assert get_client_ip(_request("203.0.113.7, 10.0.0.2")) == "203.0.113.7"
 
 
 def test_a_header_without_an_address_falls_back_to_remote_addr(

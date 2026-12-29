@@ -15,12 +15,10 @@ from typing import TYPE_CHECKING
 import pytest
 from celery import Celery
 from celery.result import AsyncResult
-from django.conf import settings as django_settings
 
-from config.settings.base import build_broker_url
-from core.tests.celery_worker import WorkerProcess
-from core.tests.celery_worker import holds_for
-from core.tests.celery_worker import wait_until
+from config.settings.base import valkey_url
+from core.logging import REQUEST_ID_HEADER
+from core.tests.celery_worker import WorkerProcess, holds_for, wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -40,12 +38,7 @@ SETTLE_SECONDS = 2
 
 @pytest.fixture(scope="module")
 def broker_url(server_url: str) -> str:
-    return build_broker_url(
-        url=server_url,
-        db=BROKER_DB,
-        username=django_settings.VALKEY_USERNAME,
-        password=django_settings.VALKEY_PASSWORD,
-    )
+    return valkey_url(server_url, BROKER_DB)
 
 
 @pytest.fixture(scope="module")
@@ -77,13 +70,22 @@ def lone_worker(
 
 
 def send(
-    worker: WorkerProcess, name: str, *, serializer: str = "json", **kwargs: object
+    worker: WorkerProcess,
+    name: str,
+    *,
+    serializer: str = "json",
+    headers: dict[str, str] | None = None,
+    **kwargs: object,
 ) -> str:
     """Send a task to the worker's queue, as another process would; return its id."""
-    # Not the project's app: its test settings run tasks inline.
+    # Not the project's app: its test settings use a broker in memory.
     with Celery("publisher", broker=worker.broker_url) as publisher:
         return publisher.send_task(
-            name, kwargs=kwargs, queue=worker.queue, serializer=serializer
+            name,
+            kwargs=kwargs,
+            queue=worker.queue,
+            serializer=serializer,
+            headers=headers,
         ).id
 
 
@@ -163,7 +165,13 @@ def test_the_worker_logs_json_like_the_web_process(
     worker: WorkerProcess, tmp_path: Path
 ) -> None:
     report = tmp_path / "report"
-    send(worker, RECORD, path=str(report), label=uuid.uuid4().hex)
+    send(
+        worker,
+        RECORD,
+        path=str(report),
+        label=uuid.uuid4().hex,
+        headers={REQUEST_ID_HEADER: "req-worker"},
+    )
     wait_until(lambda: _lines(report) != [], seconds=SECONDS, what="the task")
     (label,) = _lines(report)
     wait_until(
@@ -174,11 +182,15 @@ def test_the_worker_logs_json_like_the_web_process(
 
     lines = [line for line in worker.output().splitlines() if line.startswith("{")]
     entries = [json.loads(line) for line in lines]
-    messages = {entry["message"]: entry["logger"] for entry in entries}
     # A line of the project's logger, and one of Celery's own: both through the
     # handler of Django's LOGGING, not the plain-text one Celery installs.
-    assert messages.get(f"recorded {label}") == "core.tests.celery_worker_tasks"
+    [line] = [entry for entry in entries if entry["message"] == f"recorded {label}"]
+    assert line == line | {
+        "logger": "core.tests.celery_worker_tasks",
+        "request_id": "req-worker",
+        "task_name": RECORD,
+    }
     assert any(
-        message.endswith(" ready.") and logger == "celery.apps.worker"
-        for message, logger in messages.items()
+        entry["message"].endswith(" ready.") and entry["logger"] == "celery.apps.worker"
+        for entry in entries
     )

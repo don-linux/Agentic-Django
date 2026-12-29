@@ -1,10 +1,9 @@
 """
 Exact query budgets per endpoint (AGENTS.md, Testing).
 
-Measured with the test cache (LocMem) and cached_db sessions, through
-user_client, which is logged in as an app client is: allauth's login, then
-X-Session-Token. Production has the same shape: Valkey serves the session, the
-throttles and the rate limits, so none of them adds a query.
+Measured with the test cache (LocMem), through user_client, which is logged in as an
+app client is: allauth's login, then X-Session-Token. Production has the same shape:
+Valkey serves the throttles and the rate limits, so none of them adds a query.
 """
 
 from __future__ import annotations
@@ -16,8 +15,7 @@ import pytest
 from django.urls import reverse
 
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import LOGIN_URL
-from core.tests.accounts import verified_user
+from core.tests.accounts import post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
@@ -38,25 +36,25 @@ def budget_user() -> User:
 def test_me_budget(
     user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
-    # The user. The session comes from the cache (cached_db), and the view
-    # serializes request.user instead of loading it again.
-    with django_assert_num_queries(1):
+    # The session twice (allauth checks that it exists, then loads it) and the user: the
+    # view serializes request.user instead of loading it again.
+    with django_assert_num_queries(3):
         user_client.get("/api/v1/users/me/")
 
 
 def test_list_budget(
     user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
-    # The user, the page count, the page.
-    with django_assert_num_queries(3):
+    # The session twice, the user, the page count, the page.
+    with django_assert_num_queries(5):
         user_client.get("/api/v1/users/")
 
 
 def test_detail_budget(
     user_client: Client, user: User, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
-    # The user, then the object.
-    with django_assert_num_queries(2):
+    # The session twice, the user, then the object.
+    with django_assert_num_queries(4):
         response = user_client.get(f"/api/v1/users/{user.public_id}/")
     assert response.status_code == HTTPStatus.OK
 
@@ -66,10 +64,10 @@ def test_update_budget(
     user: User,
     django_assert_num_queries: DjangoAssertNumQueries,
 ) -> None:
-    # The user, the object, then the service: savepoint, full_clean() uniqueness
-    # checks for email, public_id and the case-insensitive email constraint, the
-    # UPDATE, and the savepoint release.
-    with django_assert_num_queries(8):
+    # The session twice, the user, the object, then the service: savepoint, the row's
+    # lock, full_clean() uniqueness checks for email, public_id and the
+    # case-insensitive email constraint, the UPDATE, and the savepoint release.
+    with django_assert_num_queries(11):
         user_client.patch(
             f"/api/v1/users/{user.public_id}/",
             {"name": "New name"},
@@ -81,28 +79,24 @@ def test_update_me_budget(
     user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
     # Same as the detail PATCH minus the object lookup: /me reuses request.user.
-    with django_assert_num_queries(7):
+    with django_assert_num_queries(10):
         user_client.patch(
             "/api/v1/users/me/", {"name": "New name"}, content_type="application/json"
         )
 
 
 def test_login_budget(
-    budget_user: User,
-    django_assert_max_num_queries: DjangoAssertNumQueries,
-    client: Client,
+    budget_user: User, django_assert_max_num_queries: DjangoAssertNumQueries
 ) -> None:
-    # An upper bound: allauth internals may change across patch releases (22
+    # An upper bound: allauth internals may change across patch releases (26
     # today). 8 of them are allauth.usersessions recording the new session: the
     # user's other rows, an UPDATE that finds none, then get_or_create's INSERT
     # inside its savepoints; 1 is the session limit finding none past it
     # (docs/security.md#session-list).
-    with django_assert_max_num_queries(22):
-        client.post(
-            LOGIN_URL,
-            {"email": budget_user.email, "password": PASSWORD},
-            content_type="application/json",
-        )
+    with django_assert_max_num_queries(26):
+        response = post_login(budget_user.email, PASSWORD)
+    # A refused login would cost fewer queries and pass.
+    assert response.status_code == HTTPStatus.OK
 
 
 def test_list_query_count_does_not_grow_with_other_users(

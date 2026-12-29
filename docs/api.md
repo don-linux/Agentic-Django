@@ -4,7 +4,7 @@ Rules for every endpoint under `/api/v1/`. It is plain [Django Ninja](https://dj
 
 ## Paths
 
-- Plural lowercase nouns, kebab-case segments, at most one nesting level, `/users/me/` for the caller; `snake_case` query parameters and JSON keys (`scripts/checks/route_names.py`).
+- Plural lowercase nouns, kebab-case segments, at most one nesting level, `/users/me/` for the caller; `snake_case` query parameters and JSON keys.
 - Detail path `"/{user_id}/"`, taken as `user_id: UUID`: the object's `public_id`.
 - Paths end with `/`; a missing slash is 404, never a redirect.
 - One `NinjaAPI` in `config/api.py`, one `Router` per app. The `operationId` is the view's name (`users_get`, `users_me_update`).
@@ -23,9 +23,9 @@ An undeclared method is 405 with `Allow`.
 
 - A resource is a bare JSON object; a list is `{"items", "count"}`.
 - The public UUID is `id`; integer pks never leave the server.
-- Datetimes are RFC 3339 in UTC; decimals are strings; declared fields are always present (`null`, never omitted).
+- Datetimes are RFC 3339 in UTC; decimals are strings, and clients send them as strings (a JSON number goes through a float); declared fields are always present (`null`, never omitted).
 - Unknown body keys are an error; strings are stored as sent.
-- Uploads use `File` and `Form` ([files.md#endpoint](files.md#endpoint)).
+- Uploads are multipart ([files.md#endpoint](files.md#endpoint)).
 - `/api/v1/schema/` and the Swagger UI at `/api/v1/docs/` open with a staff session of the admin. Production serves neither.
 
 ### Schemas
@@ -36,7 +36,7 @@ Output schemas subclass `ninja.Schema`, request bodies `core.api.schemas.InputSc
 class OrderOut(Schema):
     id: UUID = Field(validation_alias="public_id")
     customer_id: UUID = Field(validation_alias="customer.public_id")
-    status: Order.Status
+    status: OrderStatus
     total: Decimal
 
 
@@ -52,9 +52,10 @@ class OrderUpdateIn(InputSchema):
     due_date: date | None = None
 ```
 
-- A related object is its `public_id`: `validation_alias="customer.public_id"`, plus `default=None` if it can be null. In a request, the service looks it up in the caller's scoped queryset (404 if unknown).
+- A related object is its `public_id`: `validation_alias="customer.public_id"`, plus `default=None` if it can be null (the contract then lists the field as optional; a [resolver](https://django-ninja.dev/guide/response/#resolvers) keeps it required). In a request, the service looks it up in the caller's scoped queryset (404 if unknown).
 - `PATCH` passes on only what the client sent: `body.model_dump(exclude_unset=True)`.
 - Repeat `max_length` from the model, so clients see it. `full_clean()` checks the rest.
+- Give each enum and schema a name of its own (`OrderStatus`, not a `Status` inside the model): of two with the same name, Ninja puts only the last in the contract.
 - No `ModelSchema` (it changes the contract silently), no bulk or nested writes.
 
 ## Signed-in user
@@ -64,6 +65,15 @@ An operation takes `request: UserRequest` (`apps/users/requests.py`), so `reques
 Credentials are the `X-Session-Token` or the session cookie, which needs CSRF on writes ([clients.md](clients.md)). Without valid ones the answer is 401.
 
 Selectors scope first, so another user's object is 404. For a visible object the caller may not change, the service raises `ApplicationError(..., code="permission_denied", status_code=HTTPStatus.FORBIDDEN)`.
+
+An operation for staff, or for a permission that the admin grants, starts with that check. Django's `PermissionDenied` is the same 403:
+
+```python
+if not request.user.has_perm("catalog.change_product"):  # or request.user.is_staff
+    raise PermissionDenied
+```
+
+Customers with several users each, and roles among them: [cookbook/organizations.md](cookbook/organizations.md).
 
 ## Caching
 
@@ -88,11 +98,11 @@ def orders_list(
     return filters.filter(order_list(user=request.user, ordering=ordering))
 ```
 
-The selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a free client string to `order_by()`. Every filter and ordering needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
+A filter that is more than a column is a method of the schema that returns a `Q`: `def filter_overdue(self, value: bool) -> Q`. The selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a free client string to `order_by()`. Every filter and ordering needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
 
 ## Idempotent retries
 
-A create clients may retry takes an `Idempotency-Key` stored under a caller-scoped `UniqueConstraint`: same key and payload returns the existing resource (200); a different payload is 409 `idempotency_key_reused`.
+A create that costs money takes an `Idempotency-Key` header, so that a client may repeat it: [cookbook/idempotent-create.md](cookbook/idempotent-create.md).
 
 ## Errors
 
@@ -124,7 +134,9 @@ raise ApplicationError(
 )
 ```
 
-Django's `ValidationError` answers 422, with the field in `loc`; `ProtectedError` answers 409 `protected`. Check a unique value inside the transaction, before `full_clean()`, and raise 409 `already_exists`; the named `UniqueConstraint` stays the guarantee. `IntegrityError` is not mapped: it is a bug, a 500.
+Django's `ValidationError` answers 422, with the field in `loc`; `ProtectedError` answers 409 `protected`. A duplicate answers 409 `already_exists`, whether `full_clean()` finds it or the database does because two requests raced. Give a constraint with a condition, an expression or its own message, and an `ExclusionConstraint`, `violation_error_code="already_exists"`, or `full_clean()` answers 422. Any other `IntegrityError` is a bug, a 500.
+
+A duplicate tells the caller that the value exists: when that is private, make it unique per owner.
 
 Keep `ATOMIC_REQUESTS` off: Ninja turns an exception into a response before Django sees it, so nothing would roll back. The service's `transaction.atomic` does.
 
@@ -141,7 +153,8 @@ Add every new code here in the same pull request; never rename one. A status wit
 | `method_not_allowed` | 405 | Method not on this route |
 | `protected` | 409 | Has dependent records |
 | `already_exists` | 409 | Unique value already used |
-| `idempotency_key_reused` | 409 | Same key, different payload |
+| `staff_account` | 409 | A staff member cannot delete their own account |
+| `idempotency_key_reused` | 409 | The key belongs to another request |
 | `request_too_large` | 413 | Over the proxy's body limit |
 | `validation_error` | 422 | The request failed validation; see `errors` |
 | `throttled` | 429 | Too many requests; see `Retry-After` |
@@ -149,7 +162,7 @@ Add every new code here in the same pull request; never rename one. A status wit
 
 ## Throttling
 
-`user` counts per user (`DJANGO_THROTTLE_USER_RATE`, 600/min) and `anon` per IP on operations with `auth=None` (`DJANGO_THROTTLE_ANON_RATE`, 60/min); nginx `limit_req` covers failed logins ([NEXT-STEPS.md#nginx](NEXT-STEPS.md#nginx)). An operation with a limit of its own subclasses `UserThrottle`, with its rate in `NINJA_DEFAULT_THROTTLE_RATES` under the scope:
+`user` counts per user (`DJANGO_THROTTLE_USER_RATE`, 600/min) and `anon` per IP on operations with `auth=None` (`DJANGO_THROTTLE_ANON_RATE`, 60/min); nginx `limit_req` covers failed logins ([deploy.md#nginx](deploy.md#nginx)). An operation with a limit of its own subclasses `UserThrottle`, with its rate in `NINJA_DEFAULT_THROTTLE_RATES` under the scope:
 
 ```python
 class CheckoutThrottle(UserThrottle):
@@ -163,7 +176,7 @@ class CheckoutThrottle(UserThrottle):
 
 ## Breaking changes
 
-`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Once a client uses the API, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
+`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Until a client uses the API, a red `api-contract` is only a reminder ([ci.md#required-checks](ci.md#required-checks)). From then on, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
 
 ```bash
 git show origin/main:docs/openapi.json > /tmp/openapi-base.json
@@ -176,13 +189,14 @@ oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severi
 
 ## Contract conformance
 
-`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: no request gets a 5xx, an undeclared status or a body the schema does not describe. A new detail route adds a factory to `OWNED_IDS`.
+`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: no request gets a 5xx, an undeclared status or a body the schema does not describe. A new detail route adds a factory to `OWNED_IDS`; in a nested route, the child belongs to the parent of the other factory, or every request is a 404.
 
 ## Out of scope: `/_allauth/`
 
 allauth's format is `{"status": 400, "errors": [{"code", "message", "param"}]}` ([allauth headless API](https://docs.allauth.org/en/latest/headless/openapi-specification/)). Clients handle both. Notable:
 
-- A failed-login rate limit is 400 `too_many_login_attempts`; an unknown token is 410 (drop it).
+- 401 is not always "signed out": `data.flows` lists what is pending, such as `verify_email` after a sign-up, or `reauthenticate` before a change of address (send the password to `/auth/reauthenticate` and repeat the request).
+- A failed-login limit is 400 `too_many_login_attempts`; the other limits are 429. An ended or unknown token is 410 (drop it).
 - No trailing slash on allauth routes.
 - MFA and phone routes are inert ([auth/README.md](auth/README.md)).
-- Concurrent signups for one address make one account; promoting an address another account uses is 400 `email_taken` ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)).
+- Of two signups that race for one address, one makes the account and the other may get 400 `email_taken`; promoting an address another account uses is 400 `email_taken` ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)).

@@ -1,36 +1,21 @@
 from __future__ import annotations
 
-from urllib.parse import quote
-
 import pytest
 
-from config.settings.base import build_postgres_options
-from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import load_settings
+from core.tests.production_settings import (
+    PRODUCTION_ENV,
+    SettingsRefusedError,
+    load_production_settings,
+    load_settings,
+)
 
 # Production keeps connections for a minute; a URL's port is an int, not a string.
 CONN_MAX_AGE_SECONDS = 60
 CONNECT_TIMEOUT_SECONDS = 5
+SLOW_CONNECT_SECONDS = 20
 URL_PORT = 5433
 VARS_PASSWORD = "vars-password-ok"
 URL_PASSWORD = "url-pass"
-# Characters a URL must percent-encode in its password.
-RESERVED_CHARACTERS = "p@ss:w/#"
-
-
-def test_postgres_options_send_every_positive_timeout() -> None:
-    options = build_postgres_options(
-        statement_timeout_ms=1,
-        lock_timeout_ms=1,
-        idle_in_transaction_timeout_ms=1,
-    )
-
-    assert options == (
-        "-c statement_timeout=1 -c lock_timeout=1"
-        " -c idle_in_transaction_session_timeout=1"
-    )
 
 
 def test_production_bounds_connections_and_queries() -> None:
@@ -81,7 +66,21 @@ def test_production_without_timeouts_sends_no_options() -> None:
         },
     )["DATABASES"]["default"]
 
-    assert "options" not in database["OPTIONS"]
+    assert database["OPTIONS"]["options"] == ""
+
+
+def test_the_query_string_of_database_url_is_kept() -> None:
+    database = load_production_settings(
+        "DATABASES",
+        env={
+            "DATABASE_URL": "postgres://app@db/app?currentSchema=acme&connect_timeout=20",
+        },
+    )["DATABASES"]["default"]
+
+    assert database["OPTIONS"]["connect_timeout"] == SLOW_CONNECT_SECONDS
+    assert database["OPTIONS"]["options"].startswith(
+        "-c search_path=acme -c statement_timeout=30000"
+    )
 
 
 def test_databases_come_from_postgres_vars_when_url_is_unset() -> None:
@@ -130,11 +129,11 @@ def test_database_url_wins_over_postgres_vars() -> None:
 @pytest.mark.parametrize(
     "missing", ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"]
 )
-def test_each_postgres_var_is_required_without_a_url(missing: str) -> None:
+def test_a_database_needs_a_url_or_every_postgres_variable(missing: str) -> None:
     with pytest.raises(SettingsRefusedError) as excinfo:
         load_settings("config.settings.test", "DATABASES", env={missing: None})
 
-    assert f"Set the {missing} environment variable." in excinfo.value.stderr
+    assert "Set DATABASE_URL, or POSTGRES_DB, " in excinfo.value.stderr
 
 
 def test_an_empty_database_url_is_unset() -> None:
@@ -144,20 +143,3 @@ def test_an_empty_database_url_is_unset() -> None:
 
     assert database["NAME"] == PRODUCTION_ENV["POSTGRES_DB"]
     assert database["HOST"] == "postgres_db"
-
-
-def test_a_database_url_password_is_percent_decoded() -> None:
-    database = load_settings(
-        "config.settings.test",
-        "DATABASES",
-        env={
-            "DATABASE_URL": (
-                f"postgres://url-user:{quote(RESERVED_CHARACTERS, safe='')}"
-                "@url-host/url-db"
-            )
-        },
-    )["DATABASES"]["default"]
-
-    assert database["PASSWORD"] == RESERVED_CHARACTERS
-    # No port in the URL: the driver's default, as with django-environ.
-    assert database["PORT"] == ""

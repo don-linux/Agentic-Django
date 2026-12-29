@@ -9,33 +9,23 @@ anonymizing; this is for test accounts and mistakes, run by an operator.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
-from typing import TypedDict
-from typing import Unpack
-from typing import override
+from typing import TYPE_CHECKING, TypedDict, Unpack, override
 
-from allauth.usersessions.models import UserSession
-from django.core.management.base import BaseCommand
-from django.core.management.base import CommandError
-from django.db import router
-from django.db import transaction
-from django.db.models import ProtectedError
-from django.db.models import RestrictedError
+from django.core.management.base import BaseCommand, CommandError
+from django.db import router, transaction
+from django.db.models import ProtectedError, RestrictedError
 
 from apps.users.models import User
-from apps.users.services import anonymized_email
-from apps.users.services import user_deactivate
-from apps.users.services import user_scrub_admin_history
+from apps.users.services import (
+    anonymized_email,
+    user_deactivate,
+    user_scrub_admin_history,
+)
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
 
     from apps.users.managers import UserQuerySet
-
-
-# The sign-out deletes these rows before the user goes, so they are listed in
-# the preview but never compared: a login since then changes them, not the data.
-SESSIONS = UserSession._meta.label
 
 
 class Options(TypedDict):
@@ -101,20 +91,12 @@ class Command(BaseCommand):
             raise CommandError(msg)
 
         with transaction.atomic(using=using):
-            # Signs the user out everywhere and drops cached copies first.
+            # Signs the user out everywhere first.
             user_deactivate(user=user)
             # Rows other admins wrote about the user survive the delete.
             user_scrub_admin_history(user=user, label=anonymized_email(user=user))
-            _, deleted = users.hard_delete()
-            if _without_sessions(deleted) != _without_sessions(preview):
-                # The operator confirmed the preview, not these rows.
-                msg = "The rows to delete changed after the preview; nothing deleted."
-                raise CommandError(msg)
+            users.hard_delete()
         self.stdout.write(self.style.SUCCESS(f"Deleted user {user.public_id}."))
-
-
-def _without_sessions(counts: dict[str, int]) -> dict[str, int]:
-    return {label: count for label, count in counts.items() if label != SESSIONS}
 
 
 def _rehearse(users: UserQuerySet, *, using: str) -> dict[str, int]:

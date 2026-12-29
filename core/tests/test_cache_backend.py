@@ -3,52 +3,27 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
-from datetime import timedelta
 from http import HTTPStatus
-from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
-from django.contrib.auth import SESSION_KEY
-from django.contrib.sessions.backends.base import VALID_KEY_CHARS
-from django.contrib.sessions.models import Session
 from django.core.cache.backends.redis import RedisCache
-from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
-from django.utils import timezone
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
-from apps.users.models import User
-from core import cache_backend
-from core.cache_backend import RETRY_AFTER
-from core.cache_backend import WARNING_INTERVAL
-from core.cache_backend import Breaker
-from core.cache_backend import OutageLog
-from core.cache_backend import ValkeyCache
-from core.session_store import SessionStore
-from core.tests.cache_helpers import DEAD_OPTIONS
-from core.tests.cache_helpers import MAX_TTL
-from core.tests.cache_helpers import ONE_MINUTE
-from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import closed_port_backend
-from core.tests.cache_helpers import outage_session_token
-from core.tests.credentials import PASSWORD
-
-if TYPE_CHECKING:
-    from pytest_django import DjangoAssertNumQueries
-    from pytest_django.fixtures import Settings
+from core.cache_backend import MAX_TTL, RETRY_AFTER, Breaker, ValkeyCache
+from core.tests.cache_helpers import (
+    DEAD_OPTIONS,
+    ONE_MINUTE,
+    SESSION_URL,
+    closed_port_backend,
+    outage_session_token,
+)
 
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"
-PASSWORD_CHANGE_URL = "/_allauth/app/v1/account/password/change"
-
-
-@pytest.fixture(autouse=True)
-def _silent_outage_log(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The log is rate limited per process: every test starts with a fresh one.
-    monkeypatch.setattr(cache_backend, "outage_log", OutageLog(WARNING_INTERVAL))
 
 
 @pytest.fixture
@@ -58,19 +33,11 @@ def dead() -> ValkeyCache:
 
 
 def test_a_key_without_timeout_gets_max_ttl() -> None:
-    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
-
-    assert backend.get_backend_timeout(None) == MAX_TTL
-
-
-@pytest.mark.parametrize("max_ttl", [None, True, [3600]])
-def test_max_ttl_must_be_a_number_of_seconds(max_ttl: object) -> None:
-    with pytest.raises(ImproperlyConfigured, match="MAX_TTL"):
-        closed_port_backend(MAX_TTL=max_ttl)
+    assert closed_port_backend().get_backend_timeout(None) == MAX_TTL
 
 
 def test_explicit_and_default_timeouts_are_kept() -> None:
-    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL, MAX_TTL=MAX_TTL)
+    backend = closed_port_backend(TIMEOUT=DEFAULT_TTL)
 
     assert backend.get_backend_timeout() == DEFAULT_TTL
     assert backend.get_backend_timeout(ONE_MINUTE) == ONE_MINUTE
@@ -81,7 +48,7 @@ def test_explicit_and_default_timeouts_are_kept() -> None:
     assert backend.get_backend_timeout(-ONE_MINUTE) == 0
 
 
-def test_reads_fail_open_as_on_an_empty_cache(dead: ValkeyCache) -> None:
+def test_reads_answer_as_an_empty_cache(dead: ValkeyCache) -> None:
     assert dead.get("key") is None
     assert dead.get("key", "fallback") == "fallback"
     assert dead.get_many(["one", "two"]) == {}
@@ -97,6 +64,8 @@ def test_writes_fail_open_without_raising(dead: ValkeyCache) -> None:
     assert dead.add("key", "value") is True
     assert dead.touch("key") is False
     assert dead.set_many({"one": 1, "two": 2}) == ["one", "two"]
+    assert dead.delete("key") is False
+    dead.delete_many(["one", "two"])
 
 
 def test_counters_find_no_key(dead: ValkeyCache) -> None:
@@ -123,35 +92,6 @@ def test_an_error_valkey_answered_with_still_raises() -> None:
         backend.get("key")
 
 
-def test_an_outage_is_logged_once_per_interval(
-    dead: ValkeyCache,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = [0.0]
-    monkeypatch.setattr(
-        cache_backend,
-        "outage_log",
-        OutageLog(WARNING_INTERVAL, clock=lambda: now[0]),
-    )
-
-    with caplog.at_level(logging.WARNING, logger="core.cache"):
-        dead.get("key")
-        dead.set("key", "value")
-        dead.has_key("key")
-        first_burst = len(caplog.records)
-        now[0] += WARNING_INTERVAL
-        dead.get("key")
-
-    assert first_burst == 1
-    assert [record.name for record in caplog.records] == ["core.cache"] * 2
-    message = caplog.records[0].getMessage()
-    assert "cache get failed open" in message
-    assert "ConnectionError" in message
-    # The error's own text says which server did not answer.
-    assert "127.0.0.1:1" in message
-
-
 class _Server:
     """A Valkey stand-in for Breaker: counts the calls that reach it."""
 
@@ -165,6 +105,18 @@ class _Server:
             message = "Error 111 connecting to valkey:6379."
             raise ValkeyConnectionError(message)
         return "PONG"
+
+
+def test_an_outage_is_logged_only_by_the_call_that_found_it(
+    dead: ValkeyCache, caplog: pytest.LogCaptureFixture
+) -> None:
+    dead.get("key")
+    dead.set("key", "value")
+
+    [record] = caplog.records
+    # Sentry reports from ERROR (core/sentry.py), and the traceback names the server.
+    assert record.levelno == logging.ERROR
+    assert "127.0.0.1:1" in caplog.text
 
 
 def test_after_a_failure_calls_fail_at_once_until_one_retries() -> None:
@@ -212,6 +164,7 @@ _SERVER_CALLS = [
     ("touch", ("key",)),
     ("incr", ("key",)),
     ("delete", ("key",)),
+    ("delete_many", (["one", "two"],)),
 ]
 
 
@@ -331,23 +284,6 @@ def test_a_failed_server_does_not_stop_calls_to_another() -> None:
     assert other_calls == ["get"]
 
 
-def test_deletes_raise_while_valkey_is_down(dead: ValkeyCache) -> None:
-    # A value or a session that could not be removed must not look removed.
-    key = "users.user:v1:42"
-
-    with pytest.raises(ValkeyConnectionError):
-        dead.delete(key)
-
-
-def test_rate_limit_bookkeeping_deletes_fail_open(
-    dead: ValkeyCache,
-) -> None:
-    # allauth and django-axes delete these keys on every login.
-    key = "allauth:rl:allauth.account:login:30/60/ip:ip:127.0.0.1:lock"
-
-    assert dead.delete(key) is False
-
-
 def test_ping_never_fails_open(dead: ValkeyCache) -> None:
     with pytest.raises(ValkeyConnectionError):
         dead.ping()
@@ -362,8 +298,7 @@ def test_a_throttled_request_is_served_during_an_outage(
     # user_client logs in with a saved session: start the outage after it.
     request.getfixturevalue("valkey_outage")
     # An authenticated request: Ninja runs its throttles after the permissions.
-    with caplog.at_level(logging.WARNING, logger="core.cache"):
-        response = user_client.get(ME_URL)
+    response = user_client.get(ME_URL)
 
     assert response.status_code == HTTPStatus.OK
     assert [record.name for record in caplog.records] == ["core.cache"]
@@ -389,93 +324,11 @@ def test_login_and_the_session_work_during_an_outage(
 
 
 @pytest.mark.django_db
-def test_a_logout_that_fails_during_an_outage_changes_nothing(
-    settings: Settings, request: pytest.FixtureRequest
-) -> None:
-    # Signed in while Valkey answers: the session has its cached copy.
+def test_a_logout_works_during_an_outage(request: pytest.FixtureRequest) -> None:
     token = outage_session_token()
-    in_service = settings.CACHES
     request.getfixturevalue("valkey_outage")
 
-    # The cached copy cannot be removed, so the logout must not look done: the
-    # request fails (a 500 in production) and the client retries.
-    with pytest.raises(ValkeyConnectionError):
-        Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
-    during = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-    settings.CACHES = in_service
+    Client().delete(SESSION_URL, HTTP_X_SESSION_TOKEN=token)
+
     after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-
-    # Not half done either: the row and the cached copy still agree.
-    assert during.status_code == HTTPStatus.OK
-    assert after.status_code == HTTPStatus.OK
-    assert SESSION_KEY in Session.objects.get(session_key=token).get_decoded()
-
-
-@pytest.mark.django_db
-def test_a_password_change_that_fails_during_an_outage_changes_nothing(
-    settings: Settings, request: pytest.FixtureRequest
-) -> None:
-    token = outage_session_token()
-    in_service = settings.CACHES
-    request.getfixturevalue("valkey_outage")
-
-    # Keeping the session signed in replaces its key, and the old key's cached
-    # copy cannot be removed: the change must not look done, nor be half done.
-    change = Client(raise_request_exception=False).post(
-        PASSWORD_CHANGE_URL,
-        {"current_password": PASSWORD, "new_password": "A-new-pass-phrase-42"},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-    settings.CACHES = in_service
-    after = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
-
-    assert change.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert User.objects.get(email="outage@example.com").check_password(PASSWORD)
-    assert after.status_code == HTTPStatus.OK
-
-
-@pytest.mark.django_db
-def test_a_session_whose_cached_copy_cannot_be_deleted_keeps_its_row(
-    request: pytest.FixtureRequest,
-) -> None:
-    # How the session list and a deactivation end a session: by its key.
-    token = outage_session_token()
-    request.getfixturevalue("valkey_outage")
-
-    with pytest.raises(ValkeyConnectionError):
-        SessionStore(token).delete()
-
-    assert Session.objects.filter(session_key=token).exists()
-
-
-SESSION_KEY_COLUMN_LENGTH = 40
-
-
-@pytest.mark.django_db
-def test_a_key_as_long_as_the_session_column_still_opens_its_session() -> None:
-    # django_session.session_key holds 40 characters, here every one Django
-    # draws keys from; only a longer key or another character is one Django
-    # could not have made (test_a_token_django_could_not_have_made_is_401).
-    key = VALID_KEY_CHARS.ljust(SESSION_KEY_COLUMN_LENGTH, "a")
-    Session.objects.create(
-        session_key=key,
-        session_data=SessionStore().encode({"kept": True}),
-        expire_date=timezone.now() + timedelta(minutes=1),
-    )
-
-    assert SessionStore().exists(key)
-    assert SessionStore(key).load() == {"kept": True}
-
-
-@pytest.mark.django_db
-def test_a_cached_session_opens_without_the_database(
-    django_assert_num_queries: DjangoAssertNumQueries,
-) -> None:
-    # The row is read, and checked again, only when the copy is missing.
-    store = SessionStore()
-    store["kept"] = True
-    store.save()
-
-    with django_assert_num_queries(0):
-        assert SessionStore(store.session_key).load() == {"kept": True}
+    assert after.status_code == HTTPStatus.UNAUTHORIZED

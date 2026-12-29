@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import dataclasses
 import logging
 import secrets
 import typing
-from email.utils import make_msgid
-from email.utils import parseaddr
+from email.utils import make_msgid, parseaddr
 from typing import override
 
 from allauth.account import app_settings as account_settings
@@ -13,18 +11,16 @@ from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from allauth.idp.oidc.adapter import DefaultOIDCAdapter
 from django.conf import settings
-from django.contrib.auth.hashers import make_password
-from django.core.exceptions import ValidationError
-from django.core.validators import MaxLengthValidator
-from django.utils.crypto import get_random_string
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import EmailValidator, MaxLengthValidator
+from django.db import transaction
 
 from apps.users.managers import UserManager
-from apps.users.signals import credentials_user_id
-from apps.users.signals import log_security_event
+from apps.users.selectors import user_lock
+from apps.users.signals import credentials_user_id, log_security_event, public_id
 
 if typing.TYPE_CHECKING:
-    from collections.abc import Callable
-
+    from allauth.account.models import EmailAddress
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.core.mail import EmailMessage
     from django.http import HttpRequest
@@ -32,7 +28,6 @@ if typing.TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# allauth mounts its phone routes whether or not a project stores phone numbers.
 _PHONE_DISABLED = (
     "Phone numbers are not enabled in this template; see docs/auth/README.md#phone."
 )
@@ -50,10 +45,6 @@ def _log_send_failure(template_prefix: str, error: OSError) -> None:
 
 class AccountAdapter(DefaultAccountAdapter):
     @override
-    def is_open_for_signup(self, request: HttpRequest) -> bool:
-        return settings.SIGNUP_OPEN
-
-    @override
     def clean_email(self, email: str) -> str:
         # The key User.save() stores, for signup, adding an email and a password
         # reset. A password login does not call this: allauth's backend only
@@ -63,6 +54,10 @@ class AccountAdapter(DefaultAccountAdapter):
         # the longest address SMTP delivers (RFC 5321, 4.5.3.1.3): the account and
         # its code would go to an address nobody typed. Refused instead.
         MaxLengthValidator(account_settings.EMAIL_MAX_LENGTH)(email)
+        # Django's validator lets a Turkish i, dotted or dotless, through, which its
+        # SMTP backend then refuses to send to: a 500.
+        if not email.rpartition("@")[0].isascii():
+            raise ValidationError(EmailValidator.message, code="invalid")
         return email
 
     @override
@@ -91,27 +86,37 @@ class AccountAdapter(DefaultAccountAdapter):
         # took for a match; pre_authenticate takes it again, so the attempt
         # counts like a wrong password (docs/auth/threat-model.md, T6).
         user = super().authenticate(request, **credentials)
-        if user is None or user.is_active:
+        if user is None:
+            return None
+        # Checking the password takes long enough for another request to deactivate or
+        # erase the account.
+        user.refresh_from_db(fields=["is_active"])
+        if user.is_active:
             return user
         self.pre_authenticate(request, **credentials)
         return None
 
     @override
-    def send_account_already_exists_mail(self, email: str) -> None:
-        # A signup with an address that has an account creates nothing, so
-        # without this it skips the password hash a new account costs and
-        # answers several times faster: a timing oracle that undoes
-        # enumeration prevention. One throwaway hash evens the two branches,
-        # as allauth's login backend does for an unknown address. See
-        # docs/auth/threat-model.md#signup.
-        make_password(get_random_string(32))
-        super().send_account_already_exists_mail(email)
+    def set_password(self, user: AbstractBaseUser, password: str) -> None:
+        # allauth saves every column of a user it read before hashing: a deactivation
+        # or an erasure in between would be undone.
+        user.set_password(password)
+        with transaction.atomic():
+            user_lock(user=user)
+            user.save(update_fields=["password"])
 
-    # Phone support is off: the template stores no phone numbers. Refusing the
-    # number in the form makes POST /account/phone a 400; every other phone
-    # route then finds no phone and no pending flow (200 with [] or 409).
-    # set_phone, set_phone_verified and send_verification_code_sms are
-    # unreachable once clean_phone refuses.
+    @override
+    def confirm_email(self, request: HttpRequest, email_address: EmailAddress) -> bool:
+        # A signup code asked for before staff deactivated the account, or corrected its
+        # address: allauth has no row for the old address then, and would add it back.
+        with transaction.atomic():
+            user_lock(user=email_address.user)
+            if not email_address.pk and not request.user.is_authenticated:
+                raise PermissionDenied
+            return super().confirm_email(request, email_address)
+
+    # The template stores no phone numbers, but allauth mounts its phone routes: these
+    # two answer them with a 400 and an empty list, not a 500.
     @override
     def clean_phone(self, phone: str) -> str:
         raise ValidationError(_PHONE_DISABLED, code="phone_not_supported")
@@ -119,24 +124,6 @@ class AccountAdapter(DefaultAccountAdapter):
     @override
     def get_phone(self, user: AbstractBaseUser) -> tuple[str, bool] | None:
         return None
-
-    @override
-    def get_user_by_phone(self, phone: str) -> AbstractBaseUser | None:
-        return None
-
-    @override
-    def set_phone(self, user: AbstractBaseUser, phone: str, verified: bool) -> None:
-        raise NotImplementedError(_PHONE_DISABLED)
-
-    @override
-    def set_phone_verified(self, user: AbstractBaseUser, phone: str) -> None:
-        raise NotImplementedError(_PHONE_DISABLED)
-
-    @override
-    def send_verification_code_sms(
-        self, user: AbstractBaseUser, phone: str, code: str, **kwargs: object
-    ) -> None:
-        raise NotImplementedError(_PHONE_DISABLED)
 
     @override
     def render_mail(
@@ -156,6 +143,12 @@ class AccountAdapter(DefaultAccountAdapter):
             "Message-ID": make_msgid(domain=sender_domain),
             **(headers or {}),
         }
+        context = {
+            # What base_message.txt needs on every email.
+            "email_signature_name": settings.EMAIL_SIGNATURE_NAME,
+            "frontend_url": settings.FRONTEND_URL,
+            **context,
+        }
         return super().render_mail(template_prefix, email, context, headers)
 
     @override
@@ -169,23 +162,13 @@ class AccountAdapter(DefaultAccountAdapter):
         # claim the action failed. Only transport errors are caught: smtplib's
         # SMTPException is an OSError, like a refused connection, a timeout or a
         # certificate the system does not trust. See docs/email.md#how-it-works.
-        context = {
-            # Defaults for base_message.txt; a value allauth already put in the
-            # context wins. See docs/email.md#how-it-works.
-            "email_signature_name": settings.EMAIL_SIGNATURE_NAME,
-            "frontend_url": settings.FRONTEND_URL,
-            **context,
-        }
+        #
+        # Not super(): it reads the current request for the site's name, which no
+        # template here prints, so it fails in a command or a task.
         try:
-            super().send_mail(template_prefix, email, context)
+            self.render_mail(template_prefix, email, {"email": email, **context}).send()
         except OSError as error:
             _log_send_failure(template_prefix, error)
-
-
-class HeadlessUser(typing.Protocol):
-    """The part of allauth's runtime-built user dataclass read here."""
-
-    id: str | None
 
 
 class HeadlessAdapter(DefaultHeadlessAdapter):
@@ -195,41 +178,13 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
     See docs/api.md#representation.
     """
 
-    ID_DESCRIPTION = "The public user ID (UUID)."
-    ID_EXAMPLE = "0196f0c8-5b8e-7c1a-9d2e-3f4a5b6c7d8e"
-
     @override
-    def get_user_dataclass(self) -> type:
-        fields: list[tuple[str, object, object]] = []
-        # allauth does not annotate it: declared here, so the call is typed.
-        allauth_dataclass: Callable[[], type] = super().get_user_dataclass
-        for field in dataclasses.fields(allauth_dataclass()):
-            if field.name == "id":
-                metadata = {
-                    "description": self.ID_DESCRIPTION,
-                    "example": self.ID_EXAMPLE,
-                }
-                fields.append(("id", str | None, dataclasses.field(metadata=metadata)))
-            else:
-                fields.append(
-                    (
-                        field.name,
-                        field.type,
-                        dataclasses.field(metadata=field.metadata),
-                    ),
-                )
-        return dataclasses.make_dataclass("User", fields)
-
-    @override
-    def user_as_dataclass(self, user: AbstractBaseUser) -> HeadlessUser:
-        # DefaultHeadlessAdapter types `user` as AbstractBaseUser. Narrowing the
-        # parameter to User is an incompatible override.
-        data = super().user_as_dataclass(user)
-        public_id = getattr(user, "public_id", None)
-        with_public_id: HeadlessUser = dataclasses.replace(
-            data, id=str(public_id) if user.pk else None
-        )
-        return with_public_id
+    def serialize_user(self, user: AbstractBaseUser) -> dict[str, object]:
+        data: dict[str, object] = super().serialize_user(user)
+        # A signup that is not saved yet has no id.
+        if user.pk:
+            data["id"] = str(public_id(user))
+        return data
 
 
 class OIDCAdapter(DefaultOIDCAdapter):

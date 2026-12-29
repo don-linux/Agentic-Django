@@ -41,12 +41,12 @@ ci_uv export --locked --no-emit-project --all-extras --all-groups --format requi
 ci_uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r "$scratch/requirements.txt"
 ```
 
-Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`, `scripts/check.sh`) and the `/en/X.Y/` doc links. A new mypy, ruff, hypothesis or schemathesis may report new problems: fix them, or scope a suppression and record it in [docs/typing.md#permanent](../../../docs/typing.md#permanent).
+Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`) and the `/en/X.Y/` doc links. A new mypy, ruff, hypothesis or schemathesis may report new problems: fix them, or scope a suppression and record it in [docs/typing.md#permanent](../../../docs/typing.md#permanent).
 
 ### Docker images
 
 ```bash
-rg -n --no-heading -e '^FROM ' -e 'COPY --from=\S+:' -e 'image: \S+@sha256' docker .github
+rg -n --no-heading -e '\S+@sha256:' docker .github scripts
 docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of a tag
 ```
 
@@ -57,10 +57,12 @@ docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of 
 
 | Tool | Where |
 | --- | --- |
-| uv | `.github/actions/setup-python-env/action.yml`, `COPY --from` in both Dockerfiles, the `uv-pre-commit` hook |
+| uv | `.github/actions/setup-python-env/action.yml`, `FROM` in both Dockerfiles, the `uv-pre-commit` hook |
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`; ids in `.github/oasdiff-levels.txt` must still exist |
 | pre-commit | `uvx pre-commit@<version>` in `ci.yml`, `docs/development.md#pre-commit` |
+| nginx | tag and digest in `scripts/smoke-production.sh` |
+| cosign | `cosign-release` in `publish.yml` |
 
 ```bash
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }
@@ -75,7 +77,7 @@ pre-commit autoupdate --config "$scratch/.pre-commit-config.yaml"
 diff -u .pre-commit-config.yaml "$scratch/.pre-commit-config.yaml" || true
 ```
 
-ruff and django-upgrade are also in the `dev` group: keep both copies equal.
+ruff is also in the `dev` group: keep both copies equal.
 
 ### GitHub Actions
 
@@ -114,7 +116,7 @@ Wait for approval.
 
 1. Branch `chore/maintenance-<yyyy-mm>` from `main`.
 2. One commit per upgrade or group, in tier order: `chore(deps): bump django from 6.1.3 to 6.1.4`.
-3. Python packages: edit the `==` pin, `uv lock`, `uv sync --locked` in the dev container.
+3. Python packages: edit the `==` pin, `uv lock`, then rebuild: `docker compose -f docker/dev/compose.yaml up -d --build`.
 4. After each commit:
 
    ```bash

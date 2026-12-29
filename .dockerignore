@@ -17,6 +17,7 @@
 config/settings/local.py
 config/settings/test.py
 docker/prod/Dockerfile
+docker/prod/backup.sh
 docker/prod/compose.yaml
 
 # Secrets, wherever they are: never in the build context.

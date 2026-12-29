@@ -5,14 +5,11 @@ each installed app. See docs/tasks.md#how-it-is-wired.
 
 import os
 
-from celery import Celery
-from celery import Task
-from celery.signals import task_postrun
-from celery.signals import task_prerun
+from celery import Celery, Task
+from celery.signals import before_task_publish, task_postrun, task_prerun
 
-from core.logging import REQUEST_ID_HEADER
-from core.logging import bind_task
-from core.logging import unbind_task
+from core.logging import REQUEST_ID_HEADER, bind_task, unbind_task
+from core.middleware import request_id_var
 
 # Set before the app is built: Celery installs its Django integration only when
 # this variable exists. See docs/settings.md#settings-module-default.
@@ -23,8 +20,16 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
 
+@before_task_publish.connect
+def add_request_id(headers: dict[str, object], **_kwargs: object) -> None:
+    """Send the request id with every message, so the task logs under it."""
+    headers.setdefault(REQUEST_ID_HEADER, request_id_var.get())
+
+
 @task_prerun.connect
-def bind_log_context(task_id: str, task: Task[..., object], **_kwargs: object) -> None:
+def bind_log_context[**P](
+    task_id: str, task: Task[P, object], **_kwargs: object
+) -> None:
     """Give every log line and Sentry event of a task its ids and its name."""
     headers = task.request.headers or {}
     bind_task(

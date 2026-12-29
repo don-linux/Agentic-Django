@@ -2,25 +2,19 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import suppress
 from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
 from celery import shared_task
 from django.db import transaction
-from kombu.exceptions import OperationalError
 
 from config import celery_app
-from core.logging import REQUEST_ID_HEADER
-from core.middleware import request_id_var
-from core.tasks import enqueue_on_commit
-from core.tasks import ping
+from core.tasks import enqueue_on_commit, ping
 from core.tests.sockets import hanging_tcp_server
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 
@@ -30,12 +24,13 @@ pytestmark = pytest.mark.django_db
 # timeout, so a broker outage does not hold the request that enqueues.
 SOCKET_TIMEOUT = 0.2
 ENQUEUE_ANSWER_SECONDS = 2
-# A request that enqueues tries the broker at most this often (config/settings/base.py).
-PUBLISH_ATTEMPTS = 3
+# Celery's default: the first and three retries.
+PUBLISH_ATTEMPTS = 4
 
 
-class _RollbackError(Exception):
-    pass
+@shared_task(name="core.tests.notify")
+def _notify(*, email: str) -> None:
+    """A task with an argument that no log line may show."""
 
 
 @pytest.fixture
@@ -49,75 +44,24 @@ def test_ping_answers_pong() -> None:
     assert ping.apply().get() == "pong"
 
 
-def test_ping_is_registered_under_an_explicit_name() -> None:
-    # @shared_task returns a proxy, so compare what it resolves to.
-    assert celery_app.tasks["core.ping"].name == ping.name == "core.ping"
-    assert ping.ignore_result is True
-
-
 def test_a_task_is_published_once_after_the_commit(
     apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
-    token = request_id_var.set("req-123")
-    try:
-        with django_capture_on_commit_callbacks(execute=True):
-            enqueue_on_commit(ping, report_id=7)
-            # Still inside the transaction: nothing has been sent.
-            apply_async.assert_not_called()
-    finally:
-        request_id_var.reset(token)
-
-    apply_async.assert_called_once_with(
-        kwargs={"report_id": 7},
-        headers={REQUEST_ID_HEADER: "req-123"},
-    )
-
-
-def test_nothing_is_published_when_the_transaction_rolls_back(
-    apply_async: mock.Mock,
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    with (
-        django_capture_on_commit_callbacks(execute=True) as callbacks,
-        suppress(_RollbackError),
-        transaction.atomic(),
-    ):
+    with django_capture_on_commit_callbacks(execute=True):
         enqueue_on_commit(ping, report_id=7)
-        raise _RollbackError
+        # Still inside the transaction: nothing has been sent.
+        apply_async.assert_not_called()
 
-    assert callbacks == []
-    apply_async.assert_not_called()
-
-
-def test_a_broker_outage_is_logged_and_does_not_fail_the_request(
-    apply_async: mock.Mock,
-    caplog: pytest.LogCaptureFixture,
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    apply_async.side_effect = OperationalError("Error 111 connecting to valkey:6379")
-
-    # The data is already committed: the caller must not see an exception.
-    with (
-        caplog.at_level(logging.ERROR),
-        django_capture_on_commit_callbacks(execute=True),
-    ):
-        enqueue_on_commit(ping, email_hint="private-value")
-
-    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
-    assert [(record.name, record.getMessage()) for record in errors] == [
-        ("core.tasks", "could not enqueue task core.ping"),
-    ]
-    # The arguments of a task never reach the log.
-    assert "private-value" not in caplog.text
+    apply_async.assert_called_once_with(kwargs={"report_id": 7})
 
 
 def test_arguments_must_be_plain_json_values(
     apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
-    # Checked when the service enqueues, not later when the broker is reached:
-    # in tests tasks run inline and nothing would be serialized.
+    # Checked when the service enqueues, not when the broker is reached: the tests
+    # send no task, so nothing else would tell.
     with (
         django_capture_on_commit_callbacks(execute=True) as callbacks,
         pytest.raises(TypeError, match="JSON serializer"),
@@ -128,28 +72,22 @@ def test_arguments_must_be_plain_json_values(
     apply_async.assert_not_called()
 
 
-@shared_task(name="core.tests.fail", ignore_result=True)
-def _fail() -> None:
-    msg = "the task's own bug"
-    raise ValueError(msg)
-
-
 def test_a_failed_publish_is_logged_and_the_other_callbacks_still_run(
+    apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
     on_commit_errors: list[logging.LogRecord],
 ) -> None:
-    # As in production: the callback is robust. In tests the task runs inside
-    # apply_async, so its own bug is the failure here.
+    apply_async.side_effect = ValueError("not a broker error")
     ran: list[str] = []
 
     with django_capture_on_commit_callbacks(execute=True):
-        enqueue_on_commit(_fail)
+        enqueue_on_commit(ping)
         transaction.on_commit(lambda: ran.append("next"))
 
     assert ran == ["next"]
     assert len(on_commit_errors) == 1
     assert on_commit_errors[0].exc_info
-    assert str(on_commit_errors[0].exc_info[1]) == "the task's own bug"
+    assert str(on_commit_errors[0].exc_info[1]) == "not a broker error"
     on_commit_errors.clear()
 
 
@@ -158,21 +96,17 @@ def real_broker() -> Iterator[Callable[[str], None]]:
     """Publish for real, to the broker URL the test gives; restore the app after."""
     conf = celery_app.conf
     saved = {
-        "task_always_eager": conf.task_always_eager,
         "broker_url": conf.broker_url,
         "broker_transport_options": conf.broker_transport_options,
     }
 
     def point_at(url: str) -> None:
-        conf.task_always_eager = False
         conf["broker_url"] = url
         conf.broker_transport_options = {
             "socket_connect_timeout": SOCKET_TIMEOUT,
             "socket_timeout": SOCKET_TIMEOUT,
             "socket_keepalive": True,
         }
-        # The production publish retry policy stays: it is what bounds the
-        # request.
 
     # Celery keeps its broker pools from the first publish: the test gets fresh
     # ones for its broker, and the suite gets its own back afterwards.
@@ -196,9 +130,7 @@ def _enqueue_errors(
         caplog.at_level(logging.ERROR),
         django_capture_on_commit_callbacks(execute=True),
     ):
-        # ping takes no arguments: Celery checks them before it contacts the
-        # broker.
-        enqueue_on_commit(ping)
+        enqueue_on_commit(_notify, email="private-value")
     elapsed = time.monotonic() - started
     errors = [
         (record.name, record.getMessage())
@@ -217,8 +149,10 @@ def test_enqueue_on_commit_survives_a_closed_broker(
 
     errors, elapsed = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
-    assert errors == [("core.tasks", "could not enqueue task core.ping")]
+    assert errors == [("core.tasks", "could not enqueue task core.tests.notify")]
     assert elapsed < ENQUEUE_ANSWER_SECONDS
+    # The arguments of a task never reach the log.
+    assert "private-value" not in caplog.text
 
 
 def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
@@ -231,9 +165,8 @@ def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
 
         errors, _ = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
-    assert errors == [("core.tasks", "could not enqueue task core.ping")]
-    # Bounded however busy the machine: the first attempt and two retries at
-    # most, each given up by the client at its socket timeout rather than by the
-    # server.
+    assert errors == [("core.tasks", "could not enqueue task core.tests.notify")]
+    # Bounded however busy the machine: each attempt is given up by the client at its
+    # socket timeout rather than by the server.
     assert 1 <= server.connections <= PUBLISH_ATTEMPTS
     assert server.hung_up_on == 0

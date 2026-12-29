@@ -33,8 +33,9 @@ updates:
         update-types:
           - 'version-update:semver-major'
           - 'version-update:semver-minor'
+    # uv too: copy its version to the other two files (docs/ci.md#tool-pins).
     groups:
-      docker-python:
+      docker:
         patterns:
           - '*'
 
@@ -63,23 +64,29 @@ updates:
         patterns:
           - '*'
 
+  # Django and allauth wait for nothing and come alone: a security release is often out
+  # before its advisory, which is what a security update needs.
   - package-ecosystem: 'uv'
     directory: '/'
     schedule:
       interval: 'weekly'
     cooldown:
       default-days: 7
+      exclude:
+        - 'django'
+        - 'django-allauth'
     open-pull-requests-limit: 5
     groups:
       python:
         update-types:
           - 'minor'
           - 'patch'
-        # Their pre-commit hooks come in the pre-commit pull request: each gets
-        # its own pull request, to merge with its hook (docs/ci.md#tool-pins).
+        # Its pre-commit hook comes in the pre-commit pull request: it gets its own
+        # pull request, to merge with its hook (docs/ci.md#tool-pins).
         exclude-patterns:
+          - 'django'
+          - 'django-allauth'
           - 'ruff'
-          - 'django-upgrade'
 
   # Hook revisions; the uv and gitleaks hooks are bumped by hand with their other
   # pins. See docs/ci.md#tool-pins.
@@ -93,3 +100,7 @@ updates:
     ignore:
       - dependency-name: '*astral-sh/uv-pre-commit'
       - dependency-name: '*gitleaks/gitleaks'
+    groups:
+      pre-commit:
+        patterns:
+          - '*'

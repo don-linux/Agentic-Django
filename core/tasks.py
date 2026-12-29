@@ -15,9 +15,6 @@ from django.db import transaction
 from kombu.exceptions import OperationalError
 from kombu.utils.json import dumps
 
-from core.logging import REQUEST_ID_HEADER
-from core.middleware import request_id_var
-
 logger = logging.getLogger(__name__)
 
 
@@ -26,9 +23,7 @@ class PublishableTask(Protocol):
 
     name: str
 
-    def apply_async(
-        self, *, kwargs: dict[str, object], headers: dict[str, str]
-    ) -> object: ...
+    def apply_async(self, *, kwargs: dict[str, object]) -> object: ...
 
 
 def enqueue_on_commit(task: PublishableTask, /, **kwargs: object) -> None:
@@ -39,11 +34,10 @@ def enqueue_on_commit(task: PublishableTask, /, **kwargs: object) -> None:
     JSON values, plus the UUIDs, dates, times, decimals and bytes kombu encodes.
     Anything else, such as a model instance, is a TypeError here, before the
     commit. A rollback publishes nothing; a broker outage after the commit is
-    logged (task name only), never raised; the request id travels in a message
-    header. See docs/tasks.md#writing-a-task.
+    logged (task name only), never raised. See docs/tasks.md#writing-a-task.
     """
     try:
-        # The serializer the message goes through (CELERY_TASK_SERIALIZER).
+        # The serializer the message goes through.
         dumps(kwargs)
     except TypeError as error:
         message = (
@@ -51,22 +45,20 @@ def enqueue_on_commit(task: PublishableTask, /, **kwargs: object) -> None:
             "sends (ids, strings, numbers, UUIDs, dates), not objects."
         )
         raise TypeError(message) from error
-    request_id = request_id_var.get()
 
     def publish() -> None:
         # A closure, not a partial: Django names the callback in its own log when
         # it fails, and a partial's name would print the arguments.
         try:
-            task.apply_async(kwargs=kwargs, headers={REQUEST_ID_HEADER: request_id})
+            task.apply_async(kwargs=kwargs)
         except OperationalError:
             # The broker is unreachable; the data is committed, so log it and
             # let the request succeed.
             logger.exception("could not enqueue task %s", task.name)
 
     # robust: any other failure is logged by Django and does not stop the
-    # request's other on_commit callbacks. Tests run the same way: in eager mode
-    # the task runs inside apply_async, and conftest.py fails a test that leaves
-    # its error unchecked (core/tests/on_commit.py).
+    # request's other on_commit callbacks. conftest.py fails a test that leaves
+    # one unchecked (core/tests/on_commit.py).
     transaction.on_commit(publish, robust=True)
 
 

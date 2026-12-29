@@ -8,14 +8,13 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
-from django.test import Client
-from django.test import RequestFactory
+from django.http import HttpResponseForbidden
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
+from apps.users.middleware import PermissionDeniedLogMiddleware
 from apps.users.tests.factories import UserFactory
-from core.access_denied import access_denied
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import session_token
+from core.tests.accounts import SECURITY_LOGGER, session_token
 
 pytestmark = pytest.mark.django_db
 
@@ -77,6 +76,7 @@ def test_a_refusal_before_authentication_names_no_account(
     request = RequestFactory().get(ME_URL)
     assert not hasattr(request, "user")
 
-    access_denied.send(sender=None, request=request)
+    refuse = PermissionDeniedLogMiddleware(lambda _request: HttpResponseForbidden())
+    refuse(request)
 
     assert _denials(security_events) == [("WARNING", "-")]

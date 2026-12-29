@@ -1,12 +1,11 @@
-# One reference to the base image, pinned by tag and digest: Dependabot only
-# updates the first FROM of a multi-stage Dockerfile, so both stages build on it.
-FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS base
+# Images are pinned by tag and digest; Dependabot updates both. Keep uv in sync with
+# .github/actions/setup-python-env.
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS base
 
 FROM base AS builder
 
-# Keep uv in sync with .github/actions/setup-python-env: Dependabot does not
-# update images referenced by COPY --from.
-COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /uvx /bin/
+COPY --from=uv /uv /uvx /bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential libpq-dev \
@@ -41,8 +40,8 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes --no-cache-dir pip \
-    && groupadd --gid "${USER_GID}" django \
-    && useradd --uid "${USER_UID}" --gid django --no-create-home --shell /usr/sbin/nologin django
+    && groupadd --non-unique --gid "${USER_GID}" django \
+    && useradd --non-unique --uid "${USER_UID}" --gid django --no-create-home --shell /usr/sbin/nologin django
 
 WORKDIR /app
 
@@ -50,7 +49,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     DJANGO_SETTINGS_MODULE=config.settings.production \
-    DJANGO_MEDIA_ROOT=/app/uploads/public
+    DJANGO_MEDIA_ROOT=/app/uploads/public \
+    PORT=8000
 
 COPY --from=builder /app/.venv /app/.venv
 
@@ -64,7 +64,7 @@ COPY core/ core/
 COPY templates/ templates/
 COPY apps/ apps/
 
-# Throwaway values for collectstatic; they must pass the production guards.
+# Throwaway values for collectstatic: the variables production requires.
 # See docs/deploy.md#image.
 RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
     DJANGO_ADMIN_URL=collectstatic-admin/ \
@@ -76,7 +76,6 @@ RUN DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(
     POSTGRES_USER=collectstatic \
     POSTGRES_PASSWORD=collectstatic-db-password \
     VALKEY_URL=redis://valkey:6379 \
-    VALKEY_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" \
     python manage.py collectstatic --noinput \
     && mkdir -p /app/uploads/public \
     && chown -R django:django /app/uploads

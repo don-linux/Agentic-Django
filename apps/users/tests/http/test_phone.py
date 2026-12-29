@@ -57,19 +57,14 @@ def test_a_user_has_no_phone() -> None:
 
 @pytest.mark.parametrize("method", ["put", "patch", "delete", "head"])
 def test_a_method_the_phone_route_does_not_have_is_405(method: str) -> None:
-    # allauth 65.23.4 answers it with a 500 (config/urls.py).
-    response = _call(method, "/account/phone", _token())
+    # allauth 65.23.4 answers it with a 500 (apps.users.views.PhoneView).
+    response = _call(method, "/account/phone")
 
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
-def test_verification_without_a_pending_flow_is_409() -> None:
-    response = _call("post", "/auth/phone/verify")
-
-    assert response.status_code == HTTPStatus.CONFLICT
-
-
 def test_anonymous_phone_management() -> None:
+    # The project's PhoneView keeps allauth's authentication.
     response = _call("get", "/account/phone")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED

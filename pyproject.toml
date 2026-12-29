@@ -16,10 +16,10 @@ dependencies = [
   "argon2-cffi==25.1.0",
   "celery[redis]==5.7.0",
   # DATABASE_URL into a DATABASES entry (config/settings/base.py).
-  "dj-database-url==3.1.2",
+  "dj-database-url==3.2.0",
   "django==6.1.4",
   "django-allauth[headless,idp-oidc,mfa]==65.23.4",
-  "django-axes==9.1.0",
+  "django-axes==9.1.1",
   "django-cors-headers==4.9.0",
   "django-ninja==1.8.0",
   # Runtime: config/settings/base.py calls django_stubs_ext.monkeypatch(). Same
@@ -35,7 +35,7 @@ dependencies = [
   "pydantic-settings==2.16.4",
   # Loads the root .env for local settings (config/settings/_env_file.py); also a
   # dependency of pydantic-settings.
-  "python-dotenv==1.2.4",
+  "python-dotenv==1.2.5",
   "kombu==5.7.0",
   "psycopg[c]==3.3.11",
   "redis[hiredis]==8.2.1",
@@ -59,28 +59,25 @@ audit = [
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",
-  # core/tests/starttls_server.py signs the test server's certificate with it;
-  # production gets it through django-allauth[mfa] (fido2).
-  "cryptography==51.0.1",
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
   "django-stubs[compatible-mypy]==6.1.3",
-  "django-upgrade==1.33.0",
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
   # Imported by the schemathesis test for its settings; schemathesis requires it.
-  "hypothesis==6.173.3",
-  "import-linter==2.17",
+  "hypothesis==6.177.1",
+  "import-linter==2.18",
   "mypy==2.4.1",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-xdist==3.9.0",
-  "ruff==0.17.7",
+  "ruff==0.17.8",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
-  "schemathesis==4.36.1",
-  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
+  "schemathesis==4.36.4",
+  # core/tests/test_compose.py, and allauth's specification on the development server.
   "pyyaml==6.0.5",
+  "deptry==0.25.1",
 ]
 
 [tool.ruff]
@@ -117,6 +114,7 @@ lint.select = [
   "INP",
   "INT",
   "ISC",
+  "LOG",
   "N",
   "PD",
   "PERF",
@@ -136,7 +134,13 @@ lint.select = [
   "SLOT",
   "T10",
   "T20",
-  "TC",
+  # Not TC001-TC003: they move imports under TYPE_CHECKING, and Pydantic, Ninja and
+  # pydantic-settings read annotations at run time.
+  "TC004",
+  "TC005",
+  "TC006",
+  "TC007",
+  "TC010",
   "TID",
   "TRY",
   "UP",
@@ -145,14 +149,16 @@ lint.select = [
 ]
 lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  "RUF012", # Django declares Meta.constraints, Meta.indexes and admin options as class-level lists
 ]
-lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
 # "Model _meta API") and Model._default_manager ("Default managers"). Ruff's
 # docs give this setting for Django.
 lint.flake8-self.extend-ignore-names = [ "_default_manager", "_meta" ]
-# Pydantic, pydantic-settings and Ninja read these annotations at run time: their
-# imports stay outside TYPE_CHECKING (TC001-TC003 would otherwise move them).
+# Services take one keyword-only argument per field of their model.
+lint.pylint.max-args = 12
+# Pydantic, pydantic-settings and Ninja read these annotations at run time: TC004
+# reports one imported under TYPE_CHECKING.
 lint.flake8-type-checking.runtime-evaluated-base-classes = [
   "pydantic.BaseModel",
   "pydantic_settings.BaseSettings",
@@ -180,8 +186,9 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 [tool.ruff.lint.per-file-ignores]
 # pytest asserts; everywhere else an assert is stripped under python -O.
 # A test's credentials are literals made up for it (S105, S106), and a test that
-# needs a new interpreter or compose runs a fixed argv (S603).
-"**/tests/**" = [ "S101", "S105", "S106", "S603" ]
+# needs a new interpreter or compose runs a fixed argv (S603). pytest injects
+# fixtures by parameter name (ARG001). Expected values are plain numbers (PLR2004).
+"**/tests/**" = [ "ARG001", "PLR2004", "S101", "S105", "S106", "S603" ]
 # Unused arguments (ARG) are allowed only where a framework passes the argument
 # by name. Everywhere else a dead parameter goes, or one a caller always passes
 # positionally (a Celery signal's **kwargs, a sentry-sdk hint) is named with a
@@ -190,30 +197,42 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 "core/errors.py" = [ "ARG001" ]
 # Django calls a password validator as validate(password, user).
 "core/password_validation.py" = [ "ARG002" ]
-# pytest and pytest-django inject fixtures and call hooks by parameter name.
-"conftest.py" = [ "S101", "ARG001" ]
-"core/tests/test_openapi_conformance.py" = [ "ARG001" ]
+"conftest.py" = [ "ARG001", "S101" ]
 # Ninja calls a view with the request and an exception handler with the exception,
-# whether they use them or not.
-"**/api/*.py" = [ "ARG001" ]
-# These tests hand the view to client_for, so TC cannot see that Ninja reads its
-# annotations.
-"core/tests/ninja/*.py" = [ "ARG001", "TC" ]
+# whether they use them or not, and a FilterSchema's filter_<field>(self, value: bool).
+"**/api/*.py" = [ "ARG001", "FBT001" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "django.views.decorators.cache.cache_page".msg = "Responses are never cached on the server: cache the query in its selector (AGENTS.md, Caching)."
 "django.middleware.cache".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
-"django.middleware.cache.CacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
-"django.middleware.cache.UpdateCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
-"django.middleware.cache.FetchFromCacheMiddleware".msg = "The per-site cache is banned: it serves one user's response to another (AGENTS.md, Caching)."
 "django.tasks".msg = "Background work goes through Celery: use core.tasks.enqueue_on_commit (AGENTS.md, Background tasks)."
+# Private: any allauth release can change them.
+"allauth.account.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.core.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.headless.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.headless.spec.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.idp.oidc.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.mfa.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.mfa.base.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.mfa.recovery_codes.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.mfa.totp.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.mfa.webauthn.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.socialaccount.internal".msg = "Private to allauth: use its adapter, signals or settings."
+"allauth.usersessions.internal".msg = "Private to allauth: use its adapter, signals or settings."
+
+# Imports against [project] dependencies: production installs no dev group.
+[tool.deptry]
+extend_exclude = [ ".*/tests/", "(.*/)?conftest\\.py", "(.*/)?tests\\.py" ]
+
+[tool.deptry.per_rule_ignores]
+# Used without an import: a command, or a dotted path in the settings.
+DEP002 = [ "argon2-cffi", "django-storages", "gunicorn", "psycopg", "whitenoise" ]
 
 [tool.pytest]
 addopts = [
   "--ds=config.settings.test",
-  "--reuse-db",
   "--import-mode=importlib",
   "-ra",
 ]
@@ -264,6 +283,7 @@ exclude_also = [ "if TYPE_CHECKING:", "raise NotImplementedError", "@overload" ]
 python_version = "3.14"
 exclude_gitignore = true
 strict = true
+disallow_any_explicit = true
 warn_unreachable = true
 warn_unused_configs = true
 enable_error_code = [
@@ -284,12 +304,21 @@ module = [ "allauth.*" ]
 follow_untyped_imports = true
 implicit_reexport = true
 
+# factory-boy's documentation names everything as factory.<name>, which it imports
+# without __all__.
+[[tool.mypy.overrides]]
+module = [ "factory" ]
+implicit_reexport = true
+
 # Tests read JSON and factory-boy values, which are Any or unannotated.
 [[tool.mypy.overrides]]
 module = [ "apps.*.tests.*", "conftest", "core.tests.*" ]
+disallow_any_explicit = false
 disallow_any_generics = false
 disallow_untyped_calls = false
 warn_return_any = false
+# mypy does not see that a service changed the object a test asserts on twice.
+warn_unreachable = false
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
@@ -335,6 +364,7 @@ source_modules = [
   "apps.*.tasks",
   "core.exceptions",
   "core.errors",
+  "core.models",
   "core.tasks",
 ]
 forbidden_modules = [ "apps.*.api", "core.api", "config" ]
@@ -346,7 +376,7 @@ type = "forbidden"
 source_modules = [ "core" ]
 forbidden_modules = [ "apps" ]
 # Tests may build app rows; config (urls, settings) wires apps in on purpose.
-ignore_imports = [ "core.tests.** -> apps.**", "core.tests.** -> config.**" ]
+ignored_imports = [ "core.tests.** -> apps.**", "core.tests.** -> config.**" ]
 
 [[tool.importlinter.contracts]]
 id = "app-layers"
@@ -363,7 +393,7 @@ layers = [
   "(models)",
   "(managers)",
 ]
-ignore_imports = [
+ignored_imports = [
   # Under TYPE_CHECKING only: the manager annotates what it returns.
   "apps.*.managers -> apps.*.models",
 ]

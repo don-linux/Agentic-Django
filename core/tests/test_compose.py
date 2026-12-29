@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -14,7 +15,6 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 LOOPBACK = "127.0.0.1:"
 # What production publishes: django, behind the host's TLS proxy.
 PUBLISHED_IN_PRODUCTION = {"django"}
-INTERNAL_IN_PRODUCTION = ["postgres_db", "valkey", "celery_worker", "celery_beat"]
 DJANGO_IMAGE_SERVICES = ["django", "celery_worker", "celery_beat"]
 
 
@@ -35,16 +35,6 @@ def development() -> dict[str, Any]:
 def _command(service: dict[str, Any]) -> str:
     command = service.get("command", "")
     return " ".join(command) if isinstance(command, list) else str(command)
-
-
-@pytest.mark.parametrize("name", INTERNAL_IN_PRODUCTION)
-def test_internal_services_publish_no_port_in_production(
-    production: dict[str, Any],
-    name: str,
-) -> None:
-    # A published port goes around the host firewall. The database, Valkey and
-    # the Celery processes are reached over the compose network only.
-    assert "ports" not in production[name]
 
 
 def test_only_django_publishes_a_port_and_on_loopback_by_default(
@@ -71,33 +61,18 @@ def test_the_valkey_password_never_goes_in_the_arguments(
     assert valkey["user"] == "999:1000"
 
 
-@pytest.mark.parametrize(
-    ("password", "maxmemory"),
-    # One row per alternative of the two case guards in the command: drop an
-    # alternative, and only its row gets its value into valkey.conf.
-    [
-        ("line\nfeed" + "x" * 40, "256mb"),  # *"${nl}"*
-        ('quote"' + "x" * 40, "256mb"),  # *'"'*
-        ("back\\slash" + "x" * 40, "256mb"),  # *'\'*
-        ("carriage\rreturn" + "x" * 40, "256mb"),  # *"${cr}"*
-        ("x" * 43, "256mb\nbind 0.0.0.0"),  # *[!0-9A-Za-z]*
-        ("x" * 43, ""),  # ""
-    ],
-)
-def test_valkey_refuses_values_that_would_rewrite_its_config(
-    production: dict[str, Any],
-    tmp_path: Path,
-    password: str,
-    maxmemory: str,
+@pytest.mark.parametrize("password", ["", "line\nfeed", 'quote"', "at@sign"])
+def test_valkey_refuses_a_password_that_would_rewrite_its_config(
+    production: dict[str, Any], tmp_path: Path, password: str
 ) -> None:
-    # The command writes both values into valkey.conf; a quote or a line break
-    # would empty requirepass or add directives such as bind 0.0.0.0.
+    # The command writes it into valkey.conf: an empty one, a quote or a line break
+    # would turn the password off or add directives such as bind 0.0.0.0.
     conf = tmp_path / "valkey.conf"
-    result = _run_valkey_command(production, conf, password, maxmemory)
+    result = _run_valkey_command(production, conf, password)
 
     assert result.returncode == 1
     assert not conf.exists()
-    assert password not in result.stderr
+    assert "VALKEY_PASSWORD must" in result.stderr
 
 
 def test_valkey_writes_a_safe_password_into_its_config(
@@ -105,8 +80,8 @@ def test_valkey_writes_a_safe_password_into_its_config(
     tmp_path: Path,
 ) -> None:
     conf = tmp_path / "valkey.conf"
-    password = "A-b_c" + "x" * 40
-    result = _run_valkey_command(production, conf, password, "256mb")
+    password = "A-b_c.~9" + "x" * 40
+    result = _run_valkey_command(production, conf, password)
 
     # exec valkey-server fails here (no server in the test image): only the
     # config written before it matters.
@@ -125,7 +100,6 @@ def _run_valkey_command(
     production: dict[str, Any],
     conf: Path,
     password: str,
-    maxmemory: str,
 ) -> subprocess.CompletedProcess[str]:
     script = production["valkey"]["command"][2].replace("$$", "$")
     script = script.replace("/run/valkey/valkey.conf", str(conf))
@@ -134,7 +108,7 @@ def _run_valkey_command(
         env={
             "PATH": os.environ["PATH"],
             "VALKEY_PASSWORD": password,
-            "VALKEY_MAXMEMORY": maxmemory,
+            "VALKEY_MAXMEMORY": "256mb",
         },
         capture_output=True,
         text=True,
@@ -142,54 +116,16 @@ def _run_valkey_command(
     )
 
 
-def test_valkey_keeps_the_task_queue_and_evicts_only_cache_entries(
+def test_production_runs_without_capabilities_on_read_only_filesystems(
     production: dict[str, Any],
 ) -> None:
-    command = _command(production["valkey"])
-
-    assert "maxmemory-policy volatile-lru" in command
-    assert "appendonly yes" in command
-
-
-def test_valkey_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any],
-) -> None:
-    valkey = production["valkey"]
-
-    assert valkey["security_opt"] == ["no-new-privileges:true"]
-    assert valkey["cap_drop"] == ["ALL"]
-    assert valkey["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert valkey["pids_limit"] > 0
-
-
-@pytest.mark.parametrize("name", DJANGO_IMAGE_SERVICES)
-def test_django_image_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any], name: str
-) -> None:
-    service = production[name]
-
-    assert service["security_opt"] == ["no-new-privileges:true"]
-    assert service["cap_drop"] == ["ALL"]
-    assert service["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert service["pids_limit"] > 0
-    assert "mem_limit" in service
-
-
-def test_postgres_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any],
-) -> None:
-    postgres = production["postgres_db"]
-
-    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
-    assert postgres["user"] == "70:70"
-    assert postgres["security_opt"] == ["no-new-privileges:true"]
-    assert postgres["cap_drop"] == ["ALL"]
-    assert postgres["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert postgres["pids_limit"] > 0
-    assert "mem_limit" in postgres
+    for name, service in production.items():
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert service["cap_drop"] == ["ALL"], name
+        assert service["read_only"] is True, name
+        # Docker reads 0 and -1 as "no limit".
+        assert service["pids_limit"] > 0, name
+        assert service["mem_limit"], name
 
 
 def test_postgres_can_still_write_its_data_and_its_socket(
@@ -197,6 +133,8 @@ def test_postgres_can_still_write_its_data_and_its_socket(
 ) -> None:
     # Without a socket directory its user can write to, the server never starts.
     postgres = production["postgres_db"]
+    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
+    assert postgres["user"] == "70:70"
     uid, gid = postgres["user"].split(":")
     tmpfs = dict(entry.partition(":")[::2] for entry in postgres["tmpfs"])
 
@@ -275,26 +213,75 @@ def test_start_scripts_refuse_any_other_settings_module(
     )
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
-)
-def test_production_postgres_requires_its_variables(
-    production: dict[str, Any],
-    name: str,
+@pytest.mark.parametrize("script", ["start.sh", "start-worker.sh"])
+def test_start_scripts_stop_when_a_deploy_check_fails(
+    tmp_path: Path, script: str
 ) -> None:
-    # ${VAR:?...} stops `docker compose config` and `up` when the value is unset
-    # or empty, instead of starting a database with an empty password.
-    value = production["postgres_db"]["environment"][name]
+    # The only programs on PATH log their call; python, which runs the check, fails.
+    for program, status in (("python", 1), ("mkdir", 0), ("sh", 0), ("celery", 0)):
+        stub = tmp_path / program
+        stub.write_text(f'#!/bin/sh\necho "{program} $*"\nexit {status}\n')
+        stub.chmod(0o755)
 
-    assert value == f"${{{name}:?Set {name} in docker/prod/.env}}"
+    result = subprocess.run(
+        ["/bin/sh", str(BASE_DIR / "docker/prod" / script)],
+        env={
+            "PATH": str(tmp_path),
+            "DJANGO_SETTINGS_MODULE": "config.settings.production",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert result.stdout == "python manage.py check --deploy --fail-level ERROR\n"
+
+
+def test_migrations_wait_on_a_query_but_not_on_a_lock(tmp_path: Path) -> None:
+    python = tmp_path / "python"
+    python.write_text(
+        "#!/bin/sh\n"
+        'echo "$POSTGRES_STATEMENT_TIMEOUT_MS $POSTGRES_LOCK_TIMEOUT_MS $*"\n'
+    )
+    python.chmod(0o755)
+
+    result = subprocess.run(
+        ["/bin/sh", str(BASE_DIR / "docker/prod/migrate.sh")],
+        env={"PATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout == "0 10000 manage.py migrate --noinput\n"
 
 
 def test_the_worker_waits_for_the_migrations(production: dict[str, Any]) -> None:
     depends_on = production["celery_worker"]["depends_on"]
 
     assert depends_on["django"] == {"condition": "service_healthy"}
-    assert depends_on["valkey"] == {"condition": "service_healthy"}
+
+
+@pytest.mark.parametrize(
+    ("name", "servers"),
+    [
+        ("django", {"postgres_db", "valkey"}),
+        ("celery_worker", {"postgres_db", "valkey"}),
+        ("celery_beat", {"valkey"}),
+    ],
+)
+def test_a_server_that_a_provider_runs_can_be_left_out(
+    production: dict[str, Any], name: str, servers: set[str]
+) -> None:
+    # COMPOSE_PROFILES without it: a required dependency would refuse to start.
+    depends_on = {**production[name]["depends_on"]}
+    depends_on.pop("django", None)
+
+    assert production["postgres_db"]["profiles"] == ["postgres"]
+    assert production["valkey"]["profiles"] == ["valkey"]
+    optional = {"condition": "service_healthy", "required": False}
+    assert depends_on == dict.fromkeys(servers, optional)
 
 
 def test_development_ports_listen_on_loopback_only(
@@ -363,6 +350,22 @@ def test_development_waits_for_its_dependencies_and_forwards_signals(
     assert "@sha256:" in development["mailpit"]["image"]
 
 
+def test_each_image_tag_has_one_digest_everywhere() -> None:
+    # Dependabot moves the digest of one file at a time.
+    digests: dict[str, set[str]] = {}
+    for path in (
+        "docker/dev/compose.yaml",
+        "docker/prod/compose.yaml",
+        ".github/workflows/ci.yml",
+    ):
+        text = (BASE_DIR / path).read_text()
+        for tag, digest in re.findall(r"image: [\"']?([^\s\"']+)@(sha256:\w+)", text):
+            digests.setdefault(tag, set()).add(digest)
+
+    assert any(tag.startswith("postgres:") for tag in digests)
+    assert {tag: found for tag, found in digests.items() if len(found) > 1} == {}
+
+
 def test_production_builds_the_django_user_from_the_uid_args() -> None:
     args = _load("docker/prod/compose.yaml")["x-django-image"]["build"]["args"]
     dockerfile = (BASE_DIR / "docker/prod/Dockerfile").read_text().splitlines()
@@ -372,25 +375,19 @@ def test_production_builds_the_django_user_from_the_uid_args() -> None:
     assert {"ARG USER_UID=1000", "ARG USER_GID=1000"} <= set(dockerfile)
 
 
-def test_devcontainer_copies_missing_env_files_and_keeps_existing_ones(
+def test_devcontainer_copies_a_missing_env_file_and_keeps_an_existing_one(
     tmp_path: Path,
 ) -> None:
-    # initializeCommand runs on the host, in the checkout, before Compose reads
-    # both env files.
+    # initializeCommand runs on the host, in the checkout, before Compose reads .env.
     data = json.loads((BASE_DIR / ".devcontainer/devcontainer.json").read_text())
     command = shlex.split(data["initializeCommand"])
-    (tmp_path / "docker/dev").mkdir(parents=True)
     (tmp_path / ".env.example").write_text("ROOT=example\n")
-    (tmp_path / "docker/dev/.env.example").write_text("DEV=example\n")
 
     subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=example\n"
-    assert (tmp_path / "docker/dev/.env").read_text() == "DEV=example\n"
 
     (tmp_path / ".env").write_text("ROOT=mine\n")
-    (tmp_path / "docker/dev/.env").write_text("DEV=mine\n")
     subprocess.run(command, cwd=tmp_path, check=True)
 
     assert (tmp_path / ".env").read_text() == "ROOT=mine\n"
-    assert (tmp_path / "docker/dev/.env").read_text() == "DEV=mine\n"

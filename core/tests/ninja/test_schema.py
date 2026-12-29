@@ -1,15 +1,15 @@
 """The OpenAPI document and the Swagger page (config/api.py)."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.urls import reverse
+from ninja.openapi.schema import OpenAPISchema
 
 from config.api import api
 from core.api.schemas import ERRORS
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.throttling import AnonThrottle, UserThrottle
 
 if TYPE_CHECKING:
     from django.test import Client
@@ -65,3 +65,25 @@ def test_every_operation_declares_the_shared_errors() -> None:
 
     assert paths
     assert missing == []
+
+
+def test_two_components_of_the_contract_do_not_share_a_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Ninja keeps the last one: with a nested `Status` in two models, the contract
+    # gives both the values of one of them. Name them TaskStatus and OrderStatus.
+    clashes: list[str] = []
+    add_definitions = OpenAPISchema.add_schema_definitions
+
+    def checked(schema: OpenAPISchema, definitions: dict[str, Any]) -> None:
+        clashes.extend(
+            name
+            for name, definition in definitions.items()
+            if schema.schemas.get(name, definition) != definition
+        )
+        add_definitions(schema, definitions)
+
+    monkeypatch.setattr(OpenAPISchema, "add_schema_definitions", checked)
+    api.get_openapi_schema()
+
+    assert clashes == []

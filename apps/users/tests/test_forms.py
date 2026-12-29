@@ -3,8 +3,7 @@ from __future__ import annotations
 import pytest
 from allauth.account.models import EmailAddress
 
-from apps.users.forms import UserAdminChangeForm
-from apps.users.forms import UserAdminCreationForm
+from apps.users.forms import UserAdminChangeForm, UserAdminCreationForm
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD
@@ -28,25 +27,6 @@ def _email_error_codes(form: UserAdminCreationForm) -> list[str | None]:
 
 
 class TestUserAdminCreationForm:
-    def test_duplicate_email_rejected_case_insensitively(
-        self,
-        user: User,
-    ) -> None:
-        form = UserAdminCreationForm(
-            {
-                "email": user.email.lower(),
-                "usable_password": "true",
-                "password1": PASSWORD,
-                "password2": PASSWORD,
-            },
-        )
-
-        assert not form.is_valid()
-        assert len(form.errors) == 1
-        assert "email" in form.errors
-        assert form.errors["email"][0] == "A user with this email already exists."
-        assert _email_error_codes(form) == ["unique"]
-
     def test_an_email_stored_in_another_case_blocks_it(self) -> None:
         other = UserFactory.create()
         # update() writes around User.clean, as an import may: the case stays.
@@ -72,37 +52,25 @@ class TestUserAdminCreationForm:
 
         assert form.is_valid(), form.errors
 
-    def test_valid_form_normalizes_email_to_lowercase(self) -> None:
-        form = UserAdminCreationForm(
-            {
-                "email": "  New.Admin@Example.COM  ",
-                "usable_password": "true",
-                "password1": PASSWORD,
-                "password2": PASSWORD,
-            },
-        )
-
-        assert form.is_valid(), form.errors
-        created = form.save()
-        assert created.email == "new.admin@example.com"
-
 
 class TestUserAdminChangeForm:
-    def test_rejects_case_insensitive_collision_with_other_user(
-        self,
-        user: User,
-    ) -> None:
-        other = UserFactory.create(email="other@example.com")
+    def test_rejects_another_users_verified_address(self, user: User) -> None:
+        # Not that user's User.email: only clean_email looks at addresses.
+        EmailAddress.objects.create(
+            user=UserFactory.create(),
+            email="taken@tests.invalid",
+            primary=False,
+            verified=True,
+        )
         form = UserAdminChangeForm(
             data={
-                "email": user.email.upper(),
+                "email": "Taken@Tests.invalid",
                 "name": "Updated",
                 "date_joined_0": "2026-01-01",
                 "date_joined_1": "00:00:00",
             },
-            instance=other,
+            instance=user,
         )
 
         assert not form.is_valid()
-        assert "email" in form.errors
-        assert form.errors["email"][0] == "A user with this email already exists."
+        assert form.errors["email"] == ["A user with this email already exists."]

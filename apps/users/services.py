@@ -1,23 +1,24 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import TypedDict
-from typing import Unpack
+from typing import TYPE_CHECKING, TypedDict, Unpack
 
+from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
 from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
 from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+
+from apps.users.models import User
+from apps.users.selectors import user_lock
+from apps.users.signals import log_security_event
+from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
-    from django.db.models import Model
     from django.db.models import QuerySet
-
-    from apps.users.models import User
 
 
 class UserChanges(TypedDict, total=False):
@@ -27,11 +28,17 @@ class UserChanges(TypedDict, total=False):
 @transaction.atomic
 def user_update(*, user: User, **changes: Unpack[UserChanges]) -> User:
     """Change only the fields passed, so None can clear a nullable one."""
+    user_lock(user=user)
     for field, value in changes.items():
         setattr(user, field, value)
     user.full_clean()
     user.save(update_fields=list(changes))
     return user
+
+
+# An imported account may lack a password or hold an address Django refuses, and must
+# still be possible to deactivate and erase.
+_UNCHANGED = {"email", "password"}
 
 
 @transaction.atomic
@@ -43,26 +50,26 @@ def user_deactivate(*, user: User) -> User:
     history of what that account did. An inactive user cannot log in.
     """
     user.is_active = False
-    user.full_clean()
+    user.full_clean(exclude=_UNCHANGED)
     user.save(update_fields=["is_active"])
-    _delete_sessions(user=user)
+    sessions_end(sessions=UserSession.objects.filter(user=user))
     return user
 
 
 @transaction.atomic
 def user_sign_out(*, user: User) -> None:
     """End every session the user holds, leaving the account active."""
-    _delete_sessions(user=user)
+    sessions_end(sessions=UserSession.objects.filter(user=user))
 
 
 @transaction.atomic
 def user_reactivate(*, user: User) -> User:
     user.is_active = True
-    user.full_clean()
+    user.full_clean(exclude=_UNCHANGED)
     user.save(update_fields=["is_active"])
     # A login that raced with the deactivation may have left a session behind;
     # reactivating must not bring it back.
-    _delete_sessions(user=user)
+    sessions_end(sessions=UserSession.objects.filter(user=user))
     return user
 
 
@@ -89,6 +96,25 @@ def user_primary_email_sync(*, user: User) -> None:
         email_address.save(update_fields=["primary"])
 
 
+def user_delete_account(*, user: User, password: str) -> None:
+    """
+    Erase the account at its owner's request, once they repeat the password.
+
+    allauth checks it as at a login: it counts and logs the wrong ones. Staff ask
+    another administrator, so a project never loses its last one this way.
+    """
+    if user.is_staff:
+        msg = "A staff account is deleted by another administrator."
+        raise ApplicationError(msg, code="staff_account")
+    if not get_account_adapter().reauthenticate(user, password):
+        msg = "The password is incorrect."
+        raise ValidationError(
+            {"password": ValidationError(msg, code="incorrect_password")}
+        )
+    user_anonymize(user=user)
+    log_security_event("account_deleted", user_id=user.public_id)
+
+
 ANONYMIZED_EMAIL_DOMAIN = "anonymized.invalid"
 
 
@@ -103,7 +129,6 @@ def user_anonymize(*, user: User) -> User:
     """
     user_deactivate(user=user)
     anonymous = anonymized_email(user=user)
-    # Before the delete below: it needs the email address rows to find them.
     user_scrub_admin_history(user=user, label=anonymous)
     EmailAddress.objects.filter(user=user).delete()
     Authenticator.objects.filter(user=user).delete()
@@ -116,87 +141,29 @@ def user_anonymize(*, user: User) -> User:
     return user
 
 
-@transaction.atomic
-def email_release_unverified_claims(*, email: str) -> list[User]:
-    """
-    Anonymize the unused accounts that signed up with `email`, just verified.
-
-    allauth lets several accounts hold an address unverified and only one verify
-    it, so once it is verified the others can never verify it, and with
-    mandatory verification an account that signed up with it cannot sign in.
-    One that never did, has no verified address and is not staff was made with
-    someone else's address: anonymizing it frees the address for its owner. An
-    account that was used keeps its row, and `EmailView` keeps refusing to make
-    the address primary elsewhere. Returns the anonymized users.
-    See docs/auth/threat-model.md#squatted-addresses.
-    """
-    claims = (
-        EmailAddress.objects.filter(email__iexact=email, verified=False)
-        .exclude(user__emailaddress__verified=True)
-        .select_related("user")
-    )
-    anonymized = []
-    for claim in claims:
-        user = claim.user
-        used = user.is_staff or user.is_superuser or user.last_login is not None
-        if not used:
-            anonymized.append(user_anonymize(user=user))
-    return anonymized
-
-
 def anonymized_email(*, user: User) -> str:
     return f"deleted-{user.public_id}@{ANONYMIZED_EMAIL_DOMAIN}"
 
 
 def user_scrub_admin_history(*, user: User, label: str) -> None:
     """
-    Replace the user's email in the admin history about the user and its rows.
+    Replace the user's email in the admin history about the user.
 
-    LogEntry.object_repr keeps str(obj), which is the email for the user and its
-    allauth email addresses, and only rows the user wrote cascade with it.
-    See docs/user-deletion.md#anonymize.
+    LogEntry.object_repr keeps str(user), the email, and only the entries the user
+    wrote cascade with it. An entry about another of their rows, a deleted
+    authenticator, names only its type. See docs/user-deletion.md#anonymize.
     """
-    rows: dict[type[Model], list[int]] = {
-        type(user): [user.pk],
-        EmailAddress: list(
-            EmailAddress.objects.filter(user=user).values_list("pk", flat=True)
-        ),
-        Authenticator: list(
-            Authenticator.objects.filter(user=user).values_list("pk", flat=True)
-        ),
-    }
-    # One query for the three content types when the cache is cold.
-    content_types = ContentType.objects.get_for_models(*rows)
-    about_user = Q()
-    for model, pks in rows.items():
-        about_user |= Q(
-            content_type=content_types[model],
-            object_id__in=[str(pk) for pk in pks],
-        )
-    LogEntry.objects.filter(about_user).update(object_repr=label)
+    LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(user), object_id=str(user.pk)
+    ).update(object_repr=label)
 
 
-def _delete_sessions(*, user: User) -> None:
-    """
-    End the user's sessions (X-Session-Token too), in the DB and cache.
-
-    allauth's UserSession rows name each session of the user, so no other
-    user's session is read. allauth's adapter ends each one through the session
-    engine: a queryset delete would leave the cached_db copy, and the token
-    would keep working. Inside the caller's transaction, so a Valkey outage
-    rolls the sign-out back. See docs/security.md#session-list.
-    """
-    sessions_end(sessions=UserSession.objects.filter(user=user))
-
-
+@transaction.atomic
 def sessions_end(*, sessions: QuerySet[UserSession]) -> None:
     """
-    End these sessions, in the DB and cache, and delete their UserSession rows.
+    End these sessions and delete their UserSession rows.
 
-    Through allauth's adapter and the session engine, so the cached copy goes
-    too. Deleting the rows alone would leave each session working, and no
-    sign-out would find it again. In one transaction: a Valkey outage rolls
-    the rows back with the sessions. See docs/security.md#session-list.
+    Through allauth's adapter: deleting the rows alone would leave each session
+    working, and no sign-out would find it again. See docs/security.md#session-list.
     """
-    with transaction.atomic():
-        get_usersessions_adapter().end_sessions(sessions)
+    get_usersessions_adapter().end_sessions(sessions)

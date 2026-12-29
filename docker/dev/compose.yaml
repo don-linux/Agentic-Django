@@ -40,11 +40,24 @@ services:
     # process that receives them.
     init: true
     command: sh -c "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"
+    # `up --wait` returns when the server answers. A connection without a request
+    # leaves no line in runserver's log.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(("127.0.0.1", 8000), 3).close()
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
 
   # Runs the Celery tasks, as in production. It does not reload code: after
   # changing a task, docker compose -f docker/dev/compose.yaml restart celery_worker
   celery_worker:
     <<: *django-image
+    scale: ${DOCKER_DEV_CELERY_WORKER_REPLICAS:-1}
     env_file:
       - ../../.env
     environment:
@@ -69,14 +82,20 @@ services:
     # has applied every migration, so no task runs on an old schema. It does not
     # migrate itself: two concurrent migrate runs would race.
     init: true
+    # Time for the 20 s of CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT.
+    stop_grace_period: 30s
     command:
       - sh
       - -c
       - |
-        until python manage.py migrate --check >/dev/null 2>&1; do
+        until python manage.py migrate --check >/dev/null; do
           echo "celery_worker: waiting for migrations" >&2
           sleep 5
         done
+        # A task still running at a stop goes back to the queue, as in production. The
+        # signal would also leave a memory dump in the checkout.
+        ulimit -c 0
+        export REMAP_SIGTERM=SIGQUIT
         exec celery --app config worker --loglevel INFO --concurrency 1
 
   # Sends the periodic tasks of CELERY_BEAT_SCHEDULE, as in production, only
@@ -141,7 +160,7 @@ services:
 
   valkey:
     # Pinned by tag and digest; Dependabot updates both.
-    image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    image: valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     # Throwaway in development: no persistence, and no password because the port is
     # published on 127.0.0.1 only. Same eviction policy as production, so a key
     # written without a TTL shows up here first.

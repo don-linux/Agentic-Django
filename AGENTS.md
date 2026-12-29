@@ -11,7 +11,7 @@ Rules and links only; the why is in [docs/](docs/README.md) and [docs/DECISIONS.
 
 ## Language
 
-All repository text is English ([rule](.agents/rules/only-english-code.md)). No translations or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Conversation may use any language.
+All repository text is English: code, comments, messages, docs and commits. No translations (`gettext`) or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Use that one name everywhere, and say in your report which one you chose. Types are short, without `Model` or `Data` as filler. Conversation may use any language.
 
 ## Layout
 
@@ -34,6 +34,7 @@ scripts/check.sh            # or: lint / test / openapi
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
+- One test: `pytest apps/users/tests/http/test_views.py -k name`. Without Docker, prefix with `uv run --env-file .env`.
 - Tests marked `valkey` need the dev Valkey.
 - mypy, with the django-stubs and Pydantic plugins, is strict on the whole repository ([typing.md](docs/typing.md)).
 - Mark overrides `@override`.
@@ -43,18 +44,18 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 
 Plain [Django Ninja](https://django-ninja.dev/), as its guide documents it. [api.md](docs/api.md)
 
-- `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, call one service or selector, return a schema.
-- Expose `public_id` as `id`; integer pks never leave the server. Scope lookups to the requester; another user's object is 404.
+- `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, find the object through a scoped selector, call one service for a write, return a schema.
+- Expose `public_id` as `id`; integer pks never leave the server (allauth's session ids are the exception). Scope lookups to the requester; another user's object is 404.
 - Request bodies subclass `core.api.schemas.InputSchema`, list filters `core.api.schemas.FilterSchema`; fields are plain Pydantic types ([schemas](docs/api.md#schemas)).
 - Errors are `{"code", "detail"}`; raise `ApplicationError` with a code registered in [api.md#error-codes](docs/api.md#error-codes), never an HTTP exception for a domain rule. Every operation spreads `ERRORS` into `response=`.
 - Lists use a bare `@paginate`, on an indexed ordering.
 - No `from __future__ import annotations` in a module with Ninja views.
 - Never cache session-dependent responses; `cache_page` is banned.
-- Every change is compatible; deprecate before removing. Regenerate `docs/openapi.json` with every API change.
+- Once a client uses the API, every change is compatible: deprecate before removing. Regenerate `docs/openapi.json` with every API change.
 
 ## Data
 
-- Domain models inherit `core.models.BaseModel`, added with the first one from [cookbook/base-model.md](docs/cookbook/base-model.md). `User` is `AbstractBaseUser` + `PermissionsMixin` with its own `public_id`; its manager extends `BaseUserManager`.
+- Domain models inherit `core.models.BaseModel`. `User` is `AbstractBaseUser` + `PermissionsMixin` with its own `public_id`; its manager extends `BaseUserManager`.
 - Foreign keys default to `PROTECT`; `CASCADE` only for owned children in `CASCADE_ALLOWED`.
 - Users are never deleted through the ORM: deactivate, anonymize or `hard_delete_user` ([user-deletion.md](docs/user-deletion.md)).
 - Invariants live in the database and `full_clean()`. Reference data: data migrations. Demo data: the API (Bruno) or the admin. No JSON fixtures.
@@ -67,7 +68,7 @@ Template:
 
 - Email is unique case-insensitively (`users_user_email_ci_uniq`; `apps/users/tests/test_managers.py`).
 - Users are never deleted through the ORM (`apps/users/tests/test_deletion.py`).
-- The API identifier is `public_id`, never the pk, `/_allauth/` included (`apps/users/tests/http/test_views.py`).
+- The API identifier is `public_id`, never the pk; allauth shows a user by it too (`apps/users/tests/http/test_views.py`, `test_headless_auth.py`).
 
 Product:
 
@@ -75,11 +76,11 @@ None yet.
 
 ## Services
 
-Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update()`.
+Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update(no_key=True)`.
 
 ## Caching (Valkey)
 
-Valkey is the only shared-state store. The template caches no reads; a project caches in the selector, with `user.pk` in per-user keys, a TTL on every key, plain data only, and invalidation on commit. Never cache auth or permissions. Delete sessions with `SessionStore`. Never `cache.clear()` outside `conftest.py`. [ARCHITECTURE.md#caching](docs/ARCHITECTURE.md#caching)
+Valkey is the only shared-state store. The template caches no reads; a project caches in the selector, with `user.pk` in per-user keys, a TTL on every key, plain data only, and invalidation on commit. Never cache auth or permissions. Never `cache.clear()` outside `conftest.py`. [ARCHITECTURE.md#caching](docs/ARCHITECTURE.md#caching)
 
 ## Background tasks
 
@@ -101,10 +102,10 @@ Only for work that does not fit a request ([tasks.md](docs/tasks.md)). `@shared_
 ## Security, email and files
 
 - Read settings only through `config/settings/env.py` (`_env.NAME`), never `os.environ`; add new variables to the `.env.example` files ([settings.md](docs/settings.md#environment-variables)).
-- New auth or secret headers go in `core.sentry.SENSITIVE_HEADERS` ([security.md#error-tracking](docs/security.md#error-tracking)).
+- No personal data or secrets in log and exception messages: Sentry gets them as written ([security.md#error-tracking](docs/security.md#error-tracking)).
 - Email uses `MAILERS` and is sent in the request ([email.md](docs/email.md)).
-- File fields generate their names, with an extension allow-list and a size limit; the default storage is public ([files.md](docs/files.md)).
+- File fields generate their names, with an extension allow-list and a size limit; the `default` storage is public, and a user's own files go to `private` ([files.md](docs/files.md)).
 
 ## Dependencies and commits
 
-Pin with `==` and commit `uv.lock` (`uv add --no-sync`, then `uv sync --locked` in the container). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.
+Pin with `==` and commit `uv.lock` (`uv add --no-sync 'name==x.y.z'`, then rebuild: `docker compose -f docker/dev/compose.yaml up -d --build`). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.

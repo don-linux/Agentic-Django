@@ -63,10 +63,11 @@ def test_a_browser_client_may_send_the_headless_headers(
 
 @pytest.mark.django_db
 def test_an_unknown_origin_gets_no_cors_headers(user_client: Client) -> None:
-    # The negative case: without an allowed origin nothing is exposed.
+    # The negative case: without an allowed origin the browser is told nothing.
     response = user_client.get("/api/v1/users/me/", headers={"Origin": ORIGIN})
     assert response.status_code == HTTPStatus.OK
-    assert "Access-Control-Expose-Headers" not in response
+    sent = [name.lower() for name in response.headers]
+    assert [name for name in sent if name.startswith("access-control-")] == []
 
 
 @pytest.mark.django_db

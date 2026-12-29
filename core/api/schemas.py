@@ -7,11 +7,8 @@ from typing import Final
 
 from ninja import FilterSchema as NinjaFilterSchema
 from ninja import Schema
-from pydantic import ConfigDict
-from pydantic import Field
-from pydantic import field_validator
-from pydantic_core import PydanticCustomError
-from pydantic_core import PydanticKnownError
+from pydantic import ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError, PydanticKnownError
 
 _STRING_UNICODE: Final = "string_unicode"
 _TIMEZONE_AWARE: Final = "timezone_aware"

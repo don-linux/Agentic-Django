@@ -99,3 +99,21 @@ def test_a_superuser_deletes_an_authenticator(admin_client: Client) -> None:
 
     assert response.status_code == HTTPStatus.FOUND
     assert not Authenticator.objects.filter(pk=row.pk).exists()
+
+
+@pytest.mark.parametrize(
+    ("term", "found"),
+    # The start of the owner's address, as in the user list.
+    [("first-", True), ("search@example.com", False)],
+)
+def test_a_search_finds_the_authenticators_by_owner(
+    admin_client: Client, term: str, *, found: bool
+) -> None:
+    _authenticator("first-search@example.com")
+    _authenticator("other-mfa@example.com")
+
+    listed = admin_client.get(reverse(CHANGELIST), {"q": term})
+
+    assert listed.status_code == HTTPStatus.OK
+    assert (b"first-search@example.com" in listed.content) is found
+    assert b"other-mfa@example.com" not in listed.content

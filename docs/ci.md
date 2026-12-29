@@ -12,27 +12,29 @@ GitHub Actions. Run the same checks locally with `scripts/check.sh` ([developmen
 | `lint` | pre-commit (including zizmor and markdownlint), then `scripts/check.sh lint` |
 | `api-contract` | pull requests only: oasdiff against the base commit ([api.md#breaking-changes](api.md#breaking-changes)) |
 | `test` | `scripts/check.sh test` on PostgreSQL and Valkey services |
-| `docker` | Compose validation, image build, Trivy scan, SBOM, `check --deploy`, startup smoke |
+| `docker` | Compose validation, image build, Trivy scan, then `scripts/smoke-production.sh` |
 
 Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publish.yml`](../.github/workflows/publish.yml), which does nothing until you set `PUBLISH_IMAGE` ([supply-chain.md#publishing](supply-chain.md#publishing)).
 
 ### Migration lint
 
-`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) runs in `scripts/check.sh test`. Fix the migration; never silence it ([deploy.md#migrate](deploy.md#migrate)).
+`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) runs in `scripts/check.sh test`.
 
-### Docker compose validation
+- A step that breaks the running release, such as adding a `NOT NULL` column or renaming one: split it ([deploy.md#migrate](deploy.md#migrate)).
+- The last step of a split change, such as `SET NOT NULL` or dropping a column no release reads: the linter refuses it however late it ships. Add the migration's name to `ignore_name` in `config/settings/test.py`, with the release that made it safe.
+- A foreign key on a table with rows: `db_index=False`, then the index with `AddIndexConcurrently`.
+- A unique constraint on a table with rows: writes wait while its index is built. On a small table, accept that and add the name to `ignore_name`. On a large one, `RunSQL` a `CREATE UNIQUE INDEX CONCURRENTLY` and then an `ALTER TABLE ... ADD CONSTRAINT ... UNIQUE USING INDEX` ([PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)), with Django's `AddConstraint` in the `state_operations` of a `SeparateDatabaseAndState`. The linter refuses this one too.
+- `CREATE INDEX locks table` on a table that the same migration creates: the linter trips on the parentheses of a condition such as `~Q(ref="")`. Write `Q(ref__gt="")`.
+- Never import the linter's `IgnoreMigration`: production does not install the package.
 
-Both Compose files must parse with the example env files alone. CI unsets its own `POSTGRES_*` first, because Compose prefers shell values.
-
-### Docker smoke
+### Docker
 
 - Trivy fails on a fixed HIGH or CRITICAL vulnerability: bump the base image digest or the package.
-- A failed login must answer 400 and leave allauth's counters in Valkey.
-- The worker answers a ping and logs a task.
+- `scripts/smoke-production.sh` fills `docker/prod/.env.example`, starts `docker/prod/compose.yaml` with every profile and uses it as [deploy.md](deploy.md) says: the nginx sample, a failed login that Valkey counts, a task, a backup and its restore.
 
 ## Required checks
 
-Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check.
+Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check. Until a client uses the API you may leave `api-contract` out: it fails on every breaking change.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
@@ -74,8 +76,8 @@ Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQ
 
 ## Tool pins
 
-Bump by hand: uv (`.github/actions/setup-python-env`, both Dockerfiles, the pre-commit hook), gitleaks and oasdiff (version and checksum in `ci.yml`), and pre-commit (`uvx pre-commit@<version>` in `ci.yml`). The [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill lists them.
+Dependabot bumps uv in the Dockerfiles: copy it to the other places on the same branch. The rest is bumped by hand ([the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand)).
 
 ## Image pins
 
-Dependabot updates each Dockerfile's first `FROM` and the Compose images, not workflow service images: copy a Postgres or Valkey bump into `ci.yml` on the same branch.
+Dependabot updates the Dockerfiles and the Compose images, not workflow service images: copy a Postgres or Valkey bump into `ci.yml` on the same branch. `core/tests/test_pins.py` fails until every file has the same version.

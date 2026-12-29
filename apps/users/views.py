@@ -1,86 +1,48 @@
 from __future__ import annotations
 
-from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from allauth.account.adapter import get_adapter as get_account_adapter
-from allauth.headless.account.inputs import ResetPasswordInput
-from allauth.headless.account.views import ChangePasswordView
-from allauth.headless.account.views import ManageEmailView
-from allauth.headless.account.views import ResetPasswordView
+from allauth.headless.account.views import (
+    ChangePasswordView,
+    ManageEmailView,
+    ManagePhoneView,
+)
 from allauth.headless.account.views import SignupView as AllauthSignupView
-from allauth.headless.base.response import AuthenticationResponse
-from allauth.headless.base.views import AuthenticatedAPIView
-from allauth.usersessions import app_settings as usersessions_settings
-from allauth.usersessions.models import UserSession
-from django import forms
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
-from django.db import transaction
-from django.http import JsonResponse
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.db import IntegrityError, transaction
+from django.utils.decorators import method_decorator
+from django.views.decorators.http import require_http_methods
 
-from apps.users.services import sessions_end
-from apps.users.session_ids import session_public_id
-from apps.users.signals import log_security_event
+from apps.users.selectors import user_lock
+from apps.users.signals import log_security_event, public_id
 
 if TYPE_CHECKING:
     from allauth.headless.account.inputs import ChangePasswordInput
-    from django.http import HttpRequest
-    from django.http import HttpResponse
-    from django.http import HttpResponseBase
-
-    from apps.users.requests import UserRequest
-
-
-class PasswordResetView(ResetPasswordView):
-    """
-    allauth's auth/password/reset view, without its 500 for an unknown address.
-
-    A code reset requested for an address with no account leaves a pending flow
-    with no user and no code. allauth's GET then checks the key against no code
-    and raises, so a 500 there and a 400 for a real account told which addresses
-    have one. This GET answers both alike. See docs/api.md#out-of-scope-_allauth.
-    """
-
-    @override
-    def get(
-        self, request: HttpRequest, *args: object, **kwargs: object
-    ) -> HttpResponse:
-        if self.process is not None and self.process.user is None:
-            key = request.headers.get("X-Password-Reset-Key", "")
-            # No key matches the empty code: the answer a wrong code gets for a
-            # real account, which counts the attempt the same way. The password
-            # is only there so that the key is the one field that fails.
-            return self.handle_invalid_input(
-                ResetPasswordInput(
-                    {"key": key, "password": "x"}, code=self.process.code
-                ),
-            )
-        return super().get(request, *args, **kwargs)
-
+    from django.http import HttpRequest, HttpResponse, HttpResponseBase
 
 # The two constraints that keep one account per address (apps/users/models.py).
 _EMAIL_CONSTRAINTS = frozenset({"users_user_email_key", "users_user_email_ci_uniq"})
 
 
-def _violated_constraint(error: IntegrityError) -> str | None:
+def _email_taken(
+    view: AllauthSignupView | ManageEmailView, error: IntegrityError
+) -> HttpResponse:
+    """Answer allauth's 400 email_taken, or raise `error` if it is another one."""
     # psycopg reports the constraint in the diagnostics of the error it raised.
     diag = getattr(error.__cause__, "diag", None)
-    return getattr(diag, "constraint_name", None)
+    if getattr(diag, "constraint_name", None) not in _EMAIL_CONSTRAINTS:
+        raise error
+    view.input.add_error("email", get_account_adapter().validation_error("email_taken"))
+    return view.handle_invalid_input(view.input)
 
 
 class SignupView(AllauthSignupView):
     """
     allauth's auth/signup view, without its 500 when two signups race.
 
-    allauth checks that the address is free, then inserts the user. Two signups
-    for one address can both pass the check; the unique constraint then refuses
-    the second insert, which was a 500 while the first got 401 pending
-    verification. The signup runs in a transaction, and a signup that loses the
-    race is validated again: it now sees the account and gets allauth's answer
-    for an address that is taken, the same 401 and an "account already exists"
-    email. See docs/api.md#out-of-scope-_allauth.
+    allauth checks that the address is free, then inserts the user. Of two signups
+    that both pass the check, the unique constraint refuses the second.
     """
 
     @override
@@ -88,15 +50,9 @@ class SignupView(AllauthSignupView):
         self, request: HttpRequest, *args: object, **kwargs: object
     ) -> HttpResponse:
         try:
-            with transaction.atomic():
-                return super().post(request, *args, **kwargs)
+            return super().post(request, *args, **kwargs)
         except IntegrityError as error:
-            if _violated_constraint(error) not in _EMAIL_CONSTRAINTS:
-                raise
-        invalid = self.handle_input(self.data)
-        if invalid is not None:
-            return invalid
-        return super().post(request, *args, **kwargs)
+            return _email_taken(self, error)
 
 
 class EmailView(ManageEmailView):
@@ -119,39 +75,19 @@ class EmailView(ManageEmailView):
     ) -> HttpResponse:
         try:
             with transaction.atomic():
+                if isinstance(request.user, AbstractBaseUser):
+                    user_lock(user=request.user)
                 return super().patch(request, *args, **kwargs)
         except IntegrityError as error:
-            if _violated_constraint(error) not in _EMAIL_CONSTRAINTS:
-                raise
-        self.input.add_error(
-            "email", get_account_adapter().validation_error("email_taken")
-        )
-        return self.handle_invalid_input(self.input)
+            return _email_taken(self, error)
 
 
 class PasswordChangeView(ChangePasswordView):
     """
     allauth's account/password/change view, with a security event for a wrong
-    current password.
-
-    A wrong current password is a failed sign-in by whoever holds the session
-    token, guessing the password the change asks for. allauth sends no signal
-    for it, so guessing at its change_password rate (5 a minute per user) left
-    no security event. See docs/security.md#security-events.
-
-    The change runs in a transaction. allauth saves the new password, then
-    replaces the session's key, which fails when the old key's cached copy
-    cannot be removed (a Valkey outage): the 500 left the new password in force
-    and, once Valkey was back, every session ended. Now it changes nothing. See
-    docs/security.md#valkey-outages.
+    current password: a guess by whoever holds the session, for which allauth sends
+    no signal. See docs/security.md#security-events.
     """
-
-    @override
-    def post(
-        self, request: HttpRequest, *args: object, **kwargs: object
-    ) -> HttpResponse:
-        with transaction.atomic():
-            return super().post(request, *args, **kwargs)
 
     @override
     def handle(
@@ -164,83 +100,14 @@ class PasswordChangeView(ChangePasswordView):
             "current_password", "enter_current_password"
         ):
             log_security_event(
-                "current_password_rejected",
-                user_id=getattr(request.user, "public_id", None),
+                "current_password_rejected", user_id=public_id(request.user)
             )
         return response
 
 
-class SessionsView(AuthenticatedAPIView):
+@method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
+class PhoneView(ManagePhoneView):
     """
-    allauth's auth/sessions view, with an opaque id for each session.
-
-    allauth names a session by the primary key of its UserSession row, an
-    integer that counts every session every account ever opened: it shows how
-    many logins the service has had and how fast it grows, which
-    docs/DECISIONS.md#accounts-and-data keeps off the wire. The id is a keyed hash of
-    the session key instead, the same for a session on every request and unguessable
-    without it. The payload and the 400 for an id that is not the caller's are
-    allauth's. See docs/security.md#session-list.
+    allauth's account/phone view, without its 500 for an anonymous request with a
+    method it does not have (allauth 65.23.4).
     """
-
-    def get(self, request: UserRequest) -> HttpResponse:
-        return self._respond_with_the_sessions(request)
-
-    def delete(self, request: UserRequest) -> HttpResponseBase:
-        # Every row of the caller, ended ones too, as allauth's input reads them:
-        # the list below purges, and a second purge would read each user again.
-        by_id = {
-            session_public_id(session): session
-            for session in UserSession.objects.filter(user=request.user)
-        }
-        # The field's own messages and codes (required, invalid_list,
-        # invalid_choice), which allauth's input gives too.
-        field = forms.MultipleChoiceField(choices=[(key, key) for key in by_id])
-        try:
-            chosen = field.clean((self.data or {}).get("sessions"))
-        except ValidationError as error:
-            return JsonResponse(
-                {
-                    "status": HTTPStatus.BAD_REQUEST,
-                    "errors": [
-                        {
-                            "message": failure.messages[0],
-                            "code": failure.code,
-                            "param": "sessions",
-                        }
-                        for failure in error.error_list
-                    ],
-                },
-                status=HTTPStatus.BAD_REQUEST,
-            )
-        ended = [by_id[public_id] for public_id in chosen]
-        sessions_end(sessions=UserSession.objects.filter(pk__in=[s.pk for s in ended]))
-        if any(session.is_current() for session in ended):
-            get_account_adapter().logout(request)
-            return AuthenticationResponse(request)
-        return self._respond_with_the_sessions(request)
-
-    def _respond_with_the_sessions(self, request: UserRequest) -> HttpResponse:
-        return JsonResponse(
-            {
-                "status": HTTPStatus.OK,
-                "data": [
-                    _session_data(session)
-                    # It drops the rows of sessions that have ended.
-                    for session in UserSession.objects.purge_and_list(request.user)
-                ],
-            }
-        )
-
-
-def _session_data(session: UserSession) -> dict[str, object]:
-    data: dict[str, object] = {
-        "user_agent": session.user_agent,
-        "ip": session.ip,
-        "created_at": session.created_at.timestamp(),
-        "is_current": session.is_current(),
-        "id": session_public_id(session),
-    }
-    if usersessions_settings.TRACK_ACTIVITY:
-        data["last_seen_at"] = session.last_seen_at.timestamp()
-    return data

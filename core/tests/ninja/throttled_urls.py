@@ -15,8 +15,7 @@ from apps.users.api.views import router as users_router
 from config import urls as project_urls
 from core.api.auth import API_AUTH
 from core.api.exceptions import register_exception_handlers
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.throttling import AnonThrottle, UserThrottle
 
 ANON_RATE = "100/min"
 USER_RATE = "2/min"

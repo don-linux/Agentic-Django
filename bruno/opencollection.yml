@@ -9,6 +9,12 @@ request:
     key: X-Session-Token
     value: "{{sessionToken}}"
     placement: header
+  scripts:
+    # allauth returns the token when it signs in, and a new one when it changes.
+    - type: after-response
+      code: |-
+        const token = res.body?.meta?.session_token;
+        if (token) bru.setVar("sessionToken", token);
 
 bundled: false
 

@@ -1,14 +1,16 @@
 # Imported first: it loads the root .env before base.py reads the environment.
 from . import _env_file
 from .base import *  # noqa: F403
-from .base import CORS_ALLOWED_ORIGINS
-from .base import DATABASES
-from .base import INSTALLED_APPS
-from .base import LOGGING
-from .base import MIDDLEWARE
-from .base import VALKEY_URL
-from .env import LocalEnv
-from .env import read_env
+from .base import (
+    CELERY_BROKER_URL,
+    CORS_ALLOWED_ORIGINS,
+    DATABASES,
+    INSTALLED_APPS,
+    LOGGING,
+    MIDDLEWARE,
+    VALKEY_URL,
+)
+from .env import LocalEnv, read_env
 from .guards import assert_local_targets
 
 _env = read_env(LocalEnv)
@@ -23,7 +25,8 @@ SECRET_KEY = (
 )
 # The frontend's dev server writes with the session cookie (docs/clients.md).
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
-ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104
+# 10.0.2.2 is this machine for the Android emulator.
+ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1", "10.0.2.2"]  # noqa: S104
 
 # Mailpit catches every message: http://localhost:8025
 MAILERS = {
@@ -37,6 +40,12 @@ MAILERS = {
     },
 }
 
+# allauth's contract at /_allauth/openapi.json, to generate a client's types from
+# (docs/clients.md#typed-clients). It needs PyYAML, a development package here. No
+# HTML page: its script comes from a CDN, which the CSP refuses.
+HEADLESS_SERVE_SPECIFICATION = True
+HEADLESS_SPECIFICATION_TEMPLATE_NAME = None
+
 INSTALLED_APPS = ["whitenoise.runserver_nostatic", *INSTALLED_APPS]
 
 # Same check as the tests, but it logs a warning instead of failing the request.
@@ -45,7 +54,8 @@ MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
 ZEAL_RAISE = False
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
-ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+# allauth reads the same address several times in one request.
+ZEAL_ALLOWLIST = [{"model": "account.EmailAddress", "field": "get()"}]
 
 # DJANGO_LOG_SQL=True prints every query. See docs/development.md#sql-log.
 if _env.DJANGO_LOG_SQL:
@@ -58,11 +68,11 @@ if _env.DJANGO_LOG_SQL:
         },
     }
 
-# Refuse a remote DATABASE_URL or VALKEY_URL, from the shell or from the .env file.
 assert_local_targets(
-    database_host=DATABASES["default"].get("HOST") or "",
-    valkey_url=VALKEY_URL,
-    # Only an explicit override: the URL built from VALKEY_URL is already checked.
-    celery_broker_url=_env.CELERY_BROKER_URL.get_secret_value(),
+    {
+        "DATABASE_URL or POSTGRES_HOST": DATABASES["default"].get("HOST") or "",
+        "VALKEY_URL": VALKEY_URL,
+        "CELERY_BROKER_URL": CELERY_BROKER_URL,
+    },
     allow_remote=_env.DJANGO_ALLOW_REMOTE_LOCAL,
 )

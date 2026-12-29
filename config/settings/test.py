@@ -1,19 +1,24 @@
 """
-Test settings: in-memory cache and broker, inline tasks.
+Test settings: in-memory cache and broker; no worker, so no task runs.
 
 See docs/settings.md#test.
 """
 
-from .base import *  # noqa: F403
-from .base import INSTALLED_APPS
-from .base import LOCAL_APPS
-from .base import MIDDLEWARE
-from .base import NINJA_DEFAULT_THROTTLE_RATES
-from .base import build_headless_frontend_urls
-from .env import TestEnv
-from .env import read_env
+from typing import TYPE_CHECKING
 
-_env = read_env(TestEnv)
+from .base import *  # noqa: F403
+from .base import (
+    INSTALLED_APPS,
+    LOCAL_APPS,
+    MIDDLEWARE,
+    NINJA_DEFAULT_THROTTLE_RATES,
+    STORAGES,
+    build_headless_frontend_urls,
+)
+
+if TYPE_CHECKING:
+    from .shapes import Mailer
+
 DEBUG = False
 
 # Dev Compose injects the root .env into the containers, so the shell running the
@@ -31,16 +36,11 @@ EMAIL_SUBJECT_PREFIX = "[Project] "
 ACCOUNT_EMAIL_SUBJECT_PREFIX = EMAIL_SUBJECT_PREFIX
 EMAIL_SIGNATURE_NAME = "Project"
 MFA_TOTP_ISSUER = EMAIL_SIGNATURE_NAME
-SIGNUP_OPEN = True
+ACCOUNT_SIGNUP_ENABLED = True
 # base.py derives it from the project's signature, before the pin above.
 PASSWORD_CONTEXT_WORDS = (EMAIL_SIGNATURE_NAME,)
 AXES_FAILURE_LIMIT = 5
-SECRET_KEY = (
-    # Development/test only. Production requires DJANGO_SECRET_KEY.
-    "django-insecure-otKr9mZP2VQewcgyiVcGv5qzNzkYhqXEz5_78Z_6grdsa9KFJKOtrxdAdDT0GQaM"
-    if _env.DJANGO_SECRET_KEY is None
-    else _env.DJANGO_SECRET_KEY.get_secret_value()
-)
+SECRET_KEY = "django-insecure-" + "k" * 50
 # WhiteNoise finds static files per request instead of scanning STATIC_ROOT at
 # startup: tests run without collectstatic, and a missing staticfiles/ is a
 # warning, which the suite turns into an error.
@@ -54,11 +54,10 @@ CACHES = {
         "KEY_PREFIX": "test",
     },
 }
-# Tasks run inline and the broker is in memory; eager mode exists only here.
-# See docs/settings.md#test.
-CELERY_TASK_ALWAYS_EAGER = True
-CELERY_TASK_EAGER_PROPAGATES = True
+# A published task waits in this process and never runs. A test runs one with
+# task.apply(), which raises its error. See docs/tasks.md#testing.
 CELERY_BROKER_URL = "memory://"
+CELERY_TASK_EAGER_PROPAGATES = True
 
 # axes.W001: LocMemCache is per process. See docs/settings.md#test.
 SILENCED_SYSTEM_CHECKS = ["axes.W001"]
@@ -70,7 +69,9 @@ ARGON2_TIME_COST = 1
 ARGON2_MEMORY_COST_KIB = 8
 ARGON2_PARALLELISM = 1
 
-MAILERS = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+MAILERS: dict[str, Mailer] = {
+    "default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}
+}
 
 # Throttling stays on: global rates out of reach, scoped rates kept.
 # See docs/api.md#throttling.
@@ -80,6 +81,10 @@ NINJA_DEFAULT_THROTTLE_RATES = {
     "user": "10000/min",
 }
 
+# Uploads go to memory: tests never touch the disk.
+STORAGES["default"] = {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+STORAGES["private"] = {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+
 # Any test request that runs an N+1 query fails.
 # See docs/development.md#n-plus-one.
 INSTALLED_APPS = [*INSTALLED_APPS, "zeal"]
@@ -87,11 +92,19 @@ MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
 ZEAL_RAISE = True
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
-ZEAL_ALLOWLIST = [{"model": "account.EmailAddress"}]
+ZEAL_ALLOWLIST = [
+    # allauth reads the same address several times in one request,
+    {"model": "account.EmailAddress", "field": "get()"},
+    # and, at a login, each session of the account and its user.
+    {"model": "sessions.Session", "field": "get()"},
+    {"model": "users.User", "field": "get()"},
+]
 
 # scripts/check.sh test lints the local apps' migrations for operations that lock or
 # break a live database. See docs/deploy.md#migrate.
 INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
 MIGRATION_LINTER_OPTIONS = {
     "include_apps": [name.rpartition(".")[2] for name in LOCAL_APPS],
+    # Migrations the linter is wrong about, by name: docs/ci.md#migration-lint.
+    "ignore_name": [],
 }

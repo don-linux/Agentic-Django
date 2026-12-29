@@ -2,4 +2,4 @@
 {% load tz %}
 {% block content %}{% block notification_message %}{% endblock notification_message %}
 
-The change came from IP address {{ ip }} on {{ timestamp|utc|date:"Y-m-d H:i e" }}. If it was you, there is nothing to do. If it was not you, reset your password in the app now: a reset signs out every session.{% endblock content %}
+The change came from IP address {{ ip }} on {{ timestamp|utc|date:"Y-m-d H:i e" }}. If it was you, there is nothing to do. If it was not you, reset your password in the app now, which signs out every session. Then sign in and remove every email address you do not recognize: an address left on the account can reset the password again.{% endblock content %}

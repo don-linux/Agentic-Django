@@ -17,7 +17,7 @@ flowchart LR
   Tasks --> Services
 ```
 
-- `models.py`: fields, constraints, small properties. Domain models inherit `core.models.BaseModel` once you add it ([cookbook/base-model.md](cookbook/base-model.md)).
+- `models.py`: fields, constraints, small properties. Domain models inherit `core.models.BaseModel` ([Models](#models)).
 - `services.py`: every write. Example: `apps.users.services.user_update`.
 - `selectors.py`: every non-trivial read. Example: `apps.users.selectors.user_list`.
 - `tasks.py`: thin Celery tasks, only when needed ([tasks.md](tasks.md)).
@@ -27,16 +27,16 @@ flowchart LR
 
 - Names: `<entity>_<verb>` (`user_update`, `user_list`).
 - Keyword-only, fully typed, plain values and model instances; never a `request` or schema.
-- Writes: `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects with `core.tasks.enqueue_on_commit`, `select_for_update()` for read-modify-write.
+- Writes: `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects with `core.tasks.enqueue_on_commit`, `select_for_update(no_key=True)` for read-modify-write (without `no_key`, adding a row that points to the locked one waits, and can deadlock).
 - Errors: `ValidationError` or `ApplicationError` with a code from [api.md#error-codes](api.md#error-codes) ([api.md#domain-errors](api.md#domain-errors)).
 - Reads return a `QuerySet` or one instance; the selector owns `select_related`, ordering and caching.
 - Views, admin, commands and tasks all write through services. allauth owns the account flows; customize it in `apps/users/adapters.py`.
 
-`scripts/checks/layers.py` enforces signatures.
+`core/tests/test_conventions.py` enforces the keyword-only signatures.
 
 ### Strict typing
 
-mypy is strict on every module ([typing.md](typing.md)). Production code takes no explicit `Any`: `scripts/checks/suppressions.py` counts each one.
+mypy is strict on every module ([typing.md](typing.md)). Production code takes no explicit `Any` (`disallow_any_explicit`).
 
 ### Import contracts
 
@@ -45,9 +45,14 @@ mypy is strict on every module ([typing.md](typing.md)). Production code takes n
 - Only `apps/<app>/api/`, `core/api/` and `tests/ninja/` import Django Ninja.
 - Domain code never imports the API layer or `config`; `core` never imports an app.
 - Inside an app: `api` → `admin` | `management` | `views` | `adapters` → `services` : `tasks` → `signals` → `selectors` → `models` → `managers`.
-- An `ignore_imports` entry needs a comment.
+- An `ignored_imports` entry needs a comment.
 
-Model details: `public_id` is UUIDv7; timestamps come from the database clock; foreign keys default to `PROTECT`, with `CASCADE` only for owned children listed in `CASCADE_ALLOWED`.
+### Models
+
+- `BaseModel` gives `public_id` (UUIDv7, the API's `id`), `created_at` and `updated_at`. `User` declares its own `public_id`.
+- `updated_at` is Django's [`auto_now`](https://docs.djangoproject.com/en/stable/ref/models/fields/#django.db.models.DateField.auto_now), which `BaseModel.save()` also adds to `update_fields`. Set it yourself in `QuerySet.update()` and `bulk_update()`.
+- Foreign keys default to `PROTECT`, with `CASCADE` only for owned children listed in `CASCADE_ALLOWED`.
+- Query methods go in a `QuerySet` subclass: `objects = OrderQuerySet.as_manager()` ([Django: managers](https://docs.djangoproject.com/en/stable/topics/db/managers/#creating-a-manager-with-queryset-methods)).
 
 ## Performance
 
@@ -62,13 +67,14 @@ Model details: `public_id` is UUIDv7; timestamps come from the database clock; f
 - Composite: equality columns, then ordering columns, then `id`; name `<app>_<model>_<cols>_idx`.
 - Large tables: `AddIndexConcurrently` with `atomic = False`.
 - `iexact`/`istartswith` and admin `^field` need `OpClass(Upper("col"), name="text_pattern_ops")`.
+- `icontains` needs `GinIndex(OpClass(Upper("col"), name="gin_trgm_ops"), name=...)`, and `TrigramExtension()` as the first operation of its migration ([Django: PostgreSQL extensions](https://docs.djangoproject.com/en/stable/ref/contrib/postgres/operations/)). Require three letters or more: fewer read the whole index.
 
 ## Caching
 
 `core.cache_backend.ValkeyCache` everywhere but tests. Database 0 is the cache, 1 the Celery broker, 14 and 15 the integration tests.
 
 - No cached reads ship. Every key has a TTL (Valkey runs `volatile-lru`).
-- Sessions are `cached_db`; restarting Valkey signs nobody out.
+- Sessions are in PostgreSQL only: Valkey down or restarted signs nobody out ([DECISIONS.md#accounts-and-data](DECISIONS.md#accounts-and-data)).
 - `cache.clear()` is `FLUSHDB`: only `conftest.py` may call it.
 - Outages: [security.md#valkey-outages](security.md#valkey-outages).
 
@@ -120,7 +126,7 @@ flowchart LR
   Client --> HostProxy["Proxy on the host, TLS"]
   HostProxy -->|"127.0.0.1:8000"| Django["django: gunicorn and WhiteNoise"]
   Django --> Postgres["postgres_db"]
-  Django --> Valkey["valkey: cache, sessions, broker"]
+  Django --> Valkey["valkey: cache, broker"]
   Django --> Smtp["SMTP server"]
   Worker["celery_worker"] --> Valkey
   Worker --> Postgres
