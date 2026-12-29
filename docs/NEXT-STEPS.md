@@ -11,7 +11,12 @@ The checklist after you copy this template, in order.
 5. **Install the Git hooks** ([development.md#pre-commit](development.md#pre-commit)).
 6. **Try the account flow** with the [Bruno collection](../bruno/README.md), top to bottom.
 7. **Write your domain invariants** in `AGENTS.md` before creating domain apps.
-8. **Drop what your product does not need.** `/api/v1/users/` and `/api/v1/users/{user_id}/` show each user only themselves: they are the worked example of a paginated, scoped resource. Once an endpoint of yours takes that role, delete them, with their tests in `apps/users/tests/http/` and the `user_id` of `OWNED_IDS` in `core/tests/test_openapi_conformance.py`; `/users/me/` stays.
+8. **Drop what your product does not need.** `/api/v1/users/` and `/api/v1/users/{user_id}/` show each user only themselves: they are the worked example of a paginated, scoped resource. Once an endpoint of yours takes that role, delete them; `/users/me/` stays. With them go:
+   - `user_list` in `apps/users/selectors.py`, an example in [ARCHITECTURE.md](ARCHITECTURE.md#layers): name yours there.
+   - Their tests in `test_views.py` and `test_query_budget.py` (`apps/users/tests/http/`). Move `test_the_page_number_is_capped_and_the_page_size_cut` and `test_the_integer_pk_is_no_id` to your endpoint, since no other test covers those two rules, and name the new file in the `public_id` invariant of `AGENTS.md`.
+   - The `user_id` of `OWNED_IDS` in `core/tests/test_openapi_conformance.py`.
+   - `bruno/05-users/`, an example in the `add-model-endpoint` skill: name your folder there.
+   - Their part of `docs/openapi.json`: regenerate it ([development.md](development.md#checks)).
 
 ## GitHub
 

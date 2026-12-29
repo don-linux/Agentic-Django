@@ -61,6 +61,7 @@ cookbook = [
   "cryptography==51.0.1",
   "django-auditlog==3.4.3",
   "django-pgtrigger==4.17.0",
+  "pypdf==7.4.2",
 ]
 dev = [
   "celery-types==0.26.0",
