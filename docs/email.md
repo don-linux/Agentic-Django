@@ -7,7 +7,7 @@ Signup needs working email: verification is mandatory. Production sends through 
 - allauth sends codes in the request, never through the broker. Verification codes last 10 minutes, reset codes 3; 3 attempts each.
 - The request waits for the SMTP server, up to `DJANGO_MAILER_TIMEOUT` (10 s) per step: a dead provider slows every signup and reset, and enough of them take every Gunicorn thread.
 - A verification code can be sent again twice (`POST .../auth/email/verify/resend`), once every 10 s; after that 409. A reset code cannot: request a new one.
-- TLS is required: `DJANGO_MAILER_USE_TLS` (587) or `DJANGO_MAILER_USE_SSL` (465), never both.
+- STARTTLS (`DJANGO_MAILER_USE_TLS`, port 587) is the default; `DJANGO_MAILER_USE_SSL` (port 465) replaces it. `check --deploy` accepts plain SMTP only for a relay on a private network.
 - An SMTP failure is logged without the body or recipient, and the request succeeds: the client asks for another code.
 - Django verifies the server's certificate. For a private CA, set `SSL_CERT_FILE`.
 - Every account email carries `Auto-Submitted` and a `Message-ID` on the From domain.

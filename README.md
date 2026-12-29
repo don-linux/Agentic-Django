@@ -29,7 +29,7 @@ Operations:
 - **Structured logs** (text or one JSON object per line) with an `X-Request-ID` on every request, response and Celery task
 - **Health checks**: `/health/` (queries PostgreSQL and pings Valkey) and `/health/live/` (never touches the database or the cache)
 - **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
-- **Production guards**: the settings module refuses to start with placeholder or weak secrets, wildcard or example hosts, an email setup that cannot reach users or sends unencrypted, an unprotected Valkey, a database link that does not verify TLS, eager Celery or a memory broker, HSTS off, or Argon2 below OWASP's minimums
+- **Production guards**: the settings refuse example and weak secrets, and `check --deploy` refuses example hosts, unencrypted connections over a public network and a Valkey without a password ([docs/security.md](docs/security.md#production-secrets))
 - **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, Mailpit; an optional Dev Container) and production (the same stack without Mailpit). TLS stays on a host proxy: [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md) has the nginx sample, which negotiates post-quantum hybrid key exchange with OpenSSL 3.5 or newer ([docs/cookbook/post-quantum.md](docs/cookbook/post-quantum.md))
 - **GitHub Actions** CI: secrets scan, lint, API contract, tests, production image with a smoke test and a dependency audit; image publishing is opt-in ([docs/ci.md](docs/ci.md))
 
@@ -45,7 +45,7 @@ A template with about 1,100 tests looks heavy. Most of them check what a project
 
 ![Tests by area: production and configuration guards 292 (26%), infrastructure 245 (22%), API contract 205 (18%), accounts and sessions 195 (17%), security 103 (9%), admin 66 (6%), dev tooling 19 (2%)](docs/assets/tests-by-area.svg)
 
-- **Production and configuration guards** and **infrastructure** (48%): the settings that refuse to start in production when a secret, host, TLS link or hasher is wrong, and the cache, Celery, email, logging, Sentry, Docker and health plumbing that fails silently when misconfigured.
+- **Production and configuration guards** and **infrastructure** (48%): the settings and deploy checks that refuse production with a wrong secret, host or TLS link, and the cache, Celery, email, logging, Sentry, Docker and health plumbing that fails silently when misconfigured.
 - **API contract** and **accounts and sessions** (35%): the OpenAPI schema, error body and user endpoints stay what the docs promise, and signup, login, verification codes, sessions and account removal behave the same under races and abuse.
 
 ## Run it
@@ -54,7 +54,6 @@ With Docker Compose installed, from a fresh clone:
 
 ```bash
 cp .env.example .env
-cp docker/dev/.env.example docker/dev/.env
 docker compose -f docker/dev/compose.yaml up --build
 ```
 

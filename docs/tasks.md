@@ -5,7 +5,7 @@ Celery with a Valkey broker ([Celery: Django](https://docs.celeryq.dev/en/stable
 ## How it is wired
 
 - `config/celery.py` reads the `CELERY_*` settings and autodiscovers each app's `tasks.py`.
-- Broker: Valkey DB 1, built from `VALKEY_URL` and `VALKEY_PASSWORD` (`CELERY_BROKER_URL` overrides). No result backend; JSON only.
+- Broker: `VALKEY_URL` on database 1 (`CELERY_BROKER_URL` overrides). No result backend; JSON only.
 - `CELERY_TASK_ACKS_LATE`, `RETRY_ON_WORKER_LOST`, prefetch 1: a task can run more than once.
 - Every message carries the request id, so a task logs under the id of the request that enqueued it.
 - Eager mode exists only in test settings.
@@ -42,14 +42,14 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 
 - Never `autoretry_for=(Exception,)`.
 - When retries run out, record the failure in the row.
-- Never a `countdown` over an hour; use a [periodic task](#periodic-tasks-beat).
+- Never a `countdown` over twice `CELERY_TASK_TIME_LIMIT` (an hour by default): the broker delivers the task again. Use a [periodic task](#periodic-tasks-beat).
 
 ## The worker in production
 
 - `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `DOCKER_PROD_CELERY_WORKER_REPLICAS=0` in `docker/prod/.env`.
 - Running tasks get 20 s on stop, then go back to the queue.
 - Inspect: `docker compose -f docker/prod/compose.yaml exec celery_worker celery --app config inspect active`.
-- Tune `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT` < `CELERY_TASK_TIME_LIMIT` < 3600 ([docker/prod/.env.example](../docker/prod/.env.example)).
+- Tune `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT` < `CELERY_TASK_TIME_LIMIT` ([docker/prod/.env.example](../docker/prod/.env.example)).
 - The worker's statement timeout is 300 s; a longer task sets `SET LOCAL statement_timeout` in its own transaction.
 
 ## Periodic tasks (beat)

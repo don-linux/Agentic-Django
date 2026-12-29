@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 # A value no message may print: it stands for a secret.
 LEAK = "leak-c0ffee-SECRET"
+SECRET_KEY = "tests-only-key-from-a-file-" + "k" * 40
 
 
 def _validate(env_class: type[BaseSettings]) -> BaseSettings:
@@ -81,24 +82,27 @@ def test_a_value_starting_with_a_dollar_sign_is_read_as_written(
     # that starts with "$".
     monkeypatch.setenv("HOME", "/home/somebody")
     monkeypatch.setenv("DJANGO_EMAIL_SIGNATURE_NAME", "$HOME")
-    monkeypatch.setenv("VALKEY_PASSWORD", "$ecret-value")
+    monkeypatch.setenv("CELERY_BROKER_URL", "$ecret-value")
 
     env = read_env(BaseEnv)
 
     assert env.DJANGO_EMAIL_SIGNATURE_NAME == "$HOME"
-    assert env.VALKEY_PASSWORD.get_secret_value() == "$ecret-value"
+    assert env.CELERY_BROKER_URL is not None
+    assert env.CELERY_BROKER_URL.get_secret_value() == "$ecret-value"
 
 
-def test_an_empty_optional_value_is_none(production_env: pytest.MonkeyPatch) -> None:
+def test_an_empty_variable_is_unset(production_env: pytest.MonkeyPatch) -> None:
     production_env.setenv("DJANGO_AWS_S3_REGION_NAME", "")
     production_env.setenv("DJANGO_MAILER_PORT", "")
     production_env.setenv("DATABASE_URL", "")
+    production_env.setenv("DJANGO_LOG_FORMAT", "")
 
     env = read_env(ProductionEnv)
 
     assert env.DJANGO_AWS_S3_REGION_NAME is None
     assert env.DJANGO_MAILER_PORT is None
     assert env.DATABASE_URL is None
+    assert env.DJANGO_LOG_FORMAT == "json"
 
 
 def test_every_missing_required_variable_is_named_at_once(
@@ -108,7 +112,6 @@ def test_every_missing_required_variable_is_named_at_once(
         "DJANGO_SECRET_KEY",
         "DJANGO_ADMIN_URL",
         "VALKEY_URL",
-        "VALKEY_PASSWORD",
         "FRONTEND_URL",
     )
     for name in missing:
@@ -158,13 +161,10 @@ def test_required_refuses_only_none() -> None:
 
 
 def test_a_variable_two_modules_read_keeps_each_module_rule() -> None:
-    assert BaseEnv.model_fields["DJANGO_DEBUG"].default is False
-    assert LocalEnv.model_fields["DJANGO_DEBUG"].default is True
     assert BaseEnv.model_fields["DJANGO_LOG_FORMAT"].default == "text"
     assert ProductionEnv.model_fields["DJANGO_LOG_FORMAT"].default == "json"
     assert not BaseEnv.model_fields["VALKEY_URL"].is_required()
     assert ProductionEnv.model_fields["VALKEY_URL"].is_required()
-    assert ProductionEnv.model_fields["VALKEY_PASSWORD"].is_required()
 
 
 def test_a_secret_file_supplies_a_variable(
@@ -173,31 +173,31 @@ def test_a_secret_file_supplies_a_variable(
     # Docker Compose mounts a secret at /run/secrets/<target>; the trailing
     # newline an editor adds is not part of the value.
     production_env.delenv("DJANGO_SECRET_KEY")
-    (tmp_path / "DJANGO_SECRET_KEY").write_text("key-from-a-file\n")
+    (tmp_path / "DJANGO_SECRET_KEY").write_text(f"{SECRET_KEY}\n")
     production_env.setenv("DJANGO_SECRETS_DIR", str(tmp_path))
 
     env = read_env(ProductionEnv)
 
-    assert env.DJANGO_SECRET_KEY.get_secret_value() == "key-from-a-file"
+    assert env.DJANGO_SECRET_KEY.get_secret_value() == SECRET_KEY
 
 
 def test_the_base_settings_read_the_secret_files_too(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.delenv("VALKEY_PASSWORD", raising=False)
-    (tmp_path / "VALKEY_PASSWORD").write_text("valkey-from-a-file")
+    monkeypatch.delenv("VALKEY_URL", raising=False)
+    (tmp_path / "VALKEY_URL").write_text("redis://from-a-file")
     monkeypatch.setenv("DJANGO_SECRETS_DIR", str(tmp_path))
 
     env = read_env(BaseEnv)
 
-    assert env.VALKEY_PASSWORD.get_secret_value() == "valkey-from-a-file"
+    assert env.VALKEY_URL.get_secret_value() == "redis://from-a-file"
 
 
 def test_a_variable_set_in_both_places_is_refused_by_name(
     production_env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # ProductionEnv declares VALKEY_PASSWORD first; the names come sorted.
-    for name in ("VALKEY_PASSWORD", "DJANGO_MAILER_PASSWORD"):
+    # ProductionEnv declares VALKEY_URL first; the names come sorted.
+    for name in ("VALKEY_URL", "DJANGO_MAILER_PASSWORD"):
         production_env.setenv(name, LEAK)
         (tmp_path / name).write_text(LEAK)
     production_env.delenv("DJANGO_ADMIN_URL")
@@ -208,7 +208,7 @@ def test_a_variable_set_in_both_places_is_refused_by_name(
         read_env(ProductionEnv)
 
     assert str(excinfo.value) == (
-        "Set DJANGO_MAILER_PASSWORD, VALKEY_PASSWORD either in the environment"
+        "Set DJANGO_MAILER_PASSWORD, VALKEY_URL either in the environment"
         " or in DJANGO_SECRETS_DIR, not both."
     )
 
@@ -228,14 +228,14 @@ def test_a_secrets_directory_that_does_not_exist_is_refused(
 def test_without_a_secrets_directory_no_file_is_read(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    (tmp_path / "VALKEY_PASSWORD").write_text("ignored")
+    (tmp_path / "CELERY_BROKER_URL").write_text("ignored")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("VALKEY_PASSWORD", raising=False)
+    monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
     monkeypatch.setenv("DJANGO_SECRETS_DIR", "")
 
     env = read_env(BaseEnv)
 
-    assert env.VALKEY_PASSWORD.get_secret_value() == ""
+    assert env.CELERY_BROKER_URL is None
 
 
 # A project's own values, as dev Compose passes the root .env to the containers.
@@ -291,9 +291,7 @@ OTHER_VALUES = {
     "POSTGRES_PASSWORD": "other-tests-only-db-password",
     "POSTGRES_HOST": "db.tests.invalid",
     "POSTGRES_PORT": "6543",
-    "VALKEY_URL": "redis://other.tests.invalid:6379",
-    "VALKEY_USERNAME": "cache-user",
-    "VALKEY_PASSWORD": "other-tests-only-valkey-password-" + "k" * 20,
+    "VALKEY_URL": "redis://:tests-only-other@other.tests.invalid:6379",
     "VALKEY_CACHE_DB": "2",
     "DJANGO_CACHE_KEY_PREFIX": "acme",
     "CELERY_BROKER_URL": "redis://localhost:6379/5",

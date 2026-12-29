@@ -245,9 +245,7 @@ def test_login_rejects_a_wrong_password_without_enumeration() -> None:
 
 def _hung_valkey(port: int) -> dict[str, Any]:
     """The production CACHES entry, pointed at a Valkey that never answers."""
-    entry = build_valkey_cache(
-        url=f"redis://127.0.0.1:{port}", db=7, username="", password=""
-    )
+    entry = build_valkey_cache(f"redis://127.0.0.1:{port}/7")
     options = entry["OPTIONS"]
     assert isinstance(options, dict)
     # Shorter than production's second, so the test waits less.

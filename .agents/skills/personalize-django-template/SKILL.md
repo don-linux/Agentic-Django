@@ -25,9 +25,9 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 **Never change the denylist defaults in code**: they must stay values production refuses.
 
 - `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
-- `config/settings/guards.py`: `EXAMPLE_DOMAINS` and its checks.
+- `core/checks.py`: `EXAMPLE_NAMES`.
 
-Real values go in the env examples. In code, change only the API's `title` and `description` (`config/api.py`) and the `DJANGO_CACHE_KEY_PREFIX` fallback (two projects must not share Valkey keys).
+Real values go in the env examples. In code, change only the API's `title` and `description` (`config/api.py`) and the `DJANGO_CACHE_KEY_PREFIX` default in `config/settings/env.py` (two projects must not share Valkey keys).
 
 ## Ask
 
@@ -55,12 +55,13 @@ Only these files.
 ### Code and config
 
 - `config/api.py`: `title`, `description`.
-- `config/settings/base.py`: the `or "project"` cache prefix fallback.
+- `config/settings/env.py`: the `DJANGO_CACHE_KEY_PREFIX` default.
 - `pyproject.toml`: `name`, `description`, `authors`.
 - `bruno/opencollection.yml`: `info.name: {slug}`.
 - `.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME`, and the commented subject prefix and From.
 - `docker/prod/.env.example`: `PROJECT_NAME`, `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SIGNATURE_NAME`, the commented subject prefix and `DJANGO_ADMINS` (with a name: `'"{Admin}" <{email}>'`), and `/srv/{docker}/uploads`.
 - `docker/dev/.env.example`, and `docker/dev/.env` if it exists: `PROJECT_NAME`.
+- `docker/dev/compose.yaml`: the `${PROJECT_NAME:-project-name}` fallbacks, so two projects on one machine do not share a stack.
 - `.devcontainer/devcontainer.json`: `"name"`.
 - `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
 - Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
@@ -93,9 +94,9 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    Only these may remain:
 
    - Test addresses and hosts in `apps/**/tests/`, `core/tests/`, `config/settings/test.py` and `bruno/environments/local.yml`.
-   - Denylist defaults in `config/settings/env.py`, `guards.py` and the comment in `production.py`.
-   - `${PROJECT_NAME:-project-name}` fallbacks in the Compose files.
-   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every example.com / example.org / example.net`).
+   - Denylist defaults in `config/settings/env.py` and `core/checks.py`.
+   - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
+   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`, `project["project"]` in `scripts/checks/production_imports.py`.
    - The "Project values" bullet in `docs/settings.md`.
    - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.

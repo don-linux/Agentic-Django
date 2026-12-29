@@ -2,13 +2,13 @@
 set -eu
 
 # Compose pins the module; this also stops a `docker run` or an image ENV
-# override from starting production on development settings (DEBUG on, no guards).
+# override from starting production on development settings (DEBUG on, no TLS).
 if [ "${DJANGO_SETTINGS_MODULE:-}" != "config.settings.production" ]; then
     echo "DJANGO_SETTINGS_MODULE must be config.settings.production" >&2
     exit 1
 fi
 
-# Settings import already refuses unsafe values (config/settings/guards.py).
+# Refuses unsafe hosts and connections (core/checks.py).
 # ERROR level, as in start.sh: a deploy warning must not crash-loop the worker.
 python manage.py check --deploy --fail-level ERROR
 

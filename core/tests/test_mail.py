@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 from django.core.mail import EmailMessage
 
-from config.settings.guards import SMTP_BACKEND
 from core.tests.production_settings import load_production_settings
 from core.tests.starttls_server import HOST
 from core.tests.starttls_server import self_signed_certificate
@@ -20,6 +19,7 @@ if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
 
 CA_BUNDLE_VARIABLE = "SSL_CERT_FILE"
+SMTP_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 
 def _send(settings: Settings, *, host: str, port: int) -> int:
@@ -79,3 +79,13 @@ def test_production_sends_through_django_s_smtp_backend() -> None:
 
     assert mailers["default"]["BACKEND"] == SMTP_BACKEND
     assert mailers["admin-logging"]["BACKEND"] == SMTP_BACKEND
+
+
+def test_ssl_alone_is_enough_to_choose_implicit_tls() -> None:
+    # Django refuses use_tls and use_ssl together, and use_tls is on by default.
+    mailers = load_production_settings(
+        "MAILERS", env={"DJANGO_MAILER_USE_SSL": "true", "DJANGO_MAILER_PORT": "465"}
+    )["MAILERS"]
+
+    options = mailers["default"]["OPTIONS"]
+    assert (options["use_ssl"], options["use_tls"]) == (True, False)

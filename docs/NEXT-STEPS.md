@@ -7,7 +7,7 @@ The checklist after you copy this template, in order.
 1. **Create the repository.** On GitHub, *Use this template*; a plain folder copy needs `git init -b main` first.
 2. **Personalize the placeholders**: run the `personalize-django-template` skill (`project`, `Project`, `project-name`, `example.com`, `project_db`).
 3. **Fill in [CONTRIBUTING.md](../CONTRIBUTING.md)**: replace every `<placeholder>` with your workflow. The personalize skill fills [SECURITY.md](../SECURITY.md).
-4. **Start the stack** ([development.md](development.md#start)). On Linux, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` to `id -u` and `id -g` first.
+4. **Start the stack** ([development.md](development.md#start)). On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` first.
 5. **Install the Git hooks** ([development.md#pre-commit](development.md#pre-commit)).
 6. **Try the account flow** with the [Bruno collection](../bruno/README.md), top to bottom.
 7. **Write your domain invariants** in `AGENTS.md` before creating domain apps.
@@ -202,7 +202,7 @@ Set `DOCKER_PROD_DJANGO_UPLOADS_PATH` to it. nginx serves `public/` at `/media/`
 Copy `docker/prod/.env.example` to `docker/prod/.env` (`chmod 600`) and replace:
 
 - [ ] `DJANGO_SECRET_KEY`: `python -c "import secrets; print(secrets.token_urlsafe(50))"`
-- [ ] `DJANGO_ADMIN_URL`: a hard-to-guess path with a trailing slash
+- [ ] `DJANGO_ADMIN_URL`: a hard-to-guess path
 - [ ] `POSTGRES_PASSWORD`, `VALKEY_PASSWORD`: `python -c "import secrets; print(secrets.token_urlsafe(32))"`
 - [ ] `DJANGO_MAILER_*`, `DJANGO_DEFAULT_FROM_EMAIL` ([email.md](email.md))
 - [ ] `FRONTEND_URL`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS` ([clients.md](clients.md))

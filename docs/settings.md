@@ -8,17 +8,17 @@
 | `config.settings.test` | the process environment, for the database and Valkey only; everything else is pinned in `test.py` |
 | `config.settings.production` | the process environment; Compose passes `docker/prod/.env` |
 
-The process environment wins over a file. Never put `DJANGO_SETTINGS_MODULE` in a `.env` file.
+The process environment wins over a file. Never put `DJANGO_SETTINGS_MODULE` in a `.env` file. Single-quote a value that contains `$` (`DJANGO_MAILER_PASSWORD='pa$word'`): Compose expands it in any other value ([env_file format](https://docs.docker.com/reference/compose-file/services/#env_file-format)).
 
 ## Environment variables
 
-`config/settings/env.py` declares each variable with its type and default ([pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)): `BaseEnv`, `LocalEnv`, `TestEnv`, `ProductionEnv`. Missing or invalid values stop startup with one error naming them. Lists are comma-separated; booleans accept `true/false/1/0/yes/no/on/off`.
+`config/settings/env.py` declares each variable with its type and default ([pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)): `BaseEnv`, `LocalEnv`, `ProductionEnv`. An empty variable counts as unset. Missing or invalid values stop startup with one error naming them. Lists are comma-separated; booleans accept `true/false/1/0/yes/no/on/off`.
 
 To add a variable:
 
 1. Add a field to the class of the module that reads it (no default = required).
 2. Read it as `_env.NAME`; never `os.environ` in a settings module.
-3. Add it, with a comment, to the matching `.env.example`; `scripts/checks/env_reference.py` checks it.
+3. Add it, with a comment, to the `.env.example` of the environment that reads it; `scripts/checks/env_reference.py` checks that one of the three has it.
 4. Pin it in `test.py` if it could change what a test sees.
 
 Secrets from files: set `DJANGO_SECRETS_DIR` ([security.md#secret-files](security.md#secret-files)).
@@ -46,7 +46,7 @@ Secrets from files: set `DJANGO_SECRETS_DIR` ([security.md#secret-files](securit
 
 ## Production
 
-Requires `VALKEY_URL` and `VALKEY_PASSWORD`, and runs `config/settings/guards.py` last ([security.md#production-secrets](security.md#production-secrets)).
+Refuses example and weak secrets when it loads, and unsafe hosts and connections in `check --deploy` ([security.md#production-secrets](security.md#production-secrets)).
 
 ## Logging
 

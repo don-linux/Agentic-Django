@@ -15,9 +15,8 @@ from typing import TYPE_CHECKING
 import pytest
 from celery import Celery
 from celery.result import AsyncResult
-from django.conf import settings as django_settings
 
-from config.settings.base import build_broker_url
+from config.settings.base import valkey_url
 from core.tests.celery_worker import WorkerProcess
 from core.tests.celery_worker import holds_for
 from core.tests.celery_worker import wait_until
@@ -40,12 +39,7 @@ SETTLE_SECONDS = 2
 
 @pytest.fixture(scope="module")
 def broker_url(server_url: str) -> str:
-    return build_broker_url(
-        url=server_url,
-        db=BROKER_DB,
-        username=django_settings.VALKEY_USERNAME,
-        password=django_settings.VALKEY_PASSWORD,
-    )
+    return valkey_url(server_url, BROKER_DB)
 
 
 @pytest.fixture(scope="module")
