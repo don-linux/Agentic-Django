@@ -49,7 +49,7 @@ A request with the session token needs no CSRF check, since a browser never adds
 
 ## Residual risks
 
-- A stolen token in use works for up to 14 days: shorten the lifetimes or add MFA for valuable data.
+- A stolen token in use works for up to 30 days, a cookie for 14: shorten the lifetimes or add MFA for valuable data.
 - Client storage is the client's job.
 - Whether an address has an account can be learned at signup: a taken one is answered sooner, since no password is hashed, and a login with the same password then fails only if it was taken. Each try emails the address, and signups are limited per IP.
 - An attacker with the token and the password who removes the owner's address keeps the account until an operator steps in.

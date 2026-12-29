@@ -50,7 +50,7 @@ secrets:
 ## Rotating SECRET_KEY
 
 1. Set the new key as `DJANGO_SECRET_KEY` and the old one in `DJANGO_SECRET_KEY_FALLBACKS`.
-2. Deploy, and wait at least `SESSION_ABSOLUTE_AGE` (14 days).
+2. Deploy, and wait at least `SESSION_APP_ABSOLUTE_AGE` (30 days).
 3. Remove the fallback and deploy.
 
 After a leak, skip the fallback: everyone is signed out.
@@ -67,7 +67,14 @@ Adding, removing or promoting an email needs the password again within 300 s (`A
 
 ## Session lifetime
 
-Each login is a session that ends after 7 days idle or 14 days total (`core/sessions.py`), on logout, password change or reset, and deactivation. An ended token answers 410 under `/_allauth/` and 401 under `/api/`. Shorten both for money or health data ([NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html)).
+Each login is a session that ends on logout, on a password change or reset, on deactivation, and at two limits (`core/sessions.py`):
+
+| Client | Without use | In total | Settings |
+| --- | --- | --- | --- |
+| Browser and admin (cookie) | 7 days | 14 days | `SESSION_COOKIE_AGE`, `SESSION_ABSOLUTE_AGE` |
+| App (token) | 14 days | 30 days | `SESSION_APP_IDLE_AGE`, `SESSION_APP_ABSOLUTE_AGE` |
+
+An ended token answers 410 under `/_allauth/` and 401 under `/api/`. 30 days is the most [NIST](https://pages.nist.gov/800-63-4/sp800-63b/aal/) recommends for a password alone. Shorten them for money or health data.
 
 ### Session list
 

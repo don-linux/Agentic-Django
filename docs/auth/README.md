@@ -13,7 +13,7 @@ Whichever you turn on: test every new route for anonymous and logged-in clients,
 3. Add `templates/mfa/email/` overrides and `password_set`.
 4. Keep the server clock synchronized (`timedatectl status`).
 5. The admin login does not ask for it ([../security.md#admin-lockout](../security.md#admin-lockout)).
-6. Shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h ([../security.md#session-lifetime](../security.md#session-lifetime)).
+6. For accounts that need it, shorten `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h: this signs out browsers and the admin, and leaves apps to `SESSION_APP_*` ([../security.md#session-lifetime](../security.md#session-lifetime)).
 
 ## Phone
 
