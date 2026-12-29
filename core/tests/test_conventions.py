@@ -30,6 +30,7 @@ SUPPRESSION = re.compile(
     r"#\s*(ruff:|mypy:|(ruff:\s*)?noqa|type:\s*ignore|pragma:)"
     r"|\bpytest\.(mark\.)?(skip|skipif|xfail|importorskip|filterwarnings)\b"
     r"|\bno_type_check\b"
+    r"|\b(unittest|case)(\.| import )(skip\w*|SkipTest|expectedFailure)\b|\bskipTest\("
 )
 # FLUSHDB on Valkey, rate limits included, under any name a cache is given.
 CACHE_CLEAR = re.compile(r"cache(s\[[^\]]*\])?\.clear\(")

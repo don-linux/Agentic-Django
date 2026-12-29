@@ -41,6 +41,7 @@ def _refused(monkeypatch: pytest.MonkeyPatch, **env: str) -> set[str]:
         ("DJANGO_ALLOWED_HOSTS", "api.tests.invalid,*.tests.invalid"),
         ("DJANGO_ALLOWED_HOSTS", "api.example.com"),
         ("DJANGO_ALLOWED_HOSTS", "[::1]"),
+        ("DJANGO_ALLOWED_HOSTS", "127.0.0.1"),
         ("DJANGO_DEFAULT_FROM_EMAIL", "Acme <noreply@Example.org>"),
         ("DJANGO_MAILER_HOST", "localhost"),
         ("FRONTEND_URL", "https://app.example.net"),
@@ -59,6 +60,8 @@ def test_a_name_nobody_can_reach_is_refused(
         ("DATABASE_URL", DATABASE.format("db.tests.invalid/app?sslmode=require")),
         ("DATABASE_URL", DATABASE.format("/app?host=db.tests.invalid")),
         ("VALKEY_URL", f"{VALKEY_TLS}?ssl_cert_reqs=none"),
+        ("VALKEY_URL", f"{VALKEY_TLS}?ssl_cert_reqs=optional"),
+        ("VALKEY_URL", f"{VALKEY_TLS}?ssl_cert_reqs=required&ssl_cert_reqs=none"),
         ("VALKEY_URL", f"{VALKEY_TLS}?ssl_check_hostname=false"),
         ("CELERY_BROKER_URL", VALKEY.format("8.8.8.8:6379/1")),
         # Celery would not check the name in the server's certificate.

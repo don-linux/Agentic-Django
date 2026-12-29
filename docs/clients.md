@@ -20,7 +20,7 @@ Next.js:
 
 ```js
 // next.config.mjs
-const api = process.env.API_ORIGIN; // http://localhost:8000
+const api = process.env.API_ORIGIN; // http://localhost:8000; "next build" stores it
 
 export default {
   // The API's paths end with "/", which Next would redirect.
@@ -36,7 +36,7 @@ export default {
 
 Set `DJANGO_CSRF_TRUSTED_ORIGINS` to the frontend's origin. In development `CORS_ALLOWED_ORIGINS` does it (`http://localhost:3000`).
 
-If Next also proxies in production, as on a host without a proxy of your own, it is one more hop: count it in `DJANGO_TRUSTED_PROXY_COUNT`, or every visitor shares one IP and one rate limit, and accept traffic only from it, or a client can forge its IP.
+Next passes `X-Forwarded-For` on as the client sent it and adds nothing. If it also proxies in production, keep a proxy that appends to that header in front of Next, and count only that one in `DJANGO_TRUSTED_PROXY_COUNT`: otherwise a client chooses its own IP and escapes the rate limits.
 
 Before the first write, `GET /_allauth/browser/v1/config` sets the CSRF cookie: `csrftoken` in development, `__Host-csrftoken` in production. Read it again for every write, because signing in changes it:
 

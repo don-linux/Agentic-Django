@@ -64,12 +64,17 @@ updates:
         patterns:
           - '*'
 
+  # Django and allauth wait for nothing and come alone: a security release is often out
+  # before its advisory, which is what a security update needs.
   - package-ecosystem: 'uv'
     directory: '/'
     schedule:
       interval: 'weekly'
     cooldown:
       default-days: 7
+      exclude:
+        - 'django'
+        - 'django-allauth'
     open-pull-requests-limit: 5
     groups:
       python:
@@ -79,6 +84,8 @@ updates:
         # Its pre-commit hook comes in the pre-commit pull request: it gets its own
         # pull request, to merge with its hook (docs/ci.md#tool-pins).
         exclude-patterns:
+          - 'django'
+          - 'django-allauth'
           - 'ruff'
 
   # Hook revisions; the uv and gitleaks hooks are bumped by hand with their other

@@ -1,6 +1,11 @@
+from typing import override
+
 from allauth.account.models import EmailAddress
+from django import forms
 from django.contrib.auth import forms as admin_forms
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.http import HttpRequest
 
 from .models import User
 
@@ -23,6 +28,27 @@ def _clean_unique_email(
             code="unique",
         )
     return email
+
+
+class SignupForm(forms.Form):
+    """
+    What allauth's signup lacks (ACCOUNT_SIGNUP_FORM_CLASS): it checks the password
+    without the account, so one that repeats the email address would pass.
+    """
+
+    @override
+    def clean(self) -> dict[str, object]:
+        email = self.cleaned_data.get("email")
+        password = self.cleaned_data.get("password")
+        if email and password:
+            try:
+                validate_password(password, user=User(email=email))
+            except ValidationError as error:
+                self.add_error("password", error)
+        return self.cleaned_data
+
+    def signup(self, request: HttpRequest, user: User) -> None:
+        """Nothing to add to the user; allauth requires the method."""
 
 
 class UserAdminChangeForm(admin_forms.UserChangeForm[User]):

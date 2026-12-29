@@ -501,21 +501,16 @@ allauth adds the fields and checks of this form to its own sign-up ([allauth: AC
 # apps/organizations/forms.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import override
 
 from django import forms
 from django.conf import settings
 
 from apps.organizations.selectors import invitation_list
-
-if TYPE_CHECKING:
-    from django.http import HttpRequest
-
-    from apps.users.models import User
+from apps.users.forms import SignupForm
 
 
-class InvitedSignupForm(forms.Form):
+class InvitedSignupForm(SignupForm):
     @override
     def clean(self) -> dict[str, object]:
         email = self.cleaned_data.get("email")
@@ -526,10 +521,7 @@ class InvitedSignupForm(forms.Form):
         ):
             error = forms.ValidationError("No invitation.", code="not_invited")
             self.add_error("email", error)
-        return self.cleaned_data
-
-    def signup(self, request: HttpRequest, user: User) -> None:
-        """Nothing to add to the user; allauth requires the method."""
+        return super().clean()
 ```
 
 In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"` and `SIGNUP_BY_INVITATION = True`; in `config/settings/test.py`, `SIGNUP_BY_INVITATION = False`, since the template's tests sign up without one. Keep `DJANGO_SIGNUP_OPEN=True`.

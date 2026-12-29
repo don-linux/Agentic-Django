@@ -5,8 +5,10 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
+from unittest import mock
 
 import pytest
+from django.contrib.auth.hashers import get_hasher
 from django.test import Client
 
 from apps.users.services import user_deactivate
@@ -44,6 +46,21 @@ def test_login_rejects_a_wrong_password_without_enumeration() -> None:
     assert all(
         error["code"] == "email_password_mismatch" for error in wrong.json()["errors"]
     )
+
+
+@pytest.mark.parametrize("email", ["known@example.com", "nobody@example.com"])
+def test_a_failed_login_costs_one_password_hash(email: str) -> None:
+    # Argon2 is slow on purpose, for the server too, and an address without an
+    # account costs the same, so the time does not tell them apart.
+    verified_user("known@example.com")
+    hasher = type(get_hasher())
+
+    with mock.patch.object(
+        hasher, "encode", autospec=True, side_effect=hasher.encode
+    ) as encode:
+        post_login(email, "a wrong password")
+
+    assert encode.call_count == 1
 
 
 def test_a_deactivated_account_answers_its_password_like_a_wrong_one() -> None:

@@ -8,7 +8,7 @@ Two layers stop a bad deployment. Both name the variable, never the value.
 
 The settings do not load (`config/settings/env.py`) with:
 
-- a `change-me` in `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `DATABASE_URL` or `VALKEY_URL`;
+- a `change-me` in `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `VALKEY_URL` or `CELERY_BROKER_URL`;
 - a `DJANGO_SECRET_KEY`, or a fallback, that is short, repetitive or `django-insecure-`. Generate: `python -c "import secrets; print(secrets.token_urlsafe(50))"`;
 - `admin/` as `DJANGO_ADMIN_URL`.
 
@@ -135,7 +135,7 @@ django-axes locks a username and IP for 15 minutes after 5 failed admin logins (
 
 ## Security events
 
-The `apps.users.security` logger writes one JSON line per event with `security_event`, `user_id` and `request_id`, never the email, IP or token. What staff do to an account in the admin is in its history; `anonymize_user` and `hard_delete_user` record nothing. Alert on bursts of `login_failed`, `login_rate_limited`, `current_password_rejected` and rejected codes, and on any `admin_locked_out`.
+The `apps.users.security` logger writes one JSON line per event with `security_event`, `user_id` and `request_id`, never the email, IP or token. What staff do to an account in the admin is in its history. `anonymize_user`, `hard_delete_user` and a user who ends their other sessions record nothing. Alert on bursts of `login_failed`, `login_rate_limited`, `current_password_rejected` and rejected codes, and on any `admin_locked_out`.
 
 ## Requests to other servers
 

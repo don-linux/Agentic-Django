@@ -40,8 +40,8 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes --no-cache-dir pip \
-    && groupadd --gid "${USER_GID}" django \
-    && useradd --uid "${USER_UID}" --gid django --no-create-home --shell /usr/sbin/nologin django
+    && groupadd --non-unique --gid "${USER_GID}" django \
+    && useradd --non-unique --uid "${USER_UID}" --gid django --no-create-home --shell /usr/sbin/nologin django
 
 WORKDIR /app
 

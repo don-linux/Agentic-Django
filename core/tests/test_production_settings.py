@@ -34,6 +34,7 @@ DEFAULT_HSTS_SECONDS = 60
         ("DATABASE_URL", "postgres://app:change-me@db:5432/app"),
         ("VALKEY_URL", "redis://:tests-only-change-me@valkey:6379"),
         ("VALKEY_URL", "valkey://:a-password@valkey:6379"),
+        ("CELERY_BROKER_URL", "redis://:tests-only-change-me@valkey:6379/1"),
     ],
 )
 def test_an_example_or_weak_secret_is_refused_without_printing_it(

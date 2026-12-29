@@ -51,7 +51,7 @@ A request with the session token needs no CSRF check, since a browser never adds
 
 - A stolen token in use works for up to 30 days, a cookie for 14: shorten the lifetimes or add MFA for valuable data.
 - Client storage is the client's job.
-- Whether an address has an account can be learned at signup: a taken one is answered sooner, since no password is hashed, and a login with the same password then fails only if it was taken. Each try emails the address, and signups are limited per IP.
+- Whether an address has an account can be learned at signup: a taken one is answered sooner, since no password is hashed, and the error of a login with the same password afterwards says whether it was. Each try emails the address, and signups are limited per IP.
 - An attacker with the token and the password who removes the owner's address keeps the account until an operator steps in.
 - Session keys are stored in clear in PostgreSQL: keep it off the network and encrypt backups.
 - Ending a session needs no reauthentication, so a thief can end the owner's other sessions.

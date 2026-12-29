@@ -183,6 +183,19 @@ def test_a_failed_request_sends_nothing_private(failed_request: dict[str, Any]) 
     assert [span for span in failed_request["spans"] if "/verify" in json.dumps(span)]
 
 
+def test_a_caller_cannot_turn_tracing_on() -> None:
+    sent = _sent(
+        FAILING_REQUEST.replace(
+            "environ = {",
+            f'environ = {{"HTTP_SENTRY_TRACE": "{"a" * 32}-{"b" * 16}-1",',
+        ),
+        SENTRY_TRACES_SAMPLE_RATE="0.0",
+    )
+
+    assert len(sent["events"]) == 1
+    assert sent["spans"] == []
+
+
 def test_a_failed_request_reports_its_id(failed_request: dict[str, Any]) -> None:
     [event] = failed_request["events"]
 

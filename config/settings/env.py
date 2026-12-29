@@ -183,11 +183,12 @@ class ProductionEnv(EnvironmentVariables):
     DJANGO_SECRET_KEY: StrongKey
     # Old keys still accepted for sessions and signed tokens while rotating.
     DJANGO_SECRET_KEY_FALLBACKS: StrongKeys = []
-    # base.py reads the next three; here they may not hold the example value.
+    # base.py reads the next four; here they may not hold the example value.
     DATABASE_URL: RealSecret | None = None
     POSTGRES_PASSWORD: RealSecret | None = None
     # Required: production must never fall back to base.py's localhost.
     VALKEY_URL: RealSecret
+    CELERY_BROKER_URL: RealSecret | None = None
     DJANGO_ALLOWED_HOSTS: CommaList
     CONN_MAX_AGE: int = 60
     POSTGRES_STATEMENT_TIMEOUT_MS: int = 30_000

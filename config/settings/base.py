@@ -207,7 +207,7 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 AUTHENTICATION_BACKENDS = [
     # First, so a locked-out admin login is refused before the password is checked.
     "axes.backends.AxesStandaloneBackend",
-    "django.contrib.auth.backends.ModelBackend",
+    # A ModelBackend: the admin's logins and permissions too.
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 AUTH_USER_MODEL = "users.User"
@@ -362,6 +362,8 @@ LOGGING: LoggingConfig = {
         # follow the root's, which is the worker's --loglevel.
         "celery": {"handlers": ["console"], "propagate": False},
         "celery.task": {"handlers": ["console"], "propagate": False},
+        # At DEBUG it writes the arguments of every task.
+        "celery.pool": {"level": "INFO"},
     },
 }
 
@@ -403,6 +405,7 @@ ACCOUNT_SIGNUP_ENABLED = _env.DJANGO_SIGNUP_OPEN
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_SIGNUP_FORM_CLASS = "apps.users.forms.SignupForm"
 ACCOUNT_EMAIL_VERIFICATION = "mandatory"
 ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
 # Verifying the signup code signs the account in, so it is an out-of-band

@@ -10,6 +10,7 @@ from allauth.account import app_settings as account_settings
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.core.validators import EmailValidator
 from django.core.validators import MaxLengthValidator
@@ -22,6 +23,7 @@ from apps.users.signals import log_security_event
 from apps.users.signals import public_id
 
 if typing.TYPE_CHECKING:
+    from allauth.account.models import EmailAddress
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.core.mail import EmailMessage
     from django.http import HttpRequest
@@ -105,6 +107,16 @@ class AccountAdapter(DefaultAccountAdapter):
         with transaction.atomic():
             user_lock(user=user)
             user.save(update_fields=["password"])
+
+    @override
+    def confirm_email(self, request: HttpRequest, email_address: EmailAddress) -> bool:
+        # A signup code asked for before staff deactivated the account, or corrected its
+        # address: allauth has no row for the old address then, and would add it back.
+        with transaction.atomic():
+            user_lock(user=email_address.user)
+            if not email_address.pk and not request.user.is_authenticated:
+                raise PermissionDenied
+            return super().confirm_email(request, email_address)
 
     # The template stores no phone numbers, but allauth mounts its phone routes: these
     # two answer them with a 400 and an empty list, not a 500.

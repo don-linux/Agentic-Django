@@ -12,8 +12,9 @@ Whichever you turn on: test every new route for anonymous and logged-in clients,
 2. Replace `apps/users/tests/http/test_mfa.py` with tests for setup, an MFA login and recovery codes.
 3. Add `templates/mfa/email/` overrides and `password_set`.
 4. Keep the server clock synchronized (`timedatectl status`). Set `MFA_ADAPTER` to a `DefaultMFAAdapter` subclass with `encrypt` and `decrypt` ([../cookbook/encrypted-fields.md](../cookbook/encrypted-fields.md)): by default the TOTP secrets are stored in clear.
-5. The admin login does not ask for it ([../security.md#admin-lockout](../security.md#admin-lockout)).
-6. For valuable data, shorten the sessions of every account: `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h for browsers and the admin, and `SESSION_APP_ABSOLUTE_AGE` and `SESSION_APP_IDLE_AGE` for apps ([../security.md#session-lifetime](../security.md#session-lifetime)).
+5. With `webauthn`, whose authenticators carry a name the user chose, `user_anonymize` must also clear that name from the admin history of a deleted one.
+6. The admin login does not ask for it ([../security.md#admin-lockout](../security.md#admin-lockout)).
+7. For valuable data, shorten the sessions of every account: `SESSION_ABSOLUTE_AGE` to 24 h and `SESSION_COOKIE_AGE` to 1 h for browsers and the admin, and `SESSION_APP_ABSOLUTE_AGE` and `SESSION_APP_IDLE_AGE` for apps ([../security.md#session-lifetime](../security.md#session-lifetime)).
 
 ## Phone
 
@@ -32,5 +33,6 @@ allauth's phone routes are mounted, but `AccountAdapter.clean_phone` refuses eve
 1. Use the extra `django-allauth[headless,mfa,socialaccount]` and `uv lock`.
 2. Add `"allauth.socialaccount"` and the provider app to `THIRD_PARTY_APPS`, configure `SOCIALACCOUNT_PROVIDERS`, `migrate`.
 3. Add `path("accounts/", include("allauth.urls"))` to `config/urls.py` and a `socialaccount_login_error` page to `build_headless_frontend_urls`.
-4. Add a `DefaultSocialAccountAdapter` subclass to `apps/users/adapters.py` and set `SOCIALACCOUNT_ADAPTER` to it. Its `populate_user` calls `super()` and fills `User.name` from `data`, since allauth only knows a first and a last name.
-5. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test, and let a user without a password [delete the account](../user-deletion.md#anonymize).
+4. The redirect is for browsers. An app gets the provider's token with its SDK and posts it to `/_allauth/app/v1/auth/provider/token`, which allauth supports for Google, Apple, Facebook and OpenID Connect.
+5. Add a `DefaultSocialAccountAdapter` subclass to `apps/users/adapters.py` and set `SOCIALACCOUNT_ADAPTER` to it. Its `populate_user` calls `super()` and fills `User.name` from `data`, since allauth only knows a first and a last name.
+6. Delete the user's `SocialAccount` and `SocialToken` rows in `user_anonymize`, with a test, and let a user without a password [delete the account](../user-deletion.md#anonymize).

@@ -32,10 +32,10 @@ def user_lock(*, user: AbstractBaseUser) -> None:
     """
     Hold the user's row until the transaction ends.
 
-    Refuses if another request deactivated or erased the account since this one read
-    it: a write would put personal data back.
+    Refuses a deactivated account, even one that another request deactivated or erased
+    since this one read it: a write would put personal data back.
     """
-    rows = User.objects.select_for_update().filter(pk=user.pk, is_active=user.is_active)
+    rows = User.objects.select_for_update().filter(pk=user.pk, is_active=True)
     if not rows:
         raise PermissionDenied
 

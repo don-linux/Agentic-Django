@@ -87,7 +87,10 @@ def init_sentry(
         dsn=dsn,
         environment=environment,
         release=release,
-        traces_sample_rate=traces_sample_rate,
+        # Not traces_sample_rate: a caller's sentry-trace header would override it.
+        traces_sampler=lambda _context: traces_sample_rate,
+        # Nor does another company's server get the release and the environment.
+        trace_propagation_targets=[],
         integrations=[
             # A cache span carries the key, which can hold an address or an IP.
             DjangoIntegration(cache_spans=False),

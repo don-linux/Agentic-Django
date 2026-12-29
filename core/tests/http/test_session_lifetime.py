@@ -15,6 +15,7 @@ from django.contrib.sessions.models import Session
 from django.test import Client
 from django.urls import reverse
 
+from apps.users.adapters import AccountAdapter
 from apps.users.tests.factories import UserFactory
 from core import sessions
 from core.sessions import LOGGED_IN_AT
@@ -116,15 +117,41 @@ def test_a_request_that_loses_its_session_while_saving_it_is_401(
     token = session_token("a@example.com")
     clock.advance(SAVED_EVERY)
 
-    def ended_meanwhile(session: SessionBase) -> None:
+    keep_alive = sessions.keep_alive
+
+    def ended_meanwhile(session: SessionBase) -> bool:
+        alive = keep_alive(session)
         # Not for the empty cookie session, which passes here first.
         if session.session_key == token:
             Session.objects.filter(session_key=token).delete()
+        return alive
 
     # Runs between the lookup of the session and its save.
-    monkeypatch.setattr(sessions, "rekey_password_hash", ended_meanwhile)
+    monkeypatch.setattr(sessions, "keep_alive", ended_meanwhile)
 
     assert _me(token) == HTTPStatus.UNAUTHORIZED
+
+
+def test_an_account_request_that_loses_its_session_is_400(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = session_token("a@example.com")
+
+    def ended_meanwhile(_adapter: AccountAdapter) -> str:
+        Session.objects.filter(session_key=token).delete()
+        return "ABCD-EFGH"
+
+    # allauth asks for the code while it holds the session, and saves it afterwards.
+    monkeypatch.setattr(AccountAdapter, "generate_password_reset_code", ended_meanwhile)
+
+    response = Client().post(
+        "/_allauth/app/v1/auth/password/request",
+        {"email": "a@example.com"},
+        content_type="application/json",
+        headers={"X-Session-Token": token},
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
 def test_a_staff_cookie_session_ends_after_the_idle_timeout(clock: Clock) -> None:

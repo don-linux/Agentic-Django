@@ -214,8 +214,10 @@ def save_model(
     form: forms.ModelForm[Product],
     change: bool,
 ) -> None:
-    # changed_data also names many-to-many fields: leave those out.
-    obj.save(update_fields=form.changed_data if change else None)
+    # changed_data also names many-to-many fields, which save() refuses.
+    many = {field.name for field in obj._meta.many_to_many}
+    changed = [name for name in form.changed_data if name not in many]
+    obj.save(update_fields=changed if change else None)
 ```
 
 - Demo data goes in through the API or the admin; reference data in a data migration.
