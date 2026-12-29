@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from collections import defaultdict
 from pathlib import Path
 
@@ -57,3 +58,13 @@ def test_a_tool_has_one_version(tool: str) -> None:
 
     assert all(len(versions) == 1 for versions in found.values()), found
     assert len({versions[0] for versions in found.values()}) == 1, found
+
+
+def test_only_django_stubs_chooses_the_version_of_mypy() -> None:
+    # With a pin of its own, Dependabot fails on each mypy that django-stubs does not
+    # support yet (docs/ci.md#dependabot).
+    project = tomllib.loads((BASE_DIR / "pyproject.toml").read_text())
+    names = [name.partition("==")[0] for name in project["dependency-groups"]["dev"]]
+
+    assert "django-stubs[compatible-mypy]" in names
+    assert "mypy" not in names

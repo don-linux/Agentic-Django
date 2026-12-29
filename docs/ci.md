@@ -74,6 +74,8 @@ An advisory that does not apply: `--ignore-vuln <ID>` in `audit.yml`, with a com
 
 Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQL and Valkey majors are ignored: PostgreSQL needs a [dump and restore](deploy.md#postgresql-major-upgrade).
 
+mypy has no pin of its own in `pyproject.toml`. `django-stubs[compatible-mypy]` brings one that its plugin supports, and `uv.lock` fixes the version. With a pin, Dependabot tried each new mypy and failed every week until django-stubs supported it. As an indirect dependency under [`allow`](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#allow--), it is skipped meanwhile, and then comes in the pull request of the group.
+
 ## Tool pins
 
 Dependabot bumps uv in the Dockerfiles: copy it to the other places on the same branch. The rest is bumped by hand ([the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand)).

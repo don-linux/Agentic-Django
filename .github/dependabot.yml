@@ -75,6 +75,12 @@ updates:
       exclude:
         - 'django'
         - 'django-allauth'
+    # mypy comes with django-stubs, which says what versions it supports: a new one is
+    # proposed once django-stubs supports it (docs/ci.md#dependabot).
+    allow:
+      - dependency-type: 'direct'
+      - dependency-name: 'mypy'
+        dependency-type: 'indirect'
     open-pull-requests-limit: 5
     groups:
       python:
