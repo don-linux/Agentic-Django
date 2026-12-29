@@ -29,27 +29,44 @@ def _storages(env: dict[str, str] | None = None) -> dict:
     return load_production_settings("STORAGES", env=env)["STORAGES"]
 
 
-def test_local_filesystem_is_the_default() -> None:
-    configured = _storages()
+def test_the_private_folder_is_next_to_the_public_one() -> None:
+    configured = _storages({"DJANGO_MEDIA_ROOT": "/app/uploads/public"})
 
-    assert configured["default"]["BACKEND"] != S3
+    # nginx serves uploads/public, and nothing else of the folder. No other user of
+    # the host reads the rest.
+    assert configured["private"]["OPTIONS"] == {
+        "location": "/app/uploads/private",
+        "file_permissions_mode": 0o600,
+        "directory_permissions_mode": 0o700,
+    }
+    assert S3 not in {storage["BACKEND"] for storage in configured.values()}
     assert configured["staticfiles"]["BACKEND"].startswith("whitenoise.")
 
 
 def test_s3_backend_is_selected_by_environment() -> None:
     configured = _storages(S3_ENV)
-
-    assert configured["default"]["BACKEND"] == S3
-    assert configured["default"]["OPTIONS"] == {
+    bucket = {
         "bucket_name": "media-bucket",
         "region_name": "us-east-1",
         "endpoint_url": None,
         "file_overwrite": False,
         "default_acl": None,
         "signature_version": "s3v4",
-        "location": "public",
-        "querystring_auth": False,
-        "custom_domain": "cdn.example.invalid",
+    }
+
+    assert configured["default"] == {
+        "BACKEND": S3,
+        "OPTIONS": {
+            **bucket,
+            "location": "public",
+            "querystring_auth": False,
+            "custom_domain": "cdn.example.invalid",
+        },
+    }
+    # Its URLs are signed: the bucket policy opens only public/.
+    assert configured["private"] == {
+        "BACKEND": S3,
+        "OPTIONS": {**bucket, "location": "private"},
     }
     assert configured["staticfiles"]["BACKEND"].startswith("whitenoise.")
 

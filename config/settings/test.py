@@ -11,6 +11,7 @@ from .base import INSTALLED_APPS
 from .base import LOCAL_APPS
 from .base import MIDDLEWARE
 from .base import NINJA_DEFAULT_THROTTLE_RATES
+from .base import STORAGES
 from .base import build_headless_frontend_urls
 
 if TYPE_CHECKING:
@@ -79,6 +80,10 @@ NINJA_DEFAULT_THROTTLE_RATES = {
     "user": "10000/min",
 }
 
+# Uploads go to memory: tests never touch the disk.
+STORAGES["default"] = {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+STORAGES["private"] = {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+
 # Any test request that runs an N+1 query fails.
 # See docs/development.md#n-plus-one.
 INSTALLED_APPS = [*INSTALLED_APPS, "zeal"]
@@ -86,8 +91,13 @@ MIDDLEWARE = [*MIDDLEWARE, "zeal.middleware.zeal_middleware"]
 ZEAL_RAISE = True
 ZEAL_NPLUSONE_THRESHOLD = 3
 ZEAL_SHOW_ALL_CALLERS = True
-# allauth reads the same address several times in one request.
-ZEAL_ALLOWLIST = [{"model": "account.EmailAddress", "field": "get()"}]
+ZEAL_ALLOWLIST = [
+    # allauth reads the same address several times in one request,
+    {"model": "account.EmailAddress", "field": "get()"},
+    # and, at a login, each session of the account and its user.
+    {"model": "sessions.Session", "field": "get()"},
+    {"model": "users.User", "field": "get()"},
+]
 
 # scripts/check.sh test lints the local apps' migrations for operations that lock or
 # break a live database. See docs/deploy.md#migrate.

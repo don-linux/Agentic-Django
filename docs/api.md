@@ -92,7 +92,7 @@ The selector scopes to the caller first and orders by `(ordering, "-id")`. Never
 
 ## Idempotent retries
 
-A create clients may retry takes an `Idempotency-Key` stored under a caller-scoped `UniqueConstraint`: same key and payload returns the existing resource (200); a different payload is 409 `idempotency_key_reused`.
+A create that costs money takes an `Idempotency-Key` header, so that a client may repeat it: [cookbook/idempotent-create.md](cookbook/idempotent-create.md).
 
 ## Errors
 
@@ -144,7 +144,7 @@ Add every new code here in the same pull request; never rename one. A status wit
 | `protected` | 409 | Has dependent records |
 | `already_exists` | 409 | Unique value already used |
 | `staff_account` | 409 | A staff member cannot delete their own account |
-| `idempotency_key_reused` | 409 | Same key, different payload |
+| `idempotency_key_reused` | 409 | The key belongs to another request |
 | `request_too_large` | 413 | Over the proxy's body limit |
 | `validation_error` | 422 | The request failed validation; see `errors` |
 | `throttled` | 429 | Too many requests; see `Retry-After` |

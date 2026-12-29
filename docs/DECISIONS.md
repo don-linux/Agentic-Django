@@ -18,7 +18,7 @@ One line per decision that shapes the template. To change one, edit its line in 
 
 - **Services and selectors.** Writes are services, reads are selectors: keyword-only, typed, framework-free. Only `apps/<app>/api/`, `core/api/` and `tests/ninja/` import Django Ninja; `lint-imports` enforces it. ([HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide))
 - **Test layout.** `tests/http/` tests the HTTP contract with literal paths through `django.test.Client`; `tests/ninja/` tests Ninja itself; the rest is framework-neutral.
-- **No unused helpers.** The template ships only what its own endpoints, settings and checks use, plus `BaseModel`, where every domain model starts. The first endpoint that needs ETags, deprecation headers or cursor pagination brings its helper and tests.
+- **No unused helpers.** The template ships only what its own endpoints, settings and checks use, plus `BaseModel`, where every domain model starts. The `private` storage is there before its first file, because the default one is public and a wrong choice publishes somebody's ID. The first endpoint that needs ETags, deprecation headers or cursor pagination brings its helper and tests.
 
 ## API contract
 

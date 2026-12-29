@@ -10,13 +10,13 @@ from .base import ADMINS
 from .base import APP_RELEASE
 from .base import DATABASES
 from .base import LOGGING
+from .base import STORAGES
 from .env import ProductionEnv
 from .env import read_env
 from .env import required
 
 if TYPE_CHECKING:
     from .shapes import Mailer
-    from .shapes import Storage
 
 _env = read_env(ProductionEnv)
 
@@ -75,12 +75,9 @@ SECURE_HSTS_PRELOAD = _env.DJANGO_SECURE_HSTS_PRELOAD
 # Django warns while the last two are off, which is how a deployment starts.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
-STORAGES: dict[str, Storage] = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-    "staticfiles": {
-        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
-    },
-}
+STORAGES["staticfiles"]["BACKEND"] = (
+    "whitenoise.storage.CompressedManifestStaticFilesStorage"
+)
 
 # Optional object storage: DJANGO_STORAGE_BACKEND=s3 ("local" or "s3"), with an
 # image built with the s3 extra. See docs/files.md#s3-compatible-storage-optional.
@@ -92,23 +89,30 @@ if STORAGE_BACKEND == "s3":
             "DOCKER_PROD_UV_EXTRAS=s3"
         )
         raise ImproperlyConfigured(msg)
+    _bucket = {
+        "bucket_name": required(
+            _env.DJANGO_AWS_STORAGE_BUCKET_NAME, "DJANGO_AWS_STORAGE_BUCKET_NAME"
+        ),
+        "region_name": _env.DJANGO_AWS_S3_REGION_NAME,
+        "endpoint_url": _env.DJANGO_AWS_S3_ENDPOINT_URL,
+        # Never replace an object that has the same name; files stay immutable.
+        "file_overwrite": False,
+        # Access comes from the bucket policy (public/ readable), not object ACLs.
+        "default_acl": None,
+        "signature_version": "s3v4",
+    }
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
-            "bucket_name": required(
-                _env.DJANGO_AWS_STORAGE_BUCKET_NAME, "DJANGO_AWS_STORAGE_BUCKET_NAME"
-            ),
-            "region_name": _env.DJANGO_AWS_S3_REGION_NAME,
-            "endpoint_url": _env.DJANGO_AWS_S3_ENDPOINT_URL,
-            # Never replace an object that has the same name; files stay immutable.
-            "file_overwrite": False,
-            # Access comes from the bucket policy (public/ readable), not object ACLs.
-            "default_acl": None,
-            "signature_version": "s3v4",
+            **_bucket,
             "location": "public",
             "querystring_auth": False,
             "custom_domain": _env.DJANGO_AWS_S3_CUSTOM_DOMAIN,
         },
+    }
+    STORAGES["private"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {**_bucket, "location": "private"},
     }
 
 # From and subject prefix are shared with every environment

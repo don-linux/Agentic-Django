@@ -146,7 +146,7 @@ class BaseEnv(EnvironmentVariables):
     DJANGO_ARGON2_TIME_COST: int = 2
     DJANGO_ARGON2_MEMORY_COST_KIB: int = 102_400
     DJANGO_ARGON2_PARALLELISM: int = 8
-    DJANGO_MEDIA_ROOT: str = str(BASE_DIR / "media")
+    DJANGO_MEDIA_ROOT: str = str(BASE_DIR / "media/public")
     DJANGO_MEDIA_URL: str = "/media/"
     DJANGO_ADMINS: CommaList = []
     DJANGO_LOG_FORMAT: Literal["text", "json"] = "text"

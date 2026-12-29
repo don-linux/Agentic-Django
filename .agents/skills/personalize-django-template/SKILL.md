@@ -100,7 +100,7 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`.
    - The "Project values" bullet in `docs/settings.md`.
-   - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/deploy.md`.
+   - `media.example.com` in `docs/deploy.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
    - Anything left pending (domain, `DJANGO_ADMINS`).
 

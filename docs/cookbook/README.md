@@ -6,8 +6,9 @@ Code the template does not ship because nothing calls it yet ([DECISIONS.md#code
 | --- | --- |
 | [background-report.md](background-report.md) | Work the client starts, gets `202 Accepted` for, and polls |
 | [outbox.md](outbox.md) | Work that must survive a broker outage |
+| [private-files.md](private-files.md) | IDs, invoices, contracts: files only their owner reads |
+| [idempotent-create.md](idempotent-create.md) | Orders, payments, stock movements a client may send twice |
 | [append-only.md](append-only.md) | Ledgers, events, consent records: rows never corrected in place |
-| [audit-log.md](audit-log.md) | Who changed what in the admin |
+| [audit-log.md](audit-log.md) | Who changed what, and from which value |
 | [encrypted-fields.md](encrypted-fields.md) | National IDs, tax IDs, third-party tokens at rest |
 | [email-through-celery.md](email-through-celery.md) | Email with no secret that may wait |
-| [post-quantum.md](post-quantum.md) | What to pick for new encryption and signatures |

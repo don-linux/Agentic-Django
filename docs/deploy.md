@@ -52,7 +52,7 @@ crontab -e
 ```
 
 - A server without mail drops cron's errors. Append a ping to a monitor that alerts when it does not arrive, such as [Healthchecks.io](https://healthchecks.io/docs/monitoring_cron_jobs/): `&& curl -fsS -m 10 --retry 5 <ping-url>`.
-- Copy the dumps and the uploads folder to another machine: a backup on the same disk is lost with it.
+- Copy the dumps and the uploads folder, as root (private files are `0600`), to another machine: a backup on the same disk is lost with it.
 - The dump leaves out the tables with session keys, which are sign-ins. Add any table of yours with a `session_key` column; `core/tests/test_backups.py` checks it.
 - Thirty days matches the GDPR erasure deadline ([Article 12(3)](https://gdpr-info.eu/art-12-gdpr/)). Keep the public ids of the users you erase; after a restore, run `anonymize_user` again for those erased after the dump ([user-deletion.md#anonymize](user-deletion.md#anonymize)).
 - Valkey needs no backup.

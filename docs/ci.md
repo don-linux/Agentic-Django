@@ -23,6 +23,8 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 - A step that breaks the running release, such as adding a `NOT NULL` column or renaming one: split it ([deploy.md#migrate](deploy.md#migrate)).
 - The last step of a split change, such as `SET NOT NULL` or dropping a column no release reads: the linter refuses it however late it ships. Add the migration's name to `ignore_name` in `config/settings/test.py`, with the release that made it safe.
 - A foreign key on a table with rows: `db_index=False`, then the index with `AddIndexConcurrently`.
+- A unique constraint on a table with rows: writes wait while its index is built. On a small table, accept that and add the name to `ignore_name`. On a large one, `RunSQL` a `CREATE UNIQUE INDEX CONCURRENTLY` and then an `ALTER TABLE ... ADD CONSTRAINT ... UNIQUE USING INDEX` ([PostgreSQL](https://www.postgresql.org/docs/current/sql-altertable.html)), with Django's `AddConstraint` in the `state_operations` of a `SeparateDatabaseAndState`. The linter refuses this one too.
+- `CREATE INDEX locks table` on a table that the same migration creates: the linter trips on the parentheses of a condition such as `~Q(ref="")`. Write `Q(ref__gt="")`.
 - Never import the linter's `IgnoreMigration`: production does not install the package.
 
 ### Docker

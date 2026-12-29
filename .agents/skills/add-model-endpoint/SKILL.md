@@ -92,6 +92,7 @@ def order_delete(*, order: Order) -> None:
 - Keyword-only arguments, plain values and instances, never a `request` or a schema.
 - A duplicate needs no code: the API answers 409 `already_exists` when `full_clean()` or the database finds one ([api.md#domain-errors](../../../docs/api.md#domain-errors)).
 - A broken rule raises `ApplicationError` with a code registered in [api.md#error-codes](../../../docs/api.md#error-codes); never an HTTP exception.
+- Personal data about a user is erased with the account: add it to `user_anonymize` ([user-deletion.md](../../../docs/user-deletion.md#anonymize)).
 - Read-modify-write locks the row with `select_for_update()`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
 
 ## 4. Selector (reads)
@@ -199,6 +200,24 @@ Every service tests its `full_clean()` failure and its business rules. For a det
 
 - A numbered folder in `bruno/` with one request per action, as `bruno/05-users/`.
 - Admin: `list_select_related` for the foreign keys of `list_display`, `raw_id_fields`, and indexed `search_fields` ([ARCHITECTURE.md#performance](../../../docs/ARCHITECTURE.md#performance)).
+- Admin of a model with a column that services change under a lock (a stock, a balance): `ModelAdmin` writes every column back, so a sale during the edit would be undone. Make the column read-only and save only what staff changed:
+
+```python
+readonly_fields = ["stock"]
+
+
+@override
+def save_model(
+    self,
+    request: HttpRequest,
+    obj: Product,
+    form: forms.ModelForm[Product],
+    change: bool,
+) -> None:
+    # changed_data also names many-to-many fields: leave those out.
+    obj.save(update_fields=form.changed_data if change else None)
+```
+
 - Demo data goes in through the API or the admin; reference data in a data migration.
 
 ## 8. Close-out

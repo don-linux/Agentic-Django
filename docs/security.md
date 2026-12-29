@@ -132,4 +132,4 @@ The `apps.users.security` logger writes one JSON line per event with `security_e
 
 ## Recipe: encrypting sensitive fields
 
-[cookbook/encrypted-fields.md](cookbook/encrypted-fields.md). Post-quantum notes: [cookbook/post-quantum.md](cookbook/post-quantum.md).
+[cookbook/encrypted-fields.md](cookbook/encrypted-fields.md).
