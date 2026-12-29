@@ -1,6 +1,6 @@
 # Clients
 
-How each kind of client signs in and calls `/api/v1/`. The account flows (sign up, log in, codes, passwords, sessions) are allauth's; its [specification](https://docs.allauth.org/en/latest/headless/openapi-specification/) lists every request, and the [Bruno collection](../bruno/README.md) sends them.
+How each kind of client signs in and calls `/api/v1/`. The account flows (sign up, log in, codes, passwords, sessions) are allauth's; its [specification](https://docs.allauth.org/en/latest/headless/openapi-specification/) lists every request, and the [Bruno collection](../bruno/README.md) sends the usual ones.
 
 | Client | Signs in under | Sends |
 | --- | --- | --- |
@@ -91,4 +91,4 @@ npx openapi-typescript docs/openapi.json -o api.d.ts
 npx openapi-typescript http://localhost:8000/_allauth/openapi.json -o auth.d.ts
 ```
 
-A function takes its name from the operation's `operationId`, such as `users_me_get`.
+In this API's types each operation has the name of its `operationId`, such as `users_me_get`. allauth's have none: use the path.

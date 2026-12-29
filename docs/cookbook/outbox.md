@@ -84,12 +84,18 @@ def outbox_deliver(*, message_id: int) -> None:
     message.save(update_fields=["status"])
 
 
+@transaction.atomic
 def outbox_sweep() -> int:
     """Enqueue again what is still pending after SWEEP_AFTER."""
-    pending = OutboxMessage.objects.filter(
-        status=OutboxMessage.Status.PENDING,
-        enqueued_at__lt=Now() - SWEEP_AFTER,
-    ).order_by("enqueued_at")
+    pending = (
+        # A message that a worker is delivering now is locked: leave it alone.
+        OutboxMessage.objects.select_for_update(skip_locked=True)
+        .filter(
+            status=OutboxMessage.Status.PENDING,
+            enqueued_at__lt=Now() - SWEEP_AFTER,
+        )
+        .order_by("enqueued_at")
+    )
     message_ids = list(pending.values_list("pk", flat=True)[:SWEEP_BATCH])
     # To the back of the queue: rows that keep failing do not hold up the rest.
     OutboxMessage.objects.filter(pk__in=message_ids).update(enqueued_at=Now())

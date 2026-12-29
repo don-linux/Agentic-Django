@@ -64,4 +64,4 @@ Use the provider's HTTPS API with [django-anymail](https://anymail.dev/):
 1. Pin `django-anymail[<provider>]` with `==` (`uv add --no-sync`) and add `"anymail"` to `THIRD_PARTY_APPS`.
 2. In `config/settings/production.py`, replace `MAILERS["default"]` with the provider's backend and its options; `MAILERS["admin-logging"]` copies them. The API key can stay in `DJANGO_MAILER_PASSWORD`: `"OPTIONS": {"server_token": _env.DJANGO_MAILER_PASSWORD.get_secret_value()}` for Postmark.
 3. In `AccountAdapter.send_mail`, catch `(OSError, AnymailError)`: some of its errors, such as every Amazon SES one, are not an `OSError`, and would turn a signup into a 500.
-4. Remove the other `DJANGO_MAILER_*` fields of `ProductionEnv`, their lines in `docker/prod/.env.example` and `docker/prod/Dockerfile`, and the tests of the SMTP settings, which `scripts/check.sh` names.
+4. Remove the other `DJANGO_MAILER_*` fields of `ProductionEnv`, their lines in `docker/prod/.env.example` and `docker/prod/Dockerfile`, and the tests of the SMTP settings: the ones that `scripts/check.sh` now reports as failing.

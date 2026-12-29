@@ -1,5 +1,5 @@
 """
-Test settings: in-memory cache and broker, inline tasks.
+Test settings: in-memory cache and broker; no worker, so no task runs.
 
 See docs/settings.md#test.
 """

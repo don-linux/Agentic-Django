@@ -11,7 +11,7 @@ Rules and links only; the why is in [docs/](docs/README.md) and [docs/DECISIONS.
 
 ## Language
 
-All repository text is English: code, comments, messages, docs and commits. No translations or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Types are short, without `Model` or `Data` as filler. Conversation may use any language.
+All repository text is English: code, comments, messages, docs and commits. No translations (`gettext`) or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Use that one name everywhere, and say in your report which one you chose. Types are short, without `Model` or `Data` as filler. Conversation may use any language.
 
 ## Layout
 

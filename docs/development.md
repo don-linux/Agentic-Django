@@ -26,7 +26,7 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 - `docker/dev/.env` is optional: copy `docker/dev/.env.example` to change one of its values.
 - "port is already allocated": change the port there.
 - On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` there to `id -u` and `id -g` and rebuild, so files the container writes are yours.
-- PostgreSQL creates `POSTGRES_DB` only in an empty volume. After changing it in `.env`: `docker compose -f docker/dev/compose.yaml up -d postgres_db`, then `docker compose -f docker/dev/compose.yaml exec postgres_db createdb -U django <name>`, then `up`.
+- PostgreSQL creates `POSTGRES_DB` only in an empty volume. After changing it in `.env`: `docker compose -f docker/dev/compose.yaml up -d --wait postgres_db`, then `docker compose -f docker/dev/compose.yaml exec postgres_db createdb -U django <name>`, then `up`.
 - A changed `uv.lock` or Dockerfile needs a new image: `docker compose -f docker/dev/compose.yaml up -d --build`.
 - The worker does not reload: `docker compose -f docker/dev/compose.yaml restart celery_worker`. Periodic tasks: `--profile beat up -d celery_beat` (one beat only).
 - Dev Container: open the folder in VS Code; it copies `.env.example` if `.env` is missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.

@@ -113,7 +113,11 @@ In `docker/prod/.env`, set `DATABASE_URL` or `VALKEY_URL`, empty the `POSTGRES_*
 
 ### PgBouncer
 
-In transaction mode: `POSTGRES_DISABLE_SERVER_SIDE_CURSORS=True`, every `POSTGRES_*_TIMEOUT_MS` and `CELERY_POSTGRES_*_TIMEOUT_MS` variable at `0`, because PgBouncer refuses a connection that sends them, with the timeouts on the role instead (`ALTER ROLE app SET statement_timeout = '30s'`), and migrations on a direct connection, since `migrate.sh` sends its own ([Django: transaction pooling](https://docs.djangoproject.com/en/stable/ref/databases/#transaction-pooling-and-server-side-cursors)).
+In transaction mode ([Django: transaction pooling](https://docs.djangoproject.com/en/stable/ref/databases/#transaction-pooling-and-server-side-cursors)):
+
+- `POSTGRES_DISABLE_SERVER_SIDE_CURSORS=True`.
+- Every `POSTGRES_*_TIMEOUT_MS` and `CELERY_POSTGRES_*_TIMEOUT_MS` variable at `0`: PgBouncer refuses a connection that sends them. Set the timeouts on the role instead: `ALTER ROLE app SET statement_timeout = '30s'`.
+- `DJANGO_MIGRATE_ON_START=false`, because `migrate.sh` sends a lock timeout. [Migrate](#migrate) once per release on a direct connection: `dc run --rm -e DATABASE_URL=<direct URL> django sh /app/docker/prod/migrate.sh`.
 
 ## Without this Compose file
 

@@ -175,7 +175,7 @@ class CheckoutThrottle(UserThrottle):
 
 ## Breaking changes
 
-`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Once a client uses the API, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
+`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Until a client uses the API, a red `api-contract` is only a reminder ([ci.md#required-checks](ci.md#required-checks)). From then on, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
 
 ```bash
 git show origin/main:docs/openapi.json > /tmp/openapi-base.json

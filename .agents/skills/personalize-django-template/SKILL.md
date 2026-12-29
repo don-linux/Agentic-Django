@@ -22,7 +22,7 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 | `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/development.md` |
 | `admin@example.com` | `DJANGO_ADMINS` (commented) | `docker/prod/.env.example` |
 
-**Never change the example values in code**: production refuses them, and the tests expect them.
+**Never change the example values in code**: production refuses the example addresses, and the tests expect all of them.
 
 - `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
 - `core/checks.py`: `EXAMPLE_NAMES`.
@@ -105,7 +105,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
 
 ## Close
 
-1. `uv lock` (the lock stores the package name).
+1. `uv lock` (the lock stores the package name). Without uv on the machine: `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" -w /app ghcr.io/astral-sh/uv:python3.14-trixie-slim uv lock`.
 2. Sweep:
 
    ```bash
@@ -118,6 +118,8 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    Only these may remain:
 
    - Test addresses in `conftest.py` and `bruno/`.
+   - `security-contact@example.com` in `SECURITY.md`, which the team fills in ([NEXT-STEPS.md](../../../docs/NEXT-STEPS.md)).
+   - The explanations in `core/admin_lockout.py` and `docs/clients.md`.
    - The example values in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
@@ -128,7 +130,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    - Anything left pending (domain, `DJANGO_ADMINS`).
 
 3. `graphify-out/` describes the template: rebuild it with graphify, or delete it with its entries in `.gitignore`, `.pre-commit-config.yaml`, `.markdownlint-cli2.yaml` and `docs/typing.md`.
-4. Checks, in the dev container rebuilt for the new lock:
+4. Checks, in the dev container rebuilt for the new lock. On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` before `up`:
 
    ```bash
    [ -f .env ] || cp .env.example .env

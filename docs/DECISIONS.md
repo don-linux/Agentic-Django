@@ -23,7 +23,7 @@ One line per decision that shapes the template. To change one, edit its line in 
 ## API contract
 
 - **Plain Django Ninja.** The API uses Ninja as its guide documents it: one `NinjaAPI`, `Schema`, `FilterSchema`, `@paginate`, throttles, exception handlers. `core/api/` adds only what fails without it: the shared error body, a page cap, throttles that are safe with threads ([#1857](https://github.com/vitalik/django-ninja/pull/1857)), and request schemas that refuse values that cannot be stored or sent back. ([Ninja guide](https://django-ninja.dev/))
-- **One API on `/api/v1/`.** `docs/openapi.json` is the committed contract; CI fails on drift, and oasdiff fails a pull request with a breaking change. Replace, deprecate, never break.
+- **One API on `/api/v1/`.** `docs/openapi.json` is the committed contract; CI fails on drift, and oasdiff fails a pull request with a breaking change. Once a client uses the API: replace, deprecate, never break.
 - **One error body.** Every API error is `{"code", "detail"}` (plus `errors` or `extra`); codes are stable and listed in [api.md#error-codes](api.md#error-codes). Validation keeps Ninja's 422 and its list of errors. `/_allauth/` keeps allauth's format.
 - **Plain Pydantic types.** Requests are validated in Pydantic's lax mode, as Ninja does it: `"1"` is accepted for an `int`. The conformance test therefore does not check that the API refuses everything the schema excludes; it checks that nothing is a 5xx or an undeclared answer. ([Pydantic: conversion](https://docs.pydantic.dev/latest/concepts/conversion_table/))
 - **A business rule answers 409,** 403 for a visible object the caller may not change, or 404 to hide one. `ApplicationError` takes no other status.

@@ -34,7 +34,7 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 
 ## Required checks
 
-Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check.
+Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check. Until a client uses the API you may leave `api-contract` out: it fails on every breaking change.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
