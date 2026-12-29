@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import typing
 from email.utils import make_msgid, parseaddr
 from typing import override
@@ -8,6 +9,7 @@ from typing import override
 from allauth.account import app_settings as account_settings
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
+from allauth.idp.oidc.adapter import DefaultOIDCAdapter
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import EmailValidator, MaxLengthValidator
@@ -183,3 +185,13 @@ class HeadlessAdapter(DefaultHeadlessAdapter):
         if user.pk:
             data["id"] = str(public_id(user))
         return data
+
+
+class OIDCAdapter(DefaultOIDCAdapter):
+    """allauth's OAuth provider for other servers (docs/clients.md#another-server)."""
+
+    @override
+    def generate_client_secret(self) -> str:
+        # allauth's has characters such as % and $: OAuth libraries that URL-encode
+        # the secret get a 401, and an .env file changes it.
+        return secrets.token_urlsafe(32)

@@ -27,7 +27,7 @@ from hypothesis import settings as hypothesis_settings
 from apps.users.models import User
 from config.api import api
 from config.wsgi import application
-from core.tests.accounts import session_token
+from core.tests.accounts import client_token, session_token
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,14 +49,18 @@ EXAMPLES_PER_OPERATION = 50
 
 
 @pytest.fixture
-def caller_token(transactional_db: None) -> str:
+def credentials(transactional_db: None, settings: Settings) -> dict[str, str]:
+    """The headers of a signed-in user, and of a server with every scope."""
     # transactional_db: the WSGI handler sends request_started, which closes the
     # connection of a test that runs inside a transaction.
-    return session_token(CALLER)
+    headers = {"X-Session-Token": session_token(CALLER)}
+    if scopes := settings.IDP_OIDC_SCOPE_CHOICES:
+        headers["Authorization"] = f"Bearer {client_token(*scopes)}"
+    return headers
 
 
 @pytest.fixture
-def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
+def api_schema(credentials: dict[str, str], settings: Settings) -> BaseSchema:
     caller = User.objects.get(email=CALLER)
     # schemathesis sends its requests with the Host header "localhost".
     settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "localhost"]
@@ -69,7 +73,7 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
                 "positive_data_acceptance": {"enabled": False},
             },
             "generation": {
-                # The test sends a real session token.
+                # The test sends real credentials.
                 "with-security-parameters": False,
                 # The API refuses NUL, which PostgreSQL text cannot store.
                 "allow-x00": False,
@@ -116,5 +120,7 @@ schema = schemathesis.pytest.from_fixture("api_schema")
     # up its object and the routes after it answer 404: their own tests cover them.
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
-def test_every_operation_matches_the_contract(case: Case, caller_token: str) -> None:
-    case.call_and_validate(headers={"X-Session-Token": caller_token})
+def test_every_operation_matches_the_contract(
+    case: Case, credentials: dict[str, str]
+) -> None:
+    case.call_and_validate(headers=credentials)

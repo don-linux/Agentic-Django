@@ -142,13 +142,14 @@ On a platform that runs containers, build `docker/prod/Dockerfile` and run the i
 | Web, on `$PORT` (8000) | the image's own, with `DJANGO_MIGRATE_ON_START=false` |
 | Worker | `sh /app/docker/prod/start-worker.sh` |
 | Before each release | `sh /app/docker/prod/migrate.sh` |
-| Every day | `sh -c 'python manage.py clearsessions && python manage.py clear_usersessions'` ([expired sessions](#expired-sessions)) |
+| Every day | `sh -c 'python manage.py clearsessions && python manage.py clear_usersessions && python manage.py oidc_cleartokens'` ([expired sessions](#expired-sessions)) |
 | One and no more, only with [periodic tasks](tasks.md#periodic-tasks-beat) | `celery --app config beat --schedule /tmp/celerybeat-schedule` |
 
 - Probe `/health/live/` to restart and `/health/` to route.
 - Give the worker at least 30 s between TERM and KILL: running tasks get 20 s, then go back to the queue.
 - The disk is lost at each deploy: keep uploads in S3 ([files.md](files.md#s3-compatible-storage-optional)).
 - Set `DJANGO_TRUSTED_PROXY_COUNT` to the number of the platform's proxies.
+- With clients of [another server](clients.md#another-server), rate-limit `/identity/o/api/token` at the platform's edge, as the nginx sample does: Django does not.
 
 ## Image
 
@@ -185,10 +186,10 @@ FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;
 
 ## Expired sessions
 
-Django never deletes expired session rows. Daily, from the same crontab:
+Nothing deletes expired sessions and client tokens by itself. Daily, from the same crontab:
 
 ```text
-15 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django sh -c 'python manage.py clearsessions && python manage.py clear_usersessions'
+15 4 * * * cd <path-to-checkout> && docker compose -f docker/prod/compose.yaml exec -T django sh -c 'python manage.py clearsessions && python manage.py clear_usersessions && python manage.py oidc_cleartokens'
 ```
 
 ## PostgreSQL major upgrade

@@ -45,7 +45,7 @@ server {
     }
 
     # API clients are refused on plain HTTP, never redirected with their token.
-    location ~ ^/(api|_allauth)/ {
+    location ~ ^/(api|_allauth|identity)/ {
         default_type application/json;
         return 403 '{"code":"permission_denied","detail":"HTTPS is required."}';
     }

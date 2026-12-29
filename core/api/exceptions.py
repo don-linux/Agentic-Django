@@ -66,7 +66,7 @@ def register_exception_handlers(api: NinjaAPI) -> None:
         )
         if exc.status_code == HTTPStatus.UNAUTHORIZED:
             # Some HTTP clients, Android's among them, fail on a 401 without it.
-            response["WWW-Authenticate"] = "X-Session-Token"
+            response["WWW-Authenticate"] = "X-Session-Token, Bearer"
         return response
 
     @api.exception_handler(ValidationError)

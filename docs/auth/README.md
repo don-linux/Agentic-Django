@@ -43,7 +43,7 @@ allauth's phone routes are mounted, but `AccountAdapter.clean_phone` refuses eve
 
 `allauth.socialaccount` is not installed ([allauth social accounts](https://docs.allauth.org/en/latest/socialaccount/index.html)). To add a provider:
 
-1. Use the extra `django-allauth[headless,mfa,socialaccount]` and `uv lock`.
+1. Use the extra `django-allauth[headless,idp-oidc,mfa,socialaccount]` and `uv lock`.
 2. Add `"allauth.socialaccount"` and the provider app to `THIRD_PARTY_APPS`, configure `SOCIALACCOUNT_PROVIDERS`, `migrate`.
 3. Add `path("accounts/", include("allauth.urls"))` to `config/urls.py` and a `socialaccount_login_error` page to `build_headless_frontend_urls`.
 4. The redirect is for browsers. An app gets the provider's token with its SDK and posts it to `/_allauth/app/v1/auth/provider/token`, which allauth supports for Google, Apple, Facebook and OpenID Connect.

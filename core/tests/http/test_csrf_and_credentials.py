@@ -41,7 +41,7 @@ def _csrf_token(client: Client) -> str:
 
 def _assert_401(response: ClientResponse) -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED, response.content
-    assert response["WWW-Authenticate"] == "X-Session-Token"
+    assert response["WWW-Authenticate"] == "X-Session-Token, Bearer"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
 
 

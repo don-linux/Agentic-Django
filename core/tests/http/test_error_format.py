@@ -20,7 +20,7 @@ def test_unauthenticated_is_401_with_its_header(
     response = client.get(ME_URL, headers=headers)
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED
-    assert response["WWW-Authenticate"] == "X-Session-Token"
+    assert response["WWW-Authenticate"] == "X-Session-Token, Bearer"
     assert response.json() == {"code": "not_authenticated", "detail": "Unauthorized"}
 
 

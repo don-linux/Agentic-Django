@@ -124,7 +124,7 @@ Fixtures, from the root `conftest.py`:
 - `security_events`, `clock`, `valkey_outage`, `no_email_rate_limits`.
 - `on_commit_errors` fails a test whose `on_commit` callback raised unobserved.
 
-Functions to import from `core/tests/accounts.py`: `verified_user(email)`, `session_token(email)`, `log_in(user)`, `emailed_code()`. Passwords are in `core/tests/credentials.py`.
+Functions to import from `core/tests/accounts.py`: `verified_user(email)`, `session_token(email)`, `log_in(user)`, `emailed_code()`, and `client_token(*scopes)` for [another server](clients.md#another-server). Passwords are in `core/tests/credentials.py`.
 
 ### Production settings loader
 

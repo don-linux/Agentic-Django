@@ -6,6 +6,7 @@ How each kind of client signs in and calls `/api/v1/`. The account flows (sign u
 | --- | --- | --- |
 | Next.js, React or any browser app | `/_allauth/browser/v1/` | the session cookie, plus `X-CSRFToken` on writes |
 | Mobile or desktop app | `/_allauth/app/v1/` | `X-Session-Token` |
+| Another server | `/identity/o/api/token` | `Authorization: Bearer` |
 
 A 401 from the API means that there is no session, or that it still has a step to finish. Signing up and logging in may answer 401 too, with the pending step in `data.flows` (`verify_email`, or `mfa_authenticate` with [MFA](auth/README.md#mfa)): do that step with the same cookie or token. Otherwise, sign in again.
 
@@ -84,7 +85,7 @@ location / {
     proxy_pass http://127.0.0.1:3000;
 }
 
-location ~ ^/(_allauth|static)/ {
+location ~ ^/(_allauth|identity|static)/ {
     limit_req zone=per_ip burst=40 nodelay;
     limit_req zone=sign_in burst=20 nodelay;
     proxy_pass http://127.0.0.1:8000;
@@ -117,6 +118,35 @@ Every subdomain of `example.com` can then read and set that cookie: do it only i
 - Keep `meta.session_token` in the platform's protected store (Keychain, Keystore) and send it as `X-Session-Token`.
 - Replace it whenever a response carries a new one: signing in and changing the password do.
 - 410 from `/_allauth/`, or 401 from `/api/` with no step pending, means it ended: discard it and sign in again. It lasts 30 days, or 14 without use ([security.md#session-lifetime](security.md#session-lifetime)).
+
+## Another server
+
+A server signs in as itself, with the OAuth 2.0 [client credentials grant](https://www.rfc-editor.org/rfc/rfc6749#section-4.4) of [allauth's provider](https://docs.allauth.org/en/latest/idp/openid-connect/index.html). It reaches only the operations that name a scope, never those of a signed-in user.
+
+1. List the scope in `IDP_OIDC_SCOPE_CHOICES` (`config/settings/base.py`) and protect the operation:
+
+   ```python
+   @router.get(
+       "/stock/",
+       auth=ClientToken(scope="stock:read"),
+       response={200: list[StockOut], **ERRORS},
+   )
+   @paginate
+   def stock_list(request: ClientRequest) -> QuerySet[Stock]: ...
+   ```
+
+   Both names are in `core.api.auth`. `request.user` is anonymous; `request.auth.client_id` names the caller. The contract does not show the scope: write it in the operation's `description`.
+2. In the admin, add a client (OpenID Connect, Clients): scopes and default scopes `stock:read`, grant types `client_credentials`. The secret is shown once.
+3. The other server trades them for a token that lasts an hour, and asks for a new one on a 401:
+
+   ```bash
+   curl -u "$CLIENT_ID:$CLIENT_SECRET" -d grant_type=client_credentials https://api.example.com/identity/o/api/token
+   curl -H "Authorization: Bearer $ACCESS_TOKEN" https://api.example.com/api/v1/stock/
+   ```
+
+A token without the operation's scope is a 401 too, as in allauth: if a new token gets another 401, compare the `scope` that came with it.
+
+One client per integration. Deleting it ends its tokens at once. To change a secret, add a second client, move the server to it and delete the first. To end one token: `curl -u "$CLIENT_ID:$CLIENT_SECRET" -d token="$ACCESS_TOKEN" https://api.example.com/identity/o/api/revoke`. Requests count per IP, at the `user` rate ([api.md#throttling](api.md#throttling)).
 
 ## Typed clients
 
