@@ -12,7 +12,6 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from allauth.account.models import EmailAddress
 from allauth.usersessions.models import UserSession
 from django.db import connection
 from django.test import Client
@@ -20,7 +19,6 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.users.services import user_sign_out
-from apps.users.tests.factories import UserFactory
 from core.sessions import RECORDED_AS
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -40,13 +38,7 @@ DEVICES = 2
 
 
 def _staff() -> User:
-    user = UserFactory.create(
-        email="staff@example.com", password=PASSWORD, is_staff=True, is_superuser=True
-    )
-    EmailAddress.objects.create(
-        user=user, email=user.email, primary=True, verified=True
-    )
-    return user
+    return verified_user("staff@example.com", is_staff=True, is_superuser=True)
 
 
 def _admin_client(staff: User) -> Client:

@@ -1,5 +1,5 @@
-"""allauth.mfa ships installed but off (docs/auth/README.md#mfa): no TOTP route is
-mounted."""
+"""allauth.mfa ships installed but off (docs/auth/README.md#mfa): no authenticator
+route is mounted."""
 
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ from core.tests.accounts import session_token
 pytestmark = pytest.mark.django_db
 
 
-def test_totp_and_recovery_code_routes_are_not_mounted() -> None:
+@pytest.mark.parametrize("authenticator", ["totp", "recovery-codes", "webauthn"])
+def test_authenticator_routes_are_not_mounted(authenticator: str) -> None:
     token = session_token("mfa@example.com")
 
     response = Client().post(
-        "/_allauth/app/v1/account/authenticators/totp",
+        f"/_allauth/app/v1/account/authenticators/{authenticator}",
         {"code": "123456"},
         content_type="application/json",
         HTTP_X_SESSION_TOKEN=token,

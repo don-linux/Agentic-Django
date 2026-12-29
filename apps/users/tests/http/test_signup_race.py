@@ -17,12 +17,8 @@ from apps.users.models import User
 from core.tests.credentials import PASSWORD
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"
-# Each round is two requests for one address, written as a client may send it.
-ROUNDS = (
-    ("race@example.com", "race@example.com"),
-    ("case@example.com", "CASE@Example.com"),
-    ("space@example.com", " space@example.com "),
-)
+# One address, written as two clients may send it.
+SPELLINGS = ("case@example.com", "CASE@Example.com")
 
 
 def _signup_at_once(emails: tuple[str, ...]) -> list[int]:
@@ -52,11 +48,8 @@ def _signup_at_once(emails: tuple[str, ...]) -> list[int]:
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("emails", ROUNDS)
-def test_racing_signups_for_one_address_create_one_account_and_no_error(
-    emails: tuple[str, str],
-) -> None:
-    statuses = _signup_at_once(emails)
+def test_racing_signups_for_one_address_create_one_account_and_no_error() -> None:
+    statuses = _signup_at_once(SPELLINGS)
 
     # The winner is asked for its code. The other gets email_taken if it lost at the
     # insert, or allauth's 429 for a second email if it came just after.

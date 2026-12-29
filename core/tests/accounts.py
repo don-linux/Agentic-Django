@@ -9,6 +9,8 @@ from typing import TypedDict
 from typing import Unpack
 
 from allauth.account.models import EmailAddress
+from allauth.usersessions.models import UserSession
+from django.contrib.sessions.backends.db import SessionStore
 from django.core import mail
 from django.test import Client
 
@@ -75,6 +77,19 @@ def token_for(user: User) -> str:
 def session_token(email: str, **fields: Unpack[UserFields]) -> str:
     """Create a user with a verified email, log it in and return its X-Session-Token."""
     return log_in(verified_user(email, **fields))
+
+
+def stored_session(user: User) -> str:
+    """Store what a login leaves behind, without a request; return the session key."""
+    store = SessionStore()
+    store["_auth_user_id"] = str(user.pk)
+    store.create()
+    assert store.session_key is not None
+    # allauth's row for it (docs/security.md#session-list).
+    UserSession.objects.create(
+        user=user, session_key=store.session_key, ip="127.0.0.1", user_agent="test"
+    )
+    return store.session_key
 
 
 def emailed_code(message: mail.EmailMessage | None = None) -> str:

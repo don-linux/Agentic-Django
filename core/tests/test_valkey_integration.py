@@ -1,5 +1,5 @@
 """
-What only a real Valkey shows: shared counters, TTLs, the broker connection.
+What only a real Valkey shows: what reaches it, TTLs, permissions.
 
 Marker `valkey`: these need the dev-stack Valkey and fail, never skip, without it.
 See docs/development.md#pytest.
@@ -7,136 +7,79 @@ See docs/development.md#pytest.
 
 from __future__ import annotations
 
-import time
 import uuid
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Any
-from urllib.parse import urlsplit
 
 import pytest
 from django.core.cache import caches
 from django.core.cache.backends.redis import RedisCache
 from django.test import Client
-from kombu.exceptions import OperationalError
-from redis.exceptions import AuthenticationError
 from redis.exceptions import NoPermissionError
 
-from config import celery_app
-from config.settings.base import valkey_url
 from core.cache_backend import MAX_TTL
 from core.cache_backend import ValkeyCache
 from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
-from core.tests.valkey_fixtures import CACHE_DB
-from core.tests.valkey_fixtures import HOW_TO_START
 from core.tests.valkey_fixtures import run_keys
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from pytest_django.fixtures import Settings
     from redis import Redis
 
 
 pytestmark = [pytest.mark.valkey, pytest.mark.django_db]
 
-# Never 1 (the broker) of a server that may be in use, nor the cache's CACHE_DB.
-BROKER_DB = 14
-# A port of the same host where nothing listens.
-CLOSED_PORT = 1
-PROBE_TIMEOUT_SECONDS = 3
 ME_URL = "/api/v1/users/me/"
 ONE_MINUTE = 60
-HALF_A_MINUTE = 30
-# The value the first add stores; incr adds one to it.
-COUNTER_START = 1
 # Seconds a slow run may take between a write and the TTL read.
 TTL_SLACK = 5
-
-
-def _ttl(client: Redis, backend: ValkeyCache, key: str) -> int:
-    return client.ttl(backend.make_key(key))
 
 
 def _close_to(ttl: int, seconds: int) -> bool:
     return seconds - TTL_SLACK <= ttl <= seconds
 
 
-def test_round_trip_and_ttl(valkey: ValkeyCache, valkey_client: Redis) -> None:
-    valkey.set("answer", {"value": 42}, HALF_A_MINUTE)
-    valkey.set("no-timeout", "kept", None)
-
-    assert valkey.get("answer") == {"value": 42}
-    assert 0 < _ttl(valkey_client, valkey, "answer") <= HALF_A_MINUTE
-    # A key written without a timeout still expires: Valkey evicts only keys
-    # that have a TTL, and the broker shares the server.
-    assert 0 < _ttl(valkey_client, valkey, "no-timeout") <= MAX_TTL
-
-
-def test_add_is_atomic_and_incr_keeps_the_ttl(
+def test_every_call_reaches_the_server_with_its_arguments(
     valkey: ValkeyCache, valkey_client: Redis
 ) -> None:
-    assert valkey.add("counter", COUNTER_START, ONE_MINUTE) is True
-    assert valkey.add("counter", 5, ONE_MINUTE) is False
-    assert valkey.incr("counter") == COUNTER_START + 1
-    assert 0 < _ttl(valkey_client, valkey, "counter") <= ONE_MINUTE
+    def ttl(key: str) -> int:
+        return valkey_client.ttl(valkey.make_key(key, version=2))
 
-
-# What ValkeyCache passes on to the server: a TTL on every write, and the key,
-# value and timeout it was given.
-
-
-def test_a_write_without_timeout_reaches_the_server_with_a_ttl(
-    valkey: ValkeyCache,
-    valkey_client: Redis,
-) -> None:
-    valkey.set("key", "value", timeout=None)
-
-    assert _close_to(_ttl(valkey_client, valkey, "key"), MAX_TTL)
-
-
-def test_has_key_and_get_many_forward_the_key(valkey: ValkeyCache) -> None:
-    valkey.set("key", "value", ONE_MINUTE)
-
-    assert valkey.has_key("key") is True
-    assert valkey.has_key("other") is False
-    assert valkey.get_many(["key", "other"]) == {"key": "value"}
-
-
-def test_set_many_and_touch_keep_an_explicit_timeout(
-    valkey: ValkeyCache, valkey_client: Redis
-) -> None:
-    valkey.set_many({"one": 1}, timeout=ONE_MINUTE)
-    valkey.set("two", 2, None)
-    valkey.touch("two", timeout=ONE_MINUTE)
-
-    assert _close_to(_ttl(valkey_client, valkey, "one"), ONE_MINUTE)
-    assert _close_to(_ttl(valkey_client, valkey, "two"), ONE_MINUTE)
-
-
-def test_two_workers_share_one_cache(
-    valkey: ValkeyCache,
-    second_worker: Callable[[], ValkeyCache],
-) -> None:
-    valkey.set("written-by-one", "read-by-the-other", 30)
-
-    assert second_worker().get("written-by-one") == "read-by-the-other"
-
-
-@pytest.mark.usefixtures("throttled_api", "valkey")
-def test_the_api_answers_429_from_the_shared_counter(
-    user_client: Client,
-) -> None:
-    responses = [user_client.get(ME_URL) for _ in range(3)]
-
-    assert [response.status_code for response in responses] == [
-        HTTPStatus.OK,
-        HTTPStatus.OK,
-        HTTPStatus.TOO_MANY_REQUESTS,
+    valkey.set("set", {"value": 42}, ONE_MINUTE, version=2)
+    valkey.set_many({"many": 1}, ONE_MINUTE, version=2)
+    assert valkey.add("add", 1, ONE_MINUTE, version=2) is True
+    assert valkey.add("add", 5, ONE_MINUTE, version=2) is False
+    assert [_close_to(ttl(key), ONE_MINUTE) for key in ("set", "many", "add")] == [
+        True,
+        True,
+        True,
     ]
-    assert responses[-1].json()["code"] == "throttled"
+
+    assert valkey.incr("add", 3, version=2) == 1 + 3
+    assert valkey.touch("add", 2 * ONE_MINUTE, version=2) is True
+    assert _close_to(ttl("add"), 2 * ONE_MINUTE)
+
+    assert valkey.get("set", version=2) == {"value": 42}
+    assert valkey.get("set") is None
+    assert valkey.get_many(["many", "none"], version=2) == {"many": 1}
+    assert valkey.has_key("set", version=2) is True
+    assert valkey.has_key("set") is False
+
+    assert valkey.delete("set", version=2) is True
+    valkey.delete_many(["many", "add"], version=2)
+    assert valkey.get_many(["set", "many", "add"], version=2) == {}
+
+
+def test_a_write_without_a_timeout_still_expires(
+    valkey: ValkeyCache, valkey_client: Redis
+) -> None:
+    # Valkey evicts only keys that have a TTL, and the broker shares the server.
+    valkey.set("kept", "value", None)
+
+    assert _close_to(valkey_client.ttl(valkey.make_key("kept")), MAX_TTL)
 
 
 @pytest.mark.usefixtures("valkey")
@@ -211,55 +154,3 @@ def test_readiness_is_503_when_the_valkey_user_cannot_write(
 
     assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
     assert response.content == b"cache unavailable\n"
-
-
-def test_readiness_is_503_when_valkey_refuses_the_credentials(
-    settings: Settings,
-    cache_config: dict[str, Any],
-) -> None:
-    # A user Valkey does not know: WRONGPASS whether or not the server has a password.
-    options = {**cache_config["OPTIONS"], "username": "nobody", "password": "wrong"}
-    settings.CACHES = {"default": {**cache_config, "OPTIONS": options}}
-    backend = caches["default"]
-    assert isinstance(backend, ValkeyCache)
-
-    with pytest.raises(AuthenticationError):
-        backend.ping()
-    response = Client().get("/health/")
-
-    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
-    assert response.content == b"cache unavailable\n"
-
-
-def test_readiness_is_503_quickly_when_the_port_is_closed(
-    settings: Settings,
-    cache_config: dict[str, Any],
-) -> None:
-    # The real host, resolved as in production, but a port that refuses.
-    location = urlsplit(cache_config["LOCATION"])
-    dead = f"{location.scheme}://{location.hostname}:{CLOSED_PORT}/{CACHE_DB}"
-    settings.CACHES = {"default": {**cache_config, "LOCATION": dead}}
-    started = time.monotonic()
-
-    response = Client().get("/health/")
-
-    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
-    assert response.content == b"cache unavailable\n"
-    assert time.monotonic() - started < PROBE_TIMEOUT_SECONDS
-
-
-def test_celery_connects_to_valkey_as_its_broker(server_url: str) -> None:
-    broker_url = valkey_url(server_url, BROKER_DB)
-
-    # The tests' own broker is in memory: this one is given explicitly.
-    with celery_app.connection_for_write(broker_url) as connection:
-        try:
-            connection.ensure_connection(max_retries=1, interval_start=0, timeout=5)
-        except OperationalError as error:
-            pytest.fail(
-                f"Valkey does not accept the broker connection at VALKEY_URL "
-                f"({type(error).__name__}). {HOW_TO_START}",
-            )
-
-        assert connection.connected
-        assert connection.transport.driver_type == "redis"

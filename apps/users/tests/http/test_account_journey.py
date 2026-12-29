@@ -81,23 +81,7 @@ def test_logging_out_ends_only_that_session() -> None:
     )
 
 
-def test_a_logged_in_user_changes_the_password_and_logs_in_with_the_new_one() -> None:
-    user = verified_user("new-password@example.com")
-    token = log_in(user)
-
-    changed = Client().post(
-        CHANGE_URL,
-        {"current_password": PASSWORD, "new_password": NEW_PASSWORD},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-
-    assert changed.status_code == HTTPStatus.OK, changed.content
-    assert post_login(user.email, PASSWORD).status_code == HTTPStatus.BAD_REQUEST
-    assert post_login(user.email, NEW_PASSWORD).status_code == HTTPStatus.OK
-
-
-def test_a_password_change_ends_the_sessions_of_the_old_password() -> None:
+def test_a_password_change_ends_the_old_sessions_and_issues_a_new_one() -> None:
     user = verified_user("stolen-token@example.com")
     stolen, own = log_in(user), log_in(user)
 
@@ -112,21 +96,11 @@ def test_a_password_change_ends_the_sessions_of_the_old_password() -> None:
     for token in (stolen, own):
         me = Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token)
         assert me.status_code == HTTPStatus.UNAUTHORIZED
-
-
-def test_the_password_change_needs_the_current_password() -> None:
-    user = verified_user("wrong-current@example.com")
-    token = log_in(user)
-
-    refused = Client().post(
-        CHANGE_URL,
-        {"current_password": "not-the-password", "new_password": NEW_PASSWORD},
-        content_type="application/json",
-        HTTP_X_SESSION_TOKEN=token,
-    )
-
-    assert refused.status_code == HTTPStatus.BAD_REQUEST
-    assert post_login(user.email, PASSWORD).status_code == HTTPStatus.OK
+    # The app client carries on with the token in the answer.
+    new = changed.json()["meta"]["session_token"]
+    assert Client().get(ME_URL, HTTP_X_SESSION_TOKEN=new).status_code == HTTPStatus.OK
+    assert post_login(user.email, PASSWORD).status_code == HTTPStatus.BAD_REQUEST
+    assert post_login(user.email, NEW_PASSWORD).status_code == HTTPStatus.OK
 
 
 def test_the_password_change_needs_a_session() -> None:

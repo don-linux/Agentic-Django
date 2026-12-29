@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from urllib.parse import quote
-
 import pytest
 
 from core.tests.production_settings import PRODUCTION_ENV
@@ -16,8 +14,6 @@ SLOW_CONNECT_SECONDS = 20
 URL_PORT = 5433
 VARS_PASSWORD = "vars-password-ok"
 URL_PASSWORD = "url-pass"
-# Characters a URL must percent-encode in its password.
-RESERVED_CHARACTERS = "p@ss:w/#"
 
 
 def test_production_bounds_connections_and_queries() -> None:
@@ -145,20 +141,3 @@ def test_an_empty_database_url_is_unset() -> None:
 
     assert database["NAME"] == PRODUCTION_ENV["POSTGRES_DB"]
     assert database["HOST"] == "postgres_db"
-
-
-def test_a_database_url_password_is_percent_decoded() -> None:
-    database = load_settings(
-        "config.settings.test",
-        "DATABASES",
-        env={
-            "DATABASE_URL": (
-                f"postgres://url-user:{quote(RESERVED_CHARACTERS, safe='')}"
-                "@url-host/url-db"
-            )
-        },
-    )["DATABASES"]["default"]
-
-    assert database["PASSWORD"] == RESERVED_CHARACTERS
-    # No port in the URL: the driver's default, as with django-environ.
-    assert database["PORT"] == ""

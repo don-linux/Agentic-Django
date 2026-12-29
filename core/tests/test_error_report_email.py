@@ -26,14 +26,20 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.django_db
 
 SESSION_COOKIE = "session-cookie-value"
+BROKER_PASSWORD = "tests-only-broker-password"
+SENTRY_KEY = "testsonlysentrypublickey"
 NEW_PASSWORD = f"{PASSWORD}-changed"
 
 
-def test_a_server_error_report_leaves_out_every_credential_of_the_request(
+def test_a_server_error_report_leaves_out_every_credential(
     monkeypatch: pytest.MonkeyPatch,
     settings: Settings,
 ) -> None:
     settings.ADMINS = ["ops@example.com"]
+    # The report lists the settings too. Django's own filter shows these two, so
+    # they also prove that the project's filter is the one in use.
+    settings.CELERY_BROKER_URL = f"redis://:{BROKER_PASSWORD}@valkey:6379/1"
+    settings.SENTRY_DSN = f"https://{SENTRY_KEY}@o0.ingest.sentry.invalid/1"
 
     def boom(*_args: object, **_kwargs: object) -> None:
         msg = "not a transport error"
@@ -59,5 +65,13 @@ def test_a_server_error_report_leaves_out_every_credential_of_the_request(
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
     [report] = [m for m in mail.outbox if "ops@example.com" in m.to]
     assert "RuntimeError" in report.body
-    for secret in (session_token, SESSION_COOKIE, PASSWORD, NEW_PASSWORD, "Bearer abc"):
+    for secret in (
+        session_token,
+        SESSION_COOKIE,
+        PASSWORD,
+        NEW_PASSWORD,
+        "Bearer abc",
+        BROKER_PASSWORD,
+        SENTRY_KEY,
+    ):
         assert secret not in report.body

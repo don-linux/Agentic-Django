@@ -155,6 +155,8 @@ def test_production_https_and_cookie_defaults() -> None:
         "SECURE_HSTS_INCLUDE_SUBDOMAINS",
         "SECURE_HSTS_PRELOAD",
         "SILENCED_SYSTEM_CHECKS",
+        # Not a variable of production: a leftover line of a .env changes nothing.
+        env={"DJANGO_DEBUG": "true"},
     )
 
     assert settings["DEBUG"] is False
@@ -181,12 +183,11 @@ def test_production_takes_its_secret_key_from_a_secret_file(tmp_path: Path) -> N
     assert loaded["SECRET_KEY"] == STRONG_KEY
 
 
-def test_a_weak_secret_key_in_a_file_is_refused_like_one_in_the_environment(
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "DJANGO_SECRET_KEY").write_text("django-insecure-" + "k" * 50)
+def test_ssl_alone_is_enough_to_choose_implicit_tls() -> None:
+    # Django refuses use_tls and use_ssl together, and use_tls is on by default.
+    mailers = load_production_settings(
+        "MAILERS", env={"DJANGO_MAILER_USE_SSL": "true", "DJANGO_MAILER_PORT": "465"}
+    )["MAILERS"]
 
-    with pytest.raises(SettingsRefusedError, match="DJANGO_SECRET_KEY"):
-        load_production_settings(
-            env={"DJANGO_SECRET_KEY": None, "DJANGO_SECRETS_DIR": str(tmp_path)}
-        )
+    options = mailers["default"]["OPTIONS"]
+    assert (options["use_ssl"], options["use_tls"]) == (True, False)

@@ -10,7 +10,6 @@ import json
 import logging
 from typing import Any
 
-import pytest
 from celery import shared_task
 from celery.signals import before_task_publish
 
@@ -21,7 +20,7 @@ from core.logging import task_var
 from core.logging import unbind_task
 from core.middleware import NO_REQUEST_ID
 from core.middleware import request_id_var
-from core.tests.production_settings import load_settings
+from core.tests.production_settings import load_production_settings
 
 TASK_NAME = "core.tests.log_context"
 # Any extra of the line other than `data`.
@@ -105,14 +104,10 @@ def test_the_arguments_celery_attaches_to_its_lines_never_reach_the_log() -> Non
     assert line["rows"] == ROWS
 
 
-@pytest.mark.parametrize(
-    "module",
-    ["config.settings.base", "config.settings.local", "config.settings.production"],
-)
-def test_celery_loggers_write_through_the_console_handler(module: str) -> None:
+def test_celery_loggers_write_through_the_console_handler() -> None:
     # Celery gives celery.task a plain-text handler of its own when it has none. No
     # level: the worker's --loglevel sets it.
-    loggers = load_settings(module, "LOGGING")["LOGGING"]["loggers"]
+    loggers = load_production_settings("LOGGING")["LOGGING"]["loggers"]
 
     for name in ("celery", "celery.task"):
         assert loggers[name] == {

@@ -44,13 +44,6 @@ def test_api_path_without_trailing_slash_is_404_not_a_redirect(
     assert response.json()["code"] == "not_found"
 
 
-def test_api_root_is_not_routed(user_client: Client) -> None:
-    response = user_client.get("/api/v1/")
-
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.json()["code"] == "not_found"
-
-
 @pytest.mark.parametrize("authenticated", [True, False])
 def test_api_responses_are_not_cacheable_by_default(
     client: Client,

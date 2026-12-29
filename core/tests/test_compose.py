@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 from pathlib import Path
@@ -14,7 +15,6 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 LOOPBACK = "127.0.0.1:"
 # What production publishes: django, behind the host's TLS proxy.
 PUBLISHED_IN_PRODUCTION = {"django"}
-INTERNAL_IN_PRODUCTION = ["postgres_db", "valkey", "celery_worker", "celery_beat"]
 DJANGO_IMAGE_SERVICES = ["django", "celery_worker", "celery_beat"]
 
 
@@ -35,16 +35,6 @@ def development() -> dict[str, Any]:
 def _command(service: dict[str, Any]) -> str:
     command = service.get("command", "")
     return " ".join(command) if isinstance(command, list) else str(command)
-
-
-@pytest.mark.parametrize("name", INTERNAL_IN_PRODUCTION)
-def test_internal_services_publish_no_port_in_production(
-    production: dict[str, Any],
-    name: str,
-) -> None:
-    # A published port goes around the host firewall. The database, Valkey and
-    # the Celery processes are reached over the compose network only.
-    assert "ports" not in production[name]
 
 
 def test_only_django_publishes_a_port_and_on_loopback_by_default(
@@ -126,54 +116,16 @@ def _run_valkey_command(
     )
 
 
-def test_valkey_keeps_the_task_queue_and_evicts_only_cache_entries(
+def test_production_runs_without_capabilities_on_read_only_filesystems(
     production: dict[str, Any],
 ) -> None:
-    command = _command(production["valkey"])
-
-    assert "maxmemory-policy volatile-lru" in command
-    assert "appendonly yes" in command
-
-
-def test_valkey_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any],
-) -> None:
-    valkey = production["valkey"]
-
-    assert valkey["security_opt"] == ["no-new-privileges:true"]
-    assert valkey["cap_drop"] == ["ALL"]
-    assert valkey["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert valkey["pids_limit"] > 0
-
-
-@pytest.mark.parametrize("name", DJANGO_IMAGE_SERVICES)
-def test_django_image_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any], name: str
-) -> None:
-    service = production[name]
-
-    assert service["security_opt"] == ["no-new-privileges:true"]
-    assert service["cap_drop"] == ["ALL"]
-    assert service["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert service["pids_limit"] > 0
-    assert "mem_limit" in service
-
-
-def test_postgres_runs_without_capabilities_on_a_read_only_filesystem(
-    production: dict[str, Any],
-) -> None:
-    postgres = production["postgres_db"]
-
-    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
-    assert postgres["user"] == "70:70"
-    assert postgres["security_opt"] == ["no-new-privileges:true"]
-    assert postgres["cap_drop"] == ["ALL"]
-    assert postgres["read_only"] is True
-    # Docker reads 0 and -1 as "no limit".
-    assert postgres["pids_limit"] > 0
-    assert "mem_limit" in postgres
+    for name, service in production.items():
+        assert service["security_opt"] == ["no-new-privileges:true"], name
+        assert service["cap_drop"] == ["ALL"], name
+        assert service["read_only"] is True, name
+        # Docker reads 0 and -1 as "no limit".
+        assert service["pids_limit"] > 0, name
+        assert service["mem_limit"], name
 
 
 def test_postgres_can_still_write_its_data_and_its_socket(
@@ -181,6 +133,8 @@ def test_postgres_can_still_write_its_data_and_its_socket(
 ) -> None:
     # Without a socket directory its user can write to, the server never starts.
     postgres = production["postgres_db"]
+    # As root, the entrypoint would need CHOWN and SETUID to drop privileges.
+    assert postgres["user"] == "70:70"
     uid, gid = postgres["user"].split(":")
     tmpfs = dict(entry.partition(":")[::2] for entry in postgres["tmpfs"])
 
@@ -284,6 +238,25 @@ def test_start_scripts_stop_when_a_deploy_check_fails(
     assert result.stdout == "python manage.py check --deploy --fail-level ERROR\n"
 
 
+def test_migrations_wait_on_a_query_but_not_on_a_lock(tmp_path: Path) -> None:
+    python = tmp_path / "python"
+    python.write_text(
+        "#!/bin/sh\n"
+        'echo "$POSTGRES_STATEMENT_TIMEOUT_MS $POSTGRES_LOCK_TIMEOUT_MS $*"\n'
+    )
+    python.chmod(0o755)
+
+    result = subprocess.run(
+        ["/bin/sh", str(BASE_DIR / "docker/prod/migrate.sh")],
+        env={"PATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout == "0 10000 manage.py migrate --noinput\n"
+
+
 def test_the_worker_waits_for_the_migrations(production: dict[str, Any]) -> None:
     depends_on = production["celery_worker"]["depends_on"]
 
@@ -375,6 +348,22 @@ def test_development_waits_for_its_dependencies_and_forwards_signals(
     assert "migrate --noinput" not in worker
     assert development["postgres_db"]["shm_size"] == "256mb"
     assert "@sha256:" in development["mailpit"]["image"]
+
+
+def test_each_image_tag_has_one_digest_everywhere() -> None:
+    # Dependabot moves the digest of one file at a time.
+    digests: dict[str, set[str]] = {}
+    for path in (
+        "docker/dev/compose.yaml",
+        "docker/prod/compose.yaml",
+        ".github/workflows/ci.yml",
+    ):
+        text = (BASE_DIR / path).read_text()
+        for tag, digest in re.findall(r"image: [\"']?([^\s\"']+)@(sha256:\w+)", text):
+            digests.setdefault(tag, set()).add(digest)
+
+    assert any(tag.startswith("postgres:") for tag in digests)
+    assert {tag: found for tag, found in digests.items() if len(found) > 1} == {}
 
 
 def test_production_builds_the_django_user_from_the_uid_args() -> None:

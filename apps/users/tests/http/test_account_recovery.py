@@ -14,6 +14,7 @@ from django.test import Client
 
 from core.tests.accounts import emailed_code
 from core.tests.accounts import log_in
+from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
@@ -30,12 +31,12 @@ NEW_PASSWORD = f"{PASSWORD}-changed"
 WRONG_CODE = "AAAA-AAAA"
 
 
-def test_a_reset_ends_every_session_of_the_account() -> None:
+def test_a_reset_ends_every_session_and_the_new_password_logs_in() -> None:
     user = verified_user("owner@example.com")
     stolen, own = log_in(user), log_in(user)
     requested = Client().post(
         RESET_REQUEST_URL,
-        {"email": "owner@example.com"},
+        {"email": "Owner@Example.com"},
         content_type="application/json",
     )
 
@@ -46,12 +47,14 @@ def test_a_reset_ends_every_session_of_the_account() -> None:
         HTTP_X_SESSION_TOKEN=requested.json()["meta"]["session_token"],
     )
 
+    # allauth does not log in after a reset (ACCOUNT_LOGIN_ON_PASSWORD_RESET).
     assert reset.status_code == HTTPStatus.UNAUTHORIZED, reset.content
     for token in (stolen, own):
         assert (
             Client().get(ME_URL, HTTP_X_SESSION_TOKEN=token).status_code
             == HTTPStatus.UNAUTHORIZED
         )
+    assert post_login(user.email, NEW_PASSWORD).status_code == HTTPStatus.OK
 
 
 def test_an_address_another_account_verified_stays_with_that_account() -> None:

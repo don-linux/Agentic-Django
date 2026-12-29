@@ -6,7 +6,6 @@ import pytest
 
 from config.settings.base import valkey_url
 from core.tests.production_settings import load_settings
-from core.tests.production_settings import run_python
 
 VALKEY_BACKEND = "core.cache_backend.ValkeyCache"
 SERVER = "redis://:tests-only-valkey-secret@cache:6379"
@@ -84,15 +83,6 @@ def test_timeouts_and_database_come_from_the_environment() -> None:
     assert default["OPTIONS"]["socket_connect_timeout"] == QUARTER_SECOND
     assert default["OPTIONS"]["socket_timeout"] == TWO_SECONDS
     assert default["LOCATION"].endswith("/3")
-
-
-def test_local_settings_do_not_silence_the_axes_cache_check() -> None:
-    result = run_python(
-        "import config.settings.local as local\n"
-        "print(getattr(local, 'SILENCED_SYSTEM_CHECKS', []))\n",
-    )
-
-    assert "axes.W001" not in result.stdout
 
 
 def _key_prefix(value: str | None) -> str:

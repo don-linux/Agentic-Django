@@ -1404,7 +1404,6 @@ audit = [
 dev = [
     { name = "celery-types" },
     { name = "coverage" },
-    { name = "cryptography" },
     { name = "deptry" },
     { name = "django-migration-linter" },
     { name = "django-storages", extra = ["s3"] },
@@ -1452,7 +1451,6 @@ audit = [{ name = "pip-audit", specifier = "==2.10.1" }]
 dev = [
     { name = "celery-types", specifier = "==0.26.0" },
     { name = "coverage", specifier = "==7.18.0" },
-    { name = "cryptography", specifier = "==51.0.1" },
     { name = "deptry", specifier = "==0.25.1" },
     { name = "django-migration-linter", specifier = "==7.0.0" },
     { name = "django-storages", extras = ["s3"], specifier = "==1.14.6" },

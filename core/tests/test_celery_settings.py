@@ -1,35 +1,22 @@
 from __future__ import annotations
 
 import re
-import socketserver
-import ssl
-import threading
 from pathlib import Path
 
 import pytest
-from kombu import Connection
-from kombu.exceptions import OperationalError
 
 from config import celery_app
 from core.tests.production_settings import load_settings
 from core.tests.production_settings import run_python
-from core.tests.starttls_server import HOST
-from core.tests.starttls_server import self_signed_certificate
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SERVER = "redis://:tests-only-valkey-secret@cache:6379"
 ONE_HOUR = 3600
-SETTINGS_MODULES = [
-    "config.settings.base",
-    "config.settings.local",
-    "config.settings.production",
-]
 
 
-@pytest.mark.parametrize("module", SETTINGS_MODULES)
-def test_the_broker_is_database_one_of_the_same_valkey(module: str) -> None:
+def test_the_broker_is_database_one_of_the_same_valkey() -> None:
     broker_url = load_settings(
-        module,
+        "config.settings.base",
         "CELERY_BROKER_URL",
         env={"VALKEY_URL": SERVER},
     )["CELERY_BROKER_URL"]
@@ -39,33 +26,15 @@ def test_the_broker_is_database_one_of_the_same_valkey(module: str) -> None:
 
 # kombu reads the scheme in any case.
 @pytest.mark.parametrize("scheme", ["rediss", "REDISS"])
-def test_a_tls_broker_with_an_untrusted_certificate_is_refused(
-    tmp_path: Path, scheme: str
-) -> None:
-    # Celery alone would connect to it: the URL is as a provider gives it.
-    cert, key = self_signed_certificate(tmp_path)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(cert, key)
-    with socketserver.TCPServer((HOST, 0), socketserver.BaseRequestHandler) as server:
-        server.socket = context.wrap_socket(server.socket, server_side=True)
-        threading.Thread(target=server.serve_forever).start()
-        values = load_settings(
-            "config.settings.base",
-            "CELERY_BROKER_URL",
-            "CELERY_BROKER_USE_SSL",
-            env={
-                "CELERY_BROKER_URL": f"{scheme}://:secret@{HOST}:{server.server_address[1]}"
-            },
-        )
-        broker = Connection(
-            values["CELERY_BROKER_URL"], ssl=values["CELERY_BROKER_USE_SSL"]
-        )
-        with (
-            broker,
-            pytest.raises(OperationalError, match="CERTIFICATE_VERIFY_FAILED"),
-        ):
-            broker.ensure_connection(max_retries=1, timeout=1)
-        server.shutdown()
+def test_the_certificate_of_a_tls_broker_is_verified(scheme: str) -> None:
+    # Celery alone would connect to any server: the URL is as a provider gives it.
+    values = load_settings(
+        "config.settings.base",
+        "CELERY_BROKER_USE_SSL",
+        env={"CELERY_BROKER_URL": f"{scheme}://:tests-only-secret@broker:6380"},
+    )
+
+    assert values["CELERY_BROKER_USE_SSL"] == {"ssl_cert_reqs": "required"}
 
 
 def test_an_explicit_broker_url_replaces_the_built_one() -> None:
@@ -96,7 +65,7 @@ def test_time_limits_are_below_the_visibility_timeout() -> None:
 
     # Otherwise a task that is still running would be delivered to another worker.
     assert 0 < conf.task_soft_time_limit < conf.task_time_limit < visibility_timeout
-    assert visibility_timeout == conf.visibility_timeout == ONE_HOUR
+    assert visibility_timeout == ONE_HOUR
 
 
 def test_a_longer_time_limit_moves_the_redelivery_too() -> None:

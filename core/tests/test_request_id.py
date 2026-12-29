@@ -49,9 +49,13 @@ def test_keeps_a_valid_incoming_id() -> None:
     assert response["X-Request-ID"] == during == "nginx-7f3a.b_2"
 
 
-def test_replaces_an_invalid_incoming_id() -> None:
-    incoming = "x" * 129
-
+@pytest.mark.parametrize(
+    "incoming",
+    # The id is echoed in a header and written into log lines.
+    ["x" * 129, "two words", "rid\n", "rid<script>", "r\u00edd"],
+    ids=["too-long", "space", "trailing-newline", "markup", "non-ascii"],
+)
+def test_replaces_an_invalid_incoming_id(incoming: str) -> None:
     response, _ = _run({"X-Request-ID": incoming})
 
     assert GENERATED.fullmatch(response["X-Request-ID"])

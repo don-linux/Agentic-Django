@@ -47,22 +47,13 @@ def test_swagger_init_script_is_a_static_file(admin_client: Client) -> None:
     html = response.content.decode()
 
     assert response.status_code == HTTPStatus.OK
+    assert "/static/ninja/swagger-ui-bundle.js" in html
     assert '<script src="/static/ninja/swagger-ui-init.js">' in html
     assert '<script type="application/json" id="swagger-settings">' in html
+    assert "cdn." not in html
+    assert "<style" not in html
     assert INLINE_SCRIPT.search(html) is None
     assert _policy(response)["script-src"] == "'self'"
-
-
-def test_admin_pages_run_no_inline_script(admin_client: Client, user: User) -> None:
-    for name, args in (
-        ("admin:index", ()),
-        ("admin:users_user_changelist", ()),
-        ("admin:users_user_change", (user.pk,)),
-    ):
-        response = admin_client.get(reverse(name, args=args))
-
-        assert response.status_code == HTTPStatus.OK, name
-        assert INLINE_SCRIPT.search(response.content.decode()) is None, name
 
 
 _STYLE_TAG = re.compile(
@@ -72,7 +63,7 @@ _NONCE = re.compile(r"'nonce-([^']+)'")
 _STYLE_ATTRIBUTE = re.compile(r"<[a-z][^>]*\sstyle=", re.IGNORECASE)
 
 
-def test_admin_styles_load_only_with_the_request_nonce(
+def test_admin_pages_need_no_inline_script_and_nonce_their_styles(
     admin_client: Client, user: User
 ) -> None:
     # No 'unsafe-inline': a browser applies a <style> or stylesheet <link> only if
@@ -88,6 +79,7 @@ def test_admin_styles_load_only_with_the_request_nonce(
         html = response.content.decode()
 
         assert response.status_code == HTTPStatus.OK, name
+        assert INLINE_SCRIPT.search(html) is None, name
         style_src = _policy(response)["style-src"]
         found = _NONCE.search(style_src)
         assert found is not None, name

@@ -10,13 +10,6 @@ from apps.users.services import user_update
 pytestmark = pytest.mark.django_db
 
 
-def test_user_update(user: User) -> None:
-    updated = user_update(user=user, name="Ada Lovelace")
-
-    updated.refresh_from_db()
-    assert updated.name == "Ada Lovelace"
-
-
 def test_user_update_validates_max_length(user: User) -> None:
     with pytest.raises(ValidationError):
         user_update(user=user, name="a" * 256)
@@ -27,7 +20,8 @@ def test_user_update_does_not_overwrite_unrelated_columns(user: User) -> None:
     User.objects.filter(pk=user.pk).update(last_login=concurrent_login)
     assert user.last_login is None
 
-    user_update(user=user, name="Ada Lovelace")
+    # A service returns the instance it wrote (docs/ARCHITECTURE.md).
+    assert user_update(user=user, name="Ada Lovelace") is user
 
     user.refresh_from_db()
     assert user.name == "Ada Lovelace"

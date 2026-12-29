@@ -59,15 +59,6 @@ def _assert_json_error(response: ClientResponse, status: HTTPStatus, code: str) 
     assert body["code"] == code
 
 
-@pytest.mark.django_db
-def test_unknown_route_is_json_404(
-    client: Client,
-) -> None:
-    url = "/api/v1/does-not-exist/"
-
-    _assert_json_error(client.get(url), HTTPStatus.NOT_FOUND, "not_found")
-
-
 @override_settings(ROOT_URLCONF=__name__)
 def test_unhandled_exception_is_json_500_without_exception_text() -> None:
     response = Client(raise_request_exception=False).get("/boom/")
@@ -79,8 +70,10 @@ def test_unhandled_exception_is_json_500_without_exception_text() -> None:
 @pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None:
+    # None of them under /api/, where ApiJsonErrorMiddleware would turn Django's
+    # own HTML page into JSON and hide a missing handler.
     answers = {
-        "400": client.get("/api/v1/users/me/", HTTP_HOST="attacker.invalid"),
+        "400": client.get("/does-not-exist/", HTTP_HOST="attacker.invalid"),
         "403": client.get("/forbidden/"),
         "404": client.get("/does-not-exist/"),
     }
@@ -99,16 +92,7 @@ def test_the_django_handlers_answer_the_whole_error_body(client: Client) -> None
             {"code": "not_found", "detail": "Not Found"},
         ),
     }
-
-
-@pytest.mark.django_db
-@override_settings(DEBUG=True)
-def test_debug_unknown_api_routes_are_json_404(
-    client: Client,
-) -> None:
-    url = "/_allauth/does-not-exist"
-
-    _assert_json_error(client.get(url), HTTPStatus.NOT_FOUND, "not_found")
+    assert {r.headers["Content-Type"] for r in answers.values()} == {"application/json"}
 
 
 @pytest.mark.django_db
@@ -162,8 +146,7 @@ def test_debug_json_errors_keep_the_cors_and_frame_headers(
     settings.DEBUG = True
     settings.CORS_ALLOWED_ORIGINS = ["https://frontend.example.com"]
     response = client.get(path, headers={"Origin": "https://frontend.example.com"})
-    assert response.status_code == HTTPStatus.NOT_FOUND
-    assert response.headers["Content-Type"] == "application/json"
+    _assert_json_error(response, HTTPStatus.NOT_FOUND, "not_found")
     assert (
         response.headers["Access-Control-Allow-Origin"]
         == "https://frontend.example.com"

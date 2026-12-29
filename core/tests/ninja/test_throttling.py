@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 
 from core.api.throttling import AnonThrottle
@@ -78,6 +79,32 @@ def test_threads_do_not_share_the_state_of_a_check(rf: RequestFactory) -> None:
         thread.join()
 
     assert waits == {"limited": pytest.approx(10, abs=5), "fresh": pytest.approx(60)}
+
+
+@pytest.mark.parametrize("throttle_class", [AnonThrottle, UserThrottle])
+def test_another_threads_check_does_not_let_a_limited_client_through(
+    throttle_class: type[AnonThrottle | UserThrottle],
+    rf: RequestFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    throttle = throttle_class("2/min")
+    limited = rf.get("/", REMOTE_ADDR="198.51.100.1")
+    fresh = rf.get("/", REMOTE_ADDR="198.51.100.2")
+    limited.user = fresh.user = AnonymousUser()
+    assert throttle.allow_request(limited)
+    assert throttle.allow_request(limited)
+
+    def another_thread_checks_first() -> float:
+        # Ninja reads the clock between reading a history and counting it.
+        monkeypatch.setattr(throttle, "timer", time.time)
+        other = threading.Thread(target=throttle.allow_request, args=(fresh,))
+        other.start()
+        other.join()
+        return time.time()
+
+    monkeypatch.setattr(throttle, "timer", another_thread_checks_first)
+
+    assert not throttle.allow_request(limited)
 
 
 def test_a_forged_forwarded_header_does_not_change_the_client(

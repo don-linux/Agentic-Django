@@ -59,9 +59,6 @@ audit = [
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",
-  # core/tests/starttls_server.py signs the test server's certificate with it;
-  # production gets it through django-allauth[mfa] (fido2).
-  "cryptography==51.0.1",
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
@@ -237,7 +234,6 @@ DEP002 = [ "argon2-cffi", "django-storages", "gunicorn", "psycopg", "whitenoise"
 [tool.pytest]
 addopts = [
   "--ds=config.settings.test",
-  "--reuse-db",
   "--import-mode=importlib",
   "-ra",
 ]

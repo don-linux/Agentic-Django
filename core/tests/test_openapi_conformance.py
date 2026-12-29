@@ -89,6 +89,20 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
     return schema
 
 
+def test_every_path_parameter_has_an_owned_id() -> None:
+    # Without one, a new detail route only ever answers 404 below and still passes.
+    parameters = {
+        parameter["name"]
+        for path in api.get_openapi_schema()["paths"].values()
+        for operation in path.values()
+        for parameter in operation.get("parameters", [])
+        if parameter["in"] == "path"
+    }
+
+    assert parameters
+    assert parameters - OWNED_IDS.keys() == set()
+
+
 schema = schemathesis.pytest.from_fixture("api_schema")
 
 
@@ -98,8 +112,8 @@ schema = schemathesis.pytest.from_fixture("api_schema")
     derandomize=True,
     database=None,
     deadline=None,
-    # caller_token is created once per operation, not once per example: the
-    # requests share one user, as a real client does.
+    # schemathesis creates the fixtures once for every operation, so a DELETE uses
+    # up its object and the routes after it answer 404: their own tests cover them.
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
 def test_every_operation_matches_the_contract(case: Case, caller_token: str) -> None:

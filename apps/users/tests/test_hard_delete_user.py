@@ -52,10 +52,11 @@ def _run(*args: str) -> str:
 
 def test_noinput_with_the_email_deletes_the_user_and_its_cascade() -> None:
     user = _user_with_history()
+    kept = UserFactory.create()
 
     output = _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
-    assert not User.objects.filter(pk=user.pk).exists()
+    assert list(User.objects.values_list("pk", flat=True)) == [kept.pk]
     assert not EmailAddress.objects.filter(email=EMAIL).exists()
     assert not LogEntry.objects.exists()
     assert "users.User: 1" in output
@@ -105,7 +106,6 @@ def test_noinput_without_a_matching_email_deletes_nothing() -> None:
 @pytest.mark.parametrize(
     ("typed", "deleted"),
     [
-        (EMAIL, True),
         # As the address is stored: the case and the spaces do not count.
         (f"  {EMAIL.title()} ", True),
         ("someone@example.com", False),
