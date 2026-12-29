@@ -78,7 +78,7 @@ A Server Component cannot pass on a new cookie, so the visit does not extend the
 
 ### Next.js in production
 
-On the server of [deploy.md](deploy.md), with Next.js on port 3000. In the nginx sample, replace `location /` with these two:
+On the server of [deploy.md](deploy.md), with `next start -H 127.0.0.1 -p 3000`: Next listens on every address by default, and whoever reaches it past nginx chooses their own IP. In the nginx sample, replace `location /` with these two:
 
 ```nginx
 location / {
@@ -92,7 +92,7 @@ location ~ ^/(_allauth|identity|static)/ {
 }
 ```
 
-Server Components need a way in of their own. Django answers only to its domain, and `fetch` does not send a `Host` you set. Add this server to the same file and start Next.js with `API_ORIGIN=http://127.0.0.1:8001`:
+Server Components need a way in of their own. Django answers only to its domain, and `fetch` does not send a `Host` you set. Add this server to the same file, and set `API_ORIGIN=http://127.0.0.1:8001` for both `next build` and `next start`:
 
 ```nginx
 server {
