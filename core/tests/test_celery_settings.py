@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from config import celery_app
-from core.tests.production_settings import load_settings, run_python
+from core.tests.production_settings import database_env, load_settings, run_python
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SERVER = "redis://:tests-only-valkey-secret@cache:6379"
@@ -97,8 +97,12 @@ def test_the_worker_finds_the_tasks_of_every_app() -> None:
         "from config import celery_app\n"
         "import django\n"
         "django.setup()\n"
+        # Celery runs the system checks, and one may do it with a project's models.
+        "from django.db import connection\n"
+        "connection.ensure_connection()\n"
         "celery_app.loader.import_default_modules()\n"
         "print('core.ping' in celery_app.tasks)\n",
+        env=database_env(),
     )
 
     assert result.stdout.strip() == "True"
