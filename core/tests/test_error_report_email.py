@@ -40,7 +40,7 @@ def test_a_server_error_report_leaves_out_every_credential_of_the_request(
         raise RuntimeError(msg)
 
     session_token = log_in(verified_user("report@example.com"))
-    monkeypatch.setattr(DefaultAccountAdapter, "send_mail", boom)
+    monkeypatch.setattr(DefaultAccountAdapter, "render_mail", boom)
     client = Client(raise_request_exception=False)
     client.cookies["sessionid"] = SESSION_COOKIE
     # As production.py configures it.

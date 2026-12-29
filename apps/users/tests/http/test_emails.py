@@ -9,6 +9,7 @@ from http import HTTPStatus
 from typing import Any
 
 import pytest
+from allauth.account.adapter import get_adapter
 from allauth.account.models import EmailAddress
 from django.core import mail
 from django.core.mail.backends.locmem import EmailBackend
@@ -181,6 +182,16 @@ def test_account_emails_are_marked_automatic_and_named_after_the_sender() -> Non
     headers = message.message()
     assert headers["Auto-Submitted"] == "auto-generated"
     assert headers["Message-ID"].endswith("@example.com>")
+
+
+def test_an_email_can_be_sent_outside_a_request() -> None:
+    # As docs/email.md#your-own-email says a command or a task does.
+    get_adapter().send_mail("account/email/password_changed", "command@example.com", {})
+
+    (message,) = mail.outbox
+    assert message.to == ["command@example.com"]
+    assert message.subject.startswith("[Project] ")
+    assert str(message.body).endswith("Project\nhttp://localhost:3000")
 
 
 @pytest.mark.usefixtures("no_email_rate_limits")

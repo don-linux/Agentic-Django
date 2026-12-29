@@ -134,6 +134,12 @@ class AccountAdapter(DefaultAccountAdapter):
             "Message-ID": make_msgid(domain=sender_domain),
             **(headers or {}),
         }
+        context = {
+            # What base_message.txt needs on every email.
+            "email_signature_name": settings.EMAIL_SIGNATURE_NAME,
+            "frontend_url": settings.FRONTEND_URL,
+            **context,
+        }
         return super().render_mail(template_prefix, email, context, headers)
 
     @override
@@ -147,14 +153,11 @@ class AccountAdapter(DefaultAccountAdapter):
         # claim the action failed. Only transport errors are caught: smtplib's
         # SMTPException is an OSError, like a refused connection, a timeout or a
         # certificate the system does not trust. See docs/email.md#how-it-works.
-        context = {
-            # What base_message.txt needs on every email.
-            "email_signature_name": settings.EMAIL_SIGNATURE_NAME,
-            "frontend_url": settings.FRONTEND_URL,
-            **context,
-        }
+        #
+        # Not super(): it reads the current request for the site's name, which no
+        # template here prints, so it fails in a command or a task.
         try:
-            super().send_mail(template_prefix, email, context)
+            self.render_mail(template_prefix, email, {"email": email, **context}).send()
         except OSError as error:
             _log_send_failure(template_prefix, error)
 
