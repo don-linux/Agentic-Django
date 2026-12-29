@@ -1,14 +1,22 @@
 # File uploads
 
-No file field ships. Conventions for the first one ([Django: file uploads](https://docs.djangoproject.com/en/stable/topics/http/file-uploads/)).
+No file field ships. A whole example, from the model to the download: [cookbook/private-files.md](cookbook/private-files.md).
+
+## Public and private
+
+| Storage | Who reads it | Where |
+| --- | --- | --- |
+| `default` | Anyone with the URL | `uploads/public/`, which nginx serves at `/media/`, or `public/` in the bucket |
+| `private` | Who your operation lets | `uploads/private/`, or `private/` in the bucket |
+
+Avatars and product pictures are public. IDs, invoices and anything about one user are private: `FileField(storage=...)` takes a function that returns `storages["private"]`.
 
 ## Names
 
-- `upload_to` is a top-level function that discards the client's name and returns `<app>/<field>/<uuid hex><.ext>`.
-- Keep the original name, if needed, in a separate `original_name` field.
-- Each field has a `FileExtensionValidator` allow-list and its own size validator.
+- `upload_to` is a top-level function that discards the client's name and returns `<app>/<uuid hex><.ext>`.
+- Keep the original name, if needed, in a field of its own.
+- Each field has a `FileExtensionValidator` allow-list, and the service refuses a file over its limit.
 - Django never deletes the old file: the service that replaces or deletes one removes it in `transaction.on_commit`.
-- The `default` storage is public. Sensitive files (IDs, invoices) need a private storage and a download operation scoped to the caller.
 
 ## Permissions
 
@@ -16,13 +24,23 @@ No file field ships. Conventions for the first one ([Django: file uploads](https
 
 ## Endpoint
 
-- The API takes JSON only, so an upload is its own operation with `file: File[UploadedFile]` and `Form[...]` fields ([Ninja: file uploads](https://django-ninja.dev/guide/files/)).
-- A download declares its media type in `openapi_extra` and returns an `HttpResponse`.
-- The output schema returns the file's absolute URL.
+- An upload is its own `POST`, with `file: File[UploadedFile]` and `Form[...]` fields ([Ninja: file uploads](https://django-ninja.dev/guide/files/)).
+- The output schema gives a public file's absolute URL: `request.build_absolute_uri(photo.image.url)`.
 
 ## Images
 
-Use `ImageField` with Pillow (pinned). Keep `Image.MAX_IMAGE_PIXELS`. Never accept SVG or HTML.
+- `uv add --no-sync pillow` with `==`: `ImageField` needs it. Never accept SVG or HTML.
+- A photo carries the place it was taken in its EXIF data. Store a new copy of what users upload ([Pillow: exif_transpose](https://pillow.readthedocs.io/en/stable/reference/ImageOps.html#PIL.ImageOps.exif_transpose)):
+
+```python
+def image_clean(*, upload: UploadedFile[bytes]) -> ContentFile[bytes]:
+    """The same picture as a JPEG, upright and without metadata."""
+    with Image.open(upload) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=b"")
+    return ContentFile(buffer.getvalue(), name="image.jpg")
+```
 
 ## Limits and content type
 
@@ -33,6 +51,7 @@ Use `ImageField` with Pillow (pinned). Keep `Image.MAX_IMAGE_PIXELS`. Never acce
 
 1. Set `DOCKER_PROD_UV_EXTRAS=s3` (adds boto3 to the image).
 2. Set `DJANGO_STORAGE_BACKEND=s3`, `DJANGO_AWS_STORAGE_BUCKET_NAME`, `DJANGO_AWS_S3_REGION_NAME`, `DJANGO_AWS_S3_ENDPOINT_URL` (non-AWS), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+   boto3 reads the two keys, not the settings: with [secret files](security.md#secret-files), mount a credentials file instead and set `AWS_SHARED_CREDENTIALS_FILE` to its path ([boto3: credentials](https://docs.aws.amazon.com/boto3/latest/guide/credentials.html)).
 3. `docker compose -f docker/prod/compose.yaml up -d --build`.
 4. Bucket policy: only `public/*` readable ([django-storages S3](https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html)):
 

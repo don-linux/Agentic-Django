@@ -1,0 +1,200 @@
+# Private files
+
+Files that only their owner may read: IDs, invoices, contracts. They go to the `private` storage, which nginx never serves and the bucket policy never opens, and leave through an operation that checks the caller.
+
+```python
+# apps/documents/models.py
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+from typing import TYPE_CHECKING
+from typing import override
+
+from django.conf import settings
+from django.core.files.storage import storages
+from django.core.validators import FileExtensionValidator
+from django.db import models
+
+from core.models import BaseModel
+
+if TYPE_CHECKING:
+    from django.core.files.storage import Storage
+
+
+def private_storage() -> Storage:
+    return storages["private"]
+
+
+def document_path(_document: Document, filename: str) -> str:
+    return f"documents/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
+
+
+class Document(BaseModel):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="documents"
+    )
+    # What the client called it, for the download.
+    name = models.CharField(max_length=255)
+    file = models.FileField(
+        storage=private_storage,
+        upload_to=document_path,
+        validators=[FileExtensionValidator(["pdf"])],
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["owner", "created_at", "id"],
+                name="documents_document_created_idx",
+            )
+        ]
+
+    @override
+    def __str__(self) -> str:
+        return self.name
+```
+
+```python
+# apps/documents/services.py
+from __future__ import annotations
+
+from functools import partial
+from typing import TYPE_CHECKING
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from apps.documents.models import Document
+
+if TYPE_CHECKING:
+    from django.core.files.uploadedfile import UploadedFile
+
+    from apps.users.models import User
+
+MAX_BYTES = 10 * 1024 * 1024
+
+
+@transaction.atomic
+def document_create(*, owner: User, file: UploadedFile[bytes]) -> Document:
+    # Here, not in a validator of the field: that one would ask the storage for the
+    # size at every full_clean().
+    if (file.size or 0) > MAX_BYTES:
+        msg = "The file is larger than 10 MB."
+        raise ValidationError({"file": ValidationError(msg, code="file_too_large")})
+    document = Document(owner=owner, name=file.name or "", file=file)
+    document.full_clean()
+    document.save()
+    return document
+
+
+@transaction.atomic
+def document_delete(*, document: Document) -> None:
+    document.delete()
+    # Django keeps the file. After the commit: a rollback brings the row back.
+    transaction.on_commit(partial(document.file.delete, save=False), robust=True)
+```
+
+```python
+# apps/documents/selectors.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from apps.documents.models import Document
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+    from apps.users.models import User
+
+
+def document_list(*, user: User) -> QuerySet[Document]:
+    return Document.objects.filter(owner=user).order_by("-created_at", "-id")
+```
+
+```python
+# apps/documents/api/views.py
+from datetime import datetime
+from uuid import UUID
+
+from django.db.models import QuerySet
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
+from ninja import File
+from ninja import Router
+from ninja import Schema
+from ninja import Status
+from ninja import UploadedFile
+from ninja.pagination import paginate
+from pydantic import Field
+
+from apps.documents.models import Document
+from apps.documents.selectors import document_list
+from apps.documents.services import document_create
+from apps.documents.services import document_delete
+from apps.users.requests import UserRequest
+from core.api.schemas import ERRORS
+
+router = Router(tags=["documents"])
+
+BINARY = {
+    "description": "OK",
+    "content": {
+        "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+    },
+}
+
+
+class DocumentOut(Schema):
+    id: UUID = Field(validation_alias="public_id")
+    name: str
+    created_at: datetime
+
+
+@router.get("/", response={200: list[DocumentOut], **ERRORS})
+@paginate
+def documents_list(request: UserRequest) -> QuerySet[Document]:
+    return document_list(user=request.user)
+
+
+@router.post("/", response={201: DocumentOut, **ERRORS})
+def documents_create(
+    request: UserRequest, file: File[UploadedFile]
+) -> Status[Document]:
+    return Status(201, document_create(owner=request.user, file=file))
+
+
+@router.get(
+    "/{document_id}/file/",
+    response=ERRORS,
+    openapi_extra={"responses": {200: BINARY}},
+)
+def documents_download(request: UserRequest, document_id: UUID) -> FileResponse:
+    document = get_object_or_404(
+        document_list(user=request.user), public_id=document_id
+    )
+    # One type for every file: the browser saves it, and never runs it here.
+    return FileResponse(
+        document.file.open(),
+        as_attachment=True,
+        filename=document.name,
+        content_type="application/octet-stream",
+    )
+
+
+@router.delete("/{document_id}/", response={204: None, **ERRORS})
+def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
+    document = get_object_or_404(
+        document_list(user=request.user), public_id=document_id
+    )
+    document_delete(document=document)
+    return Status(204, None)
+```
+
+- **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
+- An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
+- The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer the signed `document.file.url` instead.
+- Erase the files with the account: add them to `user_anonymize` ([user-deletion.md](../user-deletion.md#anonymize)).
+
+Tests, besides those of any endpoint: `client.post(url, {"file": SimpleUploadedFile("a.pdf", b"%PDF-")})` answers 201 and the download gives the same bytes; another user's document is 404; a `.exe` and a file over the limit are 422; a delete removes the file after the commit.

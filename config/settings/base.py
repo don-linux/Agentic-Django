@@ -18,6 +18,7 @@ from .env import read_env
 
 if TYPE_CHECKING:
     from .shapes import LoggingConfig
+    from .shapes import Storage
 
 # Adds __class_getitem__ to Django generics such as QuerySet, so annotations
 # like QuerySet[User] work at run time (django-stubs-ext README).
@@ -279,16 +280,23 @@ WHITENOISE_ALLOW_ALL_ORIGINS = False
 STATIC_ROOT = str(BASE_DIR / "staticfiles")
 STATIC_URL = "/static/"
 
-# Uploads live in media/ at the repo root in development (/app/media in the image).
+# media/public/ in development, the uploads folder of the host in production.
 MEDIA_ROOT = _env.DJANGO_MEDIA_ROOT
 # Can be an absolute URL for a separate media host (docs/deploy.md#nginx).
 MEDIA_URL = _env.DJANGO_MEDIA_URL
 # The host proxy reads uploads as another user: never leave modes to the umask.
 # Django sets the files' own mode. See docs/files.md#permissions.
 FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o755
-# The default storage is public: nginx serves MEDIA_ROOT (docs/files.md#names). Django
-# has no cap on the size of a file: the proxy's client_max_body_size is the hard one,
-# and each file field validates its own (docs/files.md#limits-and-content-type).
+# "default" is public: nginx serves MEDIA_ROOT. "private", next to it, is for files that
+# only an operation of the API gives out (docs/files.md#public-and-private).
+STORAGES: dict[str, Storage] = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "private": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "OPTIONS": {"location": str(Path(MEDIA_ROOT).with_name("private"))},
+    },
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 TEMPLATES = [
     {

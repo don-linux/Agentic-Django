@@ -48,7 +48,8 @@ run_test() {
     # (patch = ["subprocess"] in pyproject.toml), each to its own data file,
     # combined before the report.
     coverage erase
-    coverage run -m pytest -n auto
+    # --create-db: a database left by another branch may have its tables.
+    coverage run -m pytest --create-db -n auto
     coverage combine --quiet
     coverage report
 }

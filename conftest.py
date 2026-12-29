@@ -68,15 +68,6 @@ def throttled_api(settings: Settings) -> None:
     settings.ROOT_URLCONF = "core.tests.ninja.throttled_urls"
 
 
-@pytest.fixture(autouse=True)
-def _media_storage(settings: Settings) -> None:
-    # Uploads go to memory: tests never touch the disk.
-    settings.STORAGES = {
-        **settings.STORAGES,
-        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
-    }
-
-
 @pytest.fixture
 def clear_caches() -> Callable[[], None]:
     """

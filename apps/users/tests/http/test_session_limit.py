@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.django_db
 
 ME_URL = "/api/v1/users/me/"
-LIMIT = 2
+LIMIT = 4
 
 
 @pytest.fixture(autouse=True)
@@ -40,13 +40,11 @@ def _works(token: str) -> bool:
 
 def test_a_login_past_the_limit_ends_the_oldest_session() -> None:
     user = verified_user("many@example.com")
-    oldest, middle = log_in(user), log_in(user)
 
-    newest = log_in(user)
+    oldest, *others = [log_in(user) for _ in range(LIMIT + 1)]
 
     assert not _works(oldest)
-    assert _works(middle)
-    assert _works(newest)
+    assert all(_works(token) for token in others)
     assert UserSession.objects.filter(user=user).count() == LIMIT
 
 

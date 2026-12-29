@@ -92,7 +92,7 @@ The selector scopes to the caller first and orders by `(ordering, "-id")`. Never
 
 ## Idempotent retries
 
-A create clients may retry takes an `Idempotency-Key` stored under a caller-scoped `UniqueConstraint`: same key and payload returns the existing resource (200); a different payload is 409 `idempotency_key_reused`.
+A create that costs money takes an `Idempotency-Key` header, so that a client may repeat it: [cookbook/idempotent-create.md](cookbook/idempotent-create.md).
 
 ## Errors
 

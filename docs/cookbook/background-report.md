@@ -8,13 +8,21 @@ The model holds the state. `error_code` is a stable value for the client (`timeo
 # apps/reports/models.py
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from typing import override
 
 from django.conf import settings
-from django.core.validators import FileExtensionValidator
+from django.core.files.storage import storages
 from django.db import models
 
 from core.models import BaseModel
+
+if TYPE_CHECKING:
+    from django.core.files.storage import Storage
+
+
+def private_storage() -> Storage:
+    return storages["private"]
 
 
 class ReportRun(BaseModel):
@@ -35,13 +43,7 @@ class ReportRun(BaseModel):
     status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
     # A stable code for the client, never the text of an exception.
     error_code = models.CharField(max_length=50, blank=True)
-    # The owner's data: "default" is public, so give it a storage nothing serves
-    # publicly before it ships (files.md#names).
-    file = models.FileField(
-        upload_to="reports/",
-        validators=[FileExtensionValidator(["csv"])],
-        blank=True,
-    )
+    file = models.FileField(storage=private_storage, upload_to="reports/", blank=True)
 
     class Meta:
         indexes = [
@@ -108,7 +110,6 @@ def report_build(*, report_id: int) -> None:
         report = ReportRun.objects.select_for_update().get(pk=report_id)
         if report.status == ReportRun.Status.DONE:
             return
-        # A generated name, never one a client chose (files.md#names).
         report.file.save(
             f"{report.public_id}.csv", ContentFile(_render(report)), save=False
         )
@@ -145,7 +146,6 @@ The task is thin. It retries what may pass, and records what will not:
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from typing import Any
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
@@ -170,7 +170,7 @@ TRANSIENT_ERRORS = (OperationalError, ConnectionError, TimeoutError)
     retry_jitter=True,
     max_retries=5,
 )
-def report_generate(self: Task[Any, Any], *, report_id: int) -> None:
+def report_generate(self: Task[[int], None], *, report_id: int) -> None:
     try:
         services.report_build(report_id=report_id)
     except SoftTimeLimitExceeded:
@@ -260,6 +260,6 @@ GET /api/v1/reports/<id>/
 The rest is the same as for any resource:
 
 - Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
-- The file is the owner's. Serve it once the status is `done`, from a download operation scoped to the owner and a storage nothing serves publicly ([files.md](../files.md#names)).
+- The file is the owner's. Once the status is `done`, a download operation serves it ([private-files.md](private-files.md)).
 - Each request starts minutes of work, so give the endpoint a throttle of its own ([api.md](../api.md#throttling)).
 - Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug and the last retry each leave the report `failed`; a failed report can be built again.
