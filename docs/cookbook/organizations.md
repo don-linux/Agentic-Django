@@ -578,6 +578,44 @@ The template's tests sign up without an invitation:
 +SIGNUP_BY_INVITATION = False
 ```
 
+```python
+# apps/organizations/tests/test_sign_up.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from apps.organizations.models import Role
+from apps.organizations.services import invitation_create, organization_create
+from core.tests.accounts import verified_user
+from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from django.test import Client
+    from pytest_django.fixtures import Settings
+
+
+@pytest.mark.django_db
+def test_sign_up_needs_an_invitation(client: Client, settings: Settings) -> None:
+    settings.SIGNUP_BY_INVITATION = True
+    owner = verified_user("owner@example.com")
+    invitation_create(
+        organization=organization_create(owner=owner, name="Acme"),
+        email="guest@example.com",
+        role=Role.MEMBER,
+        by=owner,
+    )
+
+    def sign_up(email: str) -> int:
+        body = {"email": email, "password": PASSWORD}
+        url = "/_allauth/app/v1/auth/signup"
+        return client.post(url, body, content_type="application/json").status_code
+
+    # 401: the account exists, and its email has to be verified.
+    assert [sign_up("eve@example.com"), sign_up("guest@example.com")] == [400, 401]
+```
+
 Keep `DJANGO_SIGNUP_OPEN=True`.
 
 - Remove `organizations_create`, or any member could found an organization and invite people to it. Staff create each organization and its first owner in the admin.
@@ -608,10 +646,9 @@ from apps.users.models import User
 from apps.users.services import user_anonymize
 from core.exceptions import ApplicationError
 from core.tests.accounts import session_token
-from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:
-    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks, Settings
+    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 
     from core.tests.responses import ClientResponse
 
@@ -762,24 +799,6 @@ def test_the_invitations_of_a_day_are_limited(owner: Person, url: str) -> None:
     answers = [owner.invite(f"{n}@example.com", url).status_code for n in range(21)]
 
     assert answers == [201] * 20 + [429]
-
-
-def test_sign_up_needs_an_invitation(
-    settings: Settings, owner: Person, url: str
-) -> None:
-    settings.SIGNUP_BY_INVITATION = True
-    owner.invite("guest@example.com", url)
-
-    def sign_up(email: str) -> int:
-        body = {"email": email, "password": PASSWORD}
-        return (
-            Client()
-            .post("/_allauth/app/v1/auth/signup", body, content_type="application/json")
-            .status_code
-        )
-
-    # 401: the account exists, and its email has to be verified.
-    assert [sign_up("eve@example.com"), sign_up("guest@example.com")] == [400, 401]
 ```
 
 ```diff

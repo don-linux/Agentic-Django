@@ -111,7 +111,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
 
    ```bash
    rg -n --hidden -g '!.git' -g '!.venv' -g '!.agents/skills/**' -g '!uv.lock' -g '!docs/openapi.json' \
-     -g '!graphify-out/**' -g '!**/tests/**' -g '!config/settings/test.py' \
+     -g '!graphify-out/**' -g '!**/tests/**' -g '!config/settings/test.py' -g '!docs/cookbook/**' \
      -e 'project-name' -e 'project_db' -e 'example\.com' -e '\bProject\b' \
      -e '"project' -e 'name: project$' .
    ```
@@ -123,7 +123,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    - The explanations in `core/admin_lockout.py` and `docs/clients.md`.
    - The example values in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
-   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
+   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `.example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`.
    - The "Project values" bullet in `docs/settings.md`.
    - `media.example.com` in `docs/deploy.md`.

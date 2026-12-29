@@ -9,7 +9,7 @@ Follow the steps in order. Rules: [AGENTS.md](../../../AGENTS.md) and [docs/api.
 
 If `pyproject.toml` still has `name = "project"` and the user is starting a product, run [personalize-django-template](../personalize-django-template/SKILL.md) first. For a file field, read [docs/files.md](../../../docs/files.md) too; for background work, [docs/tasks.md](../../../docs/tasks.md).
 
-A code block that starts with a path is that whole file, and a `diff` block is an edit to it; CI runs them with the [recipes](../../../docs/cookbook/README.md).
+A code block that starts with a path is that whole file, and a `diff` block is an edit to it, as in the [recipes](../../../docs/cookbook/README.md).
 
 Before writing code, settle: English names, fields, routes, who may see a row, and which rules refuse a request. Show them as a short plan if the user asked for one.
 
