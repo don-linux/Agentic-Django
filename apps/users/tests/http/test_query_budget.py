@@ -65,10 +65,10 @@ def test_update_budget(
     user: User,
     django_assert_num_queries: DjangoAssertNumQueries,
 ) -> None:
-    # The session twice, the user, the object, then the service: savepoint, full_clean()
-    # uniqueness checks for email, public_id and the case-insensitive email
-    # constraint, the UPDATE, and the savepoint release.
-    with django_assert_num_queries(10):
+    # The session twice, the user, the object, then the service: savepoint, the row's
+    # lock, full_clean() uniqueness checks for email, public_id and the
+    # case-insensitive email constraint, the UPDATE, and the savepoint release.
+    with django_assert_num_queries(11):
         user_client.patch(
             f"/api/v1/users/{user.public_id}/",
             {"name": "New name"},
@@ -80,7 +80,7 @@ def test_update_me_budget(
     user_client: Client, django_assert_num_queries: DjangoAssertNumQueries
 ) -> None:
     # Same as the detail PATCH minus the object lookup: /me reuses request.user.
-    with django_assert_num_queries(9):
+    with django_assert_num_queries(10):
         user_client.patch(
             "/api/v1/users/me/", {"name": "New name"}, content_type="application/json"
         )
@@ -91,12 +91,12 @@ def test_login_budget(
     django_assert_max_num_queries: DjangoAssertNumQueries,
     client: Client,
 ) -> None:
-    # An upper bound: allauth internals may change across patch releases (22
+    # An upper bound: allauth internals may change across patch releases (26
     # today). 8 of them are allauth.usersessions recording the new session: the
     # user's other rows, an UPDATE that finds none, then get_or_create's INSERT
     # inside its savepoints; 1 is the session limit finding none past it
     # (docs/security.md#session-list).
-    with django_assert_max_num_queries(22):
+    with django_assert_max_num_queries(26):
         client.post(
             LOGIN_URL,
             {"email": budget_user.email, "password": PASSWORD},

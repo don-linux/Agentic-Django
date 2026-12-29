@@ -8,11 +8,13 @@ from allauth.headless.account.views import ChangePasswordView
 from allauth.headless.account.views import ManageEmailView
 from allauth.headless.account.views import ManagePhoneView
 from allauth.headless.account.views import SignupView as AllauthSignupView
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import IntegrityError
 from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
+from apps.users.services import user_lock
 from apps.users.signals import log_security_event
 from apps.users.signals import public_id
 
@@ -76,6 +78,8 @@ class EmailView(ManageEmailView):
     ) -> HttpResponse:
         try:
             with transaction.atomic():
+                if isinstance(request.user, AbstractBaseUser):
+                    user_lock(user=request.user)
                 return super().patch(request, *args, **kwargs)
         except IntegrityError as error:
             return _email_taken(self, error)
