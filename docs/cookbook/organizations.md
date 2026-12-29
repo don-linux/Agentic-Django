@@ -82,6 +82,7 @@ from functools import partial
 from http import HTTPStatus
 
 from allauth.account.adapter import get_adapter
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
@@ -96,7 +97,7 @@ from core.exceptions import ApplicationError
 
 def _lock(*, organization: Organization) -> None:
     """Changes to an organization take turns: two owners cannot remove each other."""
-    Organization.objects.select_for_update().get(pk=organization.pk)
+    Organization.objects.select_for_update(no_key=True).get(pk=organization.pk)
 
 
 def _not_found() -> ApplicationError:
@@ -160,18 +161,17 @@ def member_remove(*, member: Membership, by: User) -> None:
     if member.user != by:
         _owner_require(organization=member.organization, user=by)
     member.delete()
-    _keep_an_owner(organization_ids=[member.organization_id])
+    if member.role == Role.OWNER:
+        _keep_an_owner(organization_ids=[member.organization_id])
 
 
 @transaction.atomic
 def memberships_end(*, user: User) -> None:
     """Leave every organization, first of all in user_anonymize."""
     organizations = Organization.objects.filter(memberships__user=user)
-    ids = list(
-        organizations.select_for_update(of=("self",))
-        .order_by("pk")
-        .values_list("pk", flat=True)
-    )
+    list(organizations.select_for_update(of=("self",), no_key=True).order_by("pk"))
+    owned = user.memberships.filter(role=Role.OWNER)
+    ids = list(owned.values_list("organization_id", flat=True))
     user.memberships.all().delete()
     Invitation.objects.filter(Q(email=user.email) | Q(invited_by=user)).delete()
     _keep_an_owner(organization_ids=ids)
@@ -183,11 +183,17 @@ def invitation_create(
 ) -> Invitation:
     _lock(organization=organization)
     _owner_require(organization=organization, user=by)
-    # As User.email is stored, so that invitation_list finds it.
-    email = User.objects.normalize_email(email)
+    # As sign-up stores it, so that invitation_list finds it. It also refuses an address
+    # that the mail server would, after the commit.
+    try:
+        email = get_adapter().clean_email(email)
+    except ValidationError as error:
+        raise ValidationError({"email": error}) from error
     if organization.members.filter(email=email).exists():
         msg = "This person is already a member."
         raise ApplicationError(msg, code="already_exists")
+    # Inviting again sends the email again.
+    organization.invitations.filter(email=email).delete()
     invitation = Invitation(
         organization=organization, email=email, role=role, invited_by=by
     )
@@ -229,9 +235,11 @@ def invitation_accept(*, invitation: Invitation, user: User) -> Membership:
 # apps/organizations/selectors.py
 from __future__ import annotations
 
+import datetime
 from typing import TYPE_CHECKING
 
 from django.db.models import F
+from django.utils import timezone
 
 from apps.organizations.models import Invitation
 from apps.organizations.models import Membership
@@ -242,6 +250,9 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from apps.users.models import User
+
+
+INVITATION_LIFETIME = datetime.timedelta(days=14)
 
 
 def organization_list(*, user: User) -> QuerySet[Organization]:
@@ -255,10 +266,11 @@ def member_list(*, organization: Organization) -> QuerySet[Membership]:
 
 
 def invitation_list(*, email: str) -> QuerySet[Invitation]:
-    """The invitations to an address whose sender still owns the organization."""
+    """The recent invitations to an address whose sender still owns the organization."""
     return (
         Invitation.objects.filter(
             email=email,
+            created_at__gt=timezone.now() - INVITATION_LIFETIME,
             organization__memberships__user=F("invited_by"),
             organization__memberships__role=Role.OWNER,
         )
@@ -486,11 +498,11 @@ class OrganizationAdmin(admin.ModelAdmin[Organization]):
 How it fits together:
 
 - **404 or 403.** The view looks the organization up among the caller's own: another one is a 404. The service checks the role: a member who may not is a 403.
-- **An invitation carries no secret.** Nobody signs in with an address they have not verified, so the address is the proof. It stops counting when its sender leaves or is no longer an owner, and any owner can withdraw it.
+- **An invitation carries no secret.** Nobody signs in with an address they have not verified, so the address is the proof. It stops counting after `INVITATION_LIFETIME`, or when its sender leaves or is no longer an owner. Any owner can withdraw it, or send it again.
 - **The invitation email.** Write `templates/organizations/email/invitation_subject.txt` and `_message.txt` ([email.md](../email.md#your-own-email)), with a link to the page of your frontend that lists the invitations.
 - **Its limit.** Whoever signs up can create an organization and invite any address, and the organization's name is in the email. Give the throttle a low rate in `NINJA_DEFAULT_THROTTLE_RATES`: `"organizations.invitation": "20/day"`.
 - **The rest of the data** has a foreign key to `Organization`. Its selector is `Order.objects.filter(organization__members=user)`, and its indexes start with `organization`.
-- **Deleting an account.** Call `memberships_end(user=user)` first in `user_anonymize`. The last owner of an organization with other members gets a 409 `owner_required`; when an operator runs `anonymize_user` for that person, staff first name another owner in the admin, which does not check for one.
+- **Deleting an account.** Call `memberships_end(user=user)` first in `user_anonymize`. The last owner of an organization with other members gets a 409 `owner_required`; when an operator runs `anonymize_user` for that person, staff first name another owner in the admin, which does not check for one. The only member of an organization may leave it: its data stays, for staff.
 - Add `owner_required` to [api.md#error-codes](../api.md#error-codes), and mount both routers in `config/api.py`: `/organizations/` and `/invitations/`.
 
 ## Sign-up by invitation only
@@ -501,21 +513,16 @@ allauth adds the fields and checks of this form to its own sign-up ([allauth: AC
 # apps/organizations/forms.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
 from typing import override
 
 from django import forms
 from django.conf import settings
 
 from apps.organizations.selectors import invitation_list
-
-if TYPE_CHECKING:
-    from django.http import HttpRequest
-
-    from apps.users.models import User
+from apps.users.forms import SignupForm
 
 
-class InvitedSignupForm(forms.Form):
+class InvitedSignupForm(SignupForm):
     @override
     def clean(self) -> dict[str, object]:
         email = self.cleaned_data.get("email")
@@ -526,10 +533,7 @@ class InvitedSignupForm(forms.Form):
         ):
             error = forms.ValidationError("No invitation.", code="not_invited")
             self.add_error("email", error)
-        return self.cleaned_data
-
-    def signup(self, request: HttpRequest, user: User) -> None:
-        """Nothing to add to the user; allauth requires the method."""
+        return super().clean()
 ```
 
 In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"` and `SIGNUP_BY_INVITATION = True`; in `config/settings/test.py`, `SIGNUP_BY_INVITATION = False`, since the template's tests sign up without one. Keep `DJANGO_SIGNUP_OPEN=True`.
@@ -538,4 +542,4 @@ In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizatio
 - A sign-up through a social provider skips this form: check the address in `is_open_for_signup` of the `SocialAccountAdapter` too.
 - Anyone can learn whether an address has an invitation; allauth limits how often they ask.
 
-Tests, besides those of any endpoint: a member gets 403 where an owner gets 200, and a stranger 404; the last owner of an organization with other members can neither leave nor become a member; two owners who remove each other at once leave one; an invitation to another address, or whose sender is no longer an owner, is 404, and one works once; the call past the throttle is 429; and, in `OWNED_IDS`, `member_id` belongs to the organization of `organization_id`.
+Tests, besides those of any endpoint: a member gets 403 where an owner gets 200, and a stranger 404; the last owner of an organization with other members can neither leave nor become a member; two owners who remove each other at once leave one; an invitation to another address, an old one, or one whose sender is no longer an owner, is 404, and one works once; the call past the throttle is 429; and, in `OWNED_IDS`, `member_id` belongs to the organization of `organization_id`.

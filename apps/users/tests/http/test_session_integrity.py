@@ -106,6 +106,29 @@ def test_a_password_change_does_not_undo_an_erasure(
     _assert_erased()
 
 
+def test_a_password_change_does_not_give_back_a_role(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Client(headers={"X-Session-Token": session_token(EMAIL)})
+    User.objects.update(is_staff=True)
+    set_password = User.set_password
+
+    def demoted_meanwhile(user: User, password: str | None) -> None:
+        User.objects.update(is_staff=False)
+        set_password(user, password)
+
+    monkeypatch.setattr(User, "set_password", demoted_meanwhile)
+
+    response = client.post(
+        PASSWORD_URL,
+        {"current_password": PASSWORD, "new_password": "Another-H0rse-Battery"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert not User.objects.get().is_staff
+
+
 def test_a_login_that_crosses_an_erasure_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

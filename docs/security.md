@@ -8,7 +8,7 @@ Two layers stop a bad deployment. Both name the variable, never the value.
 
 The settings do not load (`config/settings/env.py`) with:
 
-- a `change-me` in `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `DATABASE_URL` or `VALKEY_URL`;
+- a `change-me` in `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `DATABASE_URL`, `VALKEY_URL` or `CELERY_BROKER_URL`;
 - a `DJANGO_SECRET_KEY`, or a fallback, that is short, repetitive or `django-insecure-`. Generate: `python -c "import secrets; print(secrets.token_urlsafe(50))"`;
 - `admin/` as `DJANGO_ADMIN_URL`.
 
@@ -18,8 +18,8 @@ The settings do not load (`config/settings/env.py`) with:
 
 | Id | Refuses |
 | --- | --- |
-| `core.E001` | An example domain, `localhost` or `*` in `DJANGO_ALLOWED_HOSTS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL` or `DJANGO_MAILER_HOST` |
-| `core.E002` | A database, Valkey, broker or SMTP connection over a public network without verified TLS; an `http://` `FRONTEND_URL` |
+| `core.E001` | An example domain, `localhost` or `*` in `DJANGO_ALLOWED_HOSTS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_MAILER_HOST` or `DJANGO_AWS_S3_CUSTOM_DOMAIN` |
+| `core.E002` | A database, Valkey, broker, SMTP or S3 connection over a public network without verified TLS; an `http://` `FRONTEND_URL` |
 | `core.E003` | A `VALKEY_URL` without a password |
 
 - A platform that starts Gunicorn itself must run `python manage.py check --deploy --fail-level ERROR` before it.
@@ -135,7 +135,7 @@ django-axes locks a username and IP for 15 minutes after 5 failed admin logins (
 
 ## Security events
 
-The `apps.users.security` logger writes one JSON line per event with `security_event`, `user_id` and `request_id`, never the email, IP or token. What staff do to an account in the admin is in its history; `anonymize_user` and `hard_delete_user` record nothing. Alert on bursts of `login_failed`, `login_rate_limited`, `current_password_rejected` and rejected codes, and on any `admin_locked_out`.
+The `apps.users.security` logger writes one JSON line per event with `security_event`, `user_id` and `request_id`, never the email, IP or token. What staff do to an account in the admin is in its history. `anonymize_user`, `hard_delete_user` and a user who ends their other sessions record nothing. Alert on bursts of `login_failed`, `login_rate_limited`, `current_password_rejected` and rejected codes, and on any `admin_locked_out`.
 
 ## Requests to other servers
 

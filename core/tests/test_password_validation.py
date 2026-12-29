@@ -49,6 +49,7 @@ def test_signup_refuses_a_too_long_password() -> None:
         ("short", "password_too_short"),
         ("qwertyuiop", "password_too_common"),
         ("84729163052", "password_entirely_numeric"),
+        ("weak-password@example", "password_too_similar"),
     ],
 )
 def test_signup_refuses_a_weak_password(password: str, code: str) -> None:

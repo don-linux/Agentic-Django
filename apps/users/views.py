@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
-from apps.users.services import user_lock
+from apps.users.selectors import user_lock
 from apps.users.signals import log_security_event
 from apps.users.signals import public_id
 

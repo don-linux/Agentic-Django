@@ -76,7 +76,7 @@ None yet.
 
 ## Services
 
-Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update()`.
+Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update(no_key=True)`.
 
 ## Caching (Valkey)
 
@@ -108,4 +108,4 @@ Only for work that does not fit a request ([tasks.md](docs/tasks.md)). `@shared_
 
 ## Dependencies and commits
 
-Pin with `==` and commit `uv.lock` (`uv add --no-sync 'name==x.y.z'`, then `uv sync --locked` in the container). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.
+Pin with `==` and commit `uv.lock` (`uv add --no-sync 'name==x.y.z'`, then rebuild: `docker compose -f docker/dev/compose.yaml up -d --build`). Apply Django and allauth security releases at once; fix a failing `audit` by bumping the pin ([ci.md#audit](docs/ci.md#audit)). Conventional Commits in English, imperative mood.

@@ -2,7 +2,7 @@
 
 Who changed what, from which value to which. Django's `admin.LogEntry` keeps no values. [django-auditlog](https://django-auditlog.readthedocs.io/) records every create, change and delete that goes through `save()` or `delete()`: the admin with its inlines, services and commands.
 
-`uv add --no-sync django-auditlog` with `==`, then `uv sync --locked` in the container. It ships no types: add `"auditlog.*"` to the mypy override of `allauth.*`.
+`uv add --no-sync django-auditlog` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`). It ships no types: add `"auditlog.*"` to the mypy override of `allauth.*`.
 
 Write `core/audit.py`. auditlog's own middleware misses the user of an `X-Session-Token`, which Ninja reads later, and copies the client's `X-Request-ID` unchecked:
 

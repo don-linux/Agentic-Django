@@ -1,6 +1,7 @@
 # nginx on the host, in front of docker/prod/compose.yaml. To install it, see
 # docs/deploy.md#nginx. Replace example.com, /srv/project-name, staff-path (your
-# DJANGO_ADMIN_URL) and 203.0.113.0/24 (the addresses that may open the admin).
+# DJANGO_ADMIN_URL), 203.0.113.0/24 (the addresses that may open the admin) and, if you
+# changed DOCKER_PROD_DJANGO_PORT, 127.0.0.1:8000.
 # TLS follows Mozilla's intermediate profile (https://ssl-config.mozilla.org/).
 
 limit_req_zone $binary_remote_addr zone=per_ip:10m rate=20r/s;
@@ -96,6 +97,7 @@ server {
         default_type application/json;
         add_header Access-Control-Allow-Origin $cors_origin always;
         add_header Access-Control-Allow-Credentials true always;
+        add_header Access-Control-Expose-Headers Retry-After always;
         add_header Retry-After 1 always;
         return 429 '{"code":"throttled","detail":"Too many requests."}';
     }
@@ -104,6 +106,7 @@ server {
         default_type application/json;
         add_header Access-Control-Allow-Origin $cors_origin always;
         add_header Access-Control-Allow-Credentials true always;
+        add_header Access-Control-Expose-Headers Retry-After always;
         add_header Retry-After 1 always;
         return 503 '{"code":"server_error","detail":"The service is unavailable."}';
     }

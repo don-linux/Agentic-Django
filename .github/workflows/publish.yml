@@ -128,7 +128,7 @@ jobs:
           IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}
         run: cosign sign --yes "$IMAGE"
 
-      # The command docs/supply-chain.md gives a deployer, on what was just published.
+      # As docs/supply-chain.md tells a deployer to, on what was just published.
       - name: Verify the signature
         env:
           IMAGE: ${{ steps.image.outputs.name }}@${{ steps.push.outputs.digest }}

@@ -8,6 +8,7 @@ import pytest
 
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_settings
+from core.tests.production_settings import run_python
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -20,6 +21,17 @@ LOCAL = {
     "VALKEY_URL": "redis://valkey:6379",
 }
 SECRET = "a-production-password"
+
+
+def test_manage_py_uses_the_local_settings_by_default() -> None:
+    result = run_python(
+        "import runpy, sys\n"
+        "sys.argv = ['manage.py', 'diffsettings']\n"
+        "runpy.run_path('manage.py', run_name='__main__')\n",
+        env={**LOCAL, "DJANGO_SETTINGS_MODULE": None},
+    )
+
+    assert "SETTINGS_MODULE = 'config.settings.local'" in result.stdout
 
 
 def _load(**env: str | None) -> dict[str, object]:

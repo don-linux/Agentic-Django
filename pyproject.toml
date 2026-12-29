@@ -318,6 +318,8 @@ disallow_any_explicit = false
 disallow_any_generics = false
 disallow_untyped_calls = false
 warn_return_any = false
+# mypy does not see that a service changed the object a test asserts on twice.
+warn_unreachable = false
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

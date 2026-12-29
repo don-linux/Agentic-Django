@@ -35,6 +35,7 @@ Secrets from files: set `DJANGO_SECRETS_DIR` ([security.md#secret-files](securit
 ## Local
 
 - Refuses remote database, Valkey and broker hosts so dev never hits production; `DJANGO_ALLOW_REMOTE_LOCAL=true` allows a hosted dev database.
+- Answers to `localhost` and the Android emulator's `10.0.2.2`: add any other name, such as `host.docker.internal`, to `ALLOWED_HOSTS` in `config/settings/local.py`.
 - `DEBUG` on, mail to Mailpit, N+1 queries logged ([development.md#n-plus-one](development.md#n-plus-one)), optional SQL log ([development.md#sql-log](development.md#sql-log)).
 
 ## Test

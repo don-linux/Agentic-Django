@@ -66,7 +66,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.documents.models import Document
-from apps.users.services import user_lock
+from apps.users.selectors import user_lock
 
 if TYPE_CHECKING:
     from django.core.files.uploadedfile import UploadedFile
@@ -96,6 +96,61 @@ def document_delete(*, document: Document) -> None:
     document.delete()
     # Django keeps the file. After the commit: a rollback brings the row back.
     transaction.on_commit(partial(document.file.delete, save=False), robust=True)
+
+
+@transaction.atomic
+def documents_erase(*, owner: User) -> None:
+    for document in Document.objects.filter(owner=owner):
+        document_delete(document=document)
+```
+
+`user_anonymize` erases them with the account ([user-deletion.md](../user-deletion.md#anonymize)):
+
+```python
+# apps/users/services.py, in user_anonymize, after user_deactivate(user=user)
+documents_erase(owner=user)
+```
+
+The admin's own delete would leave the file behind:
+
+```python
+# apps/documents/admin.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from typing import override
+
+from django.contrib import admin
+
+from apps.documents.models import Document
+from apps.documents.services import document_delete
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+    from django.http import HttpRequest
+
+
+@admin.register(Document)
+class DocumentAdmin(admin.ModelAdmin[Document]):
+    """Staff see whose documents there are, and delete them. They cannot open one."""
+
+    fields = readonly_fields = ("owner", "name", "created_at")
+    list_display = ("name", "created_at")
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    @override
+    def delete_model(self, request: HttpRequest, obj: Document) -> None:
+        document_delete(document=obj)
+
+    @override
+    def delete_queryset(
+        self, request: HttpRequest, queryset: QuerySet[Document]
+    ) -> None:
+        for document in queryset:
+            document_delete(document=document)
 ```
 
 ```python
@@ -197,8 +252,7 @@ def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
 
 - **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
 - An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
-- The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer the signed `document.file.url` instead.
+- The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer a signed URL instead: `document.file.storage.url(name, parameters={"ResponseContentDisposition": ...}, expire=60)`, with `content_disposition_header(True, document.name)` from `django.utils.http`, or the browser opens the file under its stored name.
 - A transaction that fails after the save leaves a file without a row. Nothing serves it; save last, so that little can fail after.
-- Erase the files with the account: add them to `user_anonymize` ([user-deletion.md](../user-deletion.md#anonymize)).
 
-Tests, besides those of any endpoint: `client.post(url, {"file": SimpleUploadedFile("a.pdf", b"%PDF-")})` answers 201 and the download gives the same bytes; another user's document is 404; a `.exe` and a file over the limit are 422; a delete removes the file after the commit.
+Tests, besides those of any endpoint: `client.post(url, {"file": SimpleUploadedFile("a.pdf", b"%PDF-")})` answers 201 and the download gives the same bytes; another user's document is 404; a `.exe` and a file over the limit are 422; a delete, in the API, in the admin or with the account, removes the file after the commit.

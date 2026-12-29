@@ -2,24 +2,32 @@
 
 For national IDs, tax IDs or third-party tokens that a stolen dump must not reveal. The field stores [Fernet](https://cryptography.io/en/latest/fernet/) tokens, and a keyed hash in a second column finds a row by its value.
 
-Run `uv add --no-sync cryptography` with `==`, then `uv sync --locked` in the container. Add the settings, both variables, commented out, to `docker/prod/.env.example`, and a value for each to `OTHER_VALUES` in `core/tests/test_settings_env.py`:
+Run `uv add --no-sync cryptography` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`). Production does not start without the keys; development and tests use fixed ones:
 
 ```python
-# config/settings/env.py, in BaseEnv
+# config/settings/env.py, in ProductionEnv
 # Comma-separated Fernet keys: the first encrypts, all of them decrypt.
 DJANGO_FIELD_ENCRYPTION_KEYS: Annotated[
-    list[SecretStr], NoDecode, BeforeValidator(split_commas)
-] = []
-DJANGO_SEARCH_HASH_KEY: SecretStr = SecretStr("")
+    list[RealSecret], NoDecode, BeforeValidator(split_commas), Field(min_length=1)
+]
+DJANGO_SEARCH_HASH_KEY: RealSecret
 ```
 
 ```python
-# config/settings/base.py
+# config/settings/base.py: for development and tests; production.py sets the real ones.
+FIELD_ENCRYPTION_KEYS = ["A" * 43 + "="]
+SEARCH_HASH_KEY = "development"
+```
+
+```python
+# config/settings/production.py
 FIELD_ENCRYPTION_KEYS = [
     key.get_secret_value() for key in _env.DJANGO_FIELD_ENCRYPTION_KEYS
 ]
 SEARCH_HASH_KEY = _env.DJANGO_SEARCH_HASH_KEY.get_secret_value()
 ```
+
+Add both variables, as `change-me`, to `docker/prod/.env.example`; a throwaway value for each to the `collectstatic` step of `docker/prod/Dockerfile`, to `scripts/smoke-production.sh` and to `PRODUCTION_ENV` in `core/tests/production_settings.py`; and another for `DJANGO_FIELD_ENCRYPTION_KEYS` to `OTHER_VALUES` in `core/tests/test_settings_env.py`.
 
 The field:
 
@@ -35,7 +43,6 @@ from typing import override
 from cryptography.fernet import Fernet
 from cryptography.fernet import MultiFernet
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 
 if TYPE_CHECKING:
@@ -44,15 +51,12 @@ if TYPE_CHECKING:
 
 
 @cache
-def _fernet() -> MultiFernet:
+def fernet() -> MultiFernet:
     return MultiFernet([Fernet(key) for key in settings.FIELD_ENCRYPTION_KEYS])
 
 
 def search_hash(value: str) -> str:
     """The HMAC-SHA256 of a normalized value, to look it up without decrypting."""
-    if not settings.SEARCH_HASH_KEY:
-        msg = "Set DJANGO_SEARCH_HASH_KEY."
-        raise ImproperlyConfigured(msg)
     key = settings.SEARCH_HASH_KEY.encode()
     return hmac.digest(key, value.encode(), "sha256").hex()
 
@@ -65,7 +69,7 @@ class EncryptedTextField(models.TextField[str, str]):
         value = super().get_prep_value(value)
         if not isinstance(value, str) or not value:
             return value
-        return _fernet().encrypt(value.encode()).decode()
+        return fernet().encrypt(value.encode()).decode()
 
     def from_db_value(
         self,
@@ -73,7 +77,7 @@ class EncryptedTextField(models.TextField[str, str]):
         _expression: Expression,
         _connection: BaseDatabaseWrapper,
     ) -> str | None:
-        return _fernet().decrypt(value).decode() if value else value
+        return fernet().decrypt(value).decode() if value else value
 ```
 
 The service sets both columns, and a lookup uses the hash:
@@ -114,4 +118,4 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"                    
 - **To rotate:** put the new key first and deploy; save every row again, which encrypts it with the first key; remove the old key and deploy. In batches, read each one with `select_for_update()` in the transaction that writes it (`bulk_update()`), or a change made in between is undone.
 - **The hash key never rotates** without computing the column again.
 
-Test that a value survives a save and a reload, that the column holds no plain text, that a row written with the old key is still read after a new one is added (`_fernet.cache_clear()`), and that the same value twice is a duplicate.
+Test that a value survives a save and a reload, that the column holds no plain text, that a row written with the old key is still read after a new one is added (`fernet.cache_clear()`), and that the same value twice is a duplicate.

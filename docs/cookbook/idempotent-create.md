@@ -56,7 +56,8 @@ def orders_create(
     return Status(201 if created else 200, order)
 ```
 
-- **`user_lock` comes first** (`apps.users.services`). Without it, the second copy would go on to the stock check and answer `insufficient_stock` for an order that exists.
+- **`user_lock` comes first** (`apps.users.selectors`). Without it, the second copy would go on to the stock check and answer `insufficient_stock` for an order that exists.
+- **Decimals and datetimes:** end the create with `order.refresh_from_db(fields=["total"])`. Without it the first answer shows the value as sent (`10`) and the repeat shows it as stored (`10.00`).
 - **The alias is needed**: without it the contract calls the header `idempotency_key`, and Gunicorn drops a name with an underscore.
 - The client makes one UUID per order, not per request, and repeats with the same one after a timeout or a 5xx.
 - A required header breaks the clients of an endpoint already in use. There, take `UUID | None = None` and skip the lookup without a key.

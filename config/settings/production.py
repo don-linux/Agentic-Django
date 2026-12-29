@@ -67,6 +67,10 @@ SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_NAME = "__Host-sessionid"
 CSRF_COOKIE_SECURE = True
 CSRF_COOKIE_NAME = "__Host-csrftoken"
+if _env.DJANGO_CSRF_COOKIE_DOMAIN:
+    # A __Host- cookie has no domain. See docs/clients.md#frontend-on-another-subdomain.
+    CSRF_COOKIE_NAME = "__Secure-csrftoken"
+    CSRF_COOKIE_DOMAIN = _env.DJANGO_CSRF_COOKIE_DOMAIN
 CSRF_TRUSTED_ORIGINS = _env.DJANGO_CSRF_TRUSTED_ORIGINS
 # Browsers cache it: keep 60 until HTTPS works everywhere. See docs/security.md#hsts.
 SECURE_HSTS_SECONDS = _env.DJANGO_SECURE_HSTS_SECONDS
@@ -151,9 +155,10 @@ ADMIN_URL = _env.DJANGO_ADMIN_URL
 SENTRY_DSN = _env.SENTRY_DSN.get_secret_value()
 
 LOGGING["filters"]["require_debug_false"] = {"()": "django.utils.log.RequireDebugFalse"}
+LOGGING["filters"]["skip_failed_probes"] = {"()": "core.logging.SkipFailedProbes"}
 LOGGING["handlers"]["mail_admins"] = {
     "level": "ERROR",
-    "filters": ["require_debug_false"],
+    "filters": ["require_debug_false", "skip_failed_probes"],
     "class": "django.utils.log.AdminEmailHandler",
     "using": "admin-logging",
 }

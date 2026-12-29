@@ -116,7 +116,7 @@ Wait for approval.
 
 1. Branch `chore/maintenance-<yyyy-mm>` from `main`.
 2. One commit per upgrade or group, in tier order: `chore(deps): bump django from 6.1.3 to 6.1.4`.
-3. Python packages: edit the `==` pin, `uv lock`, `uv sync --locked` in the dev container.
+3. Python packages: edit the `==` pin, `uv lock`, then rebuild: `docker compose -f docker/dev/compose.yaml up -d --build`.
 4. After each commit:
 
    ```bash

@@ -7,6 +7,7 @@
   - Tests may use `Any` and bare generics, and call untyped functions.
 - The [django-stubs plugin](https://github.com/typeddjango/django-stubs) checks settings, ORM lookups and `pk`; the [Pydantic plugin](https://docs.pydantic.dev/latest/integrations/mypy/) checks schema construction and assignment to a frozen model.
 - ruff `ANN` rules catch a missing annotation before mypy runs.
+- After adding a setting, mypy may still say `'Settings' object has no attribute`: its cache does not notice. Delete `.mypy_cache`.
 
 ## What it does not catch
 

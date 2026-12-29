@@ -34,6 +34,7 @@ DEFAULT_HSTS_SECONDS = 60
         ("DATABASE_URL", "postgres://app:change-me@db:5432/app"),
         ("VALKEY_URL", "redis://:tests-only-change-me@valkey:6379"),
         ("VALKEY_URL", "valkey://:a-password@valkey:6379"),
+        ("CELERY_BROKER_URL", "redis://:tests-only-change-me@valkey:6379/1"),
     ],
 )
 def test_an_example_or_weak_secret_is_refused_without_printing_it(
@@ -170,6 +171,22 @@ def test_production_https_and_cookie_defaults() -> None:
     assert settings["SECURE_HSTS_INCLUDE_SUBDOMAINS"] is False
     assert settings["SECURE_HSTS_PRELOAD"] is False
     assert settings["SILENCED_SYSTEM_CHECKS"] == ["security.W005", "security.W021"]
+
+
+def test_a_frontend_on_another_subdomain_can_read_the_csrf_cookie() -> None:
+    settings = load_production_settings(
+        "CSRF_COOKIE_NAME",
+        "CSRF_COOKIE_DOMAIN",
+        "SESSION_COOKIE_NAME",
+        env={"DJANGO_CSRF_COOKIE_DOMAIN": ".tests.invalid"},
+    )
+
+    assert settings == {
+        "CSRF_COOKIE_NAME": "__Secure-csrftoken",
+        "CSRF_COOKIE_DOMAIN": ".tests.invalid",
+        # Never shared: it is the credential.
+        "SESSION_COOKIE_NAME": "__Host-sessionid",
+    }
 
 
 def test_production_takes_its_secret_key_from_a_secret_file(tmp_path: Path) -> None:

@@ -110,7 +110,9 @@ from celery import shared_task
 @shared_task(name="core.tests.failing_report")
 def failing_report(*, callback_url):
     logging.getLogger("core.tests").info("calling %s", callback_url)
-    logging.getLogger("core.tests").error("report failed")
+    sentry_sdk.set_tag("callback", callback_url)
+    sentry_sdk.set_context("call", {{"api_token": {SECRETS["token"]!r}}})
+    logging.getLogger("core.tests").error("no answer from %s", callback_url)
     raise RuntimeError("cannot reach " + callback_url)
 
 # As in `manage.py anonymize_user <address>`.
@@ -118,17 +120,6 @@ sys.argv.append({CLIENT_EMAIL!r})
 failing_report.apply(
     kwargs=dict(callback_url={BROKER_URL!r}),
     headers={{{REQUEST_ID_HEADER!r}: {REQUEST_ID!r}}},
-)
-"""
-BEAT_ENTRY = """
-from celery.beat import ScheduleEntry, Scheduler
-from celery.schedules import crontab
-from config.celery import app
-
-scheduler = Scheduler(app, lazy=True)
-scheduler.apply_async = lambda entry, **kwargs: sent.update(options=entry.options)
-scheduler.apply_entry(
-    ScheduleEntry(name="nightly", task="core.ping", schedule=crontab(), app=app)
 )
 """
 TRACED_CACHE_READ = f"""
@@ -179,8 +170,22 @@ def test_a_failed_request_sends_nothing_private(failed_request: dict[str, Any]) 
     assert exception["stacktrace"]["frames"][-1]["function"] == "failing_view"
     assert event["request"]["url"] == "https://api.tests.invalid/fails/"
     assert event["request"]["headers"]["X-Request-Id"] == REQUEST_ID
+    assert event["contexts"]["runtime"]["name"] == "CPython"
     assert "http" in [crumb["type"] for crumb in event["breadcrumbs"]["values"]]
     assert [span for span in failed_request["spans"] if "/verify" in json.dumps(span)]
+
+
+def test_a_caller_cannot_turn_tracing_on() -> None:
+    sent = _sent(
+        FAILING_REQUEST.replace(
+            "environ = {",
+            f'environ = {{"HTTP_SENTRY_TRACE": "{"a" * 32}-{"b" * 16}-1",',
+        ),
+        SENTRY_TRACES_SAMPLE_RATE="0.0",
+    )
+
+    assert len(sent["events"]) == 1
+    assert sent["spans"] == []
 
 
 def test_a_failed_request_reports_its_id(failed_request: dict[str, Any]) -> None:
@@ -193,7 +198,9 @@ def test_a_failed_task_sends_nothing_private(failed_task: dict[str, Any]) -> Non
     [logged, raised] = failed_task["events"]
 
     assert _leaks(failed_task) == []
-    assert logged["logentry"]["formatted"] == "report failed"
+    assert logged["logentry"]["formatted"] == f"no answer from {MASKED_BROKER_URL}"
+    assert raised["tags"]["callback"] == MASKED_BROKER_URL
+    assert raised["contexts"]["call"] == {"api_token": FILTERED}
     # The task's name, without its arguments.
     assert raised["extra"]["celery-job"] == {"task_name": "core.tests.failing_report"}
     assert (raised["environment"], raised["release"]) == ("tests", "abc123")
@@ -212,12 +219,6 @@ def test_log_lines_reach_sentry_only_as_breadcrumbs(
         if crumb.get("category") == "core.tests"
     ]
     assert messages[0] == f"calling {MASKED_BROKER_URL}"
-
-
-def test_a_beat_schedule_opens_no_cron_monitor() -> None:
-    sent = _sent(BEAT_ENTRY)
-
-    assert (sent["types"], sent["options"]) == ([], {})
 
 
 @pytest.mark.valkey

@@ -7,7 +7,9 @@ from core.tests.production_settings import load_settings_in_a_new_process
 def test_production_error_emails_use_the_fail_silent_mailer() -> None:
     settings = load_production_settings("LOGGING", "MAILERS")
 
-    assert settings["LOGGING"]["handlers"]["mail_admins"]["using"] == "admin-logging"
+    handler = settings["LOGGING"]["handlers"]["mail_admins"]
+    assert handler["using"] == "admin-logging"
+    assert handler["filters"] == ["require_debug_false", "skip_failed_probes"]
     admin_logging = settings["MAILERS"]["admin-logging"]
     default = settings["MAILERS"]["default"]
     assert admin_logging["BACKEND"] == default["BACKEND"]

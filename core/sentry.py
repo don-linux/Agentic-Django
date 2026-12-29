@@ -14,7 +14,6 @@ from typing import cast
 
 import sentry_sdk
 from sentry_sdk.integrations.argv import ArgvIntegration
-from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
@@ -87,20 +86,16 @@ def init_sentry(
         dsn=dsn,
         environment=environment,
         release=release,
-        traces_sample_rate=traces_sample_rate,
+        # Not traces_sample_rate: a caller's sentry-trace header would override it.
+        traces_sampler=lambda _context: traces_sample_rate,
+        # Nor does another company's server get the release and the environment.
+        trace_propagation_targets=[],
         integrations=[
             # A cache span carries the key, which can hold an address or an IP.
             DjangoIntegration(cache_spans=False),
             # level is the lowest severity sent as a Sentry log, a channel that
-            # before_send does not see: off. Log records become breadcrumbs from
-            # INFO, and events from ERROR.
-            LoggingIntegration(
-                level=None,
-                breadcrumb_level=logging.INFO,
-                event_level=logging.ERROR,
-            ),
-            # No beat monitors: beat is an optional profile.
-            CeleryIntegration(monitor_beat_tasks=False),
+            # before_send does not see: off. An event is sent from ERROR.
+            LoggingIntegration(level=None, event_level=logging.ERROR),
         ],
         # On by default. The first reports the arguments of a command, such as the
         # address given to anonymize_user, and the second every cache key.

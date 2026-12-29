@@ -16,7 +16,7 @@ Signup needs working email: verification is mandatory. Production sends through 
 
 ## Templates
 
-Plain text in `templates/account/email/`, each extending `base_message.txt` (signature from `DJANGO_EMAIL_SIGNATURE_NAME`). Shipped: verification codes, password reset code, account already exists, unknown account, and notifications for password and address changes (`ACCOUNT_EMAIL_NOTIFICATIONS = True`, [why](auth/threat-model.md#email-change)).
+Plain text in `templates/account/email/`, each extending `base_message.txt` (signature from `DJANGO_EMAIL_SIGNATURE_NAME`). Shipped: verification codes, password reset code, account already exists, unknown account, and notifications for password and address changes, with allauth's own sentence inside `base_notification.txt` (`ACCOUNT_EMAIL_NOTIFICATIONS = True`, [why](auth/threat-model.md#email-change)).
 
 Before enabling another allauth flow (`login_code`, MFA), add its `_subject.txt` and `_message.txt` ([allauth: email templates](https://docs.allauth.org/en/latest/common/email.html)).
 
@@ -36,6 +36,8 @@ transaction.on_commit(
     )
 )
 ```
+
+Pass an address that somebody typed through `get_adapter().clean_email(...)` first: `EmailField` accepts some that Django's SMTP backend refuses.
 
 It works in a request, a command or a task, so the templates have no `request` or `current_site`. For many emails, or to try again after a failure, render the message with `get_adapter().render_mail(...)` and send it from a task: [cookbook/email-through-celery.md](cookbook/email-through-celery.md).
 
@@ -62,6 +64,6 @@ Don't run your own mail server. Gmail is only for prototypes.
 Use the provider's HTTPS API with [django-anymail](https://anymail.dev/):
 
 1. Pin `django-anymail[<provider>]` with `==` (`uv add --no-sync`) and add `"anymail"` to `THIRD_PARTY_APPS`.
-2. In `config/settings/production.py`, replace `MAILERS["default"]` with the provider's backend and its options; `MAILERS["admin-logging"]` copies them. The API key can stay in `DJANGO_MAILER_PASSWORD`: `"OPTIONS": {"server_token": _env.DJANGO_MAILER_PASSWORD.get_secret_value()}` for Postmark.
-3. In `AccountAdapter.send_mail`, catch `(OSError, AnymailError)`: some of its errors, such as every Amazon SES one, are not an `OSError`, and would turn a signup into a 500.
+2. In `config/settings/production.py`, replace `MAILERS["default"]` with the provider's backend and its options; `MAILERS["admin-logging"]` copies them. The API key can stay in `DJANGO_MAILER_PASSWORD`: `"OPTIONS": {"server_token": _env.DJANGO_MAILER_PASSWORD.get_secret_value()}` for Postmark. Add the option to `MailerOptions` in `config/settings/shapes.py`.
+3. In `AccountAdapter.send_mail`, catch `(OSError, AnymailError)`: some of its errors, such as every Amazon SES one, are not an `OSError`, and would turn a signup into a 500. It has no types: add `"anymail.*"` to a `[[tool.mypy.overrides]]` with `ignore_missing_imports = true`.
 4. Remove the other `DJANGO_MAILER_*` fields of `ProductionEnv`, their lines in `docker/prod/.env.example` and `docker/prod/Dockerfile`, and the tests of the SMTP settings: the ones that `scripts/check.sh` now reports as failing.

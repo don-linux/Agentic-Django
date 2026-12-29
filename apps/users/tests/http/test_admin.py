@@ -612,6 +612,22 @@ class TestAdminActiveFlag:
         User.objects.filter(pk=target.pk).update(is_active=True)
         assert self._me(token) == HTTPStatus.UNAUTHORIZED
 
+    def test_editing_another_field_leaves_the_user_signed_in(
+        self, admin_client: Client
+    ) -> None:
+        target = verified_user("form-renamed@example.com")
+        token = log_in(target)
+
+        response = admin_client.post(
+            reverse("admin:users_user_change", kwargs={"object_id": target.pk}),
+            data=_change_data(target, name="Ada Lovelace"),
+        )
+
+        assert response.status_code == HTTPStatus.FOUND
+        target.refresh_from_db()
+        assert target.name == "Ada Lovelace"
+        assert self._me(token) == HTTPStatus.OK
+
     def test_ticking_is_active_ends_a_session_left_from_before(
         self, admin_client: Client
     ) -> None:

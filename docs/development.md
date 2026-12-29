@@ -76,6 +76,8 @@ A dependency used only by its name in the settings goes in deptry's `DEP002` lis
 
 ## Pre-commit
 
+Run this where you run `git commit`, because a hook installed on the host does not work in the Dev Container, nor the other way round. It needs [uv](https://docs.astral.sh/uv/), also with the Docker setup. In the Dev Container, which has it, write `~/.local/bin/pre-commit`:
+
 ```bash
 uv tool install pre-commit==4.7.0
 pre-commit install
@@ -85,6 +87,10 @@ pre-commit run --all-files
 ## Pytest
 
 Tests marked `valkey` need the dev Valkey and fail without it; `pytest -m "not valkey"` runs the rest. `scripts/check.sh test` runs in parallel ([pytest-xdist](https://pytest-xdist.readthedocs.io/)); plain `pytest` runs in one process.
+
+### Concurrent requests
+
+`@pytest.mark.django_db(transaction=True)`, a thread per request, a `threading.Barrier` to start them together, and `connection.close()` in each: see `apps/users/tests/http/test_signup_race.py`.
 
 ### Coverage
 

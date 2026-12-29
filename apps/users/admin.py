@@ -13,7 +13,6 @@ from django.contrib import admin
 from django.contrib import messages
 from django.contrib.auth import admin as auth_admin
 from django.contrib.auth.models import PermissionsMixin
-from django.db import transaction
 from django.db.models import Q
 
 from .forms import UserAdminChangeForm
@@ -102,7 +101,6 @@ class UserAdmin(auth_admin.UserAdmin[User]):
     )
 
     @override
-    @transaction.atomic
     def save_model(
         self,
         request: HttpRequest,

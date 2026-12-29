@@ -4,7 +4,7 @@ For rows that are never corrected in place: ledgers and stock movements, events,
 
 A database trigger refuses the change, whoever sends it: the ORM, a bulk query, raw SQL or another client. [django-pgtrigger](https://github.com/ambitioneng/django-pgtrigger) declares it on the model and writes its migration.
 
-1. `uv add --no-sync django-pgtrigger` with `==`, then `uv sync --locked` in the container.
+1. `uv add --no-sync django-pgtrigger` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`).
 2. Add `"pgtrigger"` to `THIRD_PARTY_APPS`.
 3. Declare the trigger, and run `makemigrations`:
 
@@ -54,7 +54,11 @@ if TYPE_CHECKING:
 
 @admin.register(LedgerEntry)
 class LedgerEntryAdmin(admin.ModelAdmin[LedgerEntry]):
-    """Staff read and add entries. The trigger would refuse the rest."""
+    """Staff read entries. Only the service adds one, with whatever goes beside it."""
+
+    @override
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
 
     @override
     def has_change_permission(

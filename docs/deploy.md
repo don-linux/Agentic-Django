@@ -87,7 +87,7 @@ Migrations run on every start unless `DJANGO_MIGRATE_ON_START=false`. With sever
 dc run --rm django sh /app/docker/prod/migrate.sh
 ```
 
-The old release keeps serving during a migration: add columns nullable or with `db_default`, build indexes with `AddIndexConcurrently`, drop or rename only in a later release ([ci.md#migration-lint](ci.md#migration-lint)).
+The old release then keeps serving during a migration; when the container migrates as it starts, the site answers 503 until it ends. Either way a release meets the schema of another: add columns nullable or with `db_default`, build indexes with `AddIndexConcurrently`, drop or rename only in a later release ([ci.md#migration-lint](ci.md#migration-lint)).
 
 ## Release and roll back
 
@@ -118,7 +118,7 @@ Errors go to Sentry ([security.md#error-tracking](security.md#error-tracking)), 
 
 In `docker/prod/.env`, set `DATABASE_URL` or `VALKEY_URL`, empty the `POSTGRES_*` values or `VALKEY_PASSWORD`, and take that service out of `COMPOSE_PROFILES`.
 
-- [Backups](#backups), restores and major upgrades of PostgreSQL are then the provider's: the commands of this page need the bundled one.
+- [Backups](#backups), restores and major upgrades of PostgreSQL are then the provider's: the commands of this page need the bundled one. With a managed Valkey, leave its `FLUSHDB` out of a restore and empty that database with the provider's console.
 - Paste the provider's URL, password included. Percent-encode reserved characters in the password, as the provider does.
 - Over a public network, PostgreSQL needs `?sslmode=verify-full&sslrootcert=system` ([libpq SSL](https://www.postgresql.org/docs/current/libpq-ssl.html)) and Valkey `rediss://`. For a provider with its own CA, mount the CA file and give its path as `sslrootcert`.
 - Plain connections are accepted on a private network: an address that is not public, or a name without a dot or under `.internal`, `.flycast`, `.svc` or `.local`.
@@ -130,18 +130,20 @@ In `docker/prod/.env`, set `DATABASE_URL` or `VALKEY_URL`, empty the `POSTGRES_*
 In transaction mode ([Django: transaction pooling](https://docs.djangoproject.com/en/stable/ref/databases/#transaction-pooling-and-server-side-cursors)):
 
 - `POSTGRES_DISABLE_SERVER_SIDE_CURSORS=True`.
-- Every `POSTGRES_*_TIMEOUT_MS` and `CELERY_POSTGRES_*_TIMEOUT_MS` variable at `0`: PgBouncer refuses a connection that sends them. Set the timeouts on the role instead: `ALTER ROLE app SET statement_timeout = '30s'`.
-- `DJANGO_MIGRATE_ON_START=false`, because `migrate.sh` sends a lock timeout. [Migrate](#migrate) once per release on a direct connection: `dc run --rm -e DATABASE_URL=<direct URL> django sh /app/docker/prod/migrate.sh`.
+- Every `POSTGRES_*_TIMEOUT_MS` and `CELERY_POSTGRES_*_TIMEOUT_MS` variable at `0`: PgBouncer refuses a connection that sends them. Set the timeouts on the role instead: `ALTER ROLE app SET statement_timeout = '30s'`. It then limits tasks too.
+- `DJANGO_MIGRATE_ON_START=false`, because `migrate.sh` sends a lock timeout. [Migrate](#migrate) once per release on a direct connection: `dc run --rm -e 'DATABASE_URL=<direct URL>?options=-c%20statement_timeout%3D0' django sh /app/docker/prod/migrate.sh`. The option lifts the role's limit, which would cut a long migration.
 
 ## Without this Compose file
 
-On a platform that runs containers, build `docker/prod/Dockerfile` and run the image three ways, with the variables of `docker/prod/.env.example`:
+On a platform that runs containers, build `docker/prod/Dockerfile` and run the image as each of these, with the variables of `docker/prod/.env.example`:
 
 | Process | Command |
 | --- | --- |
 | Web, on `$PORT` (8000) | the image's own, with `DJANGO_MIGRATE_ON_START=false` |
 | Worker | `sh /app/docker/prod/start-worker.sh` |
 | Before each release | `sh /app/docker/prod/migrate.sh` |
+| Every day | `sh -c 'python manage.py clearsessions && python manage.py clear_usersessions'` ([expired sessions](#expired-sessions)) |
+| One and no more, only with [periodic tasks](tasks.md#periodic-tasks-beat) | `celery --app config beat --schedule /tmp/celerybeat-schedule` |
 
 - Probe `/health/live/` to restart and `/health/` to route.
 - Give the worker at least 30 s between TERM and KILL: running tasks get 20 s, then go back to the queue.
@@ -196,12 +198,17 @@ Dump on the old major, restore on the new one ([PostgreSQL: upgrading](https://w
 ```bash
 dc stop django celery_worker celery_beat
 (umask 077; dc exec -T postgres_db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /var/backups/project-name/before-upgrade.dump)
+dc exec -T postgres_db pg_restore --list < /var/backups/project-name/before-upgrade.dump > /dev/null
+```
+
+Go on only if both commands succeed. Check out the release with the new major and move the old cluster aside (19: the old major):
+
+```bash
 dc stop postgres_db
-# check out the release with the new major, then move the old cluster aside (19: the old major):
 dc run --rm --no-deps --user root --cap-add DAC_OVERRIDE --cap-add FOWNER --entrypoint mv postgres_db /var/lib/postgresql/19/docker /var/lib/postgresql/19/pre-upgrade
 dc up -d --wait postgres_db
 dc exec -T postgres_db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < /var/backups/project-name/before-upgrade.dump
 dc up -d --build --wait
 ```
 
-Delete that dump once the new major is proven: it holds sessions.
+To go back, `dc stop`, check out the previous release, move `pre-upgrade` back to `docker` with the same `dc run`, and `dc up -d --build --wait`. Delete that dump and `pre-upgrade` once the new major is proven: they hold sessions.

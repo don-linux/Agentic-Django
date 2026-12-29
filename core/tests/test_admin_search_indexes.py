@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.django_db
 
+# Text and a valid UUID: Django runs no query for a term that a field cannot hold.
+# Without dashes, as psycopg writes it; _plan drops those of PostgreSQL.
+TERM = "00000000000070008000000000000000"
+
 
 def _searchable_models() -> list[type[models.Model]]:
     return [
@@ -41,7 +45,7 @@ def _plan(sql: str) -> str:
         for scan in ("seqscan", "indexscan", "indexonlyscan"):
             cursor.execute(f"SET LOCAL enable_{scan} = off")
         cursor.execute(f"EXPLAIN {sql}")
-        return "\n".join(row[0] for row in cursor.fetchall())
+        return "\n".join(row[0].replace("-", "") for row in cursor.fetchall())
 
 
 def test_every_searchable_admin_is_checked() -> None:
@@ -56,13 +60,13 @@ def test_an_admin_search_uses_an_index(
     url = reverse(f"admin:{opts.app_label}_{opts.model_name}_changelist")
 
     with CaptureQueriesContext(connection) as queries:
-        admin_client.get(url, {"q": "term"})
+        admin_client.get(url, {"q": TERM})
 
     searches = [
         query["sql"]
         for query in queries.captured_queries
-        if f'FROM "{opts.db_table}"' in query["sql"] and "LIKE" in query["sql"]
+        if f'FROM "{opts.db_table}"' in query["sql"] and TERM in query["sql"]
     ]
     assert searches
     for sql in searches:
-        assert re.search(r"Index Cond: .*TERM", _plan(sql)), sql
+        assert re.search(rf"Index Cond: .*{TERM}", _plan(sql)), sql
