@@ -1,5 +1,5 @@
 info:
-  name: 03 Delete my account
+  name: 03 Delete account
   type: http
   seq: 3
 

@@ -5,7 +5,7 @@
 | Module | Reads |
 | --- | --- |
 | `config.settings.local` | the root `.env` (python-dotenv, no `${VAR}` expansion); `DJANGO_ENV_FILE` points at another file, empty turns it off |
-| `config.settings.test` | the process environment, for the database and Valkey only; everything else is pinned in `test.py` |
+| `config.settings.test` | the process environment; `test.py` pins what the tests assert ([Test](#test)) |
 | `config.settings.production` | the process environment; Compose passes `docker/prod/.env` |
 
 The process environment wins over a file. Never put `DJANGO_SETTINGS_MODULE` in a `.env` file. Single-quote a value that contains `$` (`DJANGO_MAILER_PASSWORD='pa$word'`): Compose expands it in any other value ([env_file format](https://docs.docker.com/reference/compose-file/services/#env_file-format)).

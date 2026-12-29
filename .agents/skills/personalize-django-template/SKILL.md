@@ -22,7 +22,7 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 | `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/development.md` |
 | `admin@example.com` | `DJANGO_ADMINS` (commented) | `docker/prod/.env.example` |
 
-**Never change the example values in code**: production refuses them, and the tests expect them.
+**Never change the example values in code**: production refuses the example addresses, and the tests expect all of them.
 
 - `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
 - `core/checks.py`: `EXAMPLE_NAMES`.
@@ -94,12 +94,10 @@ Only these files.
   - Everything else: [docs/README.md](docs/README.md)
   ````
 
-- `docs/assets/`: delete it; only the template's README uses it.
 - `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
 - `docs/deploy.md`: `project-name` and `example.com`.
 - `docs/development.md`: `project_db`.
 - `docs/security.md`: `/srv/project-name`.
-- `SECURITY.md`: `<security-contact@example.com>` and the `<placeholder>` values on lines 7 and 15–20.
 - `docs/supply-chain.md`: `project-name-prod-django`.
 - `docs/openapi.json`: regenerate, never edit by hand.
 
@@ -107,7 +105,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
 
 ## Close
 
-1. `uv lock` (the lock stores the package name).
+1. `uv lock` (the lock stores the package name). Without uv on the machine: `docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/app" -w /app ghcr.io/astral-sh/uv:python3.14-trixie-slim uv lock`.
 2. Sweep:
 
    ```bash
@@ -120,6 +118,8 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    Only these may remain:
 
    - Test addresses in `conftest.py` and `bruno/`.
+   - `security-contact@example.com` in `SECURITY.md`, which the team fills in ([NEXT-STEPS.md](../../../docs/NEXT-STEPS.md)).
+   - The explanations in `core/admin_lockout.py` and `docs/clients.md`.
    - The example values in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
@@ -130,7 +130,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    - Anything left pending (domain, `DJANGO_ADMINS`).
 
 3. `graphify-out/` describes the template: rebuild it with graphify, or delete it with its entries in `.gitignore`, `.pre-commit-config.yaml`, `.markdownlint-cli2.yaml` and `docs/typing.md`.
-4. Checks, in the dev container rebuilt for the new lock:
+4. Checks, in the dev container rebuilt for the new lock. On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` before `up`:
 
    ```bash
    [ -f .env ] || cp .env.example .env
@@ -153,7 +153,7 @@ List these; do not edit them:
 - SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
 - Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
 - An existing `docker/prod/.env`.
-- The `<placeholders>` in `CONTRIBUTING.md`.
+- The `<placeholders>` in `CONTRIBUTING.md` and `SECURITY.md`: how the team works, the security contact, the supported versions and the response times.
 - The domain and `DJANGO_ADMINS`, if unanswered.
 - **Domain invariants** in `AGENTS.md`, with the product owner.
 

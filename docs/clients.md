@@ -1,6 +1,6 @@
 # Clients
 
-How each kind of client signs in and calls `/api/v1/`. The account flows (sign up, log in, codes, passwords, sessions) are allauth's; its [specification](https://docs.allauth.org/en/latest/headless/openapi-specification/) lists every request.
+How each kind of client signs in and calls `/api/v1/`. The account flows (sign up, log in, codes, passwords, sessions) are allauth's; its [specification](https://docs.allauth.org/en/latest/headless/openapi-specification/) lists every request, and the [Bruno collection](../bruno/README.md) sends the usual ones.
 
 | Client | Signs in under | Sends |
 | --- | --- | --- |
@@ -84,4 +84,11 @@ Every subdomain of `example.com` can then read and set that cookie: do it only i
 
 ## Typed clients
 
-Generate types from [openapi.json](openapi.json), for example with [openapi-typescript](https://openapi-ts.dev/): `npx openapi-typescript docs/openapi.json -o api.d.ts`. The function names come from each operation's `operationId` (`users_me_get`).
+Two contracts: this API's, [openapi.json](openapi.json), and allauth's, which the development server serves. For example, with [openapi-typescript](https://openapi-ts.dev/):
+
+```bash
+npx openapi-typescript docs/openapi.json -o api.d.ts
+npx openapi-typescript http://localhost:8000/_allauth/openapi.json -o auth.d.ts
+```
+
+In this API's types each operation has the name of its `operationId`, such as `users_me_get`. allauth's have none: use the path.

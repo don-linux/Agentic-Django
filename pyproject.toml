@@ -78,7 +78,7 @@ dev = [
   "ruff==0.17.7",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
   "schemathesis==4.36.1",
-  # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
+  # core/tests/test_compose.py, and allauth's specification on the development server.
   "pyyaml==6.0.5",
   "deptry==0.25.1",
 ]

@@ -175,7 +175,7 @@ class CheckoutThrottle(UserThrottle):
 
 ## Breaking changes
 
-`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Once a client uses the API, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
+`docs/openapi.json` is the contract; `lint` fails on drift and the `api-contract` job runs [oasdiff](https://github.com/oasdiff/oasdiff) on pull requests. Until a client uses the API, a red `api-contract` is only a reminder ([ci.md#required-checks](ci.md#required-checks)). From then on, never break it: add the replacement and [deprecate](#deprecating-endpoints-and-fields) the old.
 
 ```bash
 git show origin/main:docs/openapi.json > /tmp/openapi-base.json
@@ -194,7 +194,8 @@ oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severi
 
 allauth's format is `{"status": 400, "errors": [{"code", "message", "param"}]}` ([allauth headless API](https://docs.allauth.org/en/latest/headless/openapi-specification/)). Clients handle both. Notable:
 
-- A failed-login rate limit is 400 `too_many_login_attempts`; an unknown token is 410 (drop it).
+- 401 is not always "signed out": `data.flows` lists what is pending, such as `verify_email` after a sign-up, or `reauthenticate` before a change of address (send the password to `/auth/reauthenticate` and repeat the request).
+- A failed-login limit is 400 `too_many_login_attempts`; the other limits are 429. An ended or unknown token is 410 (drop it).
 - No trailing slash on allauth routes.
 - MFA and phone routes are inert ([auth/README.md](auth/README.md)).
 - Of two signups that race for one address, one makes the account and the other may get 400 `email_taken`; promoting an address another account uses is 400 `email_taken` ([auth/threat-model.md#squatted-addresses](auth/threat-model.md#squatted-addresses)).

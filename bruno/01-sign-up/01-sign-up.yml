@@ -6,7 +6,6 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/_allauth/app/v1/auth/signup"
-  auth: none
   body:
     type: json
     data: |-
@@ -14,13 +13,6 @@ http:
         "email": "{{email}}",
         "password": "{{password}}"
       }
-
-runtime:
-  scripts:
-    - type: after-response
-      code: |-
-        const token = res.body?.meta?.session_token;
-        if (token) bru.setVar("sessionToken", token);
 
 settings:
   encodeUrl: true

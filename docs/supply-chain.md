@@ -5,7 +5,7 @@
 - Python packages: `uv.lock` with hashes; every install is `uv sync --locked`.
 - Images: tag plus `@sha256:` digest, the same in every file (`core/tests/test_pins.py`).
 - GitHub Actions: full commit SHA, enforced by zizmor in pre-commit ([zizmor](https://docs.zizmor.sh/)).
-- gitleaks and oasdiff: version plus SHA-256 checksum ([ci.md#tool-pins](ci.md#tool-pins)).
+- Tools pinned by hand: [the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand).
 - Vulnerabilities: pip-audit on the lock ([ci.md#audit](ci.md#audit)), Trivy on the image ([ci.md#docker](ci.md#docker)).
 - When you add a production dependency, check its license.
 - An SBOM on demand: `uv export --locked --no-dev --all-extras --format cyclonedx1.5`.
@@ -24,7 +24,7 @@ A keyless signature writes the repository's name, the workflow and the commit to
 
 ## Verifying an image
 
-Always by digest:
+Always by digest. The image's name is lowercase; the identity keeps the capitals of the repository on GitHub:
 
 ```bash
 IMAGE=ghcr.io/<owner>/<repo>@sha256:<digest>

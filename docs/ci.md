@@ -34,7 +34,7 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 
 ## Required checks
 
-Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check.
+Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check. Until a client uses the API you may leave `api-contract` out: it fails on every breaking change.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
@@ -76,7 +76,7 @@ Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQ
 
 ## Tool pins
 
-Dependabot bumps uv in the Dockerfiles: copy it to `.github/actions/setup-python-env` and the pre-commit hook on the same branch. Bump by hand: gitleaks and oasdiff (version and checksum in `ci.yml`), and pre-commit (`uvx pre-commit@<version>` in `ci.yml`), and nginx in `scripts/smoke-production.sh`. The [maintain-django-template](../.agents/skills/maintain-django-template/SKILL.md) skill lists them.
+Dependabot bumps uv in the Dockerfiles: copy it to the other places on the same branch. The rest is bumped by hand ([the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand)).
 
 ## Image pins
 

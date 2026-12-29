@@ -39,6 +39,12 @@ MAILERS = {
     },
 }
 
+# allauth's contract at /_allauth/openapi.json, to generate a client's types from
+# (docs/clients.md#typed-clients). It needs PyYAML, a development package here. No
+# HTML page: its script comes from a CDN, which the CSP refuses.
+HEADLESS_SERVE_SPECIFICATION = True
+HEADLESS_SPECIFICATION_TEMPLATE_NAME = None
+
 INSTALLED_APPS = ["whitenoise.runserver_nostatic", *INSTALLED_APPS]
 
 # Same check as the tests, but it logs a warning instead of failing the request.
