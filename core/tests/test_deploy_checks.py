@@ -133,14 +133,16 @@ def test_real_names_and_verified_connections_pass(
     assert not _refused(monkeypatch, **env)
 
 
+# With the bucket in the path, as MinIO and others serve it, too.
+@pytest.mark.parametrize("domain", ["media.example.com", "localhost:9000/media"])
 def test_the_s3_endpoint_and_domain_are_checked_too(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, domain: str
 ) -> None:
     refused = _refused(
         monkeypatch,
         **S3,
         DJANGO_AWS_S3_ENDPOINT_URL="http://s3.tests.invalid",
-        DJANGO_AWS_S3_CUSTOM_DOMAIN="media.example.com",
+        DJANGO_AWS_S3_CUSTOM_DOMAIN=domain,
     )
 
     assert refused == {

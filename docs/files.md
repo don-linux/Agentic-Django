@@ -16,7 +16,7 @@ Avatars and product pictures are public. IDs, invoices and anything about one us
 - `upload_to` is a top-level function that discards the client's name and returns `<app>/<uuid hex><.ext>`.
 - Keep the original name, if needed, in a field of its own.
 - Each field that takes uploads has a `FileExtensionValidator` allow-list, and the service refuses a file over its limit.
-- Django never deletes the old file: the service that replaces or deletes one removes it in `transaction.on_commit`.
+- Django never deletes the old file. The service that replaces or deletes one enqueues a task that removes it and retries, since the storage may not answer ([example](cookbook/private-files.md)).
 
 ## Permissions
 
@@ -75,6 +75,7 @@ Test a photo with a location, a text file named `.jpg` and a picture over the li
 1. Set `DOCKER_PROD_UV_EXTRAS=s3` (adds boto3 to the image).
 2. Set `DJANGO_STORAGE_BACKEND=s3`, `DJANGO_AWS_STORAGE_BUCKET_NAME`, `DJANGO_AWS_S3_REGION_NAME`, `DJANGO_AWS_S3_ENDPOINT_URL` (non-AWS), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
    boto3 reads the two keys, not the settings: with [secret files](security.md#secret-files), mount a credentials file instead and set `AWS_SHARED_CREDENTIALS_FILE` to its path ([boto3: credentials](https://docs.aws.amazon.com/boto3/latest/guide/credentials.html)).
+   Signed URLs carry the host of the endpoint, so the clients must reach it. `DJANGO_AWS_S3_CUSTOM_DOMAIN`, for public files, is a host without a scheme; a server that takes the bucket in the path (MinIO, RustFS, SeaweedFS) needs `<host>/<bucket>`.
 3. `docker compose -f docker/prod/compose.yaml up -d --build`.
 4. Bucket policy: only `public/*` readable ([django-storages S3](https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html)). On AWS, first turn off `BlockPublicPolicy` and `RestrictPublicBuckets` for this bucket:
 
@@ -93,4 +94,4 @@ Test a photo with a location, a text file named `.jpg` and a picture over the li
 }
 ```
 
-nginx's `/media/` headers do not apply to a bucket: set `ContentDisposition: attachment` per object for types a browser could run.
+nginx's `/media/` headers do not apply to a bucket. `core.s3.S3Storage` stores the type of the file's extension, never the one that the client sent. If a field accepts a type that a browser could run, add `"ContentDisposition": "attachment"` for it there.
