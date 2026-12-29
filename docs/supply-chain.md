@@ -16,7 +16,7 @@ Off by default. To publish a signed image to GHCR with [`publish.yml`](../.githu
 
 1. Set the repository variable `PUBLISH_IMAGE=true` (and optionally `DOCKER_PROD_UV_EXTRAS`, e.g. `s3`).
 2. Protect `v*` tags with a ruleset.
-3. Push a tag: `git tag v1.2.0 && git push origin v1.2.0`.
+3. Once CI is green on `main`, tag that commit: `git tag v1.2.0 && git push origin v1.2.0`. The job refuses any other commit.
 
 The job scans with Trivy, pushes `ghcr.io/<owner>/<repo>:<tag>` with an SBOM and provenance, and signs it with [cosign keyless](https://docs.sigstore.dev/cosign/signing/signing_with_containers/).
 

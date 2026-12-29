@@ -12,9 +12,10 @@ if TYPE_CHECKING:
 
 def user_list(*, user: User) -> QuerySet[User]:
     """
-    Users the requester may list: only themselves.
+    Users the requester may list, read and change: only themselves.
 
-    The query shape lives here, not in the view. See docs/ARCHITECTURE.md#layers.
+    PATCH /users/{user_id}/ looks its user up here too: before showing more users to
+    somebody, give the changes a query of their own.
     """
     return User.objects.filter(pk=user.pk).order_by("public_id")
 

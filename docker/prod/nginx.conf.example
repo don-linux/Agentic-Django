@@ -1,8 +1,16 @@
 # nginx on the host, in front of docker/prod/compose.yaml. To install it, see
-# docs/deploy.md#nginx. Replace example.com and /srv/project-name.
+# docs/deploy.md#nginx. Replace example.com, /srv/project-name, staff-path (your
+# DJANGO_ADMIN_URL) and 203.0.113.0/24 (the addresses that may open the admin).
 # TLS follows Mozilla's intermediate profile (https://ssl-config.mozilla.org/).
 
 limit_req_zone $binary_remote_addr zone=per_ip:10m rate=20r/s;
+# Passwords and codes: every POST outside /api/. The rate is allauth's own for a login,
+# but this one also counts while Valkey is down. An empty key is not counted.
+map $request_method $sign_in_ip {
+    default "";
+    POST $binary_remote_addr;
+}
+limit_req_zone $sign_in_ip zone=sign_in:10m rate=30r/m;
 ssl_session_cache shared:TLS:10m;
 ssl_session_timeout 1d;
 ssl_session_tickets off;
@@ -103,6 +111,7 @@ server {
     location / {
         # Counts what Django's throttles never see. Clients behind one NAT share it.
         limit_req zone=per_ip burst=40 nodelay;
+        limit_req zone=sign_in burst=20 nodelay;
         proxy_pass http://127.0.0.1:8000;
     }
 
@@ -133,10 +142,11 @@ server {
         add_header Cache-Control "public, max-age=2592000, immutable";
     }
 
-    # The admin for your network only: DJANGO_ADMIN_URL and your addresses.
-    # location /staff-path/ {
-    #     allow 203.0.113.0/24;
-    #     deny all;
-    #     proxy_pass http://127.0.0.1:8000;
-    # }
+    # The admin asks for no second factor: open it to your network only.
+    location /staff-path/ {
+        allow 203.0.113.0/24;
+        deny all;
+        limit_req zone=sign_in burst=20 nodelay;
+        proxy_pass http://127.0.0.1:8000;
+    }
 }

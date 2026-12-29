@@ -66,7 +66,7 @@ Only these files.
 - `.devcontainer/devcontainer.json`: `"name"`.
 - `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
 - Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
-- `docker/prod/nginx.conf.example`: `example.com` and `/srv/project-name`.
+- `docker/prod/nginx.conf.example`: `example.com` and `/srv/project-name`. `staff-path` and `203.0.113.0/24` stay for whoever deploys.
 - Tests stay as they are: `config/settings/test.py` pins `Project` and `example.com` on purpose.
 
 ### Docs

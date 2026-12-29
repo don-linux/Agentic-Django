@@ -26,7 +26,7 @@ curl http://127.0.0.1:8000/health/
 sudo apt install nginx certbot
 sudo certbot certonly --webroot -w /var/www/html -d example.com --deploy-hook 'systemctl reload nginx'
 sudo cp docker/prod/nginx.conf.example /etc/nginx/sites-available/project-name
-sudo nano /etc/nginx/sites-available/project-name   # replace example.com and /srv/project-name; on Ubuntu 24.04, see "http2" too
+sudo nano /etc/nginx/sites-available/project-name   # the values its first lines name; on Ubuntu 24.04, "http2" too
 sudo ln -s ../sites-available/project-name /etc/nginx/sites-enabled/
 sudo rm /etc/nginx/sites-enabled/default   # the sample has its own default server
 sudo nginx -t && sudo systemctl reload nginx
@@ -34,7 +34,9 @@ sudo nginx -t && sudo systemctl reload nginx
 
 - Gunicorn binds `127.0.0.1` (`DOCKER_PROD_DJANGO_BIND`). **Never** `0.0.0.0`: Django trusts `X-Forwarded-Proto` and `X-Forwarded-For` from whoever connects.
 - `DJANGO_TRUSTED_PROXY_COUNT` is the number of proxies that append to `X-Forwarded-For`: 1 for this nginx, 2 with a CDN in front.
-- The admin asks for no second factor: open `DJANGO_ADMIN_URL` to your network only, with the block at the end of the sample.
+- The admin asks for no second factor, so the sample opens it to the addresses you list and to nobody else.
+- Two limits per IP: 20 requests a second, and 30 a minute for a `POST` outside `/api/` (passwords, codes, the admin).
+- A Next.js frontend on the same server: [clients.md#nextjs-in-production](clients.md#nextjs-in-production).
 - Prefer a separate host (`media.example.com`) for uploads you do not trust.
 - Raise `DJANGO_SECURE_HSTS_SECONDS` once HTTPS works on every host ([security.md#hsts](security.md#hsts)).
 
@@ -62,7 +64,7 @@ crontab -e
 Into a new database, next to the live one. Do it now and then to test a backup:
 
 ```bash
-dc exec -T postgres_db sh -c 'createdb -U "$POSTGRES_USER" restored && pg_restore -U "$POSTGRES_USER" -d restored --exit-on-error' < /var/backups/project-name/2026-01-31.dump
+dc exec -T postgres_db sh -c 'createdb -U "$POSTGRES_USER" restored && pg_restore -U "$POSTGRES_USER" -d restored --exit-on-error' < /var/backups/project-name/2026-01-31-033000.dump
 dc exec -T postgres_db sh -c 'psql -U "$POSTGRES_USER" -d restored -c "SELECT count(*), max(date_joined) FROM users_user"'
 ```
 
@@ -79,12 +81,10 @@ Everyone signs in again.
 
 ## Migrate
 
-Migrations run on every start unless `DJANGO_MIGRATE_ON_START=false`. With several replicas, set it to `false` and migrate once per release, in place of its last command:
+Migrations run on every start unless `DJANGO_MIGRATE_ON_START=false`. With several replicas, set it to `false` and migrate once per release, before its last command:
 
 ```bash
-dc build
 dc run --rm django sh /app/docker/prod/migrate.sh
-dc up -d --wait
 ```
 
 The old release keeps serving during a migration: add columns nullable or with `db_default`, build indexes with `AddIndexConcurrently`, drop or rename only in a later release ([ci.md#migration-lint](ci.md#migration-lint)).
@@ -94,11 +94,25 @@ The old release keeps serving during a migration: add columns nullable or with `
 ```bash
 git fetch
 git checkout <commit>
-dc up -d --build --wait
+dc build
+dc run --rm --no-deps django python manage.py check --deploy --fail-level ERROR
+docker/prod/backup.sh /var/backups/project-name
+dc up -d --wait
 ```
 
+- Until the last command the old release keeps serving: stop there if the check refuses the configuration, or the new container would restart forever.
 - The one Django container restarts, so clients see a few seconds of 503. Avoiding that takes several replicas behind a load balancer.
 - Roll back with the same commands and the previous commit. Leave the migrations applied: a release tolerates the next one's schema.
+
+## Monitoring
+
+`/health/` answers 503 when PostgreSQL or Valkey does not answer, and nginx hides it from outside. Ping a monitor from the server while it is well, and let the monitor alert when the pings stop:
+
+```text
+*/5 * * * * curl -fsS -m 10 -o /dev/null http://127.0.0.1:8000/health/ && curl -fsS -m 10 --retry 5 -o /dev/null <ping-url>
+```
+
+Errors go to Sentry ([security.md#error-tracking](security.md#error-tracking)), an unreachable Valkey among them.
 
 ## Managed PostgreSQL or Valkey
 

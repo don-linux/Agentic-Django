@@ -111,7 +111,7 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"                    
 - **Exclude both columns from the [audit log](audit-log.md)**, which stores values in clear.
 - **Keep the keys apart from the backups.** Without its keys a dump cannot be read; next to them the encryption protects nothing.
 - **`dumpdata` writes the values decrypted.** Exclude the model.
-- **To rotate:** put the new key first and deploy; save every row again (`bulk_update()` in batches encrypts with the first key); remove the old key and deploy.
+- **To rotate:** put the new key first and deploy; save every row again, which encrypts it with the first key; remove the old key and deploy. In batches, read each one with `select_for_update()` in the transaction that writes it (`bulk_update()`), or a change made in between is undone.
 - **The hash key never rotates** without computing the column again.
 
 Test that a value survives a save and a reload, that the column holds no plain text, that a row written with the old key is still read after a new one is added (`_fernet.cache_clear()`), and that the same value twice is a duplicate.

@@ -76,15 +76,13 @@ class Breaker:
         answered = True
         try:
             return function()
-        except OUTAGE_ERRORS as error:
+        except OUTAGE_ERRORS:
             answered = False
             # Only a call that reached for the server: one line per process every
-            # retry_after seconds. The text names the host, never the password.
-            logger.warning(
-                "Valkey is unreachable (%s: %s). Throttles and rate limits are not "
-                "enforced until it is back.",
-                type(error).__name__,
-                error,
+            # retry_after seconds, at ERROR for Sentry to report it.
+            logger.exception(
+                "Valkey is unreachable. Throttles and rate limits are not enforced "
+                "until it is back."
             )
             raise
         finally:

@@ -4,7 +4,7 @@
 set -eu
 
 folder="${1:?usage: backup.sh <folder>}"
-file="$folder/$(date +%F).dump"
+file="$folder/$(date +%F-%H%M%S).dump"
 umask 077
 
 # Session keys are sign-ins, so their rows stay out. The dump gets its name once it
