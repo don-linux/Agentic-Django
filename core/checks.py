@@ -35,7 +35,10 @@ def check_public_names(**_: object) -> list[Error]:
         ],
         # Inside a container, localhost is the container itself.
         "DJANGO_MAILER_HOST": [mailer["host"]] if "host" in mailer else [],
-        "DJANGO_AWS_S3_CUSTOM_DOMAIN": [str(storage["custom_domain"])]
+        # It may carry a port, or the path of the bucket.
+        "DJANGO_AWS_S3_CUSTOM_DOMAIN": [
+            urlsplit(f"//{storage['custom_domain']}").hostname or ""
+        ]
         if storage.get("custom_domain")
         else [],
     }

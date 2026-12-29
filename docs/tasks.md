@@ -39,7 +39,7 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 )
 ```
 
-- Never `autoretry_for=(Exception,)`.
+- Never `autoretry_for=(Exception,)`: it hides a bug until the last retry. One exception: [deleting a file](cookbook/private-files.md), where every storage has errors of its own and trying again does no harm.
 - When retries run out, record the failure in the row.
 - Never a `countdown` over twice `CELERY_TASK_TIME_LIMIT` (an hour by default): the broker delivers the task again. Use a [periodic task](#periodic-tasks-beat).
 

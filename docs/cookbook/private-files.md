@@ -58,14 +58,15 @@ class Document(BaseModel):
 # apps/documents/services.py
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.documents.models import Document
+from apps.documents.tasks import document_file_delete
 from apps.users.selectors import user_lock
+from core.tasks import enqueue_on_commit
 
 if TYPE_CHECKING:
     from django.core.files.uploadedfile import UploadedFile
@@ -94,7 +95,7 @@ def document_create(*, owner: User, file: UploadedFile[bytes]) -> Document:
 def document_delete(*, document: Document) -> None:
     document.delete()
     # Django keeps the file. After the commit: a rollback brings the row back.
-    transaction.on_commit(partial(document.file.delete, save=False), robust=True)
+    enqueue_on_commit(document_file_delete, name=document.file.name)
 
 
 @transaction.atomic
@@ -153,6 +154,28 @@ class DocumentAdmin(admin.ModelAdmin[Document]):
     ) -> None:
         for document in queryset:
             document_delete(document=document)
+```
+
+```python
+# apps/documents/tasks.py
+from __future__ import annotations
+
+from celery import shared_task
+
+from apps.documents.models import private_storage
+
+
+@shared_task(
+    name="documents.delete_file",
+    # A file left behind is personal data that was not erased, and each storage has
+    # errors of its own: try again after any of them, for half a day or more.
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=600,
+    max_retries=150,
+)
+def document_file_delete(*, name: str) -> None:
+    private_storage().delete(name)
 ```
 
 ```python
@@ -258,7 +281,7 @@ def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
 
 - **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
 - An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
-- The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer a signed URL instead: `document.file.storage.url(name, parameters={"ResponseContentDisposition": ...}, expire=60)`, with `content_disposition_header(True, document.name)` from `django.utils.http`, or the browser opens the file under its stored name.
+- The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer a signed URL instead: `document.file.storage.url(document.file.name, parameters={"ResponseContentDisposition": ...}, expire=60)`, with `content_disposition_header(True, document.name)` from `django.utils.http`, or the browser opens the file under its stored name.
 - A transaction that fails after the save leaves a file without a row. Nothing serves it; save last, so that little can fail after.
 
 Tests, besides those of any endpoint:
@@ -268,13 +291,16 @@ Tests, besides those of any endpoint:
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
+from unittest import mock
 
 import pytest
+from celery.exceptions import Retry
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 
 from apps.documents.models import Document
 from apps.documents.services import MAX_BYTES
+from apps.documents.tasks import document_file_delete
 from apps.users.services import user_anonymize
 from core.tests.accounts import session_token
 
@@ -354,11 +380,22 @@ def test_the_file_goes_with_the_row(
 ) -> None:
     storage, name = document.file.storage, str(document.file.name)
 
-    with django_capture_on_commit_callbacks(execute=True):
+    with (
+        mock.patch.object(document_file_delete, "apply_async") as publish,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         delete(document, owner=user_client, staff=admin_client)
-        assert storage.exists(name)
+        publish.assert_not_called()
 
     assert not Document.objects.exists()
+    publish.assert_called_once_with(kwargs={"name": name})
+    # The storage does not answer the first time.
+    with (
+        mock.patch.object(storage, "delete", side_effect=ConnectionError),
+        pytest.raises(Retry),
+    ):
+        document_file_delete.apply(kwargs={"name": name})
+    document_file_delete.apply(kwargs={"name": name})
     assert not storage.exists(name)
 ```
 

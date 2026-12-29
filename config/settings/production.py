@@ -87,6 +87,16 @@ if STORAGE_BACKEND == "s3":
             "DOCKER_PROD_UV_EXTRAS=s3"
         )
         raise ImproperlyConfigured(msg)
+    from botocore.config import Config
+
+    # Give up before nginx does: boto3 alone waits 60 s for each reply, three times,
+    # and a bucket that hangs would take every Gunicorn thread.
+    AWS_S3_CLIENT_CONFIG = Config(
+        signature_version="s3v4",
+        connect_timeout=3,
+        read_timeout=10,
+        retries={"mode": "standard", "total_max_attempts": 2},
+    )
     _bucket = {
         "bucket_name": required(
             _env.DJANGO_AWS_STORAGE_BUCKET_NAME, "DJANGO_AWS_STORAGE_BUCKET_NAME"
@@ -97,10 +107,9 @@ if STORAGE_BACKEND == "s3":
         "file_overwrite": False,
         # Access comes from the bucket policy (public/ readable), not object ACLs.
         "default_acl": None,
-        "signature_version": "s3v4",
     }
     STORAGES["default"] = {
-        "BACKEND": "storages.backends.s3.S3Storage",
+        "BACKEND": "core.s3.S3Storage",
         "OPTIONS": {
             **_bucket,
             "location": "public",
@@ -109,7 +118,7 @@ if STORAGE_BACKEND == "s3":
         },
     }
     STORAGES["private"] = {
-        "BACKEND": "storages.backends.s3.S3Storage",
+        "BACKEND": "core.s3.S3Storage",
         "OPTIONS": {**_bucket, "location": "private"},
     }
 

@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import importlib.util
+import re
+from unittest import mock
 
 import pytest
+from django.conf import settings
 from django.core.files.storage import storages
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from core.tests.production_settings import (
     SettingsRefusedError,
     load_production_settings,
+    run_python,
 )
 
 S3_ENV = {
@@ -16,7 +21,7 @@ S3_ENV = {
     "DJANGO_AWS_S3_REGION_NAME": "us-east-1",
     "DJANGO_AWS_S3_CUSTOM_DOMAIN": "cdn.example.invalid",
 }
-S3 = "storages.backends.s3.S3Storage"
+S3 = "core.s3.S3Storage"
 
 
 def _storages(env: dict[str, str] | None = None) -> dict:
@@ -45,7 +50,6 @@ def test_s3_backend_is_selected_by_environment() -> None:
         "endpoint_url": None,
         "file_overwrite": False,
         "default_acl": None,
-        "signature_version": "s3v4",
     }
 
     assert configured["default"] == {
@@ -99,3 +103,33 @@ def test_s3_addresses_a_public_file_without_a_signature() -> None:
     storage = storages.create_storage(_storages(S3_ENV)["default"])
 
     assert storage.url("a.txt") == "https://cdn.example.invalid/public/a.txt"
+
+
+def test_s3_stores_the_type_of_the_name_not_the_one_the_client_sent() -> None:
+    storage = storages.create_storage(_storages(S3_ENV)["default"])
+    page = SimpleUploadedFile("a.png", b"<script>", content_type="text/html")
+
+    with (
+        mock.patch.object(storage, "exists", return_value=False),
+        mock.patch.object(type(storage), "bucket") as bucket,
+    ):
+        storage.save("a.png", page)
+
+    upload = bucket.Object.return_value.upload_fileobj
+    assert upload.call_args.kwargs["ExtraArgs"] == {"ContentType": "image/png"}
+
+
+def test_s3_gives_up_before_nginx_does() -> None:
+    nginx = (settings.BASE_DIR / "docker/prod/nginx.conf.example").read_text()
+    limit = re.search(r"proxy_read_timeout (\d+)s;", nginx)
+    assert limit is not None
+
+    # In a process of its own: a Config has no JSON form for load_settings.
+    waits = run_python(
+        "from config.settings.production import AWS_S3_CLIENT_CONFIG as config\n"
+        "attempts = config.retries['total_max_attempts']\n"
+        "print((config.connect_timeout + config.read_timeout) * attempts)",
+        env=S3_ENV,
+    )
+
+    assert float(waits.stdout) < float(limit[1])

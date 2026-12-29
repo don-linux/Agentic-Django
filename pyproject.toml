@@ -235,7 +235,9 @@ extend_exclude = [ ".*/tests/", "(.*/)?conftest\\.py", "(.*/)?tests\\.py" ]
 
 [tool.deptry.per_rule_ignores]
 # Used without an import: a command, or a dotted path in the settings.
-DEP002 = [ "argon2-cffi", "django-storages", "gunicorn", "psycopg", "whitenoise" ]
+DEP002 = [ "argon2-cffi", "gunicorn", "psycopg", "whitenoise" ]
+# django-storages[s3] brings it (config/settings/production.py).
+DEP003 = [ "botocore" ]
 
 [tool.pytest]
 addopts = [
@@ -303,6 +305,8 @@ enable_error_code = [
   "unimported-reveal",
 ]
 plugins = [ "mypy_django_plugin.main", "pydantic.mypy" ]
+# The S3 storage: neither package ships types.
+untyped_calls_exclude = [ "botocore", "storages" ]
 
 # allauth ships no py.typed: read its source instead of typing all of it as Any.
 # Its modules import names from each other without __all__.
@@ -310,6 +314,10 @@ plugins = [ "mypy_django_plugin.main", "pydantic.mypy" ]
 module = [ "allauth.*" ]
 follow_untyped_imports = true
 implicit_reexport = true
+
+[[tool.mypy.overrides]]
+module = [ "botocore.*", "storages.*" ]
+follow_untyped_imports = true
 
 # factory-boy's documentation names everything as factory.<name>, which it imports
 # without __all__.

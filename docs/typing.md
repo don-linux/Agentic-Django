@@ -2,8 +2,9 @@
 
 `scripts/check.sh lint` runs mypy with the django-stubs and Pydantic plugins, strict on the whole repository ([DECISIONS.md#tooling](DECISIONS.md#tooling)). On the host: `uv run --env-file .env mypy .`.
 
-- A new module or a package split is strict without any configuration. `[tool.mypy]` in `pyproject.toml` has two overrides:
+- A new module or a package split is strict without any configuration. `[tool.mypy]` in `pyproject.toml` has three overrides:
   - `allauth.*` ships no `py.typed`: mypy reads its source (`follow_untyped_imports`), so lookups on its models are checked.
+  - `botocore.*` and `storages.*` ship none either: the same, and calls to them are not checked (`untyped_calls_exclude`).
   - Tests may use `Any` and bare generics, and call untyped functions.
 - The [django-stubs plugin](https://github.com/typeddjango/django-stubs) checks settings, ORM lookups and `pk`; the [Pydantic plugin](https://docs.pydantic.dev/latest/integrations/mypy/) checks schema construction and assignment to a frozen model.
 - ruff `ANN` rules catch a missing annotation before mypy runs.
@@ -67,6 +68,7 @@ Review on every django-stubs, Django Ninja or django-allauth upgrade.
 | Workaround | Remove when |
 | --- | --- |
 | `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.serialize_user` | allauth ships annotations |
+| `[[tool.mypy.overrides]]` for `botocore.*` and `storages.*`, and `untyped_calls_exclude` | they ship annotations |
 | `SessionCookie` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
 | Throttles that inherit `threading.local` (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |
 
