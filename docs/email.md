@@ -20,6 +20,25 @@ Plain text in `templates/account/email/`, each extending `base_message.txt` (sig
 
 Before enabling another allauth flow (`login_code`, MFA), add its `_subject.txt` and `_message.txt` ([allauth: email templates](https://docs.allauth.org/en/latest/common/email.html)).
 
+## Your own email
+
+Two templates, `templates/orders/email/shipped_subject.txt` and `shipped_message.txt`, which extends `account/email/base_message.txt` and fills its `content` block. allauth's adapter sends them with the same subject prefix, signature, headers and failure log:
+
+```python
+from allauth.account.adapter import get_adapter
+
+transaction.on_commit(
+    partial(
+        get_adapter().send_mail,
+        "orders/email/shipped",
+        order.customer.email,
+        {"order": order},
+    )
+)
+```
+
+It works in a request, a command or a task. For many emails, or to try again after a failure, render the message with `get_adapter().render_mail(...)` and send it from a task: [cookbook/email-through-celery.md](cookbook/email-through-celery.md).
+
 ## Provider checklist
 
 - [ ] Pick a provider and set `DJANGO_MAILER_HOST`, `DJANGO_MAILER_PORT`, TLS or SSL, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
@@ -47,7 +66,3 @@ Use the provider's HTTPS API with [django-anymail](https://anymail.dev/):
 3. Replace `MAILERS["default"]` in `production.py` with the provider's backend; keep `MAILERS["admin-logging"]`.
 4. In `AccountAdapter.send_mail`, catch `(OSError, AnymailError)`: some of its errors, such as every Amazon SES one, are not an `OSError`, and would turn a signup into a 500.
 5. Remove the `DJANGO_MAILER_*` fields and example lines.
-
-## Optional: sending email through Celery
-
-For mail without secrets that may wait: [cookbook/email-through-celery.md](cookbook/email-through-celery.md). Verification and reset codes never go through Celery.

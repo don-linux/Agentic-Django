@@ -65,6 +65,15 @@ Credentials are the `X-Session-Token` or the session cookie, which needs CSRF on
 
 Selectors scope first, so another user's object is 404. For a visible object the caller may not change, the service raises `ApplicationError(..., code="permission_denied", status_code=HTTPStatus.FORBIDDEN)`.
 
+An operation for staff, or for a permission that the admin grants, starts with that check. Django's `PermissionDenied` is the same 403:
+
+```python
+if not request.user.has_perm("catalog.change_product"):  # or request.user.is_staff
+    raise PermissionDenied
+```
+
+Customers with several users each, and roles among them: [cookbook/organizations.md](cookbook/organizations.md).
+
 ## Caching
 
 API and `/_allauth/` responses are `no-store`. `cache_page` and the per-site cache are banned: `X-Session-Token` is not in `Vary` ([ARCHITECTURE.md#caching](ARCHITECTURE.md#caching)).
@@ -179,7 +188,7 @@ oasdiff breaking /tmp/openapi-base.json docs/openapi.json --fail-on ERR --severi
 
 ## Contract conformance
 
-`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: no request gets a 5xx, an undeclared status or a body the schema does not describe. A new detail route adds a factory to `OWNED_IDS`.
+`core/tests/test_openapi_conformance.py` runs [schemathesis](https://schemathesis.readthedocs.io/) against the schema: no request gets a 5xx, an undeclared status or a body the schema does not describe. A new detail route adds a factory to `OWNED_IDS`; in a nested route, the child belongs to the parent of the other factory, or every request is a 404.
 
 ## Out of scope: `/_allauth/`
 
