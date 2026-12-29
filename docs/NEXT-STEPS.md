@@ -11,6 +11,7 @@ The checklist after you copy this template, in order.
 5. **Install the Git hooks** ([development.md#pre-commit](development.md#pre-commit)).
 6. **Try the account flow** with the [Bruno collection](../bruno/README.md), top to bottom.
 7. **Write your domain invariants** in `AGENTS.md` before creating domain apps.
+8. **Drop what your product does not need.** `/api/v1/users/` and `/api/v1/users/{user_id}/` show each user only themselves: they are the worked example of a paginated, scoped resource. Once an endpoint of yours takes that role, delete them; `/users/me/` stays.
 
 ## GitHub
 
@@ -25,6 +26,6 @@ The checklist after you copy this template, in order.
 2. **Start the stack** ([deploy.md#start](deploy.md#start)). The origins of your frontend: [clients.md](clients.md).
 3. **Put nginx in front** ([deploy.md#nginx](deploy.md#nginx)).
 4. **Prove email works** ([email.md#provider-checklist](email.md#provider-checklist)).
-5. **Schedule the backups and the session cleanup** ([deploy.md#backups](deploy.md#backups), [deploy.md#expired-sessions](deploy.md#expired-sessions)), and restore a backup once.
+5. **Schedule the backups, the session cleanup and the health ping** ([deploy.md#backups](deploy.md#backups), [deploy.md#expired-sessions](deploy.md#expired-sessions), [deploy.md#monitoring](deploy.md#monitoring)), and restore a backup once.
 6. **Raise HSTS** once HTTPS works everywhere ([security.md#hsts](security.md#hsts)).
 7. **Turn on error tracking** ([security.md#error-tracking](security.md#error-tracking)).

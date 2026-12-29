@@ -13,7 +13,7 @@ A 401 from the API means the session ended: sign in again.
 
 Serve the frontend and the API from one origin. There is then no CORS, and scripts never see the credential: the session cookie is `HttpOnly`.
 
-- In production, let the host's proxy send `/api/` and `/_allauth/` to Django and every other path to the frontend.
+- In production, let the host's nginx send the API's paths to Django and every other path to the frontend ([below](#nextjs-in-production)).
 - In development, let the frontend's server proxy those two paths.
 
 Next.js:
@@ -52,18 +52,52 @@ const patch = (path, body) =>
   });
 ```
 
-A Server Component calls Django directly and forwards the visitor's cookies:
+A Server Component calls Django itself, with the visitor's cookies and address:
 
 ```js
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 const response = await fetch(`${process.env.API_ORIGIN}/api/v1/users/me/`, {
-  headers: { Cookie: (await cookies()).toString() },
+  headers: {
+    Cookie: (await cookies()).toString(),
+    "X-Forwarded-For": (await headers()).get("x-forwarded-for") ?? "",
+  },
   cache: "no-store",
 });
 ```
 
 A Server Component cannot pass on a new cookie, so the visit does not extend the session: call the API from the browser too.
+
+### Next.js in production
+
+On the server of [deploy.md](deploy.md), with Next.js on port 3000. In the nginx sample, replace `location /` with these two:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+}
+
+location ~ ^/(_allauth|static)/ {
+    limit_req zone=per_ip burst=40 nodelay;
+    limit_req zone=sign_in burst=20 nodelay;
+    proxy_pass http://127.0.0.1:8000;
+}
+```
+
+Server Components need a way in of their own. Django answers only to its domain, and `fetch` does not send a `Host` you set. Add this server to the same file and start Next.js with `API_ORIGIN=http://127.0.0.1:8001`:
+
+```nginx
+server {
+    listen 127.0.0.1:8001;
+
+    location / {
+        proxy_set_header Host example.com;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_pass http://127.0.0.1:8000;
+    }
+}
+```
 
 ### Frontend on another subdomain
 

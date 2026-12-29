@@ -111,13 +111,13 @@ class _Server:
 def test_an_outage_is_logged_only_by_the_call_that_found_it(
     dead: ValkeyCache, caplog: pytest.LogCaptureFixture
 ) -> None:
-    with caplog.at_level(logging.WARNING, logger="core.cache"):
-        dead.get("key")
-        dead.set("key", "value")
+    dead.get("key")
+    dead.set("key", "value")
 
     [record] = caplog.records
-    # The error's own text says which server did not answer.
-    assert "127.0.0.1:1" in record.getMessage()
+    # Sentry reports from ERROR (core/sentry.py), and the traceback names the server.
+    assert record.levelno == logging.ERROR
+    assert "127.0.0.1:1" in caplog.text
 
 
 def test_after_a_failure_calls_fail_at_once_until_one_retries() -> None:
@@ -299,8 +299,7 @@ def test_a_throttled_request_is_served_during_an_outage(
     # user_client logs in with a saved session: start the outage after it.
     request.getfixturevalue("valkey_outage")
     # An authenticated request: Ninja runs its throttles after the permissions.
-    with caplog.at_level(logging.WARNING, logger="core.cache"):
-        response = user_client.get(ME_URL)
+    response = user_client.get(ME_URL)
 
     assert response.status_code == HTTPStatus.OK
     assert [record.name for record in caplog.records] == ["core.cache"]

@@ -24,6 +24,8 @@ jobs:
     permissions:
       # Check out the tagged commit.
       contents: read
+      # Look for its CI run.
+      actions: read
       # Push the image and its signature to ghcr.io.
       packages: write
       # Sigstore keyless signing: the job's OIDC token is the signing identity.
@@ -32,6 +34,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # A tag starts no CI run: the commit has to have passed on main.
+      - name: Refuse a commit without a green CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs="$(gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)" \
+            --branch main --event push --status success --json databaseId --jq length)"
+          if [ "$runs" -eq 0 ]; then
+            echo "CI has not passed on main for this commit" >&2
+            exit 1
+          fi
 
       # ghcr.io wants a lowercase name; a Git tag may hold characters an image
       # tag cannot.

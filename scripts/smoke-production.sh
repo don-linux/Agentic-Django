@@ -58,6 +58,7 @@ sed -e 's/^\( *server_name \).*/\1api.smoke.invalid;/' \
     -e 's|/etc/letsencrypt/live/[^/]*/|/etc/letsencrypt/live/api.smoke.invalid/|' \
     -e 's|\( alias \).*/uploads/|\1/srv/uploads/|' \
     -e 's/127\.0\.0\.1:8000/127.0.0.1:28000/' \
+    -e 's/staff-path/smoke-admin/' \
     -e 's/^\( *listen .*\)\b80\b/\128080/' -e 's/^\( *listen .*\)\b443\b/\128443/' \
     docker/prod/nginx.conf.example > "$work/nginx.conf"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
@@ -89,6 +90,7 @@ answers 401 not_authenticated "$site/api/v1/users/me/"
 answers 400 email_password_mismatch "${login[@]}" "$site/_allauth/app/v1/auth/login"
 compose logs --no-log-prefix django | grep -F '/_allauth/app/v1/auth/login' | grep -E '"request_id": "[0-9a-f]{32}"' > /dev/null
 answers 404 nginx "$site/health/"
+answers 403 nginx "$site/smoke-admin/"
 answers 200 "sandbox" "$site/media/page.html"
 answers 403 "HTTPS is required" http://api.smoke.invalid/api/v1/users/me/
 head -c 21000000 /dev/zero > "$work/too-large"

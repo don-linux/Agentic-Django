@@ -45,7 +45,11 @@ secrets:
     file: /srv/project-name/secrets/DJANGO_SECRET_KEY
 ```
 
-`chown 1000 FILE && chmod 0400 FILE`, then `docker compose -f docker/prod/compose.yaml -f docker/prod/compose.secrets.yaml up -d`.
+`chown 1000 FILE && chmod 0400 FILE`, then name both files in the `dc` function of [deploy.md](deploy.md), because an `up` without the second one starts Django without its secrets:
+
+```bash
+dc() { APP_RELEASE=$(git rev-parse --short HEAD) docker compose -f docker/prod/compose.yaml -f docker/prod/compose.secrets.yaml "$@"; }
+```
 
 ## Rotating SECRET_KEY
 
@@ -104,10 +108,10 @@ Valkey holds cached values, which Django unpickles, the rate limits, the admin l
 
 ## Valkey outages
 
-- Reads and writes fail open (rate limits and the admin lockout stop counting): treat an outage as urgent. `/health/` answers 503.
+- Reads and writes fail open: throttles, allauth's rate limits and the admin lockout stop counting, and only nginx still limits sign-in ([deploy.md#nginx](deploy.md#nginx)). Treat an outage as urgent: `/health/` answers 503 and Sentry gets an error.
 - Sign-in, sessions and logout keep working: they are in PostgreSQL.
 - Deletes do nothing: a value that should be gone is served again, until its TTL ends, once Valkey is back.
-- 1 s timeouts, then each process skips Valkey for 5 s and logs one warning.
+- 1 s timeouts, then each process skips Valkey for 5 s and logs one error.
 
 ## HTTPS
 
