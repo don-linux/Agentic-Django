@@ -10,8 +10,7 @@ scope; see docs/api.md#throttling.
 
 from threading import local
 
-from ninja.throttling import AnonRateThrottle
-from ninja.throttling import UserRateThrottle
+from ninja.throttling import AnonRateThrottle, UserRateThrottle
 
 
 class AnonThrottle(local, AnonRateThrottle):

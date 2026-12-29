@@ -1,7 +1,6 @@
 """How a client signs in to the API: a session token or a session cookie."""
 
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from allauth.headless.contrib.ninja.security import (
     XSessionTokenAuth as AllauthXSessionTokenAuth,

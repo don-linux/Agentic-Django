@@ -3,25 +3,18 @@
 from typing import Annotated
 from uuid import UUID
 
-from django.contrib.auth import SESSION_KEY
-from django.contrib.auth import logout
+from django.contrib.auth import SESSION_KEY, logout
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from ninja import Router
-from ninja import Schema
-from ninja import Status
+from ninja import Router, Schema, Status
 from ninja.pagination import paginate
-from pydantic import Field
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from apps.users.models import User
 from apps.users.requests import UserRequest
 from apps.users.selectors import user_list
-from apps.users.services import user_delete_account
-from apps.users.services import user_update
-from core.api.schemas import ERRORS
-from core.api.schemas import ErrorSchema
-from core.api.schemas import InputSchema
+from apps.users.services import user_delete_account, user_update
+from core.api.schemas import ERRORS, ErrorSchema, InputSchema
 
 router = Router(tags=["users"])
 

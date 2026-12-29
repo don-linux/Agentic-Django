@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import uuid
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.core.cache import caches
@@ -18,10 +17,8 @@ from django.core.cache.backends.redis import RedisCache
 from django.test import Client
 from redis.exceptions import NoPermissionError
 
-from core.cache_backend import MAX_TTL
-from core.cache_backend import ValkeyCache
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.cache_backend import MAX_TTL, ValkeyCache
+from core.tests.accounts import post_login, verified_user
 from core.tests.credentials import PASSWORD
 from core.tests.valkey_fixtures import run_keys
 

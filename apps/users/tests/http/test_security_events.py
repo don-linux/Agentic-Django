@@ -12,18 +12,19 @@ import pytest
 from allauth.account.signals import password_set
 from axes.signals import user_locked_out
 from django.contrib.sessions.backends.db import SessionStore
-from django.test import Client
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.logging import JsonFormatter
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import emailed_code
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import (
+    SECURITY_LOGGER,
+    emailed_code,
+    log_in,
+    post_login,
+    verified_user,
+)
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db

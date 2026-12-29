@@ -9,8 +9,7 @@ TypedDict of Django's database settings.
 
 from __future__ import annotations
 
-from typing import NotRequired
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class Storage(TypedDict):

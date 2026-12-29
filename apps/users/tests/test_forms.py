@@ -3,8 +3,7 @@ from __future__ import annotations
 import pytest
 from allauth.account.models import EmailAddress
 
-from apps.users.forms import UserAdminChangeForm
-from apps.users.forms import UserAdminCreationForm
+from apps.users.forms import UserAdminChangeForm, UserAdminCreationForm
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
 from core.tests.credentials import PASSWORD

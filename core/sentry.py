@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import sentry_sdk
 from sentry_sdk.integrations.argv import ArgvIntegration
@@ -18,12 +17,10 @@ from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.redis import RedisIntegration
 
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
+from core.middleware import NO_REQUEST_ID, request_id_var
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Event
-    from sentry_sdk.types import Hint
+    from sentry_sdk.types import Event, Hint
 
 FILTERED = "[Filtered]"
 # A request header is sent as it came if its name contains one of these; the SDK

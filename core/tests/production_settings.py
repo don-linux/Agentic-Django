@@ -10,16 +10,12 @@ import sys
 import traceback
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from config.settings.env import BaseEnv
-from config.settings.env import LocalEnv
-from config.settings.env import ProductionEnv
+from config.settings.env import BaseEnv, LocalEnv, ProductionEnv
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
-    from collections.abc import Mapping
+    from collections.abc import Generator, Mapping
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 

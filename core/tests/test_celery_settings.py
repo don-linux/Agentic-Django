@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 
 from config import celery_app
-from core.tests.production_settings import load_settings
-from core.tests.production_settings import run_python
+from core.tests.production_settings import load_settings, run_python
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 SERVER = "redis://:tests-only-valkey-secret@cache:6379"

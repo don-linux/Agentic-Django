@@ -10,11 +10,13 @@ import pytest
 from allauth.account.models import EmailAddress
 from django.test import Client
 
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import session_token
-from core.tests.accounts import verified_user
+from core.tests.accounts import (
+    SECURITY_LOGGER,
+    log_in,
+    post_login,
+    session_token,
+    verified_user,
+)
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

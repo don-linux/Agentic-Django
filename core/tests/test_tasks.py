@@ -10,13 +10,11 @@ from celery import shared_task
 from django.db import transaction
 
 from config import celery_app
-from core.tasks import enqueue_on_commit
-from core.tasks import ping
+from core.tasks import enqueue_on_commit, ping
 from core.tests.sockets import hanging_tcp_server
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
 

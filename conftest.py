@@ -16,16 +16,13 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.users.tests.factories import UserFactory
 from core import cache_backend
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import token_for
+from core.middleware import NO_REQUEST_ID, request_id_var
+from core.tests.accounts import SECURITY_LOGGER, token_for
 from core.tests.cache_helpers import DEAD_VALKEY
 from core.tests.on_commit import unchecked_on_commit_errors
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from django.http import HttpResponseBase
     from django.test import override_settings

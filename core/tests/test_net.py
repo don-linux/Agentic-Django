@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from axes.helpers import get_client_ip_address
-from django.test import RequestFactory
-from django.test import override_settings
-from hypothesis import given
-from hypothesis import settings
+from django.test import RequestFactory, override_settings
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from core.net import get_client_ip

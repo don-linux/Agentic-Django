@@ -8,23 +8,19 @@ import sys
 import uuid
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import pytest
 import yaml
 
-from core.logging import JsonFormatter
-from core.logging import RequestIdFilter
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
+from core.logging import JsonFormatter, RequestIdFilter
+from core.middleware import NO_REQUEST_ID, request_id_var
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from types import ModuleType
 
-    from django.test import Client
-    from django.test import RequestFactory
+    from django.test import Client, RequestFactory
 
 # Any user id: the formatter copies the record's extra as it is.
 USER_ID = 7

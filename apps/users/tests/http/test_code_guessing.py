@@ -13,8 +13,7 @@ from http import HTTPStatus
 import pytest
 from django.test import Client
 
-from core.tests.accounts import emailed_code
-from core.tests.accounts import verified_user
+from core.tests.accounts import emailed_code, verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("no_email_rate_limits")]

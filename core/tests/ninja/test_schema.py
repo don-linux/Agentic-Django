@@ -1,8 +1,7 @@
 """The OpenAPI document and the Swagger page (config/api.py)."""
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from django.urls import reverse
@@ -10,8 +9,7 @@ from ninja.openapi.schema import OpenAPISchema
 
 from config.api import api
 from core.api.schemas import ERRORS
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.throttling import AnonThrottle, UserThrottle
 
 if TYPE_CHECKING:
     from django.test import Client

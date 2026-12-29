@@ -10,8 +10,7 @@ import pytest
 from django.core.checks import run_checks
 
 from core import checks
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import run_python
+from core.tests.production_settings import load_production_settings, run_python
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings

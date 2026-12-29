@@ -8,8 +8,7 @@ owner seeing a word. See docs/auth/threat-model.md#email-change.
 from __future__ import annotations
 
 import re
-from datetime import UTC
-from datetime import datetime
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -18,10 +17,7 @@ from django.core import mail
 from django.test import Client
 from django.utils import timezone
 
-from core.tests.accounts import CODE
-from core.tests.accounts import emailed_code
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import CODE, emailed_code, log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

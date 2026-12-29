@@ -8,13 +8,8 @@ import pytest
 from django.core.exceptions import ImproperlyConfigured
 from pydantic import ValidationError
 
-from config.settings.env import BaseEnv
-from config.settings.env import LocalEnv
-from config.settings.env import ProductionEnv
-from config.settings.env import read_env
-from config.settings.env import required
-from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import load_settings
+from config.settings.env import BaseEnv, LocalEnv, ProductionEnv, read_env, required
+from core.tests.production_settings import PRODUCTION_ENV, load_settings
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -13,16 +13,12 @@ import re
 import uuid
 from contextvars import ContextVar
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import ClassVar
-from typing import override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from django.core.signals import request_finished
-from django.db import Error
-from django.db import connection
+from django.db import Error, connection
 from django.dispatch import receiver
-from django.http import HttpResponse
-from django.http import HttpResponseNotAllowed
+from django.http import HttpResponse, HttpResponseNotAllowed
 from django.middleware.common import CommonMiddleware
 from django.utils.cache import add_never_cache_headers
 from redis.exceptions import RedisError
@@ -33,8 +29,7 @@ from core.errors import status_error_body
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from django.http import HttpRequest
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponseBase
 
 logger = logging.getLogger(__name__)
 

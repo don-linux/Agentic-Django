@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import load_settings_in_a_new_process
+from core.tests.production_settings import (
+    load_production_settings,
+    load_settings_in_a_new_process,
+)
 
 
 def test_production_error_emails_use_the_fail_silent_mailer() -> None:

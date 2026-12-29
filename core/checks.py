@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import ipaddress
 from email.utils import parseaddr
-from urllib.parse import parse_qs
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.conf import settings
-from django.core.checks import Error
-from django.core.checks import Tags
-from django.core.checks import register
+from django.core.checks import Error, Tags, register
 
 EXAMPLE_NAMES = (".example.com", ".example.net", ".example.org", ".localhost")
 # Names that only resolve inside a private network: Docker's host, Railway, Fly.io and

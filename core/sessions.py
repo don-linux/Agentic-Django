@@ -14,8 +14,7 @@ See docs/security.md#session-lifetime.
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from allauth.headless.tokens.strategies.sessions import SessionTokenStrategy
 from allauth.usersessions.models import UserSession
@@ -26,15 +25,13 @@ from django.contrib.auth.signals import user_logged_in
 from django.contrib.sessions.exceptions import SessionInterrupted
 from django.dispatch import receiver
 
-from core.session_store import IS_APP
-from core.session_store import SessionStore
+from core.session_store import IS_APP, SessionStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from django.contrib.sessions.backends.base import SessionBase
-    from django.http import HttpRequest
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponseBase
 
 LOGGED_IN_AT = "_session_logged_in_at"
 SEEN_AT = "_session_seen_at"

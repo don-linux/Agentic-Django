@@ -10,15 +10,11 @@ import json
 import logging
 from collections.abc import Mapping
 from contextvars import ContextVar
-from datetime import UTC
-from datetime import datetime
+from datetime import UTC, datetime
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import Final
-from typing import override
+from typing import TYPE_CHECKING, Final, override
 
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
+from core.middleware import NO_REQUEST_ID, request_id_var
 
 if TYPE_CHECKING:
     from contextvars import Token

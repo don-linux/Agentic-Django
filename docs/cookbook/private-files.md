@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from django.conf import settings
 from django.core.files.storage import storages
@@ -117,8 +116,7 @@ The admin's own delete would leave the file behind:
 # apps/documents/admin.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from django.contrib import admin
 
@@ -179,18 +177,13 @@ from uuid import UUID
 from django.db.models import QuerySet
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
-from ninja import File
-from ninja import Router
-from ninja import Schema
-from ninja import Status
-from ninja import UploadedFile
+from ninja import File, Router, Schema, Status, UploadedFile
 from ninja.pagination import paginate
 from pydantic import Field
 
 from apps.documents.models import Document
 from apps.documents.selectors import document_list
-from apps.documents.services import document_create
-from apps.documents.services import document_delete
+from apps.documents.services import document_create, document_delete
 from apps.users.requests import UserRequest
 from core.api.schemas import ERRORS
 

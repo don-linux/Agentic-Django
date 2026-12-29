@@ -12,21 +12,18 @@ See docs/settings.md#environment-variables.
 
 import os
 from pathlib import Path
-from typing import Annotated
-from typing import Literal
-from typing import override
+from typing import Annotated, Literal, override
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
-from pydantic import AfterValidator
-from pydantic import BeforeValidator
-from pydantic import SecretStr
-from pydantic import ValidationError
-from pydantic_settings import BaseSettings
-from pydantic_settings import NoDecode
-from pydantic_settings import PydanticBaseSettingsSource
-from pydantic_settings import SecretsSettingsSource
-from pydantic_settings import SettingsConfigDict
+from pydantic import AfterValidator, BeforeValidator, SecretStr, ValidationError
+from pydantic_settings import (
+    BaseSettings,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SecretsSettingsSource,
+    SettingsConfigDict,
+)
 
 BASE_DIR = Path(__file__).resolve(strict=True).parent.parent.parent
 PLACEHOLDER = "change-me"

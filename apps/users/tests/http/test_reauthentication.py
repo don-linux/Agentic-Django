@@ -9,8 +9,7 @@ import pytest
 from allauth.account.models import EmailAddress
 from django.test import Client
 
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 
 if TYPE_CHECKING:
     from core.tests.responses import ClientResponse

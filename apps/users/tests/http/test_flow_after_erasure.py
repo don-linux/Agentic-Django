@@ -14,11 +14,8 @@ from allauth.account.models import EmailAddress
 from django.test import Client
 
 from apps.users.models import User
-from apps.users.services import user_anonymize
-from apps.users.services import user_deactivate
-from apps.users.services import user_primary_email_sync
-from core.tests.accounts import emailed_code
-from core.tests.accounts import verified_user
+from apps.users.services import user_anonymize, user_deactivate, user_primary_email_sync
+from core.tests.accounts import emailed_code, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

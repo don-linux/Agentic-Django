@@ -12,8 +12,7 @@ from django.test import Client
 
 from apps.users.models import User
 from core.password_validation import MaximumLengthValidator
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 SIGNUP_URL = "/_allauth/app/v1/auth/signup"

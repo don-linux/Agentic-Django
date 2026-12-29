@@ -5,8 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpResponse
-from django.test import Client
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import path
 from django.views.decorators.cache import cache_control
 

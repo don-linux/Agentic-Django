@@ -9,8 +9,7 @@ import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
 
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.throttling import AnonThrottle, UserThrottle
 from core.tests.ninja.support import client_for
 from core.tests.production_settings import load_production_settings
 

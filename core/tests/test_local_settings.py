@@ -6,9 +6,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_settings
-from core.tests.production_settings import run_python
+from core.tests.production_settings import (
+    SettingsRefusedError,
+    load_settings,
+    run_python,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

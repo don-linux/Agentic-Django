@@ -13,15 +13,14 @@ from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import ResponseError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
-from core.cache_backend import MAX_TTL
-from core.cache_backend import RETRY_AFTER
-from core.cache_backend import Breaker
-from core.cache_backend import ValkeyCache
-from core.tests.cache_helpers import DEAD_OPTIONS
-from core.tests.cache_helpers import ONE_MINUTE
-from core.tests.cache_helpers import SESSION_URL
-from core.tests.cache_helpers import closed_port_backend
-from core.tests.cache_helpers import outage_session_token
+from core.cache_backend import MAX_TTL, RETRY_AFTER, Breaker, ValkeyCache
+from core.tests.cache_helpers import (
+    DEAD_OPTIONS,
+    ONE_MINUTE,
+    SESSION_URL,
+    closed_port_backend,
+    outage_session_token,
+)
 
 DEFAULT_TTL = 300
 ME_URL = "/api/v1/users/me/"

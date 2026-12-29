@@ -9,14 +9,12 @@ from unittest import mock
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.core.management import CommandError
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import Client
 
 from apps.users.management.commands import anonymize_user
 from core.exceptions import ApplicationError
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db

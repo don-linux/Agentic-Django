@@ -3,18 +3,12 @@
 from http import HTTPStatus
 
 import pytest
-from django.core.exceptions import PermissionDenied
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
-from django.db import transaction
-from django.db.models import ProtectedError
-from django.db.models import RestrictedError
-from django.db.models import Value
-from django.http import Http404
-from django.http import HttpRequest
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError, RestrictedError, Value
+from django.http import Http404, HttpRequest
 from ninja.errors import HttpError
-from ninja.pagination import CursorPagination
-from ninja.pagination import paginate
+from ninja.pagination import CursorPagination, paginate
 
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory

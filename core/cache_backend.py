@@ -10,19 +10,16 @@ import logging
 import threading
 import time
 from functools import partial
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from django.core.cache import DEFAULT_CACHE_ALIAS
-from django.core.cache import caches
+from django.core.cache import DEFAULT_CACHE_ALIAS, caches
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
 from django.core.cache.backends.redis import RedisCache
 from redis.exceptions import ConnectionError as ValkeyConnectionError
 from redis.exceptions import TimeoutError as ValkeyTimeoutError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
 # One logger name, core.cache, for everything the cache layer reports.
 logger = logging.getLogger("core.cache")

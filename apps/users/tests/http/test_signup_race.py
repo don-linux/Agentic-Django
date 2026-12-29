@@ -8,8 +8,7 @@ from http import HTTPStatus
 import pytest
 from allauth.account.models import EmailAddress
 from django.core import mail
-from django.db import IntegrityError
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.db.models.signals import pre_save
 from django.test import Client
 

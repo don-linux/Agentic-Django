@@ -6,14 +6,8 @@ from typing import TYPE_CHECKING
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
-from .base import ADMINS
-from .base import APP_RELEASE
-from .base import DATABASES
-from .base import LOGGING
-from .base import STORAGES
-from .env import ProductionEnv
-from .env import read_env
-from .env import required
+from .base import ADMINS, APP_RELEASE, DATABASES, LOGGING, STORAGES
+from .env import ProductionEnv, read_env, required
 
 if TYPE_CHECKING:
     from .shapes import Mailer

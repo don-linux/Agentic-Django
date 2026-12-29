@@ -8,8 +8,7 @@ The model holds the state. `error_code` is a stable value for the client (`timeo
 # apps/reports/models.py
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from django.conf import settings
 from django.core.files.storage import storages
@@ -76,8 +75,7 @@ from django.db import transaction
 
 # The module, not the task: tasks.py imports this file too.
 from apps.reports import tasks
-from apps.reports.models import ReportRun
-from apps.reports.models import ReportStatus
+from apps.reports.models import ReportRun, ReportStatus
 from core.tasks import enqueue_on_commit
 
 if TYPE_CHECKING:
@@ -152,9 +150,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from celery import shared_task
-from celery.exceptions import SoftTimeLimitExceeded
-from celery.exceptions import TimeLimitExceeded
-from celery.exceptions import WorkerLostError
+from celery.exceptions import SoftTimeLimitExceeded, TimeLimitExceeded, WorkerLostError
 from celery.signals import task_failure
 from django.db import OperationalError
 
@@ -223,25 +219,20 @@ The view answers `202` with the report to poll:
 
 ```python
 # apps/reports/api/views.py
-from datetime import date
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from ninja import Router
-from ninja import Schema
-from ninja import Status
+from ninja import Router, Schema, Status
 from ninja.pagination import paginate
 from pydantic import Field
 
-from apps.reports.models import ReportRun
-from apps.reports.models import ReportStatus
+from apps.reports.models import ReportRun, ReportStatus
 from apps.reports.selectors import report_run_list
 from apps.reports.services import report_request
 from apps.users.requests import UserRequest
-from core.api.schemas import ERRORS
-from core.api.schemas import InputSchema
+from core.api.schemas import ERRORS, InputSchema
 
 router = Router(tags=["reports"])
 

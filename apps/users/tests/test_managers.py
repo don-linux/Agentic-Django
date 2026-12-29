@@ -4,10 +4,8 @@ from io import StringIO
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.core.management import CommandError
-from django.core.management import call_command
-from django.db import IntegrityError
-from django.db import connection
+from django.core.management import CommandError, call_command
+from django.db import IntegrityError, connection
 from django.db.migrations.executor import MigrationExecutor
 
 from apps.users.adapters import AccountAdapter

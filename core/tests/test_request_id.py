@@ -4,21 +4,16 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from django.http import HttpResponse
-from django.http import StreamingHttpResponse
-from django.test import Client
-from django.test import RequestFactory
+from django.http import HttpResponse, StreamingHttpResponse
+from django.test import Client, RequestFactory
 from django.urls import path
 
-from core.middleware import NO_REQUEST_ID
-from core.middleware import RequestIdMiddleware
-from core.middleware import request_id_var
+from core.middleware import NO_REQUEST_ID, RequestIdMiddleware, request_id_var
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from django.http import HttpRequest
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponseBase
 
 GENERATED = re.compile(r"[0-9a-f]{32}")
 

@@ -15,8 +15,7 @@ import pytest
 from django.urls import reverse
 
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

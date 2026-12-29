@@ -8,10 +8,7 @@ import pytest
 from django.test import Client
 
 from apps.users.models import User
-from core.tests.accounts import emailed_code
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import emailed_code, log_in, post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db
