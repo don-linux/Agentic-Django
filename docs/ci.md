@@ -28,7 +28,7 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 ### Docker
 
 - Trivy fails on a fixed HIGH or CRITICAL vulnerability: bump the base image digest or the package.
-- `scripts/smoke-production.sh` fills `docker/prod/.env.example`, starts `docker/prod/compose.yaml` with every profile and uses it as [deploy.md](deploy.md) says: the nginx sample, a failed login that Valkey counts, a task, a backup and its restore. Run it by hand on a machine with ports 80 and 443 free.
+- `scripts/smoke-production.sh` fills `docker/prod/.env.example`, starts `docker/prod/compose.yaml` with every profile and uses it as [deploy.md](deploy.md) says: the nginx sample, a failed login that Valkey counts, a task, a backup and its restore.
 
 ## Required checks
 
