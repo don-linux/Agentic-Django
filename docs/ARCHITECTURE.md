@@ -45,7 +45,7 @@ mypy is strict on every module ([typing.md](typing.md)). Production code takes n
 - Only `apps/<app>/api/`, `core/api/` and `tests/ninja/` import Django Ninja.
 - Domain code never imports the API layer or `config`; `core` never imports an app.
 - Inside an app: `api` → `admin` | `management` | `views` | `adapters` → `services` : `tasks` → `signals` → `selectors` → `models` → `managers`.
-- An `ignore_imports` entry needs a comment.
+- An `ignored_imports` entry needs a comment.
 
 ### Models
 

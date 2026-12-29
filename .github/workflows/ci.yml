@@ -100,8 +100,8 @@ jobs:
       # The oasdiff CLI pinned by version and checksum, like gitleaks.
       - name: Install oasdiff
         env:
-          OASDIFF_VERSION: "1.41.0"
-          OASDIFF_SHA256: "96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7"
+          OASDIFF_VERSION: "1.46.0"
+          OASDIFF_SHA256: "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9"
         run: |
           set -euo pipefail
           curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
@@ -140,7 +140,7 @@ jobs:
           --health-retries 10
       valkey:
         # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
-        image: valkey/valkey:9.2.2-alpine3.25@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        image: valkey/valkey:9.2.2-alpine3.25@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
         ports:
           - 6379:6379
         options: >-
