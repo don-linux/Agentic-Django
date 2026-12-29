@@ -67,6 +67,7 @@ Only these files.
 - `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
 - Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
 - `docker/prod/nginx.conf.example`: `example.com` and `/srv/project-name`. `staff-path` and `203.0.113.0/24` stay for whoever deploys.
+- The check of the recipes, which only fits the template as it ships: remove the `cookbook` job of `.github/workflows/ci.yml` and the `&services` mark, `scripts/cookbook.py`, `cookbook` in `scripts/check.sh`, the `cookbook` group of `pyproject.toml`, and what names them in `docs/ci.md`, `docs/development.md`, `docs/DECISIONS.md` and `docs/cookbook/README.md`. The recipes stay.
 - Tests stay as they are: `config/settings/test.py` pins `Project` and `example.com` on purpose.
 
 ### Docs
@@ -110,7 +111,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
 
    ```bash
    rg -n --hidden -g '!.git' -g '!.venv' -g '!.agents/skills/**' -g '!uv.lock' -g '!docs/openapi.json' \
-     -g '!graphify-out/**' -g '!**/tests/**' -g '!config/settings/test.py' \
+     -g '!graphify-out/**' -g '!**/tests/**' -g '!config/settings/test.py' -g '!docs/cookbook/**' \
      -e 'project-name' -e 'project_db' -e 'example\.com' -e '\bProject\b' \
      -e '"project' -e 'name: project$' .
    ```
@@ -122,7 +123,7 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    - The explanations in `core/admin_lockout.py` and `docs/clients.md`.
    - The example values in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
-   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
+   - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `.example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`.
    - The "Project values" bullet in `docs/settings.md`.
    - `media.example.com` in `docs/deploy.md`.
@@ -161,4 +162,4 @@ List these; do not edit them:
 
 ## Out of scope
 
-The `config` package, test values, other skills, Dockerfiles, `.github/` and `LICENSE`.
+The `config` package, test values, other skills, Dockerfiles, the rest of `.github/` and `LICENSE`.

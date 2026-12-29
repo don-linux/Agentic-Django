@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The lint and test gate for local runs and CI: `lint`, `test`, `openapi` (the
 # docs/openapi.json drift check that ends `lint`), or lint then test with no
-# argument. See docs/development.md#checks.
+# argument. `cookbook` runs them on a copy of the template with every recipe of
+# docs/cookbook/ pasted in. See docs/development.md#checks.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -53,16 +54,31 @@ run_test() {
     coverage report
 }
 
+run_cookbook() {
+    echo "== cookbook"
+    COOKBOOK_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "$COOKBOOK_DIR"' EXIT
+    git ls-files -z --cached --others --exclude-standard |
+        tar --create --null --files-from=- | tar --extract --directory "$COOKBOOK_DIR"
+    scripts/cookbook.py "$COOKBOOK_DIR"
+    cd "$COOKBOOK_DIR"
+    ruff check --quiet --select I --fix .
+    python manage.py makemigrations
+    python manage.py export_openapi_schema --api config.api.api --indent 2 >docs/openapi.json
+    scripts/check.sh
+}
+
 case "${1:-all}" in
     lint) run_lint ;;
     test) run_test ;;
     openapi) run_openapi ;;
+    cookbook) run_cookbook ;;
     all)
         run_lint
         run_test
         ;;
     *)
-        echo "usage: $0 [lint|test|openapi]" >&2
+        echo "usage: $0 [lint|test|openapi|cookbook]" >&2
         exit 2
         ;;
 esac

@@ -105,9 +105,13 @@ def documents_erase(*, owner: User) -> None:
 
 `user_anonymize` erases them with the account ([user-deletion.md](../user-deletion.md#anonymize)):
 
-```python
-# apps/users/services.py, in user_anonymize, after user_deactivate(user=user)
-documents_erase(owner=user)
+```diff
+# apps/users/services.py
++from apps.documents.services import documents_erase
+ from apps.users.models import User
+@@
+     user_deactivate(user=user)
++    documents_erase(owner=user)
 ```
 
 The admin's own delete would leave the file behind:
@@ -243,9 +247,133 @@ def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
     return Status(204, None)
 ```
 
+```diff
+# config/api.py
++from apps.documents.api.views import router as documents_router
+ from apps.users.api.views import router as users_router
+@@
+ api.add_router("/users/", users_router)
++api.add_router("/documents/", documents_router)
+```
+
 - **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
 - An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
 - The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer a signed URL instead: `document.file.storage.url(name, parameters={"ResponseContentDisposition": ...}, expire=60)`, with `content_disposition_header(True, document.name)` from `django.utils.http`, or the browser opens the file under its stored name.
 - A transaction that fails after the save leaves a file without a row. Nothing serves it; save last, so that little can fail after.
 
-Tests, besides those of any endpoint: `client.post(url, {"file": SimpleUploadedFile("a.pdf", b"%PDF-")})` answers 201 and the download gives the same bytes; another user's document is 404; a `.exe` and a file over the limit are 422; a delete, in the API, in the admin or with the account, removes the file after the commit.
+Tests, besides those of any endpoint:
+
+```python
+# apps/documents/tests/test_documents.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+
+from apps.documents.models import Document
+from apps.documents.services import MAX_BYTES
+from apps.users.services import user_anonymize
+from core.tests.accounts import session_token
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from django.http import FileResponse
+    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
+
+pytestmark = pytest.mark.django_db
+
+URL = "/api/v1/documents/"
+ADMIN_URL = "/admin/documents/document/"
+CONTENT = b"%PDF-"
+
+
+@pytest.fixture
+def document(user_client: Client) -> Document:
+    upload = SimpleUploadedFile("año.PDF", CONTENT)
+    response = user_client.post(URL, {"file": upload})
+    assert response.status_code == 201, response.json()
+    return Document.objects.get(public_id=response.json()["id"])
+
+
+def test_only_the_owner_downloads_it(document: Document, user_client: Client) -> None:
+    url = f"{URL}{document.public_id}/file/"
+    stranger = Client(headers={"X-Session-Token": session_token("eve@example.com")})
+
+    download = cast("FileResponse", user_client.get(url))
+
+    assert download.getvalue() == CONTENT
+    assert download["Content-Disposition"] == (
+        "attachment; filename*=utf-8''a%C3%B1o.PDF"
+    )
+    assert "año" not in str(document.file.name)
+    assert stranger.get(url).status_code == 404
+    assert Client().get(url).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("name", "size"),
+    [("a.exe", 1), ("a.pdf", MAX_BYTES + 1)],
+    ids=["extension", "size"],
+)
+def test_a_file_is_refused(user_client: Client, name: str, size: int) -> None:
+    response = user_client.post(URL, {"file": SimpleUploadedFile(name, b"0" * size)})
+
+    assert response.status_code == 422
+    assert not Document.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "delete",
+    [
+        lambda document, owner, **_: owner.delete(f"{URL}{document.public_id}/"),
+        lambda document, staff, **_: staff.post(
+            f"{ADMIN_URL}{document.pk}/delete/", {"post": "yes"}
+        ),
+        lambda document, staff, **_: staff.post(
+            ADMIN_URL,
+            {
+                "action": "delete_selected",
+                "_selected_action": document.pk,
+                "post": "yes",
+            },
+        ),
+        lambda document, **_: user_anonymize(user=document.owner),
+    ],
+    ids=["api", "admin", "admin-action", "account"],
+)
+def test_the_file_goes_with_the_row(
+    document: Document,
+    user_client: Client,
+    admin_client: Client,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+    delete: Callable[..., object],
+) -> None:
+    storage, name = document.file.storage, str(document.file.name)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        delete(document, owner=user_client, staff=admin_client)
+        assert storage.exists(name)
+
+    assert not Document.objects.exists()
+    assert not storage.exists(name)
+```
+
+```diff
+# core/tests/test_openapi_conformance.py
++from django.core.files.uploadedfile import SimpleUploadedFile
+ from hypothesis import HealthCheck
+@@
++from apps.documents.services import document_create
+ from apps.users.models import User
+@@
+     "user_id": lambda caller: str(caller.public_id),
++    "document_id": lambda caller: str(
++        document_create(
++            owner=caller, file=SimpleUploadedFile("a.pdf", b"%PDF-")
++        ).public_id
++    ),
+```

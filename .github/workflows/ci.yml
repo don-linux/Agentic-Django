@@ -123,7 +123,7 @@ jobs:
       # (core/tests/test_valkey_integration.py and
       # core/tests/ninja/test_valkey_integration.py). Every other test is in memory.
       VALKEY_URL: redis://localhost:6379
-    services:
+    services: &services
       postgres:
         # Keep in sync with docker/prod/compose.yaml. See docs/ci.md#image-pins.
         image: postgres:19.0-alpine3.24@sha256:aa5f1dbf672ed8bedc75f350272ce9614808adb0891aeed17ddcc7178b210cb4
@@ -158,6 +158,24 @@ jobs:
       # The tests marked "valkey" fail, never skip, when the service above is missing.
       - name: Migrations and tests
         run: uv run scripts/check.sh test
+
+  # The recipes of docs/cookbook/, pasted into a copy of the template. See
+  # docs/ci.md#cookbook.
+  cookbook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VALKEY_URL: redis://localhost:6379
+    services: *services
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-python-env
+
+      - name: Check the recipes
+        run: uv run --group cookbook scripts/check.sh cookbook
 
   docker:
     runs-on: ubuntu-latest

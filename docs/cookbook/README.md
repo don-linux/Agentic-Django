@@ -1,6 +1,10 @@
 # Cookbook
 
-Code the template does not ship because nothing calls it yet ([DECISIONS.md#code-layout](../DECISIONS.md#code-layout)). Copy a recipe when a feature needs it, with the tests it lists.
+Code the template does not ship because nothing calls it yet ([DECISIONS.md#code-layout](../DECISIONS.md#code-layout)). Copy a recipe when a feature needs it, with its tests.
+
+- A block that starts with a path is that whole file. A `diff` block is an edit to it, and `@@` goes on to another place.
+- What every new app needs is not repeated: `apps.py`, `LOCAL_APPS`, the `__init__.py` files, `makemigrations <app> --name <verb_noun>` and `docs/openapi.json`.
+- CI pastes them all into one copy of the template and runs its checks there ([ci.md#cookbook](../ci.md#cookbook)).
 
 | Recipe | Use it for |
 | --- | --- |

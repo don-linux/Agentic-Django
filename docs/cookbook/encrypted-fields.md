@@ -4,30 +4,74 @@ For national IDs, tax IDs or third-party tokens that a stolen dump must not reve
 
 Run `uv add --no-sync cryptography` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`). Production does not start without the keys; development and tests use fixed ones:
 
-```python
-# config/settings/env.py, in ProductionEnv
-# Comma-separated Fernet keys: the first encrypts, all of them decrypt.
-DJANGO_FIELD_ENCRYPTION_KEYS: Annotated[
-    list[RealSecret], NoDecode, BeforeValidator(split_commas), Field(min_length=1)
-]
-DJANGO_SEARCH_HASH_KEY: RealSecret
+```diff
+# config/settings/env.py
+-from pydantic import AfterValidator, BeforeValidator, SecretStr, ValidationError
++from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, ValidationError
+@@
+     DJANGO_ALLOWED_HOSTS: CommaList
+     CONN_MAX_AGE: int = 60
++    # Comma-separated Fernet keys: the first encrypts, all of them decrypt.
++    DJANGO_FIELD_ENCRYPTION_KEYS: Annotated[
++        list[RealSecret], NoDecode, BeforeValidator(split_commas), Field(min_length=1)
++    ]
++    DJANGO_SEARCH_HASH_KEY: RealSecret
 ```
 
-```python
-# config/settings/base.py: for development and tests; production.py sets the real ones.
-FIELD_ENCRYPTION_KEYS = ["A" * 43 + "="]
-SEARCH_HASH_KEY = "development"
+```diff
+# config/settings/base.py
+ AUTH_USER_MODEL = "users.User"
++
++# For development and tests; production.py sets the real ones.
++FIELD_ENCRYPTION_KEYS = ["A" * 43 + "="]
++SEARCH_HASH_KEY = "development"
 ```
 
-```python
+```diff
 # config/settings/production.py
-FIELD_ENCRYPTION_KEYS = [
-    key.get_secret_value() for key in _env.DJANGO_FIELD_ENCRYPTION_KEYS
-]
-SEARCH_HASH_KEY = _env.DJANGO_SEARCH_HASH_KEY.get_secret_value()
+ ALLOWED_HOSTS = _env.DJANGO_ALLOWED_HOSTS
++FIELD_ENCRYPTION_KEYS = [
++    key.get_secret_value() for key in _env.DJANGO_FIELD_ENCRYPTION_KEYS
++]
++SEARCH_HASH_KEY = _env.DJANGO_SEARCH_HASH_KEY.get_secret_value()
 ```
 
-Add both variables, as `change-me`, to `docker/prod/.env.example`; a throwaway value for each to the `collectstatic` step of `docker/prod/Dockerfile`, to `scripts/smoke-production.sh` and to `PRODUCTION_ENV` in `core/tests/production_settings.py`; and another for `DJANGO_FIELD_ENCRYPTION_KEYS` to `OTHER_VALUES` in `core/tests/test_settings_env.py`.
+```diff
+# docker/prod/.env.example
+ DJANGO_SECRET_KEY=change-me
++# Required: see docs/cookbook/encrypted-fields.md.
++DJANGO_FIELD_ENCRYPTION_KEYS=change-me
++DJANGO_SEARCH_HASH_KEY=change-me
+```
+
+The image build, the smoke test and the tests need values of their own:
+
+```diff
+# docker/prod/Dockerfile
+     DJANGO_ADMIN_URL=collectstatic-admin/ \
++    DJANGO_FIELD_ENCRYPTION_KEYS=collectstatic \
++    DJANGO_SEARCH_HASH_KEY=collectstatic \
+```
+
+```diff
+# scripts/smoke-production.sh
+     -e "s/^DJANGO_SECRET_KEY=.*/DJANGO_SECRET_KEY=$(secret)/" \
++    -e "s/^DJANGO_FIELD_ENCRYPTION_KEYS=.*/DJANGO_FIELD_ENCRYPTION_KEYS=$(secret)/" \
++    -e "s/^DJANGO_SEARCH_HASH_KEY=.*/DJANGO_SEARCH_HASH_KEY=$(secret)/" \
+```
+
+```diff
+# core/tests/production_settings.py
+     "DJANGO_ADMIN_URL": "tests-admin/",
++    "DJANGO_FIELD_ENCRYPTION_KEYS": "tests-only-field-key",
++    "DJANGO_SEARCH_HASH_KEY": "tests-only-hash-key",
+```
+
+```diff
+# core/tests/test_settings_env.py
+     "DJANGO_MAILER_PORT": "2525",
++    "DJANGO_FIELD_ENCRYPTION_KEYS": "other-tests-only-field-key",
+```
 
 The field:
 
@@ -82,12 +126,35 @@ The service sets both columns, and a lookup uses the hash:
 
 ```python
 # apps/customers/models.py
+from __future__ import annotations
+
+from typing import override
+
+from django.db import models
+
+from core.fields import EncryptedTextField
+from core.models import BaseModel
+
+
 class Customer(BaseModel):
     tax_id = EncryptedTextField()
     tax_id_hash = models.CharField(max_length=64, unique=True, editable=False)
 
+    @override
+    def __str__(self) -> str:
+        return str(self.public_id)
+```
 
+```python
 # apps/customers/services.py
+from __future__ import annotations
+
+from django.db import transaction
+
+from apps.customers.models import Customer
+from core.fields import search_hash
+
+
 @transaction.atomic
 def customer_create(*, tax_id: str) -> Customer:
     tax_id = tax_id.strip().upper()
@@ -95,9 +162,16 @@ def customer_create(*, tax_id: str) -> Customer:
     customer.full_clean()
     customer.save()
     return customer
+```
 
-
+```python
 # apps/customers/selectors.py
+from __future__ import annotations
+
+from apps.customers.models import Customer
+from core.fields import search_hash
+
+
 def customer_get_by_tax_id(*, tax_id: str) -> Customer:
     return Customer.objects.get(tax_id_hash=search_hash(tax_id.strip().upper()))
 ```
@@ -116,4 +190,66 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"                    
 - **To rotate:** put the new key first and deploy; save every row again, which encrypts it with the first key; remove the old key and deploy. In batches, read each one with `select_for_update()` in the transaction that writes it (`bulk_update()`), or a change made in between is undone.
 - **The hash key never rotates** without computing the column again.
 
-Test that a value survives a save and a reload, that the column holds no plain text, that a row written with the old key is still read after a new one is added (`fernet.cache_clear()`), and that the same value twice is a duplicate.
+```python
+# apps/customers/tests/test_customers.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from cryptography.fernet import Fernet
+from django.core.exceptions import ValidationError
+from django.db.models import TextField
+from django.db.models.functions import Cast
+
+from apps.customers.models import Customer
+from apps.customers.selectors import customer_get_by_tax_id
+from apps.customers.services import customer_create
+from core.fields import fernet
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from pytest_django.fixtures import Settings
+
+pytestmark = pytest.mark.django_db
+
+TAX_ID = "XAXX010101000"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_keys() -> Iterator[None]:
+    yield
+    fernet.cache_clear()
+
+
+def test_the_database_holds_no_plain_text() -> None:
+    customer_create(tax_id=f" {TAX_ID.lower()} ")
+
+    stored = Customer.objects.values_list(Cast("tax_id", TextField()), "tax_id_hash")
+
+    assert TAX_ID not in str(stored.get())
+    assert customer_get_by_tax_id(tax_id=TAX_ID).tax_id == TAX_ID
+
+
+def test_an_old_key_still_decrypts(settings: Settings) -> None:
+    customer = customer_create(tax_id=TAX_ID)
+    settings.FIELD_ENCRYPTION_KEYS = [
+        Fernet.generate_key().decode(),
+        *settings.FIELD_ENCRYPTION_KEYS,
+    ]
+    fernet.cache_clear()
+
+    customer.refresh_from_db()
+
+    assert customer.tax_id == TAX_ID
+
+
+def test_the_same_value_twice_is_a_duplicate() -> None:
+    customer_create(tax_id=TAX_ID)
+
+    with pytest.raises(ValidationError) as error:
+        customer_create(tax_id=TAX_ID)
+
+    assert "tax_id_hash" in error.value.message_dict
+```

@@ -39,3 +39,43 @@ def send_rendered_email(
 ```
 
 A service enqueues it with `core.tasks.enqueue_on_commit(send_rendered_email, to=[...], subject=..., body=..., from_email=...)`: the email leaves after the commit, and never on a rollback.
+
+```python
+# apps/users/tests/test_tasks.py
+from __future__ import annotations
+
+from unittest import mock
+
+import pytest
+from celery.exceptions import Retry
+from django.core import mail
+
+from apps.users.tasks import send_rendered_email
+
+EMAIL = {
+    "to": ["ana@example.com"],
+    "subject": "Your receipt",
+    "body": "Thank you.",
+    "from_email": "Project <noreply@example.com>",
+}
+
+
+def test_the_task_sends_the_text_it_was_given() -> None:
+    send_rendered_email.apply(kwargs=EMAIL)
+
+    assert [(m.to, m.subject, m.body) for m in mail.outbox] == [
+        (["ana@example.com"], "Your receipt", "Thank you.")
+    ]
+
+
+def test_a_failed_send_is_retried_without_the_address_in_the_error() -> None:
+    refused = OSError("550 ana@example.com: no such user")
+
+    with (
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=refused),
+        pytest.raises(Retry) as retry,
+    ):
+        send_rendered_email.apply(kwargs=EMAIL)
+
+    assert "ana@example.com" not in str(retry.value)
+```

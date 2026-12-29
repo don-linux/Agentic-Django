@@ -5,8 +5,14 @@ For rows that are never corrected in place: ledgers and stock movements, events,
 A database trigger refuses the change, whoever sends it: the ORM, a bulk query, raw SQL or another client. [django-pgtrigger](https://github.com/ambitioneng/django-pgtrigger) declares it on the model and writes its migration.
 
 1. `uv add --no-sync django-pgtrigger` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`).
-2. Add `"pgtrigger"` to `THIRD_PARTY_APPS`.
-3. Declare the trigger, and run `makemigrations`:
+2. Declare the trigger, and run `makemigrations`:
+
+```diff
+# config/settings/base.py
+     "axes",
++    "pgtrigger",
+ ]
+```
 
 ```python
 # apps/ledger/models.py
@@ -76,4 +82,46 @@ class LedgerEntryAdmin(admin.ModelAdmin[LedgerEntry]):
 - `TRUNCATE` still works. Tests with `transaction=True` empty the tables with it.
 - An erasure request cannot change these rows: keep personal data out of them and point to the user.
 
-Test that `save()` on a stored entry, `delete()` and a queryset `update()` each raise `ProgrammingError`, and that the admin's change page has no form.
+```python
+# apps/ledger/tests/test_ledger.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from django.db import ProgrammingError, transaction
+
+from apps.ledger.models import LedgerEntry
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from django.test import Client
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        LedgerEntry.save,
+        LedgerEntry.delete,
+        lambda entry: LedgerEntry.objects.filter(pk=entry.pk).update(amount=2),
+    ],
+    ids=["save", "delete", "update"],
+)
+def test_the_database_refuses_a_change(change: Callable[[LedgerEntry], object]) -> None:
+    entry = LedgerEntry.objects.create(amount=1)
+
+    with pytest.raises(ProgrammingError, match="append_only"), transaction.atomic():
+        change(entry)
+
+
+def test_staff_only_read_entries(admin_client: Client) -> None:
+    entry = LedgerEntry.objects.create(amount=1)
+
+    page = admin_client.get(f"/admin/ledger/ledgerentry/{entry.pk}/change/")
+
+    assert page.status_code == 200
+    assert 'type="submit" name=' not in page.text
+```

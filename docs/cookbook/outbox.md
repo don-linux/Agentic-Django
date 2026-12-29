@@ -3,7 +3,7 @@
 `enqueue_on_commit` gives up when the broker is down: it logs the error, and the task never runs. That is right for a report, which the client can ask for again. It is wrong for a charge, or for a webhook a partner depends on. For that work, write an outbox row in the same transaction as the change it belongs to. The row is the record of what is owed, and a periodic task delivers whatever is still pending.
 
 ```python
-# apps/orders/models.py
+# apps/outbox/models.py
 from __future__ import annotations
 
 from typing import override
@@ -33,7 +33,7 @@ class OutboxMessage(BaseModel):
             # The sweep reads only what is still pending.
             models.Index(
                 fields=["enqueued_at"],
-                name="orders_outbox_pending_idx",
+                name="outbox_pending_idx",
                 condition=models.Q(status="pending"),
             ),
         ]
@@ -44,7 +44,7 @@ class OutboxMessage(BaseModel):
 ```
 
 ```python
-# apps/orders/services.py
+# apps/outbox/services.py
 from __future__ import annotations
 
 import datetime as dt
@@ -53,8 +53,8 @@ from django.db import transaction
 from django.db.models.functions import Now
 
 # The module, not the tasks: tasks.py imports this file too.
-from apps.orders import tasks
-from apps.orders.models import OutboxMessage
+from apps.outbox import tasks
+from apps.outbox.models import OutboxMessage
 from core.tasks import enqueue_on_commit
 
 # A message this old was not delivered by the task enqueued with it.
@@ -110,43 +110,35 @@ def _send(message: OutboxMessage) -> None:
 ```
 
 ```python
-# apps/orders/tasks.py
+# apps/outbox/tasks.py
 from __future__ import annotations
 
 from celery import shared_task
 
 # The module, not the functions: services.py imports this file too.
-from apps.orders import services
+from apps.outbox import services
 
 
-@shared_task(name="orders.outbox_deliver")
+@shared_task(name="outbox.deliver")
 def outbox_deliver(*, message_id: int) -> None:
     services.outbox_deliver(message_id=message_id)
 
 
-@shared_task(name="orders.outbox_sweep")
+@shared_task(name="outbox.sweep")
 def outbox_sweep() -> None:
     services.outbox_sweep()
 ```
 
-A service records the message together with its own write:
+A service calls `outbox_add(kind="order.paid", payload={"order": str(order.public_id)})` in the transaction of its own write.
 
-```python
-@transaction.atomic
-def order_pay(*, order: Order) -> Order:
-    order.status = OrderStatus.PAID
-    order.full_clean()
-    order.save(update_fields=["status"])
-    outbox_add(kind="order.paid", payload={"order": str(order.public_id)})
-    return order
-```
+The sweep runs every minute, and needs the [beat profile](../tasks.md#periodic-tasks-beat):
 
-The sweep runs every minute (`config/settings/base.py`), and needs the [beat profile](../tasks.md#periodic-tasks-beat):
-
-```python
-CELERY_BEAT_SCHEDULE = {
-    "orders-outbox-sweep": {"task": "orders.outbox_sweep", "schedule": 60.0},
-}
+```diff
+# config/settings/base.py
+-CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
++CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
++    "outbox-sweep": {"task": "outbox.sweep", "schedule": 60.0},
++}
 ```
 
 - **The row and the change commit together.** A rollback removes both and a commit keeps both, whatever the broker does.
@@ -154,3 +146,68 @@ CELERY_BEAT_SCHEDULE = {
 - **At least once, not exactly once.** If `_send` succeeds and the commit after it fails, the message is sent again. Send the row's `public_id` as an idempotency key, so the receiver can drop the repeat.
 - **A send that fails raises.** The transaction rolls back, the row stays pending, and a sweep tries again two minutes later, for as long as it takes. Alert when a message has been pending for long: `created_at` says since when.
 - **Delete what is done** from another periodic task, once it is older than support needs.
+
+```python
+# apps/outbox/tests/test_outbox.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from unittest import mock
+
+import pytest
+
+from apps.outbox import tasks
+from apps.outbox.models import OutboxMessage
+from apps.outbox.services import SWEEP_AFTER, outbox_add
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def message() -> OutboxMessage:
+    return outbox_add(kind="order.paid", payload={"order": "1"})
+
+
+@pytest.fixture
+def send() -> Iterator[mock.Mock]:
+    with mock.patch("apps.outbox.services._send") as patched:
+        yield patched
+
+
+def _deliver(message: OutboxMessage) -> str:
+    tasks.outbox_deliver.apply(kwargs={"message_id": message.pk})
+    message.refresh_from_db()
+    return message.status
+
+
+def test_a_message_is_sent_once(message: OutboxMessage, send: mock.Mock) -> None:
+    assert [_deliver(message), _deliver(message)] == ["done", "done"]
+    send.assert_called_once_with(message)
+
+
+def test_the_sweep_enqueues_what_was_not_delivered(
+    message: OutboxMessage,
+    send: mock.Mock,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    send.side_effect = ConnectionError
+    with pytest.raises(ConnectionError):
+        _deliver(message)
+    late = message.enqueued_at - 2 * SWEEP_AFTER
+    OutboxMessage.objects.update(enqueued_at=late)
+
+    with mock.patch.object(tasks.outbox_deliver, "apply_async") as publish:
+        # The second sweep finds it enqueued a moment ago.
+        for _ in range(2):
+            with django_capture_on_commit_callbacks(execute=True):
+                tasks.outbox_sweep.apply()
+
+    publish.assert_called_once_with(kwargs={"message_id": message.pk})
+    send.side_effect = None
+    assert _deliver(message) == "done"
+```

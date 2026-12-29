@@ -61,3 +61,14 @@ In tests the broker is in memory and nothing consumes it: a request that enqueue
 ## Periodic tasks (beat)
 
 Add entries to `CELERY_BEAT_SCHEDULE` in `config/settings/base.py` ([Celery: periodic tasks](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html)) and add `beat` to `COMPOSE_PROFILES` in `docker/prod/.env`. The next `up` starts one beat. Never `--profile beat`: it replaces `COMPOSE_PROFILES`, and leaves PostgreSQL and Valkey out.
+
+Once an hour or less often, use `crontab`, never seconds or a `timedelta`: beat forgets the last run when it restarts, so each deployment begins the interval again and a daily task might never run.
+
+```python
+CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
+    "expire-drafts": {
+        "task": "orders.expire_drafts",
+        "schedule": crontab(hour=3, minute=0),  # celery.schedules, in TIME_ZONE
+    },
+}
+```

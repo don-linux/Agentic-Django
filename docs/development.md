@@ -53,6 +53,7 @@ DJANGO_SETTINGS_MODULE=config.settings.local uv run celery --app config worker -
 
 - `lint`: ruff, deptry, mypy ([typing.md](typing.md)), `lint-imports`, `docs/openapi.json` drift.
 - `test`: missing migrations, migration lint, pytest in parallel with coverage, [conventions](#conventions) included.
+- `cookbook`: both, on a copy with every recipe pasted in ([ci.md#cookbook](ci.md#cookbook)). Needs `uv sync --group cookbook`.
 - `openapi`: only the schema drift check. Regenerate the schema:
 
 ```bash
