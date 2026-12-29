@@ -110,6 +110,17 @@ def test_the_production_example_lists_every_variable() -> None:
     assert read - SET_BY_COMPOSE - _keys("docker/prod/.env.example") == set()
 
 
+def test_a_commented_number_of_the_production_example_is_the_default() -> None:
+    shown = dict(
+        re.findall(r"^# ([A-Z0-9_]+)=(\d+)$", PROD_EXAMPLE.read_text(), re.MULTILINE)
+    )
+    fields = {**BaseEnv.model_fields, **ProductionEnv.model_fields}
+    defaults = {name: fields[name].default for name in shown if name in fields}
+
+    assert defaults["CELERY_WORKER_CONCURRENCY"]
+    assert {name: int(shown[name]) for name in defaults} == defaults
+
+
 def test_the_development_examples_list_what_only_development_reads() -> None:
     read = {*LocalEnv.model_fields} | _shell_variables(
         BASE_DIR / "docker/dev/compose.yaml"

@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from django.conf import settings as active_settings
+
 from config.settings.env import BaseEnv, LocalEnv, ProductionEnv
 
 if TYPE_CHECKING:
@@ -162,6 +164,22 @@ _LOADER = (
     "values = {name: getattr(settings, name) for name in sys.argv[2:]}\n"
     "print(json.dumps(values, default=str))\n"
 )
+
+
+def database_env() -> dict[str, str]:
+    """
+    Return the database of this test run, for a process that runs the system checks.
+
+    They may connect to it: a model with a GeneratedField makes Django ask its version.
+    """
+    database = active_settings.DATABASES["default"]
+    return {
+        "POSTGRES_DB": str(database["NAME"]),
+        "POSTGRES_USER": str(database["USER"]),
+        "POSTGRES_PASSWORD": str(database["PASSWORD"]),
+        "POSTGRES_HOST": str(database["HOST"]),
+        "POSTGRES_PORT": str(database["PORT"]),
+    }
 
 
 def load_settings_in_a_new_process(

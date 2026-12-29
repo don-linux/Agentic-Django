@@ -10,7 +10,11 @@ import pytest
 from django.core.checks import run_checks
 
 from core import checks
-from core.tests.production_settings import load_production_settings, run_python
+from core.tests.production_settings import (
+    database_env,
+    load_production_settings,
+    run_python,
+)
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings
@@ -175,9 +179,16 @@ def test_a_valkey_without_a_password_is_refused(
 def _check_deploy(**env: str) -> subprocess.CompletedProcess[str]:
     return run_python(
         "from django.core.management import execute_from_command_line\n"
+        "from django.db import connection\n"
+        # A check may do it, with the models of a project.
+        "connection.ensure_connection()\n"
         "execute_from_command_line(['manage.py', 'check', '--deploy', "
         "'--fail-level', 'WARNING'])\n",
-        env={"DJANGO_SETTINGS_MODULE": "config.settings.production", **env},
+        env={
+            "DJANGO_SETTINGS_MODULE": "config.settings.production",
+            **database_env(),
+            **env,
+        },
     )
 
 
@@ -198,6 +209,7 @@ def test_check_deploy_reports_every_problem_at_once() -> None:
         assert check_id in excinfo.value.stderr
 
 
+@pytest.mark.django_db
 def test_only_a_deployment_runs_these_checks(settings: Settings) -> None:
     # Any of them would stop the development server, which runs the other checks.
     settings.ALLOWED_HOSTS = ["localhost"]

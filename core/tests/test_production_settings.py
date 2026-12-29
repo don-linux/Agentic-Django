@@ -51,16 +51,18 @@ def test_an_example_or_weak_secret_is_refused_without_printing_it(
     assert value not in excinfo.value.stderr
 
 
-def test_the_shortest_strong_key_passes_and_old_keys_are_read() -> None:
+def test_the_weakest_allowed_key_passes_and_old_keys_are_read() -> None:
+    # The limits of Django's security.W009: 50 characters, five of them different.
+    key = "abcde" * 10
     env = {
-        "DJANGO_SECRET_KEY": STRONG_KEY[:50],
+        "DJANGO_SECRET_KEY": key,
         "DJANGO_SECRET_KEY_FALLBACKS": STRONG_KEY,
     }
 
     values = load_production_settings("SECRET_KEY", "SECRET_KEY_FALLBACKS", env=env)
 
     assert values == {
-        "SECRET_KEY": STRONG_KEY[:50],
+        "SECRET_KEY": key,
         "SECRET_KEY_FALLBACKS": [STRONG_KEY],
     }
 
