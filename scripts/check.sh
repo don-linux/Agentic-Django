@@ -15,12 +15,6 @@ run_lint() {
     echo "== repository checks"
     # scripts/checks/: layout, conventions, docs and config (docs/development.md#repository-checks).
     python -m scripts.checks
-    echo "== ty"
-    # The fastest checker first; pyrefly and mypy then check what only they check
-    # (docs/typing.md).
-    ty check
-    echo "== pyrefly"
-    pyrefly check
     echo "== mypy"
     mypy .
     echo "== import contracts"

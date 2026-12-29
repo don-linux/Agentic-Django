@@ -16,7 +16,6 @@
       "settings": {
         "python.defaultInterpreterPath": "/opt/venv/bin/python",
         "ruff.importStrategy": "fromEnvironment",
-        "ty.importStrategy": "fromEnvironment",
         "mypy-type-checker.importStrategy": "fromEnvironment",
         "python.testing.pytestEnabled": true,
         "[python]": {
@@ -25,7 +24,6 @@
         }
       },
       "extensions": [
-        "astral-sh.ty",
         "ms-python.python",
         "ms-python.debugpy",
         "ms-python.vscode-python-envs",

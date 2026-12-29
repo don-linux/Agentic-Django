@@ -1,44 +1,36 @@
 # Typing
 
-Three checkers run in `scripts/check.sh lint`, each for what only it checks ([DECISIONS.md#tooling](DECISIONS.md#tooling)). On the host: `uv run ty check`, `uv run pyrefly check` and `uv run --env-file .env mypy .`.
+`scripts/check.sh lint` runs mypy with the django-stubs and Pydantic plugins, strict on the whole repository ([DECISIONS.md#tooling](DECISIONS.md#tooling)). On the host: `uv run --env-file .env mypy .`.
 
-- **ty** (`[tool.ty]`): whole repository. Reads only `# ty: ignore[rule]`. On `apps/*/api/`, `core/api/` and `core/sentry.py` it also refuses `unsound-return` and `missing-type-argument`. ([ty: Django](https://docs.astral.sh/ty/features/third-party/django/))
-- **pyrefly** (`[tool.pyrefly]`): whole repository, preset `default`, Python 3.14. Reads only `# pyrefly: ignore[rule]`. On `apps/*/api/`, `core/api/` and `core/sentry.py` a sub-config turns the unknown-type rules on ([strict API](#strict-api)). ([pyrefly configuration](https://pyrefly.org/en/docs/configuration/))
-- **mypy** with the django-stubs plugin (`[tool.mypy]`): whole repository, and the rest of `--strict` on the domain layer ([ARCHITECTURE.md#strict-typing](ARCHITECTURE.md#strict-typing)). The only one that knows settings, ORM lookups and `pk`.
-- **ruff** `ANN` rules catch a missing annotation before the checkers run.
+- A new module or a package split is strict without any configuration. `[tool.mypy]` in `pyproject.toml` has two overrides:
+  - `allauth.*` ships no `py.typed`: mypy reads its source (`follow_untyped_imports`), so lookups on its models are checked.
+  - Tests may use bare generics, call untyped functions and return `Any`.
+- The [django-stubs plugin](https://github.com/typeddjango/django-stubs) checks settings, ORM lookups and `pk`; the [Pydantic plugin](https://docs.pydantic.dev/latest/integrations/mypy/) checks schema construction and assignment to a frozen model.
+- ruff `ANN` rules catch a missing annotation before mypy runs.
 
-## What each one catches
+## What it does not catch
 
-| Mistake | ty | mypy + plugin | pyrefly (API scope) |
-| --- | --- | --- | --- |
-| Wrong attribute, `None` not checked, wrong return type | yes | yes | yes |
-| Method on a model field (`obj.public_id.upper()`) | yes | yes | yes |
-| Parameter without annotation | no (ruff `ANN` does) | yes | no (ruff `ANN` does) |
-| Generic without type arguments (`-> list`) | API scope | domain scope | yes |
-| `Unknown` from an untyped call or decorator | no | no | **only pyrefly** |
-| Lambda or variable of unknown type | no | no | **only pyrefly** |
-| Read of a `NotRequired` key without a check | no | no | **only pyrefly** |
-| `except` clause that can never run | no | no | **only pyrefly** |
-| Call to a `@deprecated` overload (`@contextmanager` on `-> Iterator[T]`) | yes | no | yes |
-| `Any` returned where a type is promised | API scope | domain scope | no (explicit `Any` is not `Unknown`) |
-| Frozen Pydantic field assigned | yes | no | no |
-| Unknown setting, ORM lookup on a missing field | no | yes | no |
+Cover these with tests:
 
-`unknown-*`, `implicit-any-*`, `not-required-key-access` and `unreachable-except-clause` are errors only on the API scope. Outside it they stay at pyrefly's defaults, and a warning does not fail `pyrefly check`. That is the API scope in [DECISIONS.md#tooling](DECISIONS.md#tooling). The table reflects ty 1.5.0, pyrefly 1.5.3 and mypy 2.4.1. Subclassing an allauth class does not produce `Unknown`: pyrefly reads the library source, and `core/api/auth.py` is clean with those rules on.
+- A wrong attribute on the result of an unannotated third-party function: it is `Any`.
+- A `NotRequired` key read without a check.
+- An `except` clause that can never run.
+- The deprecated `@contextmanager` overload for `-> Iterator[T]`: annotate `Generator[T]`.
+- A misspelled lookup suffix (`email__icontain`), a lookup value or assigned value of the wrong type, a `Q()` on a missing field, a `UUID` compared with a `str`.
+- A `response=` schema that disagrees with the returned object, and the arguments of `enqueue_on_commit`.
 
 ## Overrides
 
-Every overriding method carries `typing.override` (`@override` above other decorators, below `@property`). A hook renamed upstream then fails the checkers instead of never running.
+Every overriding method carries `typing.override` (`@override` above other decorators, below `@property`). A hook renamed upstream then fails mypy instead of never running.
 
 ## Deprecated APIs
 
-A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails the checkers. Replace it; never suppress.
+A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails mypy. Replace it; never suppress.
 
 ## Suppressions
 
-- Fix the type first: `isinstance`, an annotation, a declared reverse accessor, `cast()` for a library returning `Any`.
-- If a suppression is unavoidable, it names its rule (`# ty: ignore[rule]`, `# type: ignore[code]`, `# pyrefly: ignore[rule]`; mypy's first when a line needs several); blanket and unused ones fail ruff and the checkers.
-- pyrefly's `enabled-ignores` is `pyrefly` only, so a `# type: ignore` does not hide a pyrefly error. `unused-ignore` fails an unused `# pyrefly: ignore`. pyrefly 1.5 has no `ignore-without-code`, so a blanket `# pyrefly: ignore` still suppresses the line; `scripts/checks/type_checker_scopes.py` rejects one that does not name a rule.
+- Fix the type first: `isinstance`, an annotation, `cast()` for a library returning `Any`.
+- If a suppression is unavoidable, it names its rule (`# type: ignore[code]`); blanket and unused ones fail ruff and mypy.
 - `ANN401` refuses `Any` parameters and returns: use `object`, a `ParamSpec`, or `TypedDict` + `Unpack`.
 - `scripts/checks/suppressions.py` counts every `noqa`, type-checker ignore, linter directive, skipped or deselected test, per-file-ignores rule, file exclusion and explicit production `Any` against [suppressions-allowed.txt](../scripts/checks/suppressions-allowed.txt). A count may only go down, and an entry that is no longer needed fails too.
 
@@ -46,7 +38,6 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 
 | Workaround | Where | Why |
 | --- | --- | --- |
-| `# pyrefly: ignore[bad-override]` | `apps/users/models.py` `User.is_active` | ty needs the field annotation; pyrefly reports `bad-override` against `AbstractBaseUser.is_active` |
 | `F403` | `config/settings/{local,production,test}.py` | Django reads settings as module globals |
 | `S104` | `config/settings/local.py` | A Host header value, not a bind |
 | `N801` | `core/api/auth.py` `cookieAuth` | Ninja names the OpenAPI scheme after the class |
@@ -57,32 +48,23 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 | `*/migrations/*.py` | `extend-exclude` | Generated; django-migration-linter checks them |
 | `^graphify-out/` | `.pre-commit-config.yaml` `exclude` | Generated by graphify, which rewrites the files on every update |
 
-## Strict API
+## Patterns
 
-- pyrefly sub-configs cover `apps/*/api/**`, `core/api/**` and `core/sentry.py`, the same files as `[[tool.ty.overrides]]`. `scripts/checks/type_checker_scopes.py` fails when a glob matches nothing, a `core/api` module is outside that set, the two sets differ, or a `# pyrefly:` comment sits in a file pyrefly excludes (migrations, dotfiles, virtualenvs).
-- pyrefly 1.5 takes one glob per sub-config, not a list. The three strict sub-configs set the same errors.
-- Those errors are `unknown-variable-type`, `unknown-argument-type`, `unknown-attribute-type`, `implicit-any-lambda`, `partially-unknown-type`, `unknown-from-error`, `implicit-any-type-argument`, `untyped-function-decorator`, `untyped-class-decorator`, `not-required-key-access` and `unreachable-except-clause`. They report `Unknown` and implicit `Any`, not explicit `Any`. ty adds `unsound-return` and `missing-type-argument` on the same paths (`[[tool.ty.overrides]]`), not on the domain, where `objects` is `Manager[Unknown]` to ty.
-- `core/api/auth.py` is in that set. Pyrefly reads the library source, and the strict rules are clean on that module.
-- `isinstance(value, list | tuple)` is `implicit-any-type-argument` (the union is a type expression). `isinstance(value, (list, tuple))` is the same runtime check.
+- Declare model fields plainly: `name = CharField(max_length=255)`. Reverse accessors and `<fk>_id` need no annotation.
+- A model with its own queryset methods follows [cookbook/base-model.md#custom-querysets](cookbook/base-model.md#custom-querysets).
 - A Pydantic validator's raw input is `Any`: annotate `object` and narrow with a `TypeIs` guard, not `cast()` (`_is_mapping` in `core/api/schemas.py`).
 - Read a Ninja context as `dict[str, object] | None` and narrow (`UserOut.resolve_url`).
-- Ninja types `OpenAPISchema` and `Parser.parse_body` as unparameterised dicts (`DictStrAny`). Cast those returns to `dict[str, object]` at the Ninja boundary (`core/api/negotiation.py`, `core/api/parsers.py`).
-
-## Model fields
-
-Declare model fields plainly: `name = CharField(max_length=255)`. ty, pyrefly and mypy read `user.name` as `str` and `user.public_id` as `UUID`.
-
-`User.is_active` is the exception: it keeps `BooleanField[bool | Combinable, bool]` so ty accepts `user.is_active = False`. The union django-stubs gives `AbstractBaseUser.is_active` (`bool | BooleanField[bool, bool]`) makes that assignment fail ty 1.5, and the field annotation makes pyrefly report `bad-override`. The line carries `# pyrefly: ignore[bad-override]` ([permanent](#permanent), [upstream](#upstream-workarounds)).
+- Give an unannotated library method or value its type where it is assigned (`HeadlessAdapter.get_user_dataclass`).
 
 ## Upstream workarounds
 
-Review on every django-stubs, Django Ninja, ty or pyrefly upgrade.
+Review on every django-stubs, Django Ninja or django-allauth upgrade.
 
 ### Tracked upstream
 
 | Workaround | Remove when |
 | --- | --- |
-| `# pyrefly: ignore[bad-override]` on `User.is_active` (`apps/users/models.py`) | one annotation satisfies ty, pyrefly and mypy |
+| `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.get_user_dataclass` | allauth ships annotations |
 | `cookieAuth` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
 | `UserUpdateIn.name` with `reject_null` (`apps/users/api/views.py`) | Ninja fixes [#1655](https://github.com/vitalik/django-ninja/issues/1655) |
 | Per-request throttle copies (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |

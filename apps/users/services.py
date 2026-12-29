@@ -12,6 +12,7 @@ from django.db import transaction
 from django.db.models import Q
 
 if TYPE_CHECKING:
+    from django.db.models import Model
     from django.db.models import QuerySet
 
     from apps.users.models import User
@@ -147,7 +148,7 @@ def user_scrub_admin_history(*, user: User, label: str) -> None:
     allauth email addresses, and only rows the user wrote cascade with it.
     See docs/user-deletion.md#anonymize.
     """
-    rows = {
+    rows: dict[type[Model], list[int]] = {
         type(user): [user.pk],
         EmailAddress: list(
             EmailAddress.objects.filter(user=user).values_list("pk", flat=True)

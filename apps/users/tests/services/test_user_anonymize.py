@@ -40,7 +40,7 @@ def test_anonymize_erases_personal_data_and_keeps_the_row() -> None:
     # A service returns the instance it wrote (docs/ARCHITECTURE.md).
     assert user_anonymize(user=user) is user
 
-    user.refresh_from_db()
+    user = User.objects.get(pk=user.pk)
     assert user.public_id == public_id
     assert user.email == f"deleted-{public_id}@anonymized.invalid"
     assert user.name == ""
@@ -67,13 +67,15 @@ def test_anonymize_signs_the_user_out_and_frees_the_email() -> None:
     store = SessionStore()
     store["_auth_user_id"] = str(user.pk)
     store.create()
+    session_key = store.session_key
+    assert session_key is not None
     UserSession.objects.create(
-        user=user, session_key=store.session_key, ip="127.0.0.1", user_agent="test"
+        user=user, session_key=session_key, ip="127.0.0.1", user_agent="test"
     )
 
     user_anonymize(user=user)
 
-    assert not Session.objects.filter(session_key=store.session_key).exists()
+    assert not Session.objects.filter(session_key=session_key).exists()
     assert not User.objects.filter(email=EMAIL).exists()
     UserFactory.create(email=EMAIL)
 

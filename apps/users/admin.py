@@ -61,7 +61,7 @@ _SIGN_OUT = _UserAction(user_sign_out, "Signed out", "sign out")
 
 
 @admin.register(User)
-class UserAdmin(auth_admin.UserAdmin):
+class UserAdmin(auth_admin.UserAdmin[User]):
     form = UserAdminChangeForm
     add_form = UserAdminCreationForm
     fieldsets = (
@@ -210,7 +210,7 @@ admin.site.unregister(UserSession)
 
 
 @admin.register(UserSession)
-class UserSessionAdmin(admin.ModelAdmin):
+class UserSessionAdmin(admin.ModelAdmin[UserSession]):
     """
     allauth's session list, read-only, where deleting a row ends its session.
 
@@ -259,7 +259,7 @@ admin.site.unregister(EmailAddress)
 
 
 @admin.register(EmailAddress)
-class EmailAddressAdmin(admin.ModelAdmin):
+class EmailAddressAdmin(admin.ModelAdmin[EmailAddress]):
     """
     allauth's email addresses, read-only but for marking one as verified.
 
@@ -332,7 +332,7 @@ admin.site.unregister(Authenticator)
 
 
 @admin.register(Authenticator)
-class AuthenticatorAdmin(admin.ModelAdmin):
+class AuthenticatorAdmin(admin.ModelAdmin[Authenticator]):
     """
     allauth's authenticators, read-only, and never showing the raw secret.
 

@@ -33,7 +33,7 @@ RULE = (
 )
 SUPPRESSION = re.compile(
     r"#\s*(ruff:\s*)?noqa\b"
-    r"|#\s*(type|pyrefly|ty|mypy):\s*ignore\b"
+    r"|#\s*(type|mypy):\s*ignore\b"
     r"|\bpytest\.(mark\.)?(skip|skipif|xfail)\b"
     r"|--deselect\b"
     r"|#\s*shellcheck\s+disable="
@@ -43,8 +43,6 @@ SCANNED_SUFFIXES = {".py", ".toml", ".cfg", ".ini", ".sh", ".yml", ".yaml"}
 SCANNED_NAMES = {"Dockerfile"}
 ALLOWED_FILE = BASE_DIR / "scripts" / "checks" / "suppressions-allowed.txt"
 THIS_FILE = "scripts/checks/suppressions.py"
-# The prose that explains the ignore syntax, not a suppression.
-EXPLAINED = re.compile(r"^\s*#\s.*`#\s*(type|pyrefly|ty):\s*ignore")
 
 
 def counts() -> dict[str, int]:
@@ -57,11 +55,7 @@ def counts() -> dict[str, int]:
         text = read_text(name)
         if text is None:
             continue
-        hits = sum(
-            len(SUPPRESSION.findall(line))
-            for line in text.splitlines()
-            if not EXPLAINED.match(line)
-        )
+        hits = sum(len(SUPPRESSION.findall(line)) for line in text.splitlines())
         if hits:
             found[name] = hits
     return found | per_file_ignores() | excluded_files() | explicit_any()
