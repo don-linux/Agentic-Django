@@ -8,7 +8,6 @@ Celery with a Valkey broker ([Celery: Django](https://docs.celeryq.dev/en/stable
 - Broker: `VALKEY_URL` on database 1 (`CELERY_BROKER_URL` overrides). No result backend; JSON only.
 - `CELERY_TASK_ACKS_LATE`, `RETRY_ON_WORKER_LOST`, prefetch 1: a task can run more than once.
 - Every message carries the request id, so a task logs under the id of the request that enqueued it.
-- Eager mode exists only in test settings.
 
 ## Writing a task
 
@@ -44,10 +43,17 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 - When retries run out, record the failure in the row.
 - Never a `countdown` over twice `CELERY_TASK_TIME_LIMIT` (an hour by default): the broker delivers the task again. Use a [periodic task](#periodic-tasks-beat).
 
+## Testing
+
+In tests the broker is in memory and nothing consumes it: a request that enqueues a task does not run it, so no test, the generated requests of the contract test included, reaches what a task calls. [Celery advises against eager mode](https://docs.celeryq.dev/en/stable/userguide/testing.html), which only imitates a worker.
+
+- The service enqueues: patch the task's `apply_async` and capture the commit, as `core/tests/test_tasks.py` does.
+- The task works: `report_generate.apply(kwargs={"report_id": report.pk})` runs it in the test and raises its error.
+
 ## The worker in production
 
 - `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `DOCKER_PROD_CELERY_WORKER_REPLICAS=0` in `docker/prod/.env`.
-- Running tasks get 20 s on stop, then go back to the queue.
+- Running tasks get 20 s on stop, then go back to the queue. The tasks of a worker that was killed instead come back an hour later (twice `CELERY_TASK_TIME_LIMIT`).
 - Inspect: `docker compose -f docker/prod/compose.yaml exec celery_worker celery --app config inspect active`.
 - Tune `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT` < `CELERY_TASK_TIME_LIMIT` ([docker/prod/.env.example](../docker/prod/.env.example)).
 - The worker's statement timeout is 300 s; a longer task sets `SET LOCAL statement_timeout` in its own transaction.

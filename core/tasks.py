@@ -57,9 +57,8 @@ def enqueue_on_commit(task: PublishableTask, /, **kwargs: object) -> None:
             logger.exception("could not enqueue task %s", task.name)
 
     # robust: any other failure is logged by Django and does not stop the
-    # request's other on_commit callbacks. Tests run the same way: in eager mode
-    # the task runs inside apply_async, and conftest.py fails a test that leaves
-    # its error unchecked (core/tests/on_commit.py).
+    # request's other on_commit callbacks. conftest.py fails a test that leaves
+    # one unchecked (core/tests/on_commit.py).
     transaction.on_commit(publish, robust=True)
 
 

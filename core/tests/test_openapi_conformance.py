@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 import schemathesis
-from django.core.wsgi import get_wsgi_application
 from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 from apps.users.models import User
 from config.api import api
+from config.wsgi import application
 from core.tests.accounts import session_token
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ def api_schema(caller_token: str, settings: Settings) -> BaseSchema:
         }
     )
     schema = schemathesis.openapi.from_dict(api.get_openapi_schema(), config=config)
-    schema.app = get_wsgi_application()
+    schema.app = application
     return schema
 
 

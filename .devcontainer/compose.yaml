@@ -1,3 +1,6 @@
 services:
   django:
     command: sleep infinity
+    # You start the server yourself.
+    healthcheck:
+      disable: true

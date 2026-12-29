@@ -40,7 +40,7 @@ Secrets from files: set `DJANGO_SECRETS_DIR` ([security.md#secret-files](securit
 ## Test
 
 - `LocMemCache`, emptied before each test; only `valkey`-marked tests use the real Valkey.
-- Eager tasks on a `memory://` broker; a test must check the task errors it causes ([development.md#test-fixtures](development.md#test-fixtures)).
+- A `memory://` broker: a published task never runs ([tasks.md#testing](tasks.md#testing)).
 - MD5 hashing, locmem mail, throttles on.
 - Project values (time zone, frontend URL, CORS, email identity, signup, lockout) pinned to template defaults; `core/tests/test_settings_env.py` enforces it.
 

@@ -19,8 +19,8 @@ def _int_env(name: str, default: int) -> int:
     return int(os.environ.get(name) or default)
 
 
-# Compose publishes the port on 127.0.0.1 only; the host proxy is the client.
-bind = "0.0.0.0:8000"
+# No bind: Gunicorn listens on 0.0.0.0:$PORT, which the image sets to 8000 and some
+# platforms to another value.
 # Named, or one thread would turn it into a sync worker, whose timeout ends requests.
 worker_class = "gthread"
 workers = _int_env("DOCKER_PROD_DJANGO_GUNICORN_WORKERS", 3)

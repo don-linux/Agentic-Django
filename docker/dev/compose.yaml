@@ -40,6 +40,18 @@ services:
     # process that receives them.
     init: true
     command: sh -c "python manage.py migrate --noinput && exec python manage.py runserver 0.0.0.0:8000"
+    # `up --wait` returns when the server answers. A connection without a request
+    # leaves no line in runserver's log.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket; socket.create_connection(("127.0.0.1", 8000), 3).close()
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
 
   # Runs the Celery tasks, as in production. It does not reload code: after
   # changing a task, docker compose -f docker/dev/compose.yaml restart celery_worker

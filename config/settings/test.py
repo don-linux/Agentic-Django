@@ -52,11 +52,10 @@ CACHES = {
         "KEY_PREFIX": "test",
     },
 }
-# Tasks run inline and the broker is in memory; eager mode exists only here.
-# See docs/settings.md#test.
-CELERY_TASK_ALWAYS_EAGER = True
-CELERY_TASK_EAGER_PROPAGATES = True
+# A published task waits in this process and never runs. A test runs one with
+# task.apply(), which raises its error. See docs/tasks.md#testing.
 CELERY_BROKER_URL = "memory://"
+CELERY_TASK_EAGER_PROPAGATES = True
 
 # axes.W001: LocMemCache is per process. See docs/settings.md#test.
 SILENCED_SYSTEM_CHECKS = ["axes.W001"]

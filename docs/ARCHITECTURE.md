@@ -67,6 +67,7 @@ mypy is strict on every module ([typing.md](typing.md)). Production code takes n
 - Composite: equality columns, then ordering columns, then `id`; name `<app>_<model>_<cols>_idx`.
 - Large tables: `AddIndexConcurrently` with `atomic = False`.
 - `iexact`/`istartswith` and admin `^field` need `OpClass(Upper("col"), name="text_pattern_ops")`.
+- `icontains` needs `GinIndex(OpClass(Upper("col"), name="gin_trgm_ops"), name=...)`, and `TrigramExtension()` as the first operation of its migration ([Django: PostgreSQL extensions](https://docs.djangoproject.com/en/stable/ref/contrib/postgres/operations/)). Require three letters or more: fewer read the whole index.
 
 ## Caching
 
