@@ -1,6 +1,6 @@
 """No `cache.clear()` outside conftest.py (docs/ARCHITECTURE.md).
 
-On Valkey, clear() is FLUSHDB: it wipes sessions, rate limits and throttles,
+On Valkey, clear() is FLUSHDB: it wipes rate limits and throttles,
 whatever the key prefix. The check parses the code, so a comment, a docstring or
 a string that names the call passes; a call such as `cache.clear()`,
 `caches["default"].clear()` or `self.cache.clear()` fails. Only conftest.py

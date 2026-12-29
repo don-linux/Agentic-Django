@@ -267,7 +267,7 @@ TEMPLATE_DEFAULTS = {
     "EMAIL_SIGNATURE_NAME": "Project",
     "MFA_TOTP_ISSUER": "Project",
     "PASSWORD_CONTEXT_WORDS": ["Project"],
-    "SIGNUP_OPEN": True,
+    "ACCOUNT_SIGNUP_ENABLED": True,
     "AXES_FAILURE_LIMIT": 5,
 }
 

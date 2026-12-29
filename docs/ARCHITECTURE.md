@@ -68,7 +68,7 @@ Model details: `public_id` is UUIDv7; timestamps come from the database clock; f
 `core.cache_backend.ValkeyCache` everywhere but tests. Database 0 is the cache, 1 the Celery broker, 14 and 15 the integration tests.
 
 - No cached reads ship. Every key has a TTL (Valkey runs `volatile-lru`).
-- Sessions are `cached_db`; restarting Valkey signs nobody out.
+- Sessions are in PostgreSQL only: Valkey down or restarted signs nobody out ([DECISIONS.md#accounts-and-data](DECISIONS.md#accounts-and-data)).
 - `cache.clear()` is `FLUSHDB`: only `conftest.py` may call it.
 - Outages: [security.md#valkey-outages](security.md#valkey-outages).
 
@@ -120,7 +120,7 @@ flowchart LR
   Client --> HostProxy["Proxy on the host, TLS"]
   HostProxy -->|"127.0.0.1:8000"| Django["django: gunicorn and WhiteNoise"]
   Django --> Postgres["postgres_db"]
-  Django --> Valkey["valkey: cache, sessions, broker"]
+  Django --> Valkey["valkey: cache, broker"]
   Django --> Smtp["SMTP server"]
   Worker["celery_worker"] --> Valkey
   Worker --> Postgres

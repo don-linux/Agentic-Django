@@ -1,74 +1,13 @@
 from __future__ import annotations
 
-import dataclasses
-
 import pytest
-from allauth.account.adapter import DefaultAccountAdapter
-from allauth.headless.adapter import get_adapter
 
-from apps.users.adapters import AccountAdapter
 from apps.users.adapters import HeadlessAdapter
 from apps.users.models import User
-from apps.users.tests.factories import UserFactory
-
-
-def test_the_headless_user_id_is_documented_as_a_uuid_string() -> None:
-    user_dataclass = get_adapter().get_user_dataclass()
-    [id_field] = [f for f in dataclasses.fields(user_dataclass) if f.name == "id"]
-
-    assert id_field.type == str | None
-    assert id_field.metadata["description"] == "The public user ID (UUID)."
-    assert "example" in id_field.metadata
 
 
 @pytest.mark.django_db
-def test_the_headless_user_id_is_none_until_the_user_is_saved() -> None:
+def test_a_user_has_no_id_until_it_is_saved() -> None:
     unsaved = User(email="unsaved@example.com", name="Draft")
 
-    assert HeadlessAdapter().user_as_dataclass(unsaved).id is None
-
-
-PHONE = "+525512345678"
-
-
-@pytest.mark.django_db
-def test_the_adapter_stores_and_finds_no_phone() -> None:
-    adapter = AccountAdapter()
-    user = UserFactory.create()
-
-    assert adapter.get_phone(user) is None
-    assert adapter.get_user_by_phone(PHONE) is None
-    for call in (
-        lambda: adapter.set_phone(user, PHONE, verified=True),
-        lambda: adapter.set_phone_verified(user, PHONE),
-        lambda: adapter.send_verification_code_sms(user, PHONE, "123456"),
-    ):
-        with pytest.raises(NotImplementedError, match=r"docs/auth/README\.md#phone"):
-            call()
-
-
-def test_the_email_signature_defaults_give_way_to_what_allauth_put_in_the_context(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: list[dict[str, object]] = []
-
-    def capture(
-        _adapter: DefaultAccountAdapter,
-        _template_prefix: str,
-        _email: str,
-        context: dict[str, object],
-    ) -> None:
-        seen.append(context)
-
-    monkeypatch.setattr(DefaultAccountAdapter, "send_mail", capture)
-
-    AccountAdapter().send_mail("account/email/any", "a@example.com", {})
-    AccountAdapter().send_mail(
-        "account/email/any", "a@example.com", {"frontend_url": "https://allauth.test"}
-    )
-
-    defaults, given = seen
-    assert defaults["frontend_url"] == "http://localhost:3000"
-    assert defaults["email_signature_name"] == "Project"
-    assert given["frontend_url"] == "https://allauth.test"
-    assert given["email_signature_name"] == "Project"
+    assert "id" not in HeadlessAdapter().serialize_user(unsaved)

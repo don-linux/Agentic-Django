@@ -259,7 +259,7 @@ docker compose -f docker/prod/compose.yaml exec -T postgres_db pg_restore -U dja
 docker compose -f docker/prod/compose.yaml up -d
 ```
 
-`FLUSHDB` on database 0 drops cached sessions from before the restore. Valkey itself needs no backup.
+`FLUSHDB` on database 0 drops cached values from before the restore. Valkey itself needs no backup.
 
 ## Expired sessions
 

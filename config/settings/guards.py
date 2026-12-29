@@ -282,8 +282,8 @@ def assert_production_valkey(
     """
     Raise ImproperlyConfigured if Valkey would run unprotected or misaddressed.
 
-    Whoever can write to it runs code in Django and signs in as anyone (pickles and
-    sessions). The URL's scheme and credentials are base.py's valkey_url(): it
+    Whoever can write to it runs code in Django (cached values are pickles) and any
+    task. The URL's scheme and credentials are base.py's valkey_url(): it
     refuses them first, in every environment. See docs/security.md#valkey-access.
     """
     problems = []

@@ -63,47 +63,42 @@ class UserManager(BaseUserManager["User"]):
             return ""
         return unicodedata.normalize("NFKC", email).strip().lower()
 
+    @override
+    def get_by_natural_key(self, username: str | None) -> User:
+        # Django's login backend and commands look an address up with it. Not
+        # normalize_email(): allauth counts failed logins per lowercased address, so
+        # each Unicode spelling that opened the account would have its own count.
+        return super().get_by_natural_key((username or "").strip().lower())
+
     def create_user(
         self, email: str, password: str | None = None, **extra_fields: object
     ) -> User:
-        user = self._build_user(email, password, **_regular_flags(extra_fields))
-        user.save(using=self._db)
-        return user
+        extra_fields.setdefault("is_staff", False)
+        extra_fields.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra_fields)
 
     def create_superuser(
         self, email: str, password: str | None = None, **extra_fields: object
     ) -> User:
-        user = self._build_user(email, password, **_superuser_flags(extra_fields))
-        user.save(using=self._db)
-        return user
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        if extra_fields.get("is_staff") is not True:
+            msg = "Superuser must have is_staff=True."
+            raise ValueError(msg)
+        if extra_fields.get("is_superuser") is not True:
+            msg = "Superuser must have is_superuser=True."
+            raise ValueError(msg)
+        return self._create_user(email, password, **extra_fields)
 
-    def _build_user(
+    def _create_user(
         self, email: str, password: str | None, **extra_fields: object
     ) -> User:
-        """
-        Return an unsaved user with a hashed password.
-
-        User.save() normalizes the email and refuses an empty one, for every
-        write path, so the creators need not.
-        """
+        # User.save() does this too, but a migration's historical User has no save().
+        email = self.normalize_email(email)
+        if not email:
+            msg = "The given email must be set"
+            raise ValueError(msg)
         user = self.model(email=email, **extra_fields)
         user.password = make_password(password)
+        user.save(using=self._db)
         return user
-
-
-def _regular_flags(extra_fields: dict[str, object]) -> dict[str, object]:
-    extra_fields.setdefault("is_staff", False)
-    extra_fields.setdefault("is_superuser", False)
-    return extra_fields
-
-
-def _superuser_flags(extra_fields: dict[str, object]) -> dict[str, object]:
-    extra_fields.setdefault("is_staff", True)
-    extra_fields.setdefault("is_superuser", True)
-    if extra_fields.get("is_staff") is not True:
-        msg = "Superuser must have is_staff=True."
-        raise ValueError(msg)
-    if extra_fields.get("is_superuser") is not True:
-        msg = "Superuser must have is_superuser=True."
-        raise ValueError(msg)
-    return extra_fields

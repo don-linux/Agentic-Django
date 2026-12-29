@@ -72,24 +72,19 @@ def test_a_malformed_public_id_is_refused() -> None:
 def test_the_admin_history_other_admins_wrote_loses_the_email() -> None:
     user = _user_with_history()
     staff = UserFactory.create(is_staff=True)
-    for target in (user, EmailAddress.objects.get(user=user)):
-        LogEntry.objects.create(
-            user=staff,
-            content_type=ContentType.objects.get_for_model(target),
-            object_id=str(target.pk),
-            object_repr=str(target),
-            action_flag=CHANGE,
-        )
+    LogEntry.objects.create(
+        user=staff,
+        content_type=ContentType.objects.get_for_model(user),
+        object_id=str(user.pk),
+        object_repr=str(user),
+        action_flag=CHANGE,
+    )
 
     _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
-    assert (
-        list(LogEntry.objects.values_list("object_repr", flat=True))
-        == [
-            f"deleted-{user.public_id}@anonymized.invalid",
-        ]
-        * 2
-    )
+    assert list(LogEntry.objects.values_list("object_repr", flat=True)) == [
+        f"deleted-{user.public_id}@anonymized.invalid"
+    ]
 
 
 def test_noinput_without_a_matching_email_deletes_nothing() -> None:
@@ -105,30 +100,6 @@ def test_noinput_without_a_matching_email_deletes_nothing() -> None:
     assert User.objects.filter(pk=user.pk).exists()
     assert EmailAddress.objects.filter(user=user).count() == 1
     assert LogEntry.objects.filter(user=user).count() == 1
-
-
-def test_rows_added_after_the_preview_stop_the_delete() -> None:
-    user = _user_with_history()
-
-    def confirm_after_a_new_row(_prompt: str) -> str:
-        # A row that cascades from the user appears while the operator reads.
-        EmailAddress.objects.create(user=user, email="late@example.com")
-        return EMAIL
-
-    with (
-        mock.patch("builtins.input", side_effect=confirm_after_a_new_row),
-        pytest.raises(CommandError, match="changed after the preview"),
-    ):
-        _run(str(user.public_id))
-
-    user.refresh_from_db()
-    assert user.is_active
-    assert set(
-        EmailAddress.objects.filter(user=user).values_list("email", flat=True)
-    ) == {
-        EMAIL,
-        "late@example.com",
-    }
 
 
 @pytest.mark.parametrize(

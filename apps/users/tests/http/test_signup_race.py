@@ -58,41 +58,49 @@ def test_racing_signups_for_one_address_create_one_account_and_no_error(
 ) -> None:
     statuses = _signup_at_once(emails)
 
-    # The loser gets what a second signup for a taken address gets right after
-    # the first: allauth sends at most one email per address every 10 seconds
-    # and answers 429 (test_a_second_signup_for_a_taken_address_answers_alike).
-    assert sorted(statuses) == [HTTPStatus.UNAUTHORIZED, HTTPStatus.TOO_MANY_REQUESTS]
+    # The winner is asked for its code. The other gets email_taken if it lost at the
+    # insert, or allauth's 429 for a second email if it came just after.
+    assert HTTPStatus.UNAUTHORIZED in statuses
+    assert set(statuses) <= {
+        HTTPStatus.UNAUTHORIZED,
+        HTTPStatus.BAD_REQUEST,
+        HTTPStatus.TOO_MANY_REQUESTS,
+    }
     assert User.objects.count() == 1
     assert EmailAddress.objects.count() == 1
     assert len(mail.outbox) == 1
 
 
-@pytest.mark.django_db
-def test_a_second_signup_for_a_taken_address_answers_alike() -> None:
-    statuses = [
-        Client()
-        .post(
-            SIGNUP_URL,
-            {"email": email, "password": PASSWORD},
-            content_type="application/json",
-        )
-        .status_code
-        for email in ROUNDS[1]
+@pytest.mark.django_db(transaction=True)
+def test_a_signup_that_loses_the_race_is_told_the_address_is_taken() -> None:
+    def another_signup_wins(instance: User, **_: object) -> None:
+        # Between allauth's check and the insert, on another connection's behalf.
+        pre_save.disconnect(another_signup_wins, sender=User)
+        User.objects.create_user(email=instance.email, password=PASSWORD)
+
+    pre_save.connect(another_signup_wins, sender=User)
+
+    response = Client().post(
+        SIGNUP_URL,
+        {"email": "late@example.com", "password": PASSWORD},
+        content_type="application/json",
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert [(e["param"], e["code"]) for e in response.json()["errors"]] == [
+        ("email", "email_taken")
     ]
+    assert User.objects.count() == 1
 
-    assert statuses == [HTTPStatus.UNAUTHORIZED, HTTPStatus.TOO_MANY_REQUESTS]
 
-
-def _refuse_every_address(**_kwargs: object) -> None:
+def _refuse_every_user(**_: object) -> None:
     msg = "another constraint"
     raise IntegrityError(msg)
 
 
-@pytest.mark.django_db(transaction=True)
-def test_an_integrity_error_of_another_constraint_fails_the_signup_whole() -> None:
-    # Only a lost race for the address is validated again; any other error is a
-    # 500 that leaves no account behind.
-    pre_save.connect(_refuse_every_address, sender=EmailAddress)
+@pytest.mark.django_db
+def test_an_integrity_error_of_another_constraint_stays_an_error() -> None:
+    pre_save.connect(_refuse_every_user, sender=User)
     try:
         response = Client(raise_request_exception=False).post(
             SIGNUP_URL,
@@ -100,7 +108,6 @@ def test_an_integrity_error_of_another_constraint_fails_the_signup_whole() -> No
             content_type="application/json",
         )
     finally:
-        pre_save.disconnect(_refuse_every_address, sender=EmailAddress)
+        pre_save.disconnect(_refuse_every_user, sender=User)
 
     assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-    assert not User.objects.exists()

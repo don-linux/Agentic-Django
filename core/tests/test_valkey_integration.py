@@ -146,8 +146,7 @@ def test_every_key_the_application_writes_has_a_ttl(
     user_client: Client,
 ) -> None:
     owner = verified_user("ttl@example.com")
-    # A throttled request, and a failed and a successful login (rate limits and
-    # a cached session).
+    # A throttled request, and a failed and a successful login (rate limits).
     assert user_client.get(ME_URL).status_code == HTTPStatus.OK
     wrong = post_login(owner.email, "Wrong-H0rse-Battery")
     assert wrong.status_code == HTTPStatus.BAD_REQUEST
@@ -158,7 +157,6 @@ def test_every_key_the_application_writes_has_a_ttl(
     for family in (
         "throttle_user",
         "allauth:rl:",
-        "sessions.cached_db",
     ):
         assert any(family in key for key in ttls), f"no {family} key was written"
     # volatile-lru could evict none of them otherwise.

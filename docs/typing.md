@@ -53,7 +53,7 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 - A model with its own queryset methods follows [cookbook/base-model.md#custom-querysets](cookbook/base-model.md#custom-querysets).
 - Take `request: UserRequest` (`apps/users/requests.py`) where the caller is signed in, so `request.user` is a `User` ([django-stubs](https://github.com/typeddjango/django-stubs#how-can-i-create-a-httprequest-thats-guaranteed-to-have-an-authenticated-user)).
 - A Pydantic validator's raw input is `Any`: annotate `object` and narrow with `isinstance`, not `cast()` (`core/api/schemas.py`).
-- Give an unannotated library method or value its type where it is assigned (`HeadlessAdapter.get_user_dataclass`).
+- Give an unannotated library method or value its type where it is assigned (`HeadlessAdapter.serialize_user`).
 
 ## Upstream workarounds
 
@@ -63,7 +63,7 @@ Review on every django-stubs, Django Ninja or django-allauth upgrade.
 
 | Workaround | Remove when |
 | --- | --- |
-| `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.get_user_dataclass` | allauth ships annotations |
+| `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.serialize_user` | allauth ships annotations |
 | `SessionCookie` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
 | Throttles that inherit `threading.local` (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |
 

@@ -84,6 +84,21 @@ def test_an_app_login_is_listed_and_another_session_can_be_ended() -> None:
     assert client.get(ME_URL).status_code == HTTPStatus.OK
 
 
+def test_another_users_session_cannot_be_ended() -> None:
+    mine = Client(headers={"X-Session-Token": log_in(verified_user("me@example.com"))})
+    theirs = log_in(verified_user("them@example.com"))
+    target = UserSession.objects.get(session_key=theirs).pk
+
+    refused = mine.delete(
+        SESSIONS_URL, {"sessions": [target]}, content_type="application/json"
+    )
+
+    assert refused.status_code == HTTPStatus.BAD_REQUEST
+    assert Client().get(ME_URL, HTTP_X_SESSION_TOKEN=theirs).status_code == (
+        HTTPStatus.OK
+    )
+
+
 def test_an_admin_login_is_recorded_by_the_login_request() -> None:
     client = _admin_client(_staff())
 

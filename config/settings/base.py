@@ -183,9 +183,7 @@ CACHES = {
         password=VALKEY_PASSWORD,
     ),
 }
-# cached_db, never "cache" alone: a Valkey restart must sign nobody out.
-# core.session_store deletes the cached copy before the row, so a delete that
-# fails during an outage changes nothing. See docs/ARCHITECTURE.md#caching.
+# Django's database sessions: they do not depend on Valkey (core/session_store.py).
 SESSION_ENGINE = "core.session_store"
 # A signed-in session ends after SESSION_COOKIE_AGE without a request (the idle
 # timeout) or SESSION_ABSOLUTE_AGE after its login, whichever comes first
@@ -379,7 +377,7 @@ MIDDLEWARE = [
     # Right after the probe, so every logged request has an id.
     "core.middleware.RequestIdMiddleware",
     # Sees the final status of every request, so each 403 becomes a security event.
-    "core.access_denied.AccessDeniedMiddleware",
+    "apps.users.middleware.PermissionDeniedLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Outside CorsMiddleware and ApiJsonErrorMiddleware, so the responses they
@@ -518,6 +516,8 @@ AXES_USERNAME_FORM_FIELD = "username"
 AXES_USERNAME_CALLABLE = "core.admin_lockout.lockout_username"
 # Counters live in the default cache, shared by every worker in production.
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"
+# Its admin pages list database rows, which that handler never writes.
+AXES_ENABLE_ADMIN = False
 # Reads TRUSTED_PROXY_COUNT, like Ninja throttles and allauth; see core/net.py.
 AXES_CLIENT_IP_CALLABLE = "core.net.get_client_ip"
 
@@ -536,9 +536,7 @@ EMAIL_SIGNATURE_NAME = _env.DJANGO_EMAIL_SIGNATURE_NAME
 # See docs/security.md#passwords.
 PASSWORD_CONTEXT_WORDS: tuple[str, ...] = (EMAIL_SIGNATURE_NAME,)
 
-# Whether anyone may sign up (AccountAdapter.is_open_for_signup). A project
-# setting, so it stays out of allauth's ACCOUNT_ namespace.
-SIGNUP_OPEN = _env.DJANGO_SIGNUP_OPEN
+ACCOUNT_SIGNUP_ENABLED = _env.DJANGO_SIGNUP_OPEN
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_USER_MODEL_USERNAME_FIELD = None
@@ -594,7 +592,8 @@ def build_headless_frontend_urls(frontend_url: str) -> dict[str, str]:
 
 
 HEADLESS_ONLY = True
-# allauth's session tokens, ended at the session limits (core/sessions.py).
+# allauth's session tokens, ended at the session limits (core/sessions.py). Through
+# another name: ruff reads a string assigned to a *_TOKEN_* name as a password (S105).
 SESSION_LIFETIME_STRATEGY = "core.sessions.LifetimeSessionTokenStrategy"
 HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
 # "browser" keeps the session in a cookie, "app" in the X-Session-Token header.

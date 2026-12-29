@@ -81,7 +81,7 @@ def clear_caches() -> Callable[[], None]:
     Return a function that empties every configured cache.
 
     It refuses any backend that is not in memory: on Valkey, clear() is FLUSHDB,
-    which would wipe the sessions, rate limits and throttles of a real server.
+    which would wipe the rate limits and throttles of a real server.
     """
 
     def clear() -> None:
@@ -128,10 +128,8 @@ def security_events(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixtur
 
 @pytest.fixture
 def valkey_outage(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point the default cache at a closed port, with sessions in cached_db."""
+    """Point the default cache at a closed port."""
     settings.CACHES = DEAD_VALKEY
-    # The production engine: cached_db, deleting the cached copy first.
-    settings.SESSION_ENGINE = "core.session_store"
     # django-axes keeps the cache it was built with: build it again on this one.
     monkeypatch.setattr(AxesProxyHandler, "implementation", None)
 
