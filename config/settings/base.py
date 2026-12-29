@@ -521,6 +521,7 @@ AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_RESET_ON_SUCCESS = True
 # The admin login form posts "username" (it holds the email for this user model).
 AXES_USERNAME_FORM_FIELD = "username"
+AXES_USERNAME_CALLABLE = "core.admin_lockout.lockout_username"
 # Counters live in the default cache, shared by every worker in production.
 AXES_HANDLER = "axes.handlers.cache.AxesCacheHandler"
 # Reads TRUSTED_PROXY_COUNT, like Ninja throttles and allauth; see core/net.py.
