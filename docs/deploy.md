@@ -32,6 +32,8 @@ sudo rm /etc/nginx/sites-enabled/default   # the sample has its own default serv
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+- Debian and Ubuntu renew the certificate with `certbot.timer`. If the hook cannot reload nginx (its configuration has an error), certbot still reports success and does not try again: after repairing it, run `sudo systemctl reload nginx`, or nginx keeps the old certificate until it expires.
+- For another name on the certificate, first add it to both `server_name` lines and reload nginx; then run the same `certbot` command with every name (`-d example.com -d www.example.com`).
 - Gunicorn binds `127.0.0.1` (`DOCKER_PROD_DJANGO_BIND`). **Never** `0.0.0.0`: Django trusts `X-Forwarded-Proto` and `X-Forwarded-For` from whoever connects.
 - `DJANGO_TRUSTED_PROXY_COUNT` is the number of proxies that append to `X-Forwarded-For`: 1 for this nginx, 2 with a CDN in front.
 - The admin asks for no second factor, so the sample opens it to the addresses you list and to nobody else.
