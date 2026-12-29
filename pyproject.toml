@@ -16,10 +16,10 @@ dependencies = [
   "argon2-cffi==25.1.0",
   "celery[redis]==5.7.0",
   # DATABASE_URL into a DATABASES entry (config/settings/base.py).
-  "dj-database-url==3.1.2",
+  "dj-database-url==3.2.0",
   "django==6.1.4",
   "django-allauth[headless,mfa]==65.23.4",
-  "django-axes==9.1.0",
+  "django-axes==9.1.1",
   "django-cors-headers==4.9.0",
   "django-ninja==1.8.0",
   # Runtime: config/settings/base.py calls django_stubs_ext.monkeypatch(). Same
@@ -69,15 +69,15 @@ dev = [
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
   # Imported by the schemathesis test for its settings; schemathesis requires it.
-  "hypothesis==6.173.3",
-  "import-linter==2.17",
+  "hypothesis==6.177.3",
+  "import-linter==2.18",
   "mypy==2.4.1",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-xdist==3.9.0",
   "ruff==0.17.7",
   # core/tests/test_openapi_conformance.py: the API against docs/openapi.json.
-  "schemathesis==4.36.1",
+  "schemathesis==4.36.5",
   # Read by core/tests/test_compose.py only; the API serves the schema as JSON (docs/DECISIONS.md#api-contract).
   "pyyaml==6.0.5",
   "deptry==0.25.1",
