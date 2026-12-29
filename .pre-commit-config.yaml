@@ -77,6 +77,6 @@ repos:
   # Markdown style. Dependabot updates this hook (unlike uv and gitleaks), and
   # CI runs it through the pre-commit step: this rev is the only pin.
   - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.24.2
+    rev: v0.25.0
     hooks:
       - id: markdownlint-cli2
