@@ -157,7 +157,7 @@ class AccountAdapter(DefaultAccountAdapter):
         # Not super(): it reads the current request for the site's name, which no
         # template here prints, so it fails in a command or a task.
         try:
-            self.render_mail(template_prefix, email, context).send()
+            self.render_mail(template_prefix, email, {"email": email, **context}).send()
         except OSError as error:
             _log_send_failure(template_prefix, error)
 

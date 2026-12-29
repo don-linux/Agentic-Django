@@ -22,7 +22,7 @@ Before enabling another allauth flow (`login_code`, MFA), add its `_subject.txt`
 
 ## Your own email
 
-Two templates, `templates/orders/email/shipped_subject.txt` and `shipped_message.txt`, which extends `account/email/base_message.txt` and fills its `content` block. allauth's adapter sends them with the same subject prefix, signature, headers and failure log:
+Two templates. `templates/orders/email/shipped_subject.txt` holds the subject inside `{% autoescape off %}`, or `&` arrives as `&amp;`. `shipped_message.txt` extends `account/email/base_message.txt` and fills its `content` block. allauth's adapter sends them with the same subject prefix, signature, headers and failure log:
 
 ```python
 from allauth.account.adapter import get_adapter
@@ -37,7 +37,7 @@ transaction.on_commit(
 )
 ```
 
-It works in a request, a command or a task. For many emails, or to try again after a failure, render the message with `get_adapter().render_mail(...)` and send it from a task: [cookbook/email-through-celery.md](cookbook/email-through-celery.md).
+It works in a request, a command or a task, so the templates have no `request` or `current_site`. For many emails, or to try again after a failure, render the message with `get_adapter().render_mail(...)` and send it from a task: [cookbook/email-through-celery.md](cookbook/email-through-celery.md).
 
 ## Provider checklist
 

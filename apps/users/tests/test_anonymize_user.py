@@ -13,7 +13,9 @@ from django.core.management import CommandError
 from django.core.management import call_command
 from django.test import Client
 
+from apps.users.management.commands import anonymize_user
 from apps.users.models import User
+from core.exceptions import ApplicationError
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -53,6 +55,18 @@ def test_noinput_with_the_email_erases_the_person_and_keeps_the_row() -> None:
         content_type="application/json",
     )
     assert login.status_code == HTTPStatus.BAD_REQUEST
+
+
+def test_a_rule_that_refuses_is_a_command_error() -> None:
+    # A project's own rule, such as docs/cookbook/organizations.md.
+    user = verified_user(EMAIL)
+    error = ApplicationError("Name another owner first.", code="owner_required")
+
+    with (
+        mock.patch.object(anonymize_user, "user_anonymize", side_effect=error),
+        pytest.raises(CommandError, match="Name another owner first"),
+    ):
+        _run(str(user.public_id), "--noinput", "--confirm", EMAIL)
 
 
 def test_the_interactive_prompt_takes_the_email() -> None:

@@ -57,6 +57,10 @@ class Invitation(BaseModel):
     )
     email = models.EmailField()
     role = models.CharField(max_length=10, choices=Role)
+    # It counts only while this person owns the organization (invitation_list).
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         constraints = [
@@ -79,18 +83,37 @@ from http import HTTPStatus
 
 from allauth.account.adapter import get_adapter
 from django.db import transaction
+from django.db.models import Q
 
 from apps.organizations.models import Invitation
 from apps.organizations.models import Membership
 from apps.organizations.models import Organization
 from apps.organizations.models import Role
+from apps.organizations.selectors import invitation_list
 from apps.users.models import User
 from core.exceptions import ApplicationError
 
 
 def _lock(*, organization: Organization) -> None:
-    """Make role changes take turns, so two owners cannot remove each other at once."""
+    """Changes to an organization take turns: two owners cannot remove each other."""
     Organization.objects.select_for_update().get(pk=organization.pk)
+
+
+def _not_found() -> ApplicationError:
+    """Another request removed the row after the view read it."""
+    return ApplicationError(
+        "Not Found", code="not_found", status_code=HTTPStatus.NOT_FOUND
+    )
+
+
+def _member_lock(*, member: Membership) -> Membership:
+    """The member as it is once this change has its turn."""
+    _lock(organization=member.organization)
+    members = member.organization.memberships.select_related("user", "organization")
+    current = members.filter(pk=member.pk).first()
+    if current is None:
+        raise _not_found()
+    return current
 
 
 def _owner_require(*, organization: Organization, user: User) -> None:
@@ -121,7 +144,7 @@ def organization_create(*, owner: User, name: str) -> Organization:
 
 @transaction.atomic
 def member_update(*, member: Membership, role: Role, by: User) -> Membership:
-    _lock(organization=member.organization)
+    member = _member_lock(member=member)
     _owner_require(organization=member.organization, user=by)
     member.role = role
     member.full_clean()
@@ -132,7 +155,7 @@ def member_update(*, member: Membership, role: Role, by: User) -> Membership:
 
 @transaction.atomic
 def member_remove(*, member: Membership, by: User) -> None:
-    _lock(organization=member.organization)
+    member = _member_lock(member=member)
     # Anyone may leave.
     if member.user != by:
         _owner_require(organization=member.organization, user=by)
@@ -142,7 +165,7 @@ def member_remove(*, member: Membership, by: User) -> None:
 
 @transaction.atomic
 def memberships_end(*, user: User) -> None:
-    """Leave every organization, for user_anonymize."""
+    """Leave every organization, first of all in user_anonymize."""
     organizations = Organization.objects.filter(memberships__user=user)
     ids = list(
         organizations.select_for_update(of=("self",))
@@ -150,6 +173,7 @@ def memberships_end(*, user: User) -> None:
         .values_list("pk", flat=True)
     )
     user.memberships.all().delete()
+    Invitation.objects.filter(Q(email=user.email) | Q(invited_by=user)).delete()
     _keep_an_owner(organization_ids=ids)
 
 
@@ -157,10 +181,16 @@ def memberships_end(*, user: User) -> None:
 def invitation_create(
     *, organization: Organization, email: str, role: Role, by: User
 ) -> Invitation:
+    _lock(organization=organization)
     _owner_require(organization=organization, user=by)
     # As User.email is stored, so that invitation_list finds it.
     email = User.objects.normalize_email(email)
-    invitation = Invitation(organization=organization, email=email, role=role)
+    if organization.members.filter(email=email).exists():
+        msg = "This person is already a member."
+        raise ApplicationError(msg, code="already_exists")
+    invitation = Invitation(
+        organization=organization, email=email, role=role, invited_by=by
+    )
     invitation.full_clean()
     invitation.save()
     transaction.on_commit(
@@ -175,12 +205,18 @@ def invitation_create(
 
 
 @transaction.atomic
+def invitation_withdraw(*, invitation: Invitation, by: User) -> None:
+    _lock(organization=invitation.organization)
+    _owner_require(organization=invitation.organization, user=by)
+    invitation.delete()
+
+
+@transaction.atomic
 def invitation_accept(*, invitation: Invitation, user: User) -> Membership:
-    deleted, _ = invitation.delete()
-    if not deleted:
-        # Withdrawn, or accepted by another request, since the view read it.
-        msg = "Not Found"
-        raise ApplicationError(msg, code="not_found", status_code=HTTPStatus.NOT_FOUND)
+    _lock(organization=invitation.organization)
+    if not invitation_list(email=user.email).filter(pk=invitation.pk).exists():
+        raise _not_found()
+    invitation.delete()
     member = Membership(
         organization=invitation.organization, user=user, role=invitation.role
     )
@@ -195,9 +231,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.db.models import F
+
 from apps.organizations.models import Invitation
 from apps.organizations.models import Membership
 from apps.organizations.models import Organization
+from apps.organizations.models import Role
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -215,13 +254,21 @@ def member_list(*, organization: Organization) -> QuerySet[Membership]:
     )
 
 
-def invitation_list(*, user: User) -> QuerySet[Invitation]:
-    """The invitations sent to the user's address, which signing up verified."""
+def invitation_list(*, email: str) -> QuerySet[Invitation]:
+    """The invitations to an address whose sender still owns the organization."""
     return (
-        Invitation.objects.filter(email=user.email)
+        Invitation.objects.filter(
+            email=email,
+            organization__memberships__user=F("invited_by"),
+            organization__memberships__role=Role.OWNER,
+        )
         .select_related("organization")
         .order_by("-id")
     )
+
+
+def organization_invitation_list(*, organization: Organization) -> QuerySet[Invitation]:
+    return organization.invitations.select_related("organization").order_by("id")
 ```
 
 ```python
@@ -242,9 +289,11 @@ from apps.organizations.models import Organization
 from apps.organizations.models import Role
 from apps.organizations.selectors import invitation_list
 from apps.organizations.selectors import member_list
+from apps.organizations.selectors import organization_invitation_list
 from apps.organizations.selectors import organization_list
 from apps.organizations.services import invitation_accept
 from apps.organizations.services import invitation_create
+from apps.organizations.services import invitation_withdraw
 from apps.organizations.services import member_remove
 from apps.organizations.services import member_update
 from apps.organizations.services import organization_create
@@ -252,9 +301,15 @@ from apps.users.requests import UserRequest
 from core.api.schemas import ERRORS
 from core.api.schemas import ErrorSchema
 from core.api.schemas import InputSchema
+from core.api.throttling import AnonThrottle
+from core.api.throttling import UserThrottle
 
 router = Router(tags=["organizations"])
 invitations_router = Router(tags=["organizations"])
+
+
+class InvitationThrottle(UserThrottle):
+    scope = "organizations.invitation"
 
 
 class OrganizationOut(Schema):
@@ -279,6 +334,12 @@ class MemberUpdateIn(InputSchema):
 class InvitationOut(Schema):
     id: UUID = Field(validation_alias="public_id")
     organization: OrganizationOut
+    role: Role
+
+
+class SentInvitationOut(Schema):
+    id: UUID = Field(validation_alias="public_id")
+    email: str
     role: Role
 
 
@@ -340,9 +401,22 @@ def organizations_members_remove(
     return Status(204, None)
 
 
+@router.get(
+    "/{organization_id}/invitations/", response={200: list[SentInvitationOut], **ERRORS}
+)
+@paginate
+def organizations_invitations_list(
+    request: UserRequest, organization_id: UUID
+) -> QuerySet[Invitation]:
+    return organization_invitation_list(
+        organization=_organization(request, organization_id)
+    )
+
+
 @router.post(
     "/{organization_id}/invitations/",
-    response={201: InvitationOut, 409: ErrorSchema, **ERRORS},
+    response={201: SentInvitationOut, 409: ErrorSchema, **ERRORS},
+    throttle=[AnonThrottle(), UserThrottle(), InvitationThrottle()],
 )
 def organizations_invitations_create(
     request: UserRequest, organization_id: UUID, body: InvitationIn
@@ -356,10 +430,24 @@ def organizations_invitations_create(
     )
 
 
+@router.delete(
+    "/{organization_id}/invitations/{invitation_id}/", response={204: None, **ERRORS}
+)
+def organizations_invitations_withdraw(
+    request: UserRequest, organization_id: UUID, invitation_id: UUID
+) -> Status[None]:
+    invitations = organization_invitation_list(
+        organization=_organization(request, organization_id)
+    )
+    invitation = get_object_or_404(invitations, public_id=invitation_id)
+    invitation_withdraw(invitation=invitation, by=request.user)
+    return Status(204, None)
+
+
 @invitations_router.get("/", response={200: list[InvitationOut], **ERRORS})
 @paginate
 def invitations_list(request: UserRequest) -> QuerySet[Invitation]:
-    return invitation_list(user=request.user)
+    return invitation_list(email=request.user.email)
 
 
 @invitations_router.post(
@@ -368,17 +456,41 @@ def invitations_list(request: UserRequest) -> QuerySet[Invitation]:
 )
 def invitations_accept(request: UserRequest, invitation_id: UUID) -> Membership:
     invitation = get_object_or_404(
-        invitation_list(user=request.user), public_id=invitation_id
+        invitation_list(email=request.user.email), public_id=invitation_id
     )
     return invitation_accept(invitation=invitation, user=request.user)
+```
+
+```python
+# apps/organizations/admin.py
+from __future__ import annotations
+
+from django.contrib import admin
+
+from apps.organizations.models import Membership
+from apps.organizations.models import Organization
+
+
+class MembershipInline(admin.TabularInline[Membership, Organization]):
+    model = Membership
+    raw_id_fields = ("user",)
+    extra = 0
+
+
+@admin.register(Organization)
+class OrganizationAdmin(admin.ModelAdmin[Organization]):
+    list_display = ("name", "created_at")
+    inlines = (MembershipInline,)
 ```
 
 How it fits together:
 
 - **404 or 403.** The view looks the organization up among the caller's own: another one is a 404. The service checks the role: a member who may not is a 403.
-- **An invitation carries no secret.** Nobody signs in with an address they have not verified, so the address is the proof. Write `templates/organizations/email/invitation_subject.txt` and `_message.txt` ([email.md](../email.md#your-own-email)), with a link to the page of your frontend that lists them.
+- **An invitation carries no secret.** Nobody signs in with an address they have not verified, so the address is the proof. It stops counting when its sender leaves or is no longer an owner, and any owner can withdraw it.
+- **The invitation email.** Write `templates/organizations/email/invitation_subject.txt` and `_message.txt` ([email.md](../email.md#your-own-email)), with a link to the page of your frontend that lists the invitations.
+- **Its limit.** Whoever signs up can create an organization and invite any address, and the organization's name is in the email. Give the throttle a low rate in `NINJA_DEFAULT_THROTTLE_RATES`: `"organizations.invitation": "20/day"`.
 - **The rest of the data** has a foreign key to `Organization`. Its selector is `Order.objects.filter(organization__members=user)`, and its indexes start with `organization`.
-- **Deleting an account.** Call `memberships_end(user=user)` first in `user_anonymize`, and delete the invitations to its address. The last owner of an organization with other members gets a 409 `owner_required`.
+- **Deleting an account.** Call `memberships_end(user=user)` first in `user_anonymize`. The last owner of an organization with other members gets a 409 `owner_required`; when an operator runs `anonymize_user` for that person, staff first name another owner in the admin, which does not check for one.
 - Add `owner_required` to [api.md#error-codes](../api.md#error-codes), and mount both routers in `config/api.py`: `/organizations/` and `/invitations/`.
 
 ## Sign-up by invitation only
@@ -395,7 +507,7 @@ from typing import override
 from django import forms
 from django.conf import settings
 
-from apps.organizations.models import Invitation
+from apps.organizations.selectors import invitation_list
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -407,8 +519,11 @@ class InvitedSignupForm(forms.Form):
     @override
     def clean(self) -> dict[str, object]:
         email = self.cleaned_data.get("email")
-        invitations = Invitation.objects.filter(email=email)
-        if settings.SIGNUP_BY_INVITATION and email and not invitations.exists():
+        if (
+            settings.SIGNUP_BY_INVITATION
+            and email
+            and not invitation_list(email=email).exists()
+        ):
             error = forms.ValidationError("No invitation.", code="not_invited")
             self.add_error("email", error)
         return self.cleaned_data
@@ -417,8 +532,10 @@ class InvitedSignupForm(forms.Form):
         """Nothing to add to the user; allauth requires the method."""
 ```
 
-In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"` and `SIGNUP_BY_INVITATION = True`; in `config/settings/test.py`, `SIGNUP_BY_INVITATION = False`, since the template's tests sign up without one. Keep `DJANGO_SIGNUP_OPEN=True`. Staff create the first owner in the admin.
+In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"` and `SIGNUP_BY_INVITATION = True`; in `config/settings/test.py`, `SIGNUP_BY_INVITATION = False`, since the template's tests sign up without one. Keep `DJANGO_SIGNUP_OPEN=True`.
 
-Anyone can then learn whether an address has an invitation; allauth limits how often they ask.
+- Remove `organizations_create`, or any member could found an organization and invite people to it. Staff create each organization and its first owner in the admin.
+- A sign-up through a social provider skips this form: check the address in `is_open_for_signup` of the `SocialAccountAdapter` too.
+- Anyone can learn whether an address has an invitation; allauth limits how often they ask.
 
-Tests, besides those of any endpoint: a member gets 403 where an owner gets 200, and a stranger 404; the last owner can neither leave nor become a member; two owners who remove each other at once leave one; an invitation to another address is 404, and works once; and, in `OWNED_IDS`, `member_id` belongs to the organization of `organization_id`.
+Tests, besides those of any endpoint: a member gets 403 where an owner gets 200, and a stranger 404; the last owner of an organization with other members can neither leave nor become a member; two owners who remove each other at once leave one; an invitation to another address, or whose sender is no longer an owner, is 404, and one works once; the call past the throttle is 429; and, in `OWNED_IDS`, `member_id` belongs to the organization of `organization_id`.

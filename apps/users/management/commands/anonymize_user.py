@@ -19,6 +19,7 @@ from django.core.management.base import CommandError
 
 from apps.users.models import User
 from apps.users.services import user_anonymize
+from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser
@@ -71,5 +72,8 @@ class Command(BaseCommand):
         if User.objects.normalize_email(typed) != user.email:
             msg = "The confirmation does not match the user's email; nothing changed."
             raise CommandError(msg)
-        user_anonymize(user=user)
+        try:
+            user_anonymize(user=user)
+        except ApplicationError as error:
+            raise CommandError(str(error)) from None
         self.stdout.write(self.style.SUCCESS(f"Anonymized user {user.public_id}."))
