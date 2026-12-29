@@ -4,7 +4,7 @@ The checklist after you copy this template, in order.
 
 ## After the copy
 
-1. **Create the repository.** On GitHub, *Use this template*; a plain folder copy needs `git init -b main` first.
+1. **Create the repository.** On GitHub, *Use this template*. A clone keeps the template's history and remote: start your own with `rm -rf .git && git init -b main`.
 2. **Personalize the placeholders**: run the `personalize-django-template` skill (`project`, `Project`, `project-name`, `example.com`, `project_db`).
 3. **Fill in [CONTRIBUTING.md](../CONTRIBUTING.md)**: replace every `<placeholder>` with your workflow. The personalize skill fills [SECURITY.md](../SECURITY.md).
 4. **Start the stack** ([development.md](development.md#start)). On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` in `docker/dev/.env` first.

@@ -121,11 +121,12 @@ On a platform that runs containers, build `docker/prod/Dockerfile` and run the i
 
 | Process | Command |
 | --- | --- |
-| Web, on port 8000 | the image's own, with `DJANGO_MIGRATE_ON_START=false` |
+| Web, on `$PORT` (8000) | the image's own, with `DJANGO_MIGRATE_ON_START=false` |
 | Worker | `sh /app/docker/prod/start-worker.sh` |
 | Before each release | `sh /app/docker/prod/migrate.sh` |
 
 - Probe `/health/live/` to restart and `/health/` to route.
+- Give the worker at least 30 s between TERM and KILL: running tasks get 20 s, then go back to the queue.
 - The disk is lost at each deploy: keep uploads in S3 ([files.md](files.md#s3-compatible-storage-optional)).
 - Set `DJANGO_TRUSTED_PROXY_COUNT` to the number of the platform's proxies.
 

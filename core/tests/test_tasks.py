@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
-from celery import shared_task
 from django.db import transaction
 from kombu.exceptions import OperationalError
 
@@ -119,28 +118,22 @@ def test_arguments_must_be_plain_json_values(
     apply_async.assert_not_called()
 
 
-@shared_task(name="core.tests.fail", ignore_result=True)
-def _fail() -> None:
-    msg = "the task's own bug"
-    raise ValueError(msg)
-
-
 def test_a_failed_publish_is_logged_and_the_other_callbacks_still_run(
+    apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
     on_commit_errors: list[logging.LogRecord],
 ) -> None:
-    # As in production: the callback is robust. In tests the task runs inside
-    # apply_async, so its own bug is the failure here.
+    apply_async.side_effect = ValueError("not a broker error")
     ran: list[str] = []
 
     with django_capture_on_commit_callbacks(execute=True):
-        enqueue_on_commit(_fail)
+        enqueue_on_commit(ping)
         transaction.on_commit(lambda: ran.append("next"))
 
     assert ran == ["next"]
     assert len(on_commit_errors) == 1
     assert on_commit_errors[0].exc_info
-    assert str(on_commit_errors[0].exc_info[1]) == "the task's own bug"
+    assert str(on_commit_errors[0].exc_info[1]) == "not a broker error"
     on_commit_errors.clear()
 
 
@@ -149,13 +142,11 @@ def real_broker() -> Iterator[Callable[[str], None]]:
     """Publish for real, to the broker URL the test gives; restore the app after."""
     conf = celery_app.conf
     saved = {
-        "task_always_eager": conf.task_always_eager,
         "broker_url": conf.broker_url,
         "broker_transport_options": conf.broker_transport_options,
     }
 
     def point_at(url: str) -> None:
-        conf.task_always_eager = False
         conf["broker_url"] = url
         conf.broker_transport_options = {
             "socket_connect_timeout": SOCKET_TIMEOUT,

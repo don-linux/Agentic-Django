@@ -54,8 +54,9 @@ compose up --detach --no-build --wait 2> /dev/null
 manage check --deploy --fail-level WARNING
 
 echo "== nginx in front of it"
-sed -e 's/example\.com/api.smoke.invalid/g' \
-    -e "s|/srv/project-name/uploads|/srv/uploads|" \
+sed -e 's/^\( *server_name \).*/\1api.smoke.invalid;/' \
+    -e 's|/etc/letsencrypt/live/[^/]*/|/etc/letsencrypt/live/api.smoke.invalid/|' \
+    -e 's|\( alias \).*/uploads/|\1/srv/uploads/|' \
     -e 's/127\.0\.0\.1:8000/127.0.0.1:28000/' \
     -e 's/^\( *listen .*\)\b80\b/\128080/' -e 's/^\( *listen .*\)\b443\b/\128443/' \
     docker/prod/nginx.conf.example > "$work/nginx.conf"

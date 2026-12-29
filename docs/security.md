@@ -133,6 +133,11 @@ django-axes locks a username and IP for 15 minutes after 5 failed admin logins (
 
 The `apps.users.security` logger writes one JSON line per event with `security_event`, `user_id` and `request_id`, never the email, IP or token. What staff do to an account in the admin is in its history; `anonymize_user` and `hard_delete_user` record nothing. Alert on bursts of `login_failed`, `login_rate_limited`, `current_password_rejected` and rejected codes, and on any `admin_locked_out`.
 
+## Requests to other servers
+
+- Give every call a timeout, and make it outside a transaction.
+- A URL that a user chose can point at your own network, such as the metadata address of a cloud. Accept only hosts on a list and follow no redirects. If any host must do, send the request through a proxy that refuses private addresses ([OWASP: SSRF](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)).
+
 ## Content Security Policy
 
 `SECURE_CSP` in `base.py` protects the admin and Swagger UI: `default-src 'self'`, nonces for styles, no CDN. Override one view with `csp_override` ([Django: CSP](https://docs.djangoproject.com/en/stable/ref/csp/)).

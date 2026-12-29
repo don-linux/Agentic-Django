@@ -203,8 +203,8 @@ lint.flake8-type-checking.runtime-evaluated-decorators = [
 "core/password_validation.py" = [ "ARG002" ]
 "conftest.py" = [ "ARG001", "S101" ]
 # Ninja calls a view with the request and an exception handler with the exception,
-# whether they use them or not.
-"**/api/*.py" = [ "ARG001" ]
+# whether they use them or not, and a FilterSchema's filter_<field>(self, value: bool).
+"**/api/*.py" = [ "ARG001", "FBT001" ]
 
 # Responses are never cached on the server: X-Session-Token is not part of the
 # key. cache_control and never_cache stay allowed. See docs/api.md#caching.

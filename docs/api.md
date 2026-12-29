@@ -97,7 +97,7 @@ def orders_list(
     return filters.filter(order_list(user=request.user, ordering=ordering))
 ```
 
-The selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a free client string to `order_by()`. Every filter and ordering needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
+A filter that is more than a column is a method of the schema that returns a `Q`: `def filter_overdue(self, value: bool) -> Q`. The selector scopes to the caller first and orders by `(ordering, "-id")`. Never pass a free client string to `order_by()`. Every filter and ordering needs an index ([ARCHITECTURE.md#indexes](ARCHITECTURE.md#indexes)).
 
 ## Idempotent retries
 

@@ -22,12 +22,12 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 | `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/development.md` |
 | `admin@example.com` | `DJANGO_ADMINS` (commented) | `docker/prod/.env.example` |
 
-**Never change the denylist defaults in code**: they must stay values production refuses.
+**Never change the example values in code**: production refuses them, and the tests expect them.
 
 - `config/settings/env.py`: `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_EMAIL_SIGNATURE_NAME` defaults.
 - `core/checks.py`: `EXAMPLE_NAMES`.
 
-Real values go in the env examples. In code, change only the API's `title` and `description` (`config/api.py`) and the `DJANGO_CACHE_KEY_PREFIX` default in `config/settings/env.py` (two projects must not share Valkey keys).
+Real values go in the env files. In code, change only the API's `title` and `description` (`config/api.py`) and the `DJANGO_CACHE_KEY_PREFIX` default in `config/settings/env.py` (two projects must not share Valkey keys).
 
 ## Ask
 
@@ -38,7 +38,8 @@ Real values go in the env examples. In code, change only the API's `title` and `
 - Database (now `project_db`). Default: `{slug}_db`.
 - Admin email (and optional name) for `DJANGO_ADMINS`, optional.
 - Time zone (now `UTC`), e.g. `America/Mexico_City`.
-- Package author name and email for `pyproject.toml`. `LICENSE` keeps "Don Linux"; the adopter may add a line.
+- Package author name and email for `pyproject.toml`.
+- License of the project (now `MIT`, in `pyproject.toml`). `LICENSE` stays: MIT requires its notice in every copy of the template's code. A closed project removes the `license` line of `pyproject.toml` and says in its README that `LICENSE` covers the template only.
 
 ## Show the derived values
 
@@ -56,10 +57,10 @@ Only these files.
 
 - `config/api.py`: `title`, `description`.
 - `config/settings/env.py`: the `DJANGO_CACHE_KEY_PREFIX` default.
-- `pyproject.toml`: `name`, `description`, `authors`.
+- `pyproject.toml`: `name`, `description`, `authors`, `license`.
 - `bruno/opencollection.yml`: `info.name: {slug}`.
-- `.env.example`: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME`, and the commented subject prefix and From.
-- `docker/prod/.env.example`: `PROJECT_NAME`, `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SIGNATURE_NAME`, the commented subject prefix and `DJANGO_ADMINS` (with a name: `'"{Admin}" <{email}>'`), and `/srv/{docker}/uploads`.
+- `.env.example`, and `.env` if it exists: `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_EMAIL_SIGNATURE_NAME`, `DJANGO_EMAIL_SUBJECT_PREFIX`, `DJANGO_DEFAULT_FROM_EMAIL`. In `.env`, change nothing else, and never print it.
+- `docker/prod/.env.example`: `PROJECT_NAME`, `POSTGRES_DB`, `DJANGO_TIME_ZONE`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_EMAIL_SIGNATURE_NAME`, `DJANGO_EMAIL_SUBJECT_PREFIX`, the commented `DJANGO_ADMINS` (uncomment it if there is an address; with a name: `'"{Admin}" <{email}>'`), and `/srv/{docker}/uploads`.
 - `docker/dev/.env.example`, and `docker/dev/.env` if it exists: `PROJECT_NAME`.
 - `docker/dev/compose.yaml`: the `${PROJECT_NAME:-project-name}` fallbacks, so two projects on one machine do not share a stack.
 - `.devcontainer/devcontainer.json`: `"name"`.
@@ -70,7 +71,30 @@ Only these files.
 
 ### Docs
 
-- `README.md`: title `# {Name}` and first paragraph `Backend for {domain}`.
+- `README.md`: replace all of it, since it describes the template:
+
+  ````markdown
+  # {Name}
+
+  Backend for {domain}: a JSON API with Django and Django Ninja.
+
+  ## Run it
+
+  ```bash
+  cp .env.example .env
+  docker compose -f docker/dev/compose.yaml up --build
+  ```
+
+  The API is at <http://localhost:8000>, and the emails it sends at <http://localhost:8025>. Try it with the [Bruno collection](bruno/README.md).
+
+  ## More
+
+  - Development and checks: [docs/development.md](docs/development.md)
+  - Production: [docs/deploy.md](docs/deploy.md)
+  - Everything else: [docs/README.md](docs/README.md)
+  ````
+
+- `docs/assets/`: delete it; only the template's README uses it.
 - `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
 - `docs/deploy.md`: `project-name` and `example.com`.
 - `docs/development.md`: `project_db`.
@@ -79,7 +103,7 @@ Only these files.
 - `docs/supply-chain.md`: `project-name-prod-django`.
 - `docs/openapi.json`: regenerate, never edit by hand.
 
-Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the old one with `docker compose -p project-name-dev down` (`-v` only if its data does not matter).
+If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack with an empty database. Stop the old one with `docker compose -p project-name-dev down` (`-v` only if its data does not matter). With the same `PROJECT_NAME`, a new `POSTGRES_DB` needs a new database ([development.md#with-docker](../../../docs/development.md#with-docker)).
 
 ## Close
 
@@ -88,14 +112,15 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
 
    ```bash
    rg -n --hidden -g '!.git' -g '!.venv' -g '!.agents/skills/**' -g '!uv.lock' -g '!docs/openapi.json' \
+     -g '!graphify-out/**' -g '!**/tests/**' -g '!config/settings/test.py' \
      -e 'project-name' -e 'project_db' -e 'example\.com' -e '\bProject\b' \
      -e '"project' -e 'name: project$' .
    ```
 
    Only these may remain:
 
-   - Test addresses and hosts in `apps/**/tests/`, `core/tests/`, `config/settings/test.py` and `bruno/environments/local.yml`.
-   - Denylist defaults in `config/settings/env.py` and `core/checks.py`.
+   - Test addresses in `conftest.py` and `bruno/`.
+   - The example values in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`.
@@ -104,7 +129,8 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
    - Anything left pending (domain, `DJANGO_ADMINS`).
 
-3. Checks, in the dev container rebuilt for the new lock:
+3. `graphify-out/` describes the template: rebuild it with graphify, or delete it with its entries in `.gitignore`, `.pre-commit-config.yaml`, `.markdownlint-cli2.yaml` and `docs/typing.md`.
+4. Checks, in the dev container rebuilt for the new lock:
 
    ```bash
    [ -f .env ] || cp .env.example .env
@@ -126,7 +152,7 @@ List these; do not edit them:
 - Production secrets: `DJANGO_SECRET_KEY`, `DJANGO_ADMIN_URL`, `POSTGRES_PASSWORD`, `VALKEY_PASSWORD`.
 - SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
 - Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
-- `POSTGRES_DB` in an existing `.env` or `docker/prod/.env`.
+- An existing `docker/prod/.env`.
 - The `<placeholders>` in `CONTRIBUTING.md`.
 - The domain and `DJANGO_ADMINS`, if unanswered.
 - **Domain invariants** in `AGENTS.md`, with the product owner.

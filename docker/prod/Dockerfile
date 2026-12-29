@@ -49,7 +49,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
     DJANGO_SETTINGS_MODULE=config.settings.production \
-    DJANGO_MEDIA_ROOT=/app/uploads/public
+    DJANGO_MEDIA_ROOT=/app/uploads/public \
+    PORT=8000
 
 COPY --from=builder /app/.venv /app/.venv
 
