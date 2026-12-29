@@ -17,7 +17,7 @@ from django.core.validators import MaxLengthValidator
 from django.db import transaction
 
 from apps.users.managers import UserManager
-from apps.users.services import user_lock
+from apps.users.selectors import user_lock
 from apps.users.signals import credentials_user_id
 from apps.users.signals import log_security_event
 from apps.users.signals import public_id

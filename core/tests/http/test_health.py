@@ -4,6 +4,7 @@ import logging
 import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 import pytest
 from django.db import OperationalError
@@ -61,11 +62,12 @@ def test_health_database_unavailable(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    def fail_cursor(*_args: object, **_kwargs: object) -> None:
-        message = "could not connect to server at postgres_db"
-        raise OperationalError(message)
-
-    monkeypatch.setattr("core.middleware.connection.cursor", fail_cursor)
+    # An open connection gives a cursor after the server is gone: only a query tells.
+    connection = MagicMock()
+    connection.cursor().__enter__().execute.side_effect = OperationalError(
+        "could not connect to server at postgres_db"
+    )
+    monkeypatch.setattr("core.middleware.connection", connection)
 
     with caplog.at_level(logging.WARNING, logger="core.middleware"):
         response = client.get("/health/")

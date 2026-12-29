@@ -64,7 +64,7 @@ def test_json_body_over_2_5_mib_is_a_400_before_it_is_read(
     assert len(body) == size
 
     response = client.patch(
-        f"/api/v1/users/{user.public_id}/",
+        "/api/v1/users/me/",
         data=body,
         content_type="application/json",
     )

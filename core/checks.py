@@ -29,6 +29,7 @@ PRIVATE_NAMES = (".internal", ".flycast", ".svc", ".local")
 def check_public_names(**_: object) -> list[Error]:
     """The names that users and mail servers see are real ones."""
     mailer = settings.MAILERS["default"].get("OPTIONS", {})
+    storage = settings.STORAGES["default"].get("OPTIONS", {})
     names = {
         "DJANGO_ALLOWED_HOSTS": settings.ALLOWED_HOSTS,
         "FRONTEND_URL": [urlsplit(settings.FRONTEND_URL).hostname or ""],
@@ -37,6 +38,9 @@ def check_public_names(**_: object) -> list[Error]:
         ],
         # Inside a container, localhost is the container itself.
         "DJANGO_MAILER_HOST": [mailer["host"]] if "host" in mailer else [],
+        "DJANGO_AWS_S3_CUSTOM_DOMAIN": [str(storage["custom_domain"])]
+        if storage.get("custom_domain")
+        else [],
     }
     return [
         Error(
@@ -55,6 +59,9 @@ def check_encrypted_connections(**_: object) -> list[Error]:
     """Passwords and emailed codes cross a public network only over verified TLS."""
     database = settings.DATABASES["default"]
     mailer = settings.MAILERS["default"].get("OPTIONS", {})
+    # Unset: a local folder, or AWS over HTTPS.
+    storage = settings.STORAGES["default"].get("OPTIONS", {})
+    endpoint = str(storage.get("endpoint_url") or "")
     safe = {
         "FRONTEND_URL": settings.FRONTEND_URL.startswith("https://"),
         "DATABASE_URL": database["OPTIONS"].get("sslmode") == "verify-full"
@@ -66,6 +73,8 @@ def check_encrypted_connections(**_: object) -> list[Error]:
         or mailer["use_tls"]
         or mailer["use_ssl"]
         or _is_private(mailer["host"]),
+        "DJANGO_AWS_S3_ENDPOINT_URL": endpoint.startswith("https://")
+        or _is_private(urlsplit(endpoint).hostname or ""),
     }
     return [
         Error(

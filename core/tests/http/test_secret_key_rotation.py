@@ -32,6 +32,7 @@ def _me(token: str) -> int:
 
 
 def test_an_app_token_outlives_a_rotation_it_was_used_during() -> None:
+    verified_user("an-older-account@example.com")
     token = session_token("a@example.com")
     old_key = settings.SECRET_KEY
 

@@ -87,6 +87,7 @@ def test_an_active_token_ends_at_the_absolute_lifetime(clock: Clock) -> None:
     clock.advance(ABSOLUTE - 2 * (IDLE - 1))
 
     assert _me(token) == HTTPStatus.UNAUTHORIZED
+    assert not Session.objects.filter(session_key=token).exists()
 
 
 def test_a_use_is_saved_at_most_once_per_resolution(clock: Clock) -> None:

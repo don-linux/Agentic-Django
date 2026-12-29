@@ -11,33 +11,20 @@ from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
 from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.users.models import User
+from apps.users.selectors import user_lock
 from apps.users.signals import log_security_event
 from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
-    from django.contrib.auth.base_user import AbstractBaseUser
     from django.db.models import QuerySet
 
 
 class UserChanges(TypedDict, total=False):
     name: str
-
-
-def user_lock(*, user: AbstractBaseUser) -> None:
-    """
-    Hold the user's row until the transaction ends.
-
-    Refuses a deactivated account, even one that another request deactivated or erased
-    since this one read it: a write would put personal data back.
-    """
-    rows = User.objects.select_for_update().filter(pk=user.pk, is_active=True)
-    if not rows:
-        raise PermissionDenied
 
 
 @transaction.atomic

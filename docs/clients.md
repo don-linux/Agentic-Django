@@ -7,7 +7,14 @@ How each kind of client signs in and calls `/api/v1/`. The account flows (sign u
 | Next.js, React or any browser app | `/_allauth/browser/v1/` | the session cookie, plus `X-CSRFToken` on writes |
 | Mobile or desktop app | `/_allauth/app/v1/` | `X-Session-Token` |
 
-A 401 from the API means the session ended: sign in again.
+A 401 from the API means that there is no session, or that it still has a step to finish. Signing up and logging in may answer 401 too, with the pending step in `data.flows` (`verify_email`, or `mfa_authenticate` with [MFA](auth/README.md#mfa)): do that step with the same cookie or token. Otherwise, sign in again.
+
+Two emails link to pages of your frontend, under `FRONTEND_URL` (`HEADLESS_FRONTEND_URLS` in `config/settings/base.py`):
+
+| Page | Who gets the link |
+| --- | --- |
+| `/account/password/reset` | Whoever signs up with an address that has an account |
+| `/account/signup` | Whoever resets the password of an address without one |
 
 ## Browser
 
@@ -101,12 +108,7 @@ server {
 
 ### Frontend on another subdomain
 
-`app.example.com` calling `api.example.com` without a proxy needs `CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` set to the frontend's origin, `credentials: "include"` on every `fetch`, and a CSRF cookie that the other subdomain can read. A `__Host-` cookie cannot be shared, so change it in `config/settings/production.py`; the session cookie stays as it is:
-
-```python
-CSRF_COOKIE_NAME = "__Secure-csrftoken"
-CSRF_COOKIE_DOMAIN = ".example.com"
-```
+`app.example.com` calling `api.example.com` without a proxy needs `CORS_ALLOWED_ORIGINS` and `DJANGO_CSRF_TRUSTED_ORIGINS` set to the frontend's origin, `credentials: "include"` on every `fetch`, and a CSRF cookie that the other subdomain can read: `DJANGO_CSRF_COOKIE_DOMAIN=.example.com`, which also renames it to `__Secure-csrftoken`. List the origin in the `$cors_origin` map of the nginx sample too, or the browser cannot read the errors that nginx answers by itself.
 
 Every subdomain of `example.com` can then read and set that cookie: do it only if you control them all. A frontend on another site cannot use the cookie (`SameSite=Lax`): proxy it.
 
@@ -114,7 +116,7 @@ Every subdomain of `example.com` can then read and set that cookie: do it only i
 
 - Keep `meta.session_token` in the platform's protected store (Keychain, Keystore) and send it as `X-Session-Token`.
 - Replace it whenever a response carries a new one: signing in and changing the password do.
-- 401 from `/api/` or 410 from `/_allauth/` means it ended: discard it and sign in again. It lasts 30 days, or 14 without use ([security.md#session-lifetime](security.md#session-lifetime)).
+- 410 from `/_allauth/`, or 401 from `/api/` with no step pending, means it ended: discard it and sign in again. It lasts 30 days, or 14 without use ([security.md#session-lifetime](security.md#session-lifetime)).
 
 ## Typed clients
 

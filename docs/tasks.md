@@ -48,11 +48,11 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 In tests the broker is in memory and nothing consumes it: a request that enqueues a task does not run it, so no test, the generated requests of the contract test included, reaches what a task calls. [Celery advises against eager mode](https://docs.celeryq.dev/en/stable/userguide/testing.html), which only imitates a worker.
 
 - The service enqueues: patch the task's `apply_async` and capture the commit, as `core/tests/test_tasks.py` does.
-- The task works: `report_generate.apply(kwargs={"report_id": report.pk})` runs it in the test and raises its error.
+- The task works: `report_generate.apply(kwargs={"report_id": report.pk})` runs it in the test and raises its error. With `autoretry_for`, an error that would be retried raises `celery.exceptions.Retry` instead: add `retries=5`, its `max_retries`, to test what happens after the last one.
 
 ## The worker in production
 
-- `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `DOCKER_PROD_CELERY_WORKER_REPLICAS=0` in `docker/prod/.env`.
+- `celery_worker` in `docker/prod/compose.yaml`, same image, on by default. Without tasks: `DOCKER_PROD_CELERY_WORKER_REPLICAS=0` in `docker/prod/.env`, and `DOCKER_DEV_CELERY_WORKER_REPLICAS=0` in `docker/dev/.env` for development.
 - Running tasks get 20 s on stop, then go back to the queue. The tasks of a worker that was killed instead come back an hour later (twice `CELERY_TASK_TIME_LIMIT`).
 - Inspect: `docker compose -f docker/prod/compose.yaml exec celery_worker celery --app config inspect active`.
 - Tune `CELERY_WORKER_CONCURRENCY`, `CELERY_TASK_SOFT_TIME_LIMIT` < `CELERY_TASK_TIME_LIMIT` ([docker/prod/.env.example](../docker/prod/.env.example)).

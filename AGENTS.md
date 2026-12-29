@@ -76,7 +76,7 @@ None yet.
 
 ## Services
 
-Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update()`.
+Keyword-only arguments, `transaction.atomic`, `full_clean()` before save. Side effects run in `transaction.on_commit` (`enqueue_on_commit` does it). Read-modify-write uses `select_for_update(no_key=True)`.
 
 ## Caching (Valkey)
 

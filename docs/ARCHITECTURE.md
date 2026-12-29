@@ -27,7 +27,7 @@ flowchart LR
 
 - Names: `<entity>_<verb>` (`user_update`, `user_list`).
 - Keyword-only, fully typed, plain values and model instances; never a `request` or schema.
-- Writes: `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects with `core.tasks.enqueue_on_commit`, `select_for_update()` for read-modify-write.
+- Writes: `@transaction.atomic`, `full_clean()` before `save(update_fields=[...])`, side effects with `core.tasks.enqueue_on_commit`, `select_for_update(no_key=True)` for read-modify-write (without `no_key`, adding a row that points to the locked one waits, and can deadlock).
 - Errors: `ValidationError` or `ApplicationError` with a code from [api.md#error-codes](api.md#error-codes) ([api.md#domain-errors](api.md#domain-errors)).
 - Reads return a `QuerySet` or one instance; the selector owns `select_related`, ordering and caching.
 - Views, admin, commands and tasks all write through services. allauth owns the account flows; customize it in `apps/users/adapters.py`.

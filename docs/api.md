@@ -23,9 +23,9 @@ An undeclared method is 405 with `Allow`.
 
 - A resource is a bare JSON object; a list is `{"items", "count"}`.
 - The public UUID is `id`; integer pks never leave the server.
-- Datetimes are RFC 3339 in UTC; decimals are strings; declared fields are always present (`null`, never omitted).
+- Datetimes are RFC 3339 in UTC; decimals are strings, and clients send them as strings (a JSON number goes through a float); declared fields are always present (`null`, never omitted).
 - Unknown body keys are an error; strings are stored as sent.
-- Uploads use `File` and `Form` ([files.md#endpoint](files.md#endpoint)).
+- Uploads are multipart ([files.md#endpoint](files.md#endpoint)).
 - `/api/v1/schema/` and the Swagger UI at `/api/v1/docs/` open with a staff session of the admin. Production serves neither.
 
 ### Schemas
@@ -36,7 +36,7 @@ Output schemas subclass `ninja.Schema`, request bodies `core.api.schemas.InputSc
 class OrderOut(Schema):
     id: UUID = Field(validation_alias="public_id")
     customer_id: UUID = Field(validation_alias="customer.public_id")
-    status: Order.Status
+    status: OrderStatus
     total: Decimal
 
 
@@ -52,9 +52,10 @@ class OrderUpdateIn(InputSchema):
     due_date: date | None = None
 ```
 
-- A related object is its `public_id`: `validation_alias="customer.public_id"`, plus `default=None` if it can be null. In a request, the service looks it up in the caller's scoped queryset (404 if unknown).
+- A related object is its `public_id`: `validation_alias="customer.public_id"`, plus `default=None` if it can be null (the contract then lists the field as optional; a [resolver](https://django-ninja.dev/guide/response/#resolvers) keeps it required). In a request, the service looks it up in the caller's scoped queryset (404 if unknown).
 - `PATCH` passes on only what the client sent: `body.model_dump(exclude_unset=True)`.
 - Repeat `max_length` from the model, so clients see it. `full_clean()` checks the rest.
+- Give each enum and schema a name of its own (`OrderStatus`, not a `Status` inside the model): of two with the same name, Ninja puts only the last in the contract.
 - No `ModelSchema` (it changes the contract silently), no bulk or nested writes.
 
 ## Signed-in user

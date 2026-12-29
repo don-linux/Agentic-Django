@@ -4,19 +4,25 @@ from __future__ import annotations
 
 import subprocess
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import pytest
+from django.core.checks import run_checks
 
 from core import checks
 from core.tests.production_settings import load_production_settings
 from core.tests.production_settings import run_python
 
+if TYPE_CHECKING:
+    from pytest_django.fixtures import Settings
+
 SETTINGS = (
     *("ALLOWED_HOSTS", "FRONTEND_URL", "DEFAULT_FROM_EMAIL", "MAILERS"),
-    *("DATABASES", "VALKEY_URL", "CELERY_BROKER_URL"),
+    *("DATABASES", "VALKEY_URL", "CELERY_BROKER_URL", "STORAGES"),
 )
 DATABASE = "postgres://app:tests-only-password@{}"
 VALKEY = "redis://:tests-only-password@{}"
+S3 = {"DJANGO_STORAGE_BACKEND": "s3", "DJANGO_AWS_STORAGE_BUCKET_NAME": "bucket"}
 VALKEY_TLS = "rediss://:tests-only-password@cache.tests.invalid:6380"
 
 
@@ -128,6 +134,35 @@ def test_real_names_and_verified_connections_pass(
     assert not _refused(monkeypatch, **env)
 
 
+def test_the_s3_endpoint_and_domain_are_checked_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = _refused(
+        monkeypatch,
+        **S3,
+        DJANGO_AWS_S3_ENDPOINT_URL="http://s3.tests.invalid",
+        DJANGO_AWS_S3_CUSTOM_DOMAIN="media.example.com",
+    )
+
+    assert refused == {
+        "core.E001 DJANGO_AWS_S3_CUSTOM_DOMAIN",
+        "core.E002 DJANGO_AWS_S3_ENDPOINT_URL",
+    }
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["https://s3.tests.invalid", "http://minio:9000", None]
+)
+def test_a_verified_or_private_s3_endpoint_passes(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str | None
+) -> None:
+    env = {} if endpoint is None else {"DJANGO_AWS_S3_ENDPOINT_URL": endpoint}
+
+    assert not _refused(
+        monkeypatch, **S3, **env, DJANGO_AWS_S3_CUSTOM_DOMAIN="media.tests.invalid"
+    )
+
+
 def test_a_valkey_without_a_password_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -160,3 +195,14 @@ def test_check_deploy_reports_every_problem_at_once() -> None:
 
     for check_id in ("core.E001", "core.E002", "core.E003"):
         assert check_id in excinfo.value.stderr
+
+
+def test_only_a_deployment_runs_these_checks(settings: Settings) -> None:
+    # Any of them would stop the development server, which runs the other checks.
+    settings.ALLOWED_HOSTS = ["localhost"]
+
+    def ids(*, deploy: bool) -> set[str | None]:
+        return {error.id for error in run_checks(include_deployment_checks=deploy)}
+
+    assert "core.E001" in ids(deploy=True)
+    assert "core.E001" not in ids(deploy=False)

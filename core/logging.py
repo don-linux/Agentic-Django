@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import UTC
 from datetime import datetime
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import override
@@ -66,6 +67,19 @@ class RequestIdFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_var.get()
         return True
+
+
+class SkipFailedProbes(logging.Filter):
+    """
+    For the error emails: leave out a 503, which only the health probe answers.
+
+    An outage would send one every ten seconds. The log and the monitor of
+    docs/deploy.md#monitoring tell of it.
+    """
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        return getattr(record, "status_code", None) != HTTPStatus.SERVICE_UNAVAILABLE
 
 
 class JsonFormatter(logging.Formatter):

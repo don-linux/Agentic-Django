@@ -16,7 +16,7 @@ Signup needs working email: verification is mandatory. Production sends through 
 
 ## Templates
 
-Plain text in `templates/account/email/`, each extending `base_message.txt` (signature from `DJANGO_EMAIL_SIGNATURE_NAME`). Shipped: verification codes, password reset code, account already exists, unknown account, and notifications for password and address changes (`ACCOUNT_EMAIL_NOTIFICATIONS = True`, [why](auth/threat-model.md#email-change)).
+Plain text in `templates/account/email/`, each extending `base_message.txt` (signature from `DJANGO_EMAIL_SIGNATURE_NAME`). Shipped: verification codes, password reset code, account already exists, unknown account, and notifications for password and address changes, with allauth's own sentence inside `base_notification.txt` (`ACCOUNT_EMAIL_NOTIFICATIONS = True`, [why](auth/threat-model.md#email-change)).
 
 Before enabling another allauth flow (`login_code`, MFA), add its `_subject.txt` and `_message.txt` ([allauth: email templates](https://docs.allauth.org/en/latest/common/email.html)).
 
@@ -36,6 +36,8 @@ transaction.on_commit(
     )
 )
 ```
+
+Pass an address that somebody typed through `get_adapter().clean_email(...)` first: `EmailField` accepts some that Django's SMTP backend refuses.
 
 It works in a request, a command or a task, so the templates have no `request` or `current_site`. For many emails, or to try again after a failure, render the message with `get_adapter().render_mail(...)` and send it from a task: [cookbook/email-through-celery.md](cookbook/email-through-celery.md).
 

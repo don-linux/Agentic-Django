@@ -92,8 +92,9 @@ def order_delete(*, order: Order) -> None:
 - Keyword-only arguments, plain values and instances, never a `request` or a schema.
 - A duplicate needs no code: the API answers 409 `already_exists` when `full_clean()` or the database finds one ([api.md#domain-errors](../../../docs/api.md#domain-errors)).
 - A broken rule raises `ApplicationError` with a code registered in [api.md#error-codes](../../../docs/api.md#error-codes); never an HTTP exception.
+- If the client sends a decimal or a datetime, end with `order.refresh_from_db(fields=["total"])`: the answer is then what a later `GET` gives (`10.00`, UTC), not the value as sent.
 - Personal data about a user is erased with the account: add it to `user_anonymize` ([user-deletion.md](../../../docs/user-deletion.md#anonymize)).
-- Read-modify-write locks the row with `select_for_update()`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
+- Read-modify-write locks the row with `select_for_update(no_key=True)`. Side effects go through `core.tasks.enqueue_on_commit` or `transaction.on_commit`.
 
 ## 4. Selector (reads)
 

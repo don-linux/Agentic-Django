@@ -25,14 +25,15 @@ def private_storage() -> Storage:
     return storages["private"]
 
 
+class ReportStatus(models.TextChoices):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
 class ReportRun(BaseModel):
     """One request for a report, and where its file ends up."""
-
-    class Status(models.TextChoices):
-        PENDING = "pending"
-        RUNNING = "running"
-        DONE = "done"
-        FAILED = "failed"
 
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -40,7 +41,9 @@ class ReportRun(BaseModel):
         related_name="report_runs",
     )
     month = models.DateField()
-    status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
+    status = models.CharField(
+        max_length=10, choices=ReportStatus, default=ReportStatus.PENDING
+    )
     # A stable code for the client, never the text of an exception.
     error_code = models.CharField(max_length=50, blank=True)
     file = models.FileField(storage=private_storage, upload_to="reports/", blank=True)
@@ -74,6 +77,7 @@ from django.db import transaction
 # The module, not the task: tasks.py imports this file too.
 from apps.reports import tasks
 from apps.reports.models import ReportRun
+from apps.reports.models import ReportStatus
 from core.tasks import enqueue_on_commit
 
 if TYPE_CHECKING:
@@ -97,10 +101,10 @@ def report_build(*, report_id: int) -> None:
     """Build the file of a report. A second run finds it done and does nothing."""
     with transaction.atomic():
         report = ReportRun.objects.select_for_update().get(pk=report_id)
-        if report.status == ReportRun.Status.DONE:
+        if report.status == ReportStatus.DONE:
             return
         # Committed at once, so the client sees "running" while the file is built.
-        report.status = ReportRun.Status.RUNNING
+        report.status = ReportStatus.RUNNING
         report.error_code = ""
         report.full_clean()
         report.save(update_fields=["status", "error_code"])
@@ -108,12 +112,12 @@ def report_build(*, report_id: int) -> None:
         # The row stays locked while the file is built: a second delivery of the
         # same task waits here, and then finds the report done.
         report = ReportRun.objects.select_for_update().get(pk=report_id)
-        if report.status == ReportRun.Status.DONE:
+        if report.status == ReportStatus.DONE:
             return
         report.file.save(
             f"{report.public_id}.csv", ContentFile(_render(report)), save=False
         )
-        report.status = ReportRun.Status.DONE
+        report.status = ReportStatus.DONE
         report.full_clean()
         report.save(update_fields=["file", "status"])
 
@@ -122,9 +126,9 @@ def report_build(*, report_id: int) -> None:
 def report_fail(*, report_id: int, error_code: str) -> None:
     """Record that a report could not be built, unless another run finished it."""
     report = ReportRun.objects.select_for_update().get(pk=report_id)
-    if report.status == ReportRun.Status.DONE:
+    if report.status == ReportStatus.DONE:
         return
-    report.status = ReportRun.Status.FAILED
+    report.status = ReportStatus.FAILED
     report.error_code = error_code
     report.full_clean()
     report.save(update_fields=["status", "error_code"])
@@ -149,6 +153,9 @@ from typing import TYPE_CHECKING
 
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
+from celery.exceptions import TimeLimitExceeded
+from celery.exceptions import WorkerLostError
+from celery.signals import task_failure
 from django.db import OperationalError
 
 # The module, not the functions: services.py imports this file too.
@@ -185,6 +192,31 @@ def report_generate(self: Task[[int], None], *, report_id: int) -> None:
         # A bug: no retry would fix it. The client must not poll forever.
         services.report_fail(report_id=report_id, error_code="failed")
         raise
+
+
+@shared_task(
+    name="reports.lost",
+    autoretry_for=TRANSIENT_ERRORS,
+    retry_backoff=True,
+    max_retries=5,
+)
+def report_lost(*, report_id: int) -> None:
+    services.report_fail(report_id=report_id, error_code="failed")
+
+
+@task_failure.connect(sender=report_generate)
+def report_generate_killed(
+    *, kwargs: dict[str, int], exception: BaseException, **_: object
+) -> None:
+    """
+    Record a process that was killed: out of memory, or over the hard time limit.
+
+    None of the code of report_generate ran then. Celery calls this in the worker's
+    main process, when no retry is left. That process must not wait for the row, which
+    the one it is about to kill may hold: it only sends a task.
+    """
+    if isinstance(exception, (TimeLimitExceeded, WorkerLostError)):
+        report_lost.delay(**kwargs)
 ```
 
 The view answers `202` with the report to poll:
@@ -204,6 +236,7 @@ from ninja.pagination import paginate
 from pydantic import Field
 
 from apps.reports.models import ReportRun
+from apps.reports.models import ReportStatus
 from apps.reports.selectors import report_run_list
 from apps.reports.services import report_request
 from apps.users.requests import UserRequest
@@ -220,7 +253,7 @@ class ReportRunIn(InputSchema):
 class ReportRunOut(Schema):
     id: UUID = Field(validation_alias="public_id")
     month: date
-    status: str
+    status: ReportStatus
     error_code: str
     created_at: datetime
 
@@ -262,4 +295,4 @@ The rest is the same as for any resource:
 - Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
 - The file is the owner's. Once the status is `done`, a download operation serves it ([private-files.md](private-files.md)).
 - Each request starts minutes of work, so give the endpoint a throttle of its own ([api.md](../api.md#throttling)).
-- Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug and the last retry each leave the report `failed`; a failed report can be built again.
+- Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug, the last retry (`apply(kwargs=..., retries=5)`) and a lost process (call `report_generate_killed` with a `WorkerLostError`, then `report_lost.apply(...)`) each leave the report `failed`; a failed report can be built again.

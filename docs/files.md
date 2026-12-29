@@ -24,7 +24,7 @@ Public files are `0644`, so that the host's nginx can read them. Private ones ar
 
 ## Endpoint
 
-- An upload is its own `POST`, with `file: File[UploadedFile]` and `Form[...]` fields ([Ninja: file uploads](https://django-ninja.dev/guide/files/)).
+- An upload is its own `POST`. With other data, `body: DocumentIn, file: File[UploadedFile]` takes two parts: the file, and `body` as JSON, checked like any request ([Ninja: extra fields](https://django-ninja.dev/guide/files/#request-files-with-extra-fields)). `Form[...]` ignores a key it does not know.
 - The output schema gives a public file's absolute URL: `request.build_absolute_uri(photo.image.url)`.
 
 ## Images
@@ -33,20 +33,37 @@ Public files are `0644`, so that the host's nginx can read them. Private ones ar
 - A photo carries the place it was taken in its EXIF data. Store a new copy of what users upload ([Pillow: exif_transpose](https://pillow.readthedocs.io/en/stable/reference/ImageOps.html#PIL.ImageOps.exif_transpose)):
 
 ```python
+# A small file can hold a huge picture. Decoding takes some 12 bytes a pixel, 300 MiB for
+# this many, out of DOCKER_PROD_DJANGO_MEM_LIMIT.
+MAX_PIXELS = 25_000_000
+
+
 def image_clean(*, upload: UploadedFile[bytes]) -> ContentFile[bytes]:
     """The same picture as a JPEG, upright and with no metadata but its colors."""
+    msg = "Upload a JPEG, PNG or WebP picture of up to 25 megapixels."
+    refused = ValidationError({"image": ValidationError(msg, code="invalid_image")})
     try:
-        with Image.open(upload) as source:
+        with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as source:
+            # Only the header has been read so far.
+            if source.width * source.height > MAX_PIXELS:
+                raise refused
             colors = source.info.get("icc_profile")
             image = ImageOps.exif_transpose(source).convert("RGB")
-    except (OSError, SyntaxError, Image.DecompressionBombError) as error:
-        msg = "Upload a valid image."
-        raise ValidationError(msg, code="invalid_image") from error
+    except (
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as error:
+        raise refused from error
     image.info.clear()
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", icc_profile=colors)
     return ContentFile(buffer.getvalue(), name="image.jpg")
 ```
+
+Test a photo with a location, a text file named `.jpg` and a picture over the limit.
 
 ## Limits and content type
 

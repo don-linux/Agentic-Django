@@ -200,6 +200,8 @@ class ProductionEnv(EnvironmentVariables):
     DJANGO_TRUSTED_PROXY_COUNT: int = 1
     DJANGO_SECURE_SSL_REDIRECT: bool = True
     DJANGO_CSRF_TRUSTED_ORIGINS: CommaList = []
+    # Only for a frontend on another subdomain, which has to read the cookie.
+    DJANGO_CSRF_COOKIE_DOMAIN: str | None = None
     DJANGO_SECURE_HSTS_SECONDS: int = 60
     DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS: bool = False
     DJANGO_SECURE_HSTS_PRELOAD: bool = False

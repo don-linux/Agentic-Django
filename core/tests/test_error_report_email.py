@@ -16,6 +16,7 @@ from django.core import mail
 from django.test import Client
 from django.utils.log import AdminEmailHandler
 
+from core.logging import SkipFailedProbes
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
@@ -75,3 +76,20 @@ def test_a_server_error_report_leaves_out_every_credential(
         SENTRY_KEY,
     ):
         assert secret not in report.body
+
+
+@pytest.mark.usefixtures("valkey_outage")
+def test_a_failed_health_probe_sends_no_email(
+    settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings.ADMINS = ["ops@example.com"]
+    handler, logger = AdminEmailHandler(), logging.getLogger("django.request")
+    handler.addFilter(SkipFailedProbes())
+    logger.addHandler(handler)
+
+    response = Client().get("/health/")
+    logger.removeHandler(handler)
+
+    assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert not mail.outbox
+    assert "Service Unavailable: /health/" in caplog.messages

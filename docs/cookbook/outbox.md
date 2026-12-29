@@ -134,7 +134,7 @@ A service records the message together with its own write:
 ```python
 @transaction.atomic
 def order_pay(*, order: Order) -> Order:
-    order.status = Order.Status.PAID
+    order.status = OrderStatus.PAID
     order.full_clean()
     order.save(update_fields=["status"])
     outbox_add(kind="order.paid", payload={"order": str(order.public_id)})

@@ -57,6 +57,7 @@ services:
   # changing a task, docker compose -f docker/dev/compose.yaml restart celery_worker
   celery_worker:
     <<: *django-image
+    scale: ${DOCKER_DEV_CELERY_WORKER_REPLICAS:-1}
     env_file:
       - ../../.env
     environment:
@@ -81,6 +82,8 @@ services:
     # has applied every migration, so no task runs on an old schema. It does not
     # migrate itself: two concurrent migrate runs would race.
     init: true
+    # Time for the 20 s of CELERY_WORKER_SOFT_SHUTDOWN_TIMEOUT.
+    stop_grace_period: 30s
     command:
       - sh
       - -c
@@ -89,6 +92,10 @@ services:
           echo "celery_worker: waiting for migrations" >&2
           sleep 5
         done
+        # A task still running at a stop goes back to the queue, as in production. The
+        # signal would also leave a memory dump in the checkout.
+        ulimit -c 0
+        export REMAP_SIGTERM=SIGQUIT
         exec celery --app config worker --loglevel INFO --concurrency 1
 
   # Sends the periodic tasks of CELERY_BEAT_SCHEDULE, as in production, only

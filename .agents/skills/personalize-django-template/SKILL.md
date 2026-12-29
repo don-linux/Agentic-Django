@@ -94,7 +94,7 @@ Only these files.
   - Everything else: [docs/README.md](docs/README.md)
   ````
 
-- `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
+- `AGENTS.md`: remove the bullets of this skill under `## Init` and `## Skills`. The skill stays, for a later rename.
 - `docs/deploy.md`: `project-name` and `example.com`.
 - `docs/development.md`: `project_db`.
 - `docs/security.md`: `/srv/project-name`.
@@ -136,10 +136,12 @@ If the stack already ran, warn that a new `PROJECT_NAME` creates a new stack wit
    [ -f .env ] || cp .env.example .env
    [ -f docker/dev/.env ] || cp docker/dev/.env.example docker/dev/.env
    docker compose -f docker/dev/compose.yaml config | awk '/^name:/{print; exit}'   # name: {docker}-dev
-   docker compose -f docker/dev/compose.yaml up -d --build
+   docker compose -f docker/dev/compose.yaml up -d --build --wait
    docker compose -f docker/dev/compose.yaml exec -T django python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
    docker compose -f docker/dev/compose.yaml exec django scripts/check.sh
    ```
+
+   If `up` fails because the database does not exist, create it ([development.md#with-docker](../../../docs/development.md#with-docker)) and run it again before the export, which would empty the file.
 
    Then validate production Compose with a temporary `docker/prod/.env` copied from the example (delete it afterwards only if you created it): `docker compose -f docker/prod/compose.yaml config --quiet`, also with `--profile beat`.
 

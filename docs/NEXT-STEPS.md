@@ -11,7 +11,7 @@ The checklist after you copy this template, in order.
 5. **Install the Git hooks** ([development.md#pre-commit](development.md#pre-commit)).
 6. **Try the account flow** with the [Bruno collection](../bruno/README.md), top to bottom.
 7. **Write your domain invariants** in `AGENTS.md` before creating domain apps.
-8. **Drop what your product does not need.** `/api/v1/users/` and `/api/v1/users/{user_id}/` show each user only themselves: they are the worked example of a paginated, scoped resource. Once an endpoint of yours takes that role, delete them; `/users/me/` stays.
+8. **Drop what your product does not need.** `/api/v1/users/` and `/api/v1/users/{user_id}/` show each user only themselves: they are the worked example of a paginated, scoped resource. Once an endpoint of yours takes that role, delete them, with their tests in `apps/users/tests/http/` and the `user_id` of `OWNED_IDS` in `core/tests/test_openapi_conformance.py`; `/users/me/` stays.
 
 ## GitHub
 

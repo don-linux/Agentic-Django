@@ -18,8 +18,8 @@ The settings do not load (`config/settings/env.py`) with:
 
 | Id | Refuses |
 | --- | --- |
-| `core.E001` | An example domain, `localhost` or `*` in `DJANGO_ALLOWED_HOSTS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL` or `DJANGO_MAILER_HOST` |
-| `core.E002` | A database, Valkey, broker or SMTP connection over a public network without verified TLS; an `http://` `FRONTEND_URL` |
+| `core.E001` | An example domain, `localhost` or `*` in `DJANGO_ALLOWED_HOSTS`, `FRONTEND_URL`, `DJANGO_DEFAULT_FROM_EMAIL`, `DJANGO_MAILER_HOST` or `DJANGO_AWS_S3_CUSTOM_DOMAIN` |
+| `core.E002` | A database, Valkey, broker, SMTP or S3 connection over a public network without verified TLS; an `http://` `FRONTEND_URL` |
 | `core.E003` | A `VALKEY_URL` without a password |
 
 - A platform that starts Gunicorn itself must run `python manage.py check --deploy --fail-level ERROR` before it.
