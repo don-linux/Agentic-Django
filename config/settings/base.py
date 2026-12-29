@@ -109,6 +109,9 @@ SESSION_ENGINE = "core.session_store"
 # (core/sessions.py). See docs/security.md#session-lifetime.
 SESSION_COOKIE_AGE = int(timedelta(days=7).total_seconds())
 SESSION_ABSOLUTE_AGE = int(timedelta(days=14).total_seconds())
+# The same two limits for an app, whose token is in the phone's protected store.
+SESSION_APP_IDLE_AGE = int(timedelta(days=14).total_seconds())
+SESSION_APP_ABSOLUTE_AGE = int(timedelta(days=30).total_seconds())
 # The live sessions an account keeps; an allauth login past it ends the oldest
 # (apps/users/session_limit.py). See docs/security.md#session-list.
 USER_SESSION_LIMIT = 10

@@ -1,8 +1,8 @@
 """
-Sessions end after a week without a request or two weeks after their login.
+Sessions end after a time without a request, or a longer one after their login.
 
-The documented limits (docs/security.md#session-lifetime), for app tokens and
-for the staff cookie session alike.
+The documented limits (docs/security.md#session-lifetime): an app's token lasts longer
+than a cookie session, the staff's included.
 """
 
 from __future__ import annotations
@@ -28,9 +28,11 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.django_db
 
 DAY = 24 * 60 * 60
-IDLE = 7 * DAY
+IDLE = 14 * DAY
 SAVED_EVERY = IDLE // 100
-ABSOLUTE = 14 * DAY
+ABSOLUTE = 30 * DAY
+COOKIE_IDLE = 7 * DAY
+COOKIE_ABSOLUTE = 14 * DAY
 ME_URL = "/api/v1/users/me/"
 SESSION_URL = "/_allauth/app/v1/auth/session"
 
@@ -129,9 +131,9 @@ def test_a_staff_cookie_session_ends_after_the_idle_timeout(clock: Clock) -> Non
     client = Client()
     client.force_login(UserFactory.create(is_staff=True))
     index = reverse("admin:index")
-    clock.advance(IDLE - 1)
+    clock.advance(COOKIE_IDLE - 1)
     assert client.get(index).status_code == HTTPStatus.OK
-    clock.advance(IDLE)
+    clock.advance(COOKIE_IDLE)
 
     response = client.get(index)
 
@@ -144,8 +146,8 @@ def test_a_staff_cookie_session_ends_at_the_absolute_lifetime(clock: Clock) -> N
     client.force_login(UserFactory.create(is_staff=True))
     index = reverse("admin:index")
     for _ in range(2):
-        clock.advance(IDLE - 1)
+        clock.advance(COOKIE_IDLE - 1)
         assert client.get(index).status_code == HTTPStatus.OK
-    clock.advance(2)
+    clock.advance(COOKIE_ABSOLUTE - 2 * (COOKIE_IDLE - 1))
 
     assert client.get(index).status_code == HTTPStatus.FOUND

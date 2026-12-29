@@ -5,10 +5,10 @@ oldest.
 allauth.usersessions reads every session row of the user at each allauth login
 and at each read of the session list, three queries per session, and allauth has no
 setting that bounds them. Without a limit, anyone with an account could make
-each of its logins cost as many queries as logins they ever made in the last two
-weeks. This receiver runs after allauth's own (allauth.usersessions comes first
-in INSTALLED_APPS), which has already dropped the rows of ended sessions and
-recorded the new one, so only live sessions count and the new one is the newest.
+each of its logins cost as many queries as logins they ever made in the last month.
+This receiver runs after allauth's own (allauth.usersessions comes first in
+INSTALLED_APPS), which has already dropped the rows of ended sessions and recorded
+the new one, so only live sessions count and the new one is the newest.
 See docs/security.md#session-list.
 """
 

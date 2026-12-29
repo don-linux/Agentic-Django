@@ -14,7 +14,7 @@ Trust boundaries: everything a client sends is untrusted; only the last `DJANGO_
 ## Session tokens
 
 - Browser: an `HttpOnly`, `SameSite=Lax` cookie that scripts cannot read ([../clients.md#browser](../clients.md#browser)). Do not use the app client in a browser: any script on the page could take the token.
-- Mobile or desktop: the token, in the platform's protected store ([../clients.md#mobile-and-desktop](../clients.md#mobile-and-desktop)). Sent as a cookie it is ignored, so a staff member's token does not open the admin.
+- Mobile or desktop: the token, in the platform's protected store ([../clients.md#mobile-and-desktop](../clients.md#mobile-and-desktop)). Sent as a cookie it is ignored, so a staff member's token does not open the admin; a cookie sent as a token is ignored too.
 
 ## Session fixation
 
@@ -49,7 +49,7 @@ A request with the session token needs no CSRF check, since a browser never adds
 
 ## Residual risks
 
-- A stolen token in use works for up to 14 days: shorten the lifetimes or add MFA for valuable data.
+- A stolen token in use works for up to 30 days, a cookie for 14: shorten the lifetimes or add MFA for valuable data.
 - Client storage is the client's job.
 - Whether an address has an account can be learned at signup: a taken one is answered sooner, since no password is hashed, and a login with the same password then fails only if it was taken. Each try emails the address, and signups are limited per IP.
 - An attacker with the token and the password who removes the owner's address keeps the account until an operator steps in.

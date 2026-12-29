@@ -80,7 +80,7 @@ Every subdomain of `example.com` can then read and set that cookie: do it only i
 
 - Keep `meta.session_token` in the platform's protected store (Keychain, Keystore) and send it as `X-Session-Token`.
 - Replace it whenever a response carries a new one: signing in and changing the password do.
-- 401 from `/api/` or 410 from `/_allauth/` means it ended: discard it and sign in again. It lasts 14 days, or 7 without use ([security.md#session-lifetime](security.md#session-lifetime)).
+- 401 from `/api/` or 410 from `/_allauth/` means it ended: discard it and sign in again. It lasts 30 days, or 14 without use ([security.md#session-lifetime](security.md#session-lifetime)).
 
 ## Typed clients
 

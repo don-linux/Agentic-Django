@@ -4,10 +4,10 @@ Session lifetimes: an idle timeout and an absolute one.
 Django ends a session SESSION_COOKIE_AGE after it was last saved, and saves it
 only when its data changes: a client that only reads would be signed out while
 in use, and a session whose data keeps changing would never end. So a session in
-use is saved again each 1% of SESSION_COOKIE_AGE, which makes that an idle
-timeout to within 1%, and ends SESSION_ABSOLUTE_AGE after its login. App clients
-reach their session through LifetimeSessionTokenStrategy, cookies go through
-SessionLifetimeMiddleware.
+use is saved again each 1% of that age, which makes it an idle timeout to within
+1%, and ends SESSION_ABSOLUTE_AGE after its login. An app's session has limits of its
+own (SESSION_APP_*). App clients reach their session through
+LifetimeSessionTokenStrategy, cookies go through SessionLifetimeMiddleware.
 See docs/security.md#session-lifetime.
 
 Both also keep the session key through a SECRET_KEY rotation (rekey_password_hash).
@@ -31,6 +31,7 @@ from django.contrib.sessions.backends.base import UpdateError
 from django.dispatch import receiver
 from django.utils.crypto import constant_time_compare
 
+from core.session_store import IS_APP
 from core.session_store import SessionStore
 
 if TYPE_CHECKING:
@@ -44,13 +45,11 @@ LOGGED_IN_AT = "_session_logged_in_at"
 SEEN_AT = "_session_seen_at"
 # The session key whose UserSession row this session already has.
 RECORDED_AS = "_session_recorded_as"
-# Marks the session of an app client.
-IS_APP = "_session_is_app"
 
 
 def keep_alive(session: SessionBase) -> bool:
     """
-    Return False when the signed-in `session` has outlived SESSION_ABSOLUTE_AGE; the
+    Return False when the signed-in `session` has outlived its absolute limit; the
     caller ends it. Otherwise record this use, unless it was recorded lately.
 
     A session without a user is left alone: allauth times its pending flows.
@@ -58,9 +57,14 @@ def keep_alive(session: SessionBase) -> bool:
     if SESSION_KEY not in session:
         return True
     now = int(time.time())
-    if now - session.get(LOGGED_IN_AT, 0) >= settings.SESSION_ABSOLUTE_AGE:
+    absolute_age = (
+        settings.SESSION_APP_ABSOLUTE_AGE
+        if IS_APP in session
+        else settings.SESSION_ABSOLUTE_AGE
+    )
+    if now - session.get(LOGGED_IN_AT, 0) >= absolute_age:
         return False
-    if now - session.get(SEEN_AT, 0) >= settings.SESSION_COOKIE_AGE / 100:
+    if now - session.get(SEEN_AT, 0) >= session.get_session_cookie_age() / 100:
         session[SEEN_AT] = now
     return True
 
@@ -121,7 +125,9 @@ class LifetimeSessionTokenStrategy(SessionTokenStrategy):
     @override
     def lookup_session(self, session_token: str) -> SessionBase | None:
         session = super().lookup_session(session_token)
-        if session is None:
+        # A browser's cookie holds a session key too. As a token it would become an
+        # app's session, which lasts longer, and its owner's cookie would stop working.
+        if session is None or IS_APP not in session:
             return None
         if not keep_alive(session):
             session.delete()
