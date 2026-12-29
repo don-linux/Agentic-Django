@@ -2,14 +2,10 @@ from allauth.headless.constants import Client
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import include
-from django.urls import path
+from django.urls import include, path
 from django.views.generic import RedirectView
 
-from apps.users.views import EmailView
-from apps.users.views import PasswordChangeView
-from apps.users.views import PhoneView
-from apps.users.views import SignupView
+from apps.users.views import EmailView, PasswordChangeView, PhoneView, SignupView
 from config.api import api
 
 # allauth views replaced by the project's, each for the reason its class gives.

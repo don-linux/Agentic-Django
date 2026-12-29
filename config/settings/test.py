@@ -7,12 +7,14 @@ See docs/settings.md#test.
 from typing import TYPE_CHECKING
 
 from .base import *  # noqa: F403
-from .base import INSTALLED_APPS
-from .base import LOCAL_APPS
-from .base import MIDDLEWARE
-from .base import NINJA_DEFAULT_THROTTLE_RATES
-from .base import STORAGES
-from .base import build_headless_frontend_urls
+from .base import (
+    INSTALLED_APPS,
+    LOCAL_APPS,
+    MIDDLEWARE,
+    NINJA_DEFAULT_THROTTLE_RATES,
+    STORAGES,
+    build_headless_frontend_urls,
+)
 
 if TYPE_CHECKING:
     from .shapes import Mailer

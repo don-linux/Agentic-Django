@@ -2,25 +2,20 @@ from __future__ import annotations
 
 import logging
 import typing
-from email.utils import make_msgid
-from email.utils import parseaddr
+from email.utils import make_msgid, parseaddr
 from typing import override
 
 from allauth.account import app_settings as account_settings
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.headless.adapter import DefaultHeadlessAdapter
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
-from django.core.exceptions import ValidationError
-from django.core.validators import EmailValidator
-from django.core.validators import MaxLengthValidator
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import EmailValidator, MaxLengthValidator
 from django.db import transaction
 
 from apps.users.managers import UserManager
 from apps.users.selectors import user_lock
-from apps.users.signals import credentials_user_id
-from apps.users.signals import log_security_event
-from apps.users.signals import public_id
+from apps.users.signals import credentials_user_id, log_security_event, public_id
 
 if typing.TYPE_CHECKING:
     from allauth.account.models import EmailAddress

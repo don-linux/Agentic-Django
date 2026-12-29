@@ -1,15 +1,16 @@
 # Imported first: it loads the root .env before base.py reads the environment.
 from . import _env_file
 from .base import *  # noqa: F403
-from .base import CELERY_BROKER_URL
-from .base import CORS_ALLOWED_ORIGINS
-from .base import DATABASES
-from .base import INSTALLED_APPS
-from .base import LOGGING
-from .base import MIDDLEWARE
-from .base import VALKEY_URL
-from .env import LocalEnv
-from .env import read_env
+from .base import (
+    CELERY_BROKER_URL,
+    CORS_ALLOWED_ORIGINS,
+    DATABASES,
+    INSTALLED_APPS,
+    LOGGING,
+    MIDDLEWARE,
+    VALKEY_URL,
+)
+from .env import LocalEnv, read_env
 from .guards import assert_local_targets
 
 _env = read_env(LocalEnv)

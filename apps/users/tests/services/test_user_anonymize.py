@@ -6,8 +6,7 @@ import pytest
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
 from allauth.usersessions.models import UserSession
-from django.contrib.admin.models import CHANGE
-from django.contrib.admin.models import LogEntry
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Group
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
@@ -17,8 +16,7 @@ from django.utils import timezone
 from apps.users.models import User
 from apps.users.services import user_anonymize
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import stored_session
-from core.tests.accounts import verified_user
+from core.tests.accounts import stored_session, verified_user
 
 pytestmark = pytest.mark.django_db
 

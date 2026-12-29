@@ -5,8 +5,10 @@ import importlib.util
 import pytest
 from django.core.files.storage import storages
 
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
+from core.tests.production_settings import (
+    SettingsRefusedError,
+    load_production_settings,
+)
 
 S3_ENV = {
     "DJANGO_STORAGE_BACKEND": "s3",

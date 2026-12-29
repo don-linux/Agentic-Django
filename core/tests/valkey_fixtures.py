@@ -9,24 +9,19 @@ from __future__ import annotations
 
 import os
 import uuid
-from typing import TYPE_CHECKING
-from typing import Any
-from typing import Self
+from typing import TYPE_CHECKING, Any, Self
 
 import pytest
 from axes.handlers.proxy import AxesProxyHandler
 from django.core.cache import caches
-from redis import ConnectionPool
-from redis import Redis
+from redis import ConnectionPool, Redis
 from redis.exceptions import RedisError
 
-from config.settings.base import build_valkey_cache
-from config.settings.base import valkey_url
+from config.settings.base import build_valkey_cache, valkey_url
 from core.cache_backend import ValkeyCache
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from pytest_django.fixtures import Settings
 

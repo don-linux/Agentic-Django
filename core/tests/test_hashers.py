@@ -6,10 +6,12 @@ from django.conf import settings
 from django.contrib.auth.hashers import (
     Argon2PasswordHasher as DjangoArgon2PasswordHasher,
 )
-from django.contrib.auth.hashers import PBKDF2PasswordHasher
-from django.contrib.auth.hashers import check_password
-from django.contrib.auth.hashers import identify_hasher
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import (
+    PBKDF2PasswordHasher,
+    check_password,
+    identify_hasher,
+    make_password,
+)
 from django.test import override_settings
 
 from config.settings import base as base_settings

@@ -9,10 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from core.tests.production_settings import BASE_DIR
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import load_settings
+from core.tests.production_settings import (
+    BASE_DIR,
+    SettingsRefusedError,
+    load_production_settings,
+    load_settings,
+)
 
 STRONG_KEY = "tests-only-Kq8vN2xR7mPz4wLs9TjB6yHc3FdG5aUe1oIk0nMbVlXrQ"
 # Production's HSTS max-age until the operator ramps it (docs/security.md#hsts).

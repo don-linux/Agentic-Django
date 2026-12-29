@@ -13,13 +13,14 @@ from typing import Any
 from celery import shared_task
 from celery.signals import before_task_publish
 
-from core.logging import REQUEST_ID_HEADER
-from core.logging import JsonFormatter
-from core.logging import bind_task
-from core.logging import task_var
-from core.logging import unbind_task
-from core.middleware import NO_REQUEST_ID
-from core.middleware import request_id_var
+from core.logging import (
+    REQUEST_ID_HEADER,
+    JsonFormatter,
+    bind_task,
+    task_var,
+    unbind_task,
+)
+from core.middleware import NO_REQUEST_ID, request_id_var
 from core.tests.production_settings import load_production_settings
 
 TASK_NAME = "core.tests.log_context"

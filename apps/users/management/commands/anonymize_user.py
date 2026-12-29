@@ -9,13 +9,9 @@ user's email.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
-from typing import TypedDict
-from typing import Unpack
-from typing import override
+from typing import TYPE_CHECKING, TypedDict, Unpack, override
 
-from django.core.management.base import BaseCommand
-from django.core.management.base import CommandError
+from django.core.management.base import BaseCommand, CommandError
 
 from apps.users.models import User
 from apps.users.services import user_anonymize

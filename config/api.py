@@ -1,7 +1,6 @@
 """The project API, served at /api/v1/ (config/urls.py)."""
 
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
@@ -10,8 +9,7 @@ from ninja import NinjaAPI
 from apps.users.api.views import router as users_router
 from core.api.auth import API_AUTH
 from core.api.exceptions import register_exception_handlers
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.throttling import AnonThrottle, UserThrottle
 
 if TYPE_CHECKING:
     from ninja.operation import Operation

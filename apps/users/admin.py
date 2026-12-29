@@ -1,27 +1,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-from typing import Protocol
-from typing import override
+from typing import TYPE_CHECKING, Protocol, override
 
 from allauth.account.models import EmailAddress
 from allauth.account.signals import email_confirmed
 from allauth.mfa.models import Authenticator
 from allauth.usersessions.models import UserSession
-from django.contrib import admin
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.contrib.auth import admin as auth_admin
 from django.contrib.auth.models import PermissionsMixin
 from django.db.models import Q
 
-from .forms import UserAdminChangeForm
-from .forms import UserAdminCreationForm
+from .forms import UserAdminChangeForm, UserAdminCreationForm
 from .models import User
-from .services import user_deactivate
-from .services import user_primary_email_sync
-from .services import user_reactivate
-from .services import user_sign_out
+from .services import (
+    user_deactivate,
+    user_primary_email_sync,
+    user_reactivate,
+    user_sign_out,
+)
 
 if TYPE_CHECKING:
     from django import forms

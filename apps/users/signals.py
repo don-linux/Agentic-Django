@@ -12,24 +12,27 @@ See docs/security.md#security-events.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from allauth.account.signals import authentication_step_completed
-from allauth.account.signals import email_added
-from allauth.account.signals import email_changed
-from allauth.account.signals import email_confirmed
-from allauth.account.signals import email_removed
-from allauth.account.signals import email_verification_code_rejected
-from allauth.account.signals import password_changed
-from allauth.account.signals import password_reset
-from allauth.account.signals import password_reset_code_rejected
-from allauth.account.signals import password_set
-from allauth.account.signals import user_signed_up
+from allauth.account.signals import (
+    authentication_step_completed,
+    email_added,
+    email_changed,
+    email_confirmed,
+    email_removed,
+    email_verification_code_rejected,
+    password_changed,
+    password_reset,
+    password_reset_code_rejected,
+    password_set,
+    user_signed_up,
+)
 from axes.signals import user_locked_out
-from django.contrib.auth.signals import user_logged_in
-from django.contrib.auth.signals import user_logged_out
-from django.contrib.auth.signals import user_login_failed
+from django.contrib.auth.signals import (
+    user_logged_in,
+    user_logged_out,
+    user_login_failed,
+)
 from django.dispatch import receiver
 
 from apps.users.selectors import user_public_id_by_email

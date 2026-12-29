@@ -1,25 +1,23 @@
 import uuid
-from typing import TYPE_CHECKING
-from typing import ClassVar
-from typing import override
+from typing import TYPE_CHECKING, ClassVar, override
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import PermissionsMixin
 from django.contrib.postgres.indexes import OpClass
-from django.db.models import BooleanField
-from django.db.models import CharField
-from django.db.models import DateTimeField
-from django.db.models import EmailField
-from django.db.models import Index
-from django.db.models import ProtectedError
-from django.db.models import UniqueConstraint
-from django.db.models import UUIDField
-from django.db.models.functions import Lower
-from django.db.models.functions import Upper
+from django.db.models import (
+    BooleanField,
+    CharField,
+    DateTimeField,
+    EmailField,
+    Index,
+    ProtectedError,
+    UniqueConstraint,
+    UUIDField,
+)
+from django.db.models.functions import Lower, Upper
 from django.utils import timezone
 
-from .managers import USER_DELETE_BLOCKED
-from .managers import UserManager
+from .managers import USER_DELETE_BLOCKED, UserManager
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

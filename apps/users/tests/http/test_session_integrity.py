@@ -16,13 +16,9 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.users.models import User
-from apps.users.services import user_anonymize
-from apps.users.services import user_sign_out
+from apps.users.services import user_anonymize, user_sign_out
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import session_token
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, post_login, session_token, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

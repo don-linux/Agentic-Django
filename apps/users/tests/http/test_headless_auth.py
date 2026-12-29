@@ -6,16 +6,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.test import Client
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import clear_url_caches
 
 import config.urls
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import emailed_code
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import emailed_code, post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

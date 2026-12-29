@@ -4,19 +4,16 @@ from typing import TYPE_CHECKING
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.usersessions.models import UserSession
-from django.contrib import admin
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
-from django.test import Client
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.users.admin import UserAdmin
 from apps.users.models import User
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

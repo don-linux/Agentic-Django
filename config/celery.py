@@ -5,15 +5,10 @@ each installed app. See docs/tasks.md#how-it-is-wired.
 
 import os
 
-from celery import Celery
-from celery import Task
-from celery.signals import before_task_publish
-from celery.signals import task_postrun
-from celery.signals import task_prerun
+from celery import Celery, Task
+from celery.signals import before_task_publish, task_postrun, task_prerun
 
-from core.logging import REQUEST_ID_HEADER
-from core.logging import bind_task
-from core.logging import unbind_task
+from core.logging import REQUEST_ID_HEADER, bind_task, unbind_task
 from core.middleware import request_id_var
 
 # Set before the app is built: Celery installs its Django integration only when

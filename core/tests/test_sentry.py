@@ -14,10 +14,8 @@ import pytest
 from django.db import connection
 
 from core.logging import REQUEST_ID_HEADER
-from core.sentry import FILTERED
-from core.sentry import before_send
-from core.tests.production_settings import FAKE_DSN
-from core.tests.production_settings import run_python
+from core.sentry import FILTERED, before_send
+from core.tests.production_settings import FAKE_DSN, run_python
 
 # Throwaway values that must never reach Sentry.
 SECRETS = {

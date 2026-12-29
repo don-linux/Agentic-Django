@@ -9,14 +9,12 @@ from http import HTTPStatus
 
 import pytest
 from django.http import HttpResponseForbidden
-from django.test import Client
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
 from apps.users.middleware import PermissionDeniedLogMiddleware
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import SECURITY_LOGGER
-from core.tests.accounts import session_token
+from core.tests.accounts import SECURITY_LOGGER, session_token
 
 pytestmark = pytest.mark.django_db
 

@@ -10,8 +10,7 @@ from http import HTTPStatus
 
 import pytest
 
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from core.tests.accounts import post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 pytestmark = pytest.mark.django_db

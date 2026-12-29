@@ -14,15 +14,16 @@ from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
 from apps.users.models import User
-from apps.users.services import user_anonymize
-from apps.users.services import user_deactivate
-from apps.users.services import user_primary_email_sync
-from apps.users.services import user_reactivate
-from apps.users.services import user_sign_out
-from apps.users.services import user_update
+from apps.users.services import (
+    user_anonymize,
+    user_deactivate,
+    user_primary_email_sync,
+    user_reactivate,
+    user_sign_out,
+    user_update,
+)
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import stored_session
-from core.tests.accounts import verified_user
+from core.tests.accounts import stored_session, verified_user
 
 if TYPE_CHECKING:
     from collections.abc import Callable

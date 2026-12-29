@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import secrets
 
-from factory.declarations import LazyFunction
-from factory.declarations import Sequence
-from factory.django import DjangoModelFactory
-from factory.django import Password
+from factory.declarations import LazyFunction, Sequence
+from factory.django import DjangoModelFactory, Password
 from factory.faker import Faker
 
 from apps.users.models import User

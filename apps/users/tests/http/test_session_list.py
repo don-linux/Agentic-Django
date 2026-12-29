@@ -20,8 +20,7 @@ from django.urls import reverse
 
 from apps.users.services import user_sign_out
 from core.sessions import RECORDED_AS
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

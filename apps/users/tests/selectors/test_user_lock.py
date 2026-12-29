@@ -7,9 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.db import OperationalError
-from django.db import connection
-from django.db import transaction
+from django.db import OperationalError, connection, transaction
 
 from apps.users.selectors import user_lock
 from apps.users.tests.factories import UserFactory

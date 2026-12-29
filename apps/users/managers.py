@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import unicodedata
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.hashers import make_password
-from django.db.models import ProtectedError
-from django.db.models import QuerySet
+from django.db.models import ProtectedError, QuerySet
 
 if TYPE_CHECKING:
     from .models import User

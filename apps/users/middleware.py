@@ -3,14 +3,12 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from apps.users.signals import log_security_event
-from apps.users.signals import public_id
+from apps.users.signals import log_security_event, public_id
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from django.http import HttpRequest
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponseBase
 
 
 class PermissionDeniedLogMiddleware:

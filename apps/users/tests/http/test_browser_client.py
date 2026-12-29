@@ -11,8 +11,7 @@ from django.test import Client
 from django.urls import resolve
 
 from config.urls import ALLAUTH_OVERRIDES
-from core.tests.accounts import emailed_code
-from core.tests.accounts import verified_user
+from core.tests.accounts import emailed_code, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

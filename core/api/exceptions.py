@@ -7,24 +7,19 @@ import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
-from django.core.exceptions import NON_FIELD_ERRORS
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
-from django.db.models import ProtectedError
-from django.db.models import RestrictedError
+from django.db.models import ProtectedError, RestrictedError
 from django.http import Http404
-from ninja.errors import HttpError
-from ninja.errors import ValidationError
-from psycopg.errors import ExclusionViolation
-from psycopg.errors import UniqueViolation
+from ninja.errors import HttpError, ValidationError
+from psycopg.errors import ExclusionViolation, UniqueViolation
 
 from core import errors
 from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
-    from django.http import HttpRequest
-    from django.http import HttpResponse
+    from django.http import HttpRequest, HttpResponse
     from ninja import NinjaAPI
 
 logger = logging.getLogger(__name__)

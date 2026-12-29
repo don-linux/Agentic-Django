@@ -37,11 +37,9 @@ from __future__ import annotations
 
 import hmac
 from functools import cache
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from cryptography.fernet import Fernet
-from cryptography.fernet import MultiFernet
+from cryptography.fernet import Fernet, MultiFernet
 from django.conf import settings
 from django.db import models
 

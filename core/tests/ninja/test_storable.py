@@ -9,9 +9,7 @@ from django.http import HttpRequest
 from ninja import Query
 from pydantic import Field
 
-from core.api.schemas import FilterSchema
-from core.api.schemas import InputSchema
-from core.api.schemas import storable
+from core.api.schemas import FilterSchema, InputSchema, storable
 from core.tests.ninja.support import client_for
 
 SURROGATE = "\ud800"

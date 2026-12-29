@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 from http import HTTPStatus
-from typing import TYPE_CHECKING
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest import mock
 
 import pytest
 from django.contrib.auth.hashers import get_hasher
 from django.test import Client
 
-from apps.users.services import user_deactivate
-from apps.users.services import user_reactivate
-from core.tests.accounts import log_in
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
+from apps.users.services import user_deactivate, user_reactivate
+from core.tests.accounts import log_in, post_login, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

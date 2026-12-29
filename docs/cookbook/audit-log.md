@@ -20,8 +20,7 @@ from core.middleware import request_id_var
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from django.http import HttpRequest
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponseBase
 
 
 def audit_middleware(

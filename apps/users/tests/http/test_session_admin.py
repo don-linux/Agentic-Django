@@ -13,8 +13,7 @@ import pytest
 from allauth.usersessions.models import UserSession
 from django.urls import reverse
 
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 
 if TYPE_CHECKING:
     from django.test import Client

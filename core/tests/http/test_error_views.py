@@ -13,9 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
-from django.test import Client
-from django.test import RequestFactory
-from django.test import override_settings
+from django.test import Client, RequestFactory, override_settings
 from django.urls import path
 
 from config import urls as project_urls

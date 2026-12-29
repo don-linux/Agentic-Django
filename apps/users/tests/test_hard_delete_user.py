@@ -8,14 +8,11 @@ from unittest import mock
 
 import pytest
 from allauth.account.models import EmailAddress
-from django.contrib.admin.models import CHANGE
-from django.contrib.admin.models import LogEntry
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
-from django.core.management import CommandError
-from django.core.management import call_command
-from django.db.models import ProtectedError
-from django.db.models import RestrictedError
+from django.core.management import CommandError, call_command
+from django.db.models import ProtectedError, RestrictedError
 from django.db.models.signals import pre_delete
 from django.test import Client
 

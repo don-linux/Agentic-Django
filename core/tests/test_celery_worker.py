@@ -18,9 +18,7 @@ from celery.result import AsyncResult
 
 from config.settings.base import valkey_url
 from core.logging import REQUEST_ID_HEADER
-from core.tests.celery_worker import WorkerProcess
-from core.tests.celery_worker import holds_for
-from core.tests.celery_worker import wait_until
+from core.tests.celery_worker import WorkerProcess, holds_for, wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

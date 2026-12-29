@@ -151,7 +151,6 @@ lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "RUF012", # Django declares Meta.constraints, Meta.indexes and admin options as class-level lists
 ]
-lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
 # "Model _meta API") and Model._default_manager ("Default managers"). Ruff's
 # docs give this setting for Django.

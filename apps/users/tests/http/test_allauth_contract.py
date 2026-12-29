@@ -13,10 +13,8 @@ from typing import TYPE_CHECKING
 import pytest
 from django.test import Client
 
-from core.tests.accounts import post_login
-from core.tests.accounts import verified_user
-from core.tests.routes import all_routes
-from core.tests.routes import root_urlpatterns
+from core.tests.accounts import post_login, verified_user
+from core.tests.routes import all_routes, root_urlpatterns
 
 if TYPE_CHECKING:
     from pytest_django.fixtures import Settings

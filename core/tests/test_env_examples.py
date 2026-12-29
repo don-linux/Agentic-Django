@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from config.settings.env import BaseEnv
-from config.settings.env import LocalEnv
-from config.settings.env import ProductionEnv
-from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import load_settings
+from config.settings.env import BaseEnv, LocalEnv, ProductionEnv
+from core.tests.production_settings import (
+    PRODUCTION_ENV,
+    SettingsRefusedError,
+    load_production_settings,
+    load_settings,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROD_EXAMPLE = BASE_DIR / "docker" / "prod" / ".env.example"

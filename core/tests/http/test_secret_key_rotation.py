@@ -12,13 +12,10 @@ from http import HTTPStatus
 
 import pytest
 from django.conf import settings
-from django.test import Client
-from django.test import override_settings
+from django.test import Client, override_settings
 
 from apps.users.models import User
-from core.tests.accounts import log_in
-from core.tests.accounts import session_token
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, session_token, verified_user
 
 pytestmark = pytest.mark.django_db
 

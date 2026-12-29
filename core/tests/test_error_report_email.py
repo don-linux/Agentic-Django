@@ -17,8 +17,7 @@ from django.test import Client
 from django.utils.log import AdminEmailHandler
 
 from core.logging import SkipFailedProbes
-from core.tests.accounts import log_in
-from core.tests.accounts import verified_user
+from core.tests.accounts import log_in, verified_user
 from core.tests.credentials import PASSWORD
 
 if TYPE_CHECKING:

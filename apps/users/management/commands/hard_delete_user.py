@@ -9,22 +9,18 @@ anonymizing; this is for test accounts and mistakes, run by an operator.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
-from typing import TypedDict
-from typing import Unpack
-from typing import override
+from typing import TYPE_CHECKING, TypedDict, Unpack, override
 
-from django.core.management.base import BaseCommand
-from django.core.management.base import CommandError
-from django.db import router
-from django.db import transaction
-from django.db.models import ProtectedError
-from django.db.models import RestrictedError
+from django.core.management.base import BaseCommand, CommandError
+from django.db import router, transaction
+from django.db.models import ProtectedError, RestrictedError
 
 from apps.users.models import User
-from apps.users.services import anonymized_email
-from apps.users.services import user_deactivate
-from apps.users.services import user_scrub_admin_history
+from apps.users.services import (
+    anonymized_email,
+    user_deactivate,
+    user_scrub_admin_history,
+)
 
 if TYPE_CHECKING:
     from django.core.management.base import CommandParser

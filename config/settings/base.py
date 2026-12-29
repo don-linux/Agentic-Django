@@ -3,8 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
-from urllib.parse import urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import dj_database_url
 import django_stubs_ext
@@ -13,12 +12,10 @@ from dj_database_url import DBConfig
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
-from .env import BaseEnv
-from .env import read_env
+from .env import BaseEnv, read_env
 
 if TYPE_CHECKING:
-    from .shapes import LoggingConfig
-    from .shapes import Storage
+    from .shapes import LoggingConfig, Storage
 
 # Adds __class_getitem__ to Django generics such as QuerySet, so annotations
 # like QuerySet[User] work at run time (django-stubs-ext README).

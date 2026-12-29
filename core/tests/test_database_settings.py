@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from core.tests.production_settings import PRODUCTION_ENV
-from core.tests.production_settings import SettingsRefusedError
-from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import load_settings
+from core.tests.production_settings import (
+    PRODUCTION_ENV,
+    SettingsRefusedError,
+    load_production_settings,
+    load_settings,
+)
 
 # Production keeps connections for a minute; a URL's port is an int, not a string.
 CONN_MAX_AGE_SECONDS = 60

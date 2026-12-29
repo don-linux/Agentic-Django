@@ -86,10 +86,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
-from apps.organizations.models import Invitation
-from apps.organizations.models import Membership
-from apps.organizations.models import Organization
-from apps.organizations.models import Role
+from apps.organizations.models import Invitation, Membership, Organization, Role
 from apps.organizations.selectors import invitation_list
 from apps.users.models import User
 from core.exceptions import ApplicationError
@@ -241,10 +238,7 @@ from typing import TYPE_CHECKING
 from django.db.models import F
 from django.utils import timezone
 
-from apps.organizations.models import Invitation
-from apps.organizations.models import Membership
-from apps.organizations.models import Organization
-from apps.organizations.models import Role
+from apps.organizations.models import Invitation, Membership, Organization, Role
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -289,32 +283,28 @@ from uuid import UUID
 
 from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
-from ninja import Router
-from ninja import Schema
-from ninja import Status
+from ninja import Router, Schema, Status
 from ninja.pagination import paginate
 from pydantic import Field
 
-from apps.organizations.models import Invitation
-from apps.organizations.models import Membership
-from apps.organizations.models import Organization
-from apps.organizations.models import Role
-from apps.organizations.selectors import invitation_list
-from apps.organizations.selectors import member_list
-from apps.organizations.selectors import organization_invitation_list
-from apps.organizations.selectors import organization_list
-from apps.organizations.services import invitation_accept
-from apps.organizations.services import invitation_create
-from apps.organizations.services import invitation_withdraw
-from apps.organizations.services import member_remove
-from apps.organizations.services import member_update
-from apps.organizations.services import organization_create
+from apps.organizations.models import Invitation, Membership, Organization, Role
+from apps.organizations.selectors import (
+    invitation_list,
+    member_list,
+    organization_invitation_list,
+    organization_list,
+)
+from apps.organizations.services import (
+    invitation_accept,
+    invitation_create,
+    invitation_withdraw,
+    member_remove,
+    member_update,
+    organization_create,
+)
 from apps.users.requests import UserRequest
-from core.api.schemas import ERRORS
-from core.api.schemas import ErrorSchema
-from core.api.schemas import InputSchema
-from core.api.throttling import AnonThrottle
-from core.api.throttling import UserThrottle
+from core.api.schemas import ERRORS, ErrorSchema, InputSchema
+from core.api.throttling import AnonThrottle, UserThrottle
 
 router = Router(tags=["organizations"])
 invitations_router = Router(tags=["organizations"])
@@ -479,8 +469,7 @@ from __future__ import annotations
 
 from django.contrib import admin
 
-from apps.organizations.models import Membership
-from apps.organizations.models import Organization
+from apps.organizations.models import Membership, Organization
 
 
 class MembershipInline(admin.TabularInline[Membership, Organization]):

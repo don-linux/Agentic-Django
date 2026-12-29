@@ -11,12 +11,13 @@ from django.contrib.sessions.models import Session
 from django.core.exceptions import ValidationError
 
 from apps.users.models import User
-from apps.users.services import anonymized_email
-from apps.users.services import user_anonymize
-from apps.users.services import user_deactivate
-from apps.users.services import user_reactivate
-from core.tests.accounts import stored_session
-from core.tests.accounts import verified_user
+from apps.users.services import (
+    anonymized_email,
+    user_anonymize,
+    user_deactivate,
+    user_reactivate,
+)
+from core.tests.accounts import stored_session, verified_user
 
 pytestmark = pytest.mark.django_db
 

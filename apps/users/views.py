@@ -1,28 +1,25 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-from typing import override
+from typing import TYPE_CHECKING, override
 
 from allauth.account.adapter import get_adapter as get_account_adapter
-from allauth.headless.account.views import ChangePasswordView
-from allauth.headless.account.views import ManageEmailView
-from allauth.headless.account.views import ManagePhoneView
+from allauth.headless.account.views import (
+    ChangePasswordView,
+    ManageEmailView,
+    ManagePhoneView,
+)
 from allauth.headless.account.views import SignupView as AllauthSignupView
 from django.contrib.auth.base_user import AbstractBaseUser
-from django.db import IntegrityError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_http_methods
 
 from apps.users.selectors import user_lock
-from apps.users.signals import log_security_event
-from apps.users.signals import public_id
+from apps.users.signals import log_security_event, public_id
 
 if TYPE_CHECKING:
     from allauth.headless.account.inputs import ChangePasswordInput
-    from django.http import HttpRequest
-    from django.http import HttpResponse
-    from django.http import HttpResponseBase
+    from django.http import HttpRequest, HttpResponse, HttpResponseBase
 
 # The two constraints that keep one account per address (apps/users/models.py).
 _EMAIL_CONSTRAINTS = frozenset({"users_user_email_key", "users_user_email_ci_uniq"})
