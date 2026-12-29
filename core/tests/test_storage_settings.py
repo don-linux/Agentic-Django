@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import subprocess
+import importlib.util
 
 import pytest
+from django.core.files.storage import storages
 
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
-from core.tests.production_settings import run_python
 
 S3_ENV = {
     "DJANGO_STORAGE_BACKEND": "s3",
@@ -15,14 +15,6 @@ S3_ENV = {
     "DJANGO_AWS_S3_CUSTOM_DOMAIN": "cdn.example.invalid",
 }
 S3 = "storages.backends.s3.S3Storage"
-WITHOUT_THE_EXTRA = (
-    "import importlib.util\n"
-    "real = importlib.util.find_spec\n"
-    "importlib.util.find_spec = lambda name, *a, **k: (\n"
-    "    None if name == 'storages' else real(name, *a, **k)\n"
-    ")\n"
-    "import config.settings.production\n"
-)
 
 
 def _storages(env: dict[str, str] | None = None) -> dict:
@@ -93,8 +85,15 @@ def test_s3_without_a_bucket_is_refused() -> None:
     )
 
 
-def test_s3_without_the_image_extra_is_refused() -> None:
-    with pytest.raises(subprocess.CalledProcessError) as excinfo:
-        run_python(WITHOUT_THE_EXTRA, env=S3_ENV)
+def test_s3_without_the_image_extra_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
 
-    assert "DOCKER_PROD_UV_EXTRAS=s3" in excinfo.value.stderr
+    with pytest.raises(SettingsRefusedError, match="DOCKER_PROD_UV_EXTRAS=s3"):
+        load_production_settings(env=S3_ENV)
+
+
+def test_s3_addresses_a_public_file_without_a_signature() -> None:
+    # S3Storage refuses an option it does not know only when it is built.
+    storage = storages.create_storage(_storages(S3_ENV)["default"])
+
+    assert storage.url("a.txt") == "https://cdn.example.invalid/public/a.txt"

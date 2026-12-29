@@ -8,9 +8,9 @@ from __future__ import annotations
 from http import HTTPStatus
 
 import pytest
-from django.core.exceptions import ValidationError
 from django.test import Client
 
+from apps.users.models import User
 from core.password_validation import MaximumLengthValidator
 from core.tests.accounts import log_in
 from core.tests.accounts import verified_user
@@ -29,14 +29,6 @@ def test_256_characters_are_accepted() -> None:
     MaximumLengthValidator().validate(_password(256))
 
 
-def test_257_characters_are_refused() -> None:
-    with pytest.raises(ValidationError) as excinfo:
-        MaximumLengthValidator().validate(_password(257))
-
-    assert excinfo.value.code == "password_too_long"
-    assert "256" in excinfo.value.messages[0]
-
-
 @pytest.mark.django_db
 def test_signup_refuses_a_too_long_password() -> None:
     response = Client().post(
@@ -46,19 +38,20 @@ def test_signup_refuses_a_too_long_password() -> None:
     )
 
     assert response.status_code == HTTPStatus.BAD_REQUEST
-    codes = {error["code"] for error in response.json()["errors"]}
-    assert "password_too_long" in codes
+    errors = {e["code"]: e["message"] for e in response.json()["errors"]}
+    assert "256" in errors["password_too_long"]
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("password", "code"),
     [
+        ("short", "password_too_short"),
         ("qwertyuiop", "password_too_common"),
         ("84729163052", "password_entirely_numeric"),
     ],
 )
-def test_signup_refuses_a_common_or_numeric_password(password: str, code: str) -> None:
+def test_signup_refuses_a_weak_password(password: str, code: str) -> None:
     response = Client().post(
         SIGNUP_URL,
         {"email": "weak-password@example.com", "password": password},
@@ -68,6 +61,7 @@ def test_signup_refuses_a_common_or_numeric_password(password: str, code: str) -
     assert response.status_code == HTTPStatus.BAD_REQUEST
     codes = {error["code"] for error in response.json()["errors"]}
     assert code in codes
+    assert not User.objects.filter(email="weak-password@example.com").exists()
 
 
 @pytest.mark.django_db

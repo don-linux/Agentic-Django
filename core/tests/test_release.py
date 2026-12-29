@@ -1,14 +1,6 @@
 from __future__ import annotations
 
-import json
-import logging
-
-from core.logging import JsonFormatter
 from core.tests.production_settings import load_settings
-
-
-def _record() -> logging.LogRecord:
-    return logging.LogRecord("tests.release", logging.INFO, __file__, 1, "hi", (), None)
 
 
 def test_release_comes_from_the_environment() -> None:
@@ -21,10 +13,3 @@ def test_release_comes_from_the_environment() -> None:
 
     assert values["APP_RELEASE"] == "abc1234"
     assert values["LOG_FORMATTERS"]["json"]["release"] == "abc1234"
-
-
-def test_json_log_lines_carry_the_release() -> None:
-    entry = json.loads(JsonFormatter(release="abc1234").format(_record()))
-
-    assert entry["release"] == "abc1234"
-    assert "release" not in json.loads(JsonFormatter().format(_record()))

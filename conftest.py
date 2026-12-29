@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
@@ -26,12 +27,15 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from collections.abc import Iterator
 
+    from django.http import HttpResponseBase
     from django.test import override_settings
     from pytest_django.fixtures import Settings
 
     from apps.users.models import User
 
-    ConstantQueriesCheck = Callable[[Callable[[], object], Callable[[], object]], None]
+    ConstantQueriesCheck = Callable[
+        [Callable[[], HttpResponseBase], Callable[[], object]], None
+    ]
     TrustedProxies = Callable[[int], override_settings]
 
 # Fixture modules: the adapter between framework-neutral tests and Ninja
@@ -160,15 +164,16 @@ def assert_constant_queries() -> ConstantQueriesCheck:
     Return a check that fails when a request's query count grows with the data.
 
     `check(call, grow)` runs `call()`, then `grow()` to add rows, then `call()`
-    again, and asserts both runs made the same number of queries (an N+1 guard).
+    again, and asserts both answered 200 with the same number of queries (an N+1
+    guard).
     """
 
-    def check(call: Callable[[], object], grow: Callable[[], object]) -> None:
+    def check(call: Callable[[], HttpResponseBase], grow: Callable[[], object]) -> None:
         with CaptureQueriesContext(connection) as small:
-            call()
+            assert call().status_code == HTTPStatus.OK
         grow()
         with CaptureQueriesContext(connection) as large:
-            call()
+            assert call().status_code == HTTPStatus.OK
         assert len(small) == len(large), (
             f"query count grew from {len(small)} to {len(large)} when data grew: N+1?"
         )

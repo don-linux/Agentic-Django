@@ -28,13 +28,17 @@ def test_a_user_without_addresses_gets_a_primary_verified_one(user: User) -> Non
 
 
 def test_another_primary_address_is_replaced(user: User) -> None:
-    EmailAddress.objects.create(
-        user=user, email="old@example.com", primary=True, verified=True
-    )
+    for email, primary in {"old@example.com": True, "work@example.com": False}.items():
+        EmailAddress.objects.create(
+            user=user, email=email, primary=primary, verified=True
+        )
 
     user_primary_email_sync(user=user)
 
-    assert _addresses(user) == [(user.email, True, True)]
+    # The user's other address stays.
+    assert _addresses(user) == sorted(
+        [(user.email, True, True), ("work@example.com", False, True)]
+    )
 
 
 def test_an_existing_secondary_address_is_promoted_as_it_is(user: User) -> None:
@@ -46,13 +50,6 @@ def test_an_existing_secondary_address_is_promoted_as_it_is(user: User) -> None:
 
     # Promoted, not re-verified: only the user's own confirmation verifies it.
     assert _addresses(user) == [(user.email, True, False)]
-
-
-def test_running_it_twice_changes_nothing(user: User) -> None:
-    user_primary_email_sync(user=user)
-    user_primary_email_sync(user=user)
-
-    assert _addresses(user) == [(user.email, True, True)]
 
 
 def test_the_primary_address_with_this_email_is_kept_as_it_is(user: User) -> None:

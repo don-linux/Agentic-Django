@@ -126,7 +126,7 @@ class UserAdmin(auth_admin.UserAdmin[User]):
                 user_reactivate(user=obj)
             else:
                 user_deactivate(user=obj)
-        if not change or "email" in form.changed_data:
+        if "email" in form.changed_data:
             user_primary_email_sync(user=obj)
 
     # Only a superuser grants or removes privileges, or touches a privileged user.
@@ -169,7 +169,8 @@ class UserAdmin(auth_admin.UserAdmin[User]):
 
     @admin.action(description="Reactivate selected users", permissions=["change"])
     def reactivate_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:
-        self._run_on_users(request, queryset, _REACTIVATE)
+        # Reactivating signs the user out: an account already active is left alone.
+        self._run_on_users(request, queryset.filter(is_active=False), _REACTIVATE)
 
     @admin.action(description="Sign out selected users", permissions=["change"])
     def sign_out_users(self, request: HttpRequest, queryset: QuerySet[User]) -> None:

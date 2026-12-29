@@ -13,6 +13,7 @@ from config.settings.env import ProductionEnv
 from core.tests.production_settings import PRODUCTION_ENV
 from core.tests.production_settings import SettingsRefusedError
 from core.tests.production_settings import load_production_settings
+from core.tests.production_settings import load_settings
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 PROD_EXAMPLE = BASE_DIR / "docker" / "prod" / ".env.example"
@@ -63,6 +64,22 @@ def test_real_secrets_alone_do_not_make_the_example_start() -> None:
 
     # The example leaves it empty: the settings still do not load.
     assert message.endswith("Set the DJANGO_MAILER_HOST environment variable.")
+
+
+def test_a_filled_production_example_loads() -> None:
+    env = {**_assignments(PROD_EXAMPLE), **PRODUCTION_ENV}
+
+    values = load_production_settings("ALLOWED_HOSTS", env=env)
+
+    assert values["ALLOWED_HOSTS"] == [PRODUCTION_ENV["DJANGO_ALLOWED_HOSTS"]]
+
+
+def test_a_verbatim_copy_of_the_development_example_loads() -> None:
+    env = {"DJANGO_ALLOW_REMOTE_LOCAL": None, **_assignments(BASE_DIR / ".env.example")}
+
+    values = load_settings("config.settings.local", "DEBUG", env=env)
+
+    assert values["DEBUG"] is True
 
 
 def _keys(*examples: str) -> set[str]:

@@ -15,7 +15,7 @@ import pytest
 from django.urls import reverse
 
 from apps.users.tests.factories import UserFactory
-from core.tests.accounts import LOGIN_URL
+from core.tests.accounts import post_login
 from core.tests.accounts import verified_user
 from core.tests.credentials import PASSWORD
 
@@ -87,9 +87,7 @@ def test_update_me_budget(
 
 
 def test_login_budget(
-    budget_user: User,
-    django_assert_max_num_queries: DjangoAssertNumQueries,
-    client: Client,
+    budget_user: User, django_assert_max_num_queries: DjangoAssertNumQueries
 ) -> None:
     # An upper bound: allauth internals may change across patch releases (26
     # today). 8 of them are allauth.usersessions recording the new session: the
@@ -97,11 +95,9 @@ def test_login_budget(
     # inside its savepoints; 1 is the session limit finding none past it
     # (docs/security.md#session-list).
     with django_assert_max_num_queries(26):
-        client.post(
-            LOGIN_URL,
-            {"email": budget_user.email, "password": PASSWORD},
-            content_type="application/json",
-        )
+        response = post_login(budget_user.email, PASSWORD)
+    # A refused login would cost fewer queries and pass.
+    assert response.status_code == HTTPStatus.OK
 
 
 def test_list_query_count_does_not_grow_with_other_users(

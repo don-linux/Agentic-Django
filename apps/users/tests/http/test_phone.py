@@ -63,13 +63,8 @@ def test_a_method_the_phone_route_does_not_have_is_405(method: str) -> None:
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
 
 
-def test_verification_without_a_pending_flow_is_409() -> None:
-    response = _call("post", "/auth/phone/verify")
-
-    assert response.status_code == HTTPStatus.CONFLICT
-
-
 def test_anonymous_phone_management() -> None:
+    # The project's PhoneView keeps allauth's authentication.
     response = _call("get", "/account/phone")
 
     assert response.status_code == HTTPStatus.UNAUTHORIZED

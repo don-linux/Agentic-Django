@@ -128,6 +128,16 @@ PROTECTED = {
                 "errors": [{"type": "rule", "loc": [], "msg": "Bad."}],
             },
         ),
+        (
+            # As full_clean() raises them: the message still needs its params.
+            ValidationError("Over %(limit)d.", code="max_value", params={"limit": 3}),
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            {
+                "code": "validation_error",
+                "detail": "Invalid input.",
+                "errors": [{"type": "max_value", "loc": [], "msg": "Over 3."}],
+            },
+        ),
     ],
     ids=[
         "application-error",
@@ -145,6 +155,7 @@ PROTECTED = {
         "duplicate-by-its-own-code",
         "duplicate-and-another",
         "validation",
+        "validation-with-params",
     ],
 )
 def test_an_exception_answers_its_status_and_body(

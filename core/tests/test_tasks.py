@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import suppress
 from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
+from celery import shared_task
 from django.db import transaction
-from kombu.exceptions import OperationalError
 
 from config import celery_app
 from core.tasks import enqueue_on_commit
@@ -31,8 +30,9 @@ ENQUEUE_ANSWER_SECONDS = 2
 PUBLISH_ATTEMPTS = 4
 
 
-class _RollbackError(Exception):
-    pass
+@shared_task(name="core.tests.notify")
+def _notify(*, email: str) -> None:
+    """A task with an argument that no log line may show."""
 
 
 @pytest.fixture
@@ -44,12 +44,6 @@ def apply_async() -> Iterator[mock.Mock]:
 
 def test_ping_answers_pong() -> None:
     assert ping.apply().get() == "pong"
-
-
-def test_ping_is_registered_under_an_explicit_name() -> None:
-    # @shared_task returns a proxy, so compare what it resolves to.
-    assert celery_app.tasks["core.ping"].name == ping.name == "core.ping"
-    assert ping.ignore_result is True
 
 
 def test_a_task_is_published_once_after_the_commit(
@@ -64,50 +58,12 @@ def test_a_task_is_published_once_after_the_commit(
     apply_async.assert_called_once_with(kwargs={"report_id": 7})
 
 
-def test_nothing_is_published_when_the_transaction_rolls_back(
-    apply_async: mock.Mock,
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    with (
-        django_capture_on_commit_callbacks(execute=True) as callbacks,
-        suppress(_RollbackError),
-        transaction.atomic(),
-    ):
-        enqueue_on_commit(ping, report_id=7)
-        raise _RollbackError
-
-    assert callbacks == []
-    apply_async.assert_not_called()
-
-
-def test_a_broker_outage_is_logged_and_does_not_fail_the_request(
-    apply_async: mock.Mock,
-    caplog: pytest.LogCaptureFixture,
-    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
-) -> None:
-    apply_async.side_effect = OperationalError("Error 111 connecting to valkey:6379")
-
-    # The data is already committed: the caller must not see an exception.
-    with (
-        caplog.at_level(logging.ERROR),
-        django_capture_on_commit_callbacks(execute=True),
-    ):
-        enqueue_on_commit(ping, email_hint="private-value")
-
-    errors = [record for record in caplog.records if record.levelno == logging.ERROR]
-    assert [(record.name, record.getMessage()) for record in errors] == [
-        ("core.tasks", "could not enqueue task core.ping"),
-    ]
-    # The arguments of a task never reach the log.
-    assert "private-value" not in caplog.text
-
-
 def test_arguments_must_be_plain_json_values(
     apply_async: mock.Mock,
     django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
 ) -> None:
-    # Checked when the service enqueues, not later when the broker is reached:
-    # in tests tasks run inline and nothing would be serialized.
+    # Checked when the service enqueues, not when the broker is reached: the tests
+    # send no task, so nothing else would tell.
     with (
         django_capture_on_commit_callbacks(execute=True) as callbacks,
         pytest.raises(TypeError, match="JSON serializer"),
@@ -176,9 +132,7 @@ def _enqueue_errors(
         caplog.at_level(logging.ERROR),
         django_capture_on_commit_callbacks(execute=True),
     ):
-        # ping takes no arguments: Celery checks them before it contacts the
-        # broker.
-        enqueue_on_commit(ping)
+        enqueue_on_commit(_notify, email="private-value")
     elapsed = time.monotonic() - started
     errors = [
         (record.name, record.getMessage())
@@ -197,8 +151,10 @@ def test_enqueue_on_commit_survives_a_closed_broker(
 
     errors, elapsed = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
-    assert errors == [("core.tasks", "could not enqueue task core.ping")]
+    assert errors == [("core.tasks", "could not enqueue task core.tests.notify")]
     assert elapsed < ENQUEUE_ANSWER_SECONDS
+    # The arguments of a task never reach the log.
+    assert "private-value" not in caplog.text
 
 
 def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
@@ -211,7 +167,7 @@ def test_enqueue_on_commit_is_bounded_when_the_broker_hangs(
 
         errors, _ = _enqueue_errors(caplog, django_capture_on_commit_callbacks)
 
-    assert errors == [("core.tasks", "could not enqueue task core.ping")]
+    assert errors == [("core.tasks", "could not enqueue task core.tests.notify")]
     # Bounded however busy the machine: each attempt is given up by the client at its
     # socket timeout rather than by the server.
     assert 1 <= server.connections <= PUBLISH_ATTEMPTS

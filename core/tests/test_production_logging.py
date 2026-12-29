@@ -14,6 +14,13 @@ def test_production_error_emails_use_the_fail_silent_mailer() -> None:
     assert admin_logging["OPTIONS"] == {**default["OPTIONS"], "fail_silently": True}
 
 
+def test_production_lines_are_json_with_the_request_id() -> None:
+    console = load_production_settings("LOGGING")["LOGGING"]["handlers"]["console"]
+
+    assert console["formatter"] == "json"
+    assert console["filters"] == ["request_id"]
+
+
 def _request_handlers(**env: str) -> list[str]:
     settings = load_production_settings("LOGGING", env=env)
     return settings["LOGGING"]["loggers"]["django.request"]["handlers"]

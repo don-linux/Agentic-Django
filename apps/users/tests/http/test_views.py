@@ -4,12 +4,11 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
+from django.test import Client
 
 from apps.users.tests.factories import UserFactory
 
 if TYPE_CHECKING:
-    from django.test import Client
-
     from apps.users.models import User
 
 pytestmark = pytest.mark.django_db
@@ -90,6 +89,28 @@ def test_another_user_is_404(user_client: Client) -> None:
     assert other.name != "Nope"
 
 
+def test_staff_and_superuser_still_see_only_themselves() -> None:
+    other = UserFactory.create()
+    staff = UserFactory.create(is_staff=True, is_superuser=True)
+    client = Client()
+    client.force_login(staff)
+
+    listed = client.get(LIST_URL)
+    read = client.get(_detail(other))
+    renamed = client.patch(
+        _detail(other),
+        {"name": "Nope"},
+        content_type="application/json",
+    )
+
+    assert listed.status_code == HTTPStatus.OK
+    assert listed.json()["count"] == 1
+    assert listed.json()["items"][0]["id"] == str(staff.public_id)
+    for response in (read, renamed):
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert response.json()["code"] == "not_found"
+
+
 def test_the_integer_pk_is_no_id(user: User, user_client: Client) -> None:
     response = user_client.get(f"/api/v1/users/{user.pk}/")
 
@@ -119,8 +140,33 @@ def test_an_invalid_patch_changes_nothing(
     assert user.is_staff is False
 
 
-def test_an_empty_patch_changes_nothing(user: User, user_client: Client) -> None:
-    response = user_client.patch(ME_URL, {}, content_type="application/json")
+def test_name_is_stored_as_sent_and_its_length_counts_spaces(
+    user: User, user_client: Client
+) -> None:
+    padded = user_client.patch(
+        ME_URL, {"name": "x" * 255 + " " * 10}, content_type="application/json"
+    )
+    spaced = user_client.patch(
+        ME_URL, {"name": "  Ada  "}, content_type="application/json"
+    )
+
+    # maxLength is 255 in the contract: 265 characters are too many, even when
+    # the last ten are spaces. A name that fits is kept as sent, not trimmed.
+    assert padded.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert padded.json()["errors"][0]["type"] == "string_too_long"
+    assert spaced.status_code == HTTPStatus.OK
+    assert spaced.json()["name"] == "  Ada  "
+    user.refresh_from_db()
+    assert user.name == "  Ada  "
+
+
+@pytest.mark.parametrize("path", ["me", "detail"])
+def test_an_empty_patch_changes_nothing(
+    user: User, user_client: Client, path: str
+) -> None:
+    url = ME_URL if path == "me" else _detail(user)
+
+    response = user_client.patch(url, {}, content_type="application/json")
 
     assert response.status_code == HTTPStatus.OK
     assert response.json()["name"] == user.name

@@ -60,6 +60,13 @@ def test_what_the_client_writes_before_the_trusted_hops_does_not_count(
         assert get_client_ip(_request(xff)) == appended[-trusted], xff
 
 
+def test_fewer_hops_than_trusted_proxies_take_the_leftmost(
+    trusted_proxies: TrustedProxies,
+) -> None:
+    with trusted_proxies(3):
+        assert get_client_ip(_request("203.0.113.7, 10.0.0.2")) == "203.0.113.7"
+
+
 def test_a_header_without_an_address_falls_back_to_remote_addr(
     trusted_proxies: TrustedProxies,
 ) -> None:

@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from allauth.account.models import EmailAddress
-from allauth.account.signals import email_confirmed
 from django.contrib import messages
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import Permission
@@ -87,21 +86,15 @@ def test_an_address_already_verified_is_not_confirmed_again(
     admin_client: Client,
 ) -> None:
     address = EmailAddress.objects.get(user=verified_user("done@example.com"))
-    confirmed = []
-    email_confirmed.connect(
-        lambda **kwargs: confirmed.append(kwargs["email_address"]),
-        weak=False,
-        dispatch_uid="test_already_verified",
-    )
-    try:
-        _verify(admin_client, address)
-    finally:
-        email_confirmed.disconnect(dispatch_uid="test_already_verified")
 
-    assert confirmed == []
+    shown = _verify(admin_client, address)
+
+    assert shown == [(messages.SUCCESS, "Verified 0 address(es).")]
 
 
-def test_the_action_verifies_an_address(admin_client: Client) -> None:
+def test_the_action_verifies_an_address(
+    admin_client: Client, security_events: pytest.LogCaptureFixture
+) -> None:
     owner = verified_user("owner@example.com")
     address = EmailAddress.objects.create(user=owner, email=CLAIMED, verified=False)
 
@@ -112,16 +105,23 @@ def test_the_action_verifies_an_address(admin_client: Client) -> None:
     assert address.verified
     entry = LogEntry.objects.get(object_id=str(owner.pk))
     assert entry.get_change_message() == "Verified an email address."
+    # As when the owner confirms it with a code.
+    assert "email_confirmed" in security_events.text
 
 
-def test_only_a_superuser_verifies_an_address_of_staff(client: Client) -> None:
+@pytest.mark.parametrize(("is_staff", "is_superuser"), [(True, False), (False, True)])
+def test_only_a_superuser_verifies_an_address_of_staff(
+    client: Client, *, is_staff: bool, is_superuser: bool
+) -> None:
     staff = UserFactory.create(email="support@example.com", is_staff=True)
     staff.user_permissions.add(
         *Permission.objects.filter(
             content_type__app_label="account", codename__endswith="_emailaddress"
         )
     )
-    boss = verified_user("boss@example.com", is_staff=True, is_superuser=True)
+    boss = verified_user(
+        "boss@example.com", is_staff=is_staff, is_superuser=is_superuser
+    )
     address = EmailAddress.objects.create(user=boss, email=CLAIMED, verified=False)
     client.force_login(staff)
 
