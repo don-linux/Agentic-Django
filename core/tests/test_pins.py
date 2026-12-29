@@ -20,6 +20,11 @@ TOOLS = {
         ".github/workflows/ci.yml": r'GITLEAKS_VERSION: "([\d.]+)"',
         ".pre-commit-config.yaml": r"/gitleaks\n +rev: v([\d.]+)",
     },
+    "python": {
+        ".github/actions/setup-python-env/action.yml": r'python-version: "([\d.]+)"',
+        "docker/dev/Dockerfile": r"FROM python:([\d.]+)-slim@",
+        "docker/prod/Dockerfile": r"FROM python:([\d.]+)-slim@",
+    },
     "ruff": {
         ".pre-commit-config.yaml": r"/ruff-pre-commit\n +rev: v([\d.]+)",
         "pyproject.toml": r'"ruff==([\d.]+)"',

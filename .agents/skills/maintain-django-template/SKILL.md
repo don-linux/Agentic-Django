@@ -58,6 +58,7 @@ docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of 
 | Tool | Where |
 | --- | --- |
 | uv | `.github/actions/setup-python-env/action.yml`, `FROM` in both Dockerfiles, the `uv-pre-commit` hook |
+| Python (patch) | `.github/actions/setup-python-env/action.yml`, `FROM` in both Dockerfiles |
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`; ids in `.github/oasdiff-levels.txt` must still exist |
 | pre-commit | `uvx pre-commit@<version>` in `ci.yml`, `docs/development.md#pre-commit` |

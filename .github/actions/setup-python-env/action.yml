@@ -16,13 +16,12 @@ runs:
       shell: bash
       run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpq-dev
 
-    # The uv version for CI. Keep it in sync with the uv image in both Dockerfiles
-    # and the uv-pre-commit hook: Dependabot updates none of those three.
+    # uv and Python for CI, in the versions of both Dockerfiles, which Dependabot
+    # bumps (docs/ci.md#tool-pins).
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         version: "0.14.0"
-        python-version: "3.14"
-        cache-python: true
+        python-version: "3.14.11"
         # enable-cache stays at the action default (auto): on for pull requests
         # and branch pushes, off for tags, releases, pull_request_target and
         # workflow_run.
