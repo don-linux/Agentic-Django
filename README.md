@@ -1,70 +1,58 @@
 # Agentic Django
 
-A Django Ninja template by don-linux, based on the [HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide). It is a pure JSON API for clients: no HTML API views, and no i18n (`USE_I18N` is off). Registration is open; accounts verify by email code. The Django admin and, outside production, the staff schema UI at `/api/v1/docs/` are the only HTML pages.
-
-## What it ships
-
-Stack:
-
-- **Python 3.14** and **Django 6.1** (6.1.4), installed and locked with **uv**
-- **Django Ninja** 1.8 with an OpenAPI 3.1 schema (`docs/openapi.json`) and Swagger UI (staff session at `/api/v1/docs/`, not in production)
-- **django-allauth** 65.23 in headless mode, with **django-axes** for admin lockout
-- **PostgreSQL 19**, **Valkey** (cache, throttle state and the Celery broker), **Gunicorn** and **WhiteNoise** in production
-- **Celery**, wired, with a worker that runs by default. The only shipped task is `core.ping`; there are no business tasks
-
-Product features, all under `/_allauth/` (allauth headless) and `/api/v1/` (Ninja):
-
-- **Signup** with a mandatory email verification **by code** (10 minutes, resend supported); signup can be closed with `DJANGO_SIGNUP_OPEN`
-- **Login and logout**, session cookie with CSRF, admin lockout after repeated failures
-- **Sessions**: list and end them, at most 10 per account (`USER_SESSION_LIMIT`: a login past it ends the oldest)
-- **User profile**: `GET` and `PATCH` `/api/v1/users/me/`, plus a paginated user list and lookup by public id
-- **Password change** and **password reset by code**; the account's address is told when its password or email changes
-- **Account removal** for operators: deactivate, anonymize (the recommended erase) or hard delete, by service or management command ([docs/user-deletion.md](docs/user-deletion.md)). A person deletes their own account from the app
-- **Rate limits**: allauth's per-action limits plus hourly caps per address on reset and confirmation emails, and Ninja throttles (60/min anonymous, 600/min per user by default)
-- **Email**: Mailpit in development, SMTP in production
-- **Errors**: one JSON error body for every failure, also outside the API views
-
-Operations:
-
-- **Structured logs** (text or one JSON object per line) with an `X-Request-ID` on every request, response and Celery task
-- **Health checks**: `/health/` (queries PostgreSQL and pings Valkey) and `/health/live/` (never touches the database or the cache)
-- **Sentry**, optional (empty `SENTRY_DSN` sends nothing)
-- **Production guards**: the settings refuse example and weak secrets, and `check --deploy` refuses example hosts, unencrypted connections over a public network and a Valkey without a password ([docs/security.md](docs/security.md#production-secrets))
-- **Docker Compose** for development (Django, the Celery worker, PostgreSQL, Valkey, Mailpit; an optional Dev Container) and production (the same stack without Mailpit), with an nginx configuration, a backup script and a smoke test that uses all of it ([docs/deploy.md](docs/deploy.md))
-- **GitHub Actions** CI: secrets scan, lint, API contract, tests, production image with a smoke test and a dependency audit; image publishing is opt-in ([docs/ci.md](docs/ci.md))
-
-For the people and agents who change it:
-
-- Type checked with **mypy** in strict mode, with the django-stubs and Pydantic plugins ([docs/typing.md](docs/typing.md))
-- A **Bruno** collection with the account journey in order: sign up, verify, log in, profile, users, sessions, change password, log out, reset password
-- `AGENTS.md` and three agent skills (`personalize-django-template`, `add-model-endpoint`, `maintain-django-template`)
-
-## Tests
-
-A template with about 1,100 tests looks heavy. Most of them check what a project must not break when it changes a setting, a dependency or a deploy, not business logic the template does not have.
-
-![Tests by area: production and configuration guards 292 (26%), infrastructure 245 (22%), API contract 205 (18%), accounts and sessions 195 (17%), security 103 (9%), admin 66 (6%), dev tooling 19 (2%)](docs/assets/tests-by-area.svg)
-
-- **Production and configuration guards** and **infrastructure** (48%): the settings and deploy checks that refuse production with a wrong secret, host or TLS link, and the cache, Celery, email, logging, Sentry, Docker and health plumbing that fails silently when misconfigured.
-- **API contract** and **accounts and sessions** (35%): the OpenAPI schema, error body and user endpoints stay what the docs promise, and signup, login, verification codes, sessions and account removal behave the same under races and abuse.
+A template to start a JSON API with Django 6.1, Django Ninja and Python 3.14: accounts, typed code, tests and a production setup, ready for a browser app, a mobile app or another server. You add the domain.
 
 ## Run it
 
-With Docker Compose installed, from a fresh clone:
+You need Docker with Compose.
 
 ```bash
 cp .env.example .env
 docker compose -f docker/dev/compose.yaml up --build
 ```
 
-When the stack is healthy, <http://localhost:8000/health/> answers `ok` and Mailpit shows the emails at <http://localhost:8025>. Create an account with the [Bruno collection](bruno/README.md); the checks and the setup without Docker are in [docs/development.md](docs/development.md).
+The API answers at <http://localhost:8000/health/>, and every email it sends arrives at <http://localhost:8025>.
 
-## Start here
+## Call it
 
-- Follow the checklist in [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md); it starts with renaming the placeholders with the `personalize-django-template` skill.
-- Development: [docs/development.md](docs/development.md)
-- Production: [docs/deploy.md](docs/deploy.md)
-- Documentation index: [docs/README.md](docs/README.md)
+Sign up. The 401 means that the address is not verified yet, and `meta.session_token` is the session:
+
+```bash
+curl http://localhost:8000/_allauth/app/v1/auth/signup \
+  --json '{"email": "ana@example.com", "password": "correct-horse-battery"}'
+```
+
+Verify it with the code from the email. The answer has a new token:
+
+```bash
+curl http://localhost:8000/_allauth/app/v1/auth/email/verify \
+  --header "X-Session-Token: $TOKEN" --json '{"key": "<code>"}'
+```
+
+Call the API:
+
+```bash
+curl http://localhost:8000/api/v1/users/me/ --header "X-Session-Token: $TOKEN"
+```
+
+A browser app uses a cookie instead ([docs/clients.md](docs/clients.md)). The [Bruno collection](bruno/README.md) has every request, and staff open Swagger at <http://localhost:8000/api/v1/docs/>.
+
+## What it ships
+
+- **API.** [Django Ninja](https://django-ninja.dev/) as its guide documents it: schemas, filters, pagination, throttles, one error body, an OpenAPI 3.1 contract in [docs/openapi.json](docs/openapi.json).
+- **Accounts.** [django-allauth](https://docs.allauth.org/) headless: sign-up and password reset with emailed codes, change of password and address, a list of sessions to end, rate limits. A person reads, updates and deletes their own account at `/api/v1/users/me/`. MFA, phone and OAuth are off ([docs/auth/README.md](docs/auth/README.md)).
+- **Data.** PostgreSQL 19 for everything that must last, sessions included. Valkey for the cache, the limits and the task queue.
+- **Tasks.** Celery is wired and has no task of its own; without tasks, turn its worker off ([docs/tasks.md](docs/tasks.md)).
+- **Production.** Docker Compose behind nginx on one server, or the image alone on a platform. Backups, health checks, JSON logs with a request id, optional Sentry. A setting that would be unsafe stops the start ([docs/deploy.md](docs/deploy.md)).
+- **Checks.** One command runs ruff, strict mypy, migration checks and the tests, on your machine and in CI ([docs/development.md](docs/development.md#checks)).
+- **Recipes.** Organizations and roles, private files, idempotent creates, audit log, encrypted fields, reports, outbox: code to copy when you need it ([docs/cookbook/](docs/cookbook/README.md)).
+- **Agents.** Rules in [AGENTS.md](AGENTS.md), and skills to personalize the template, add a model with its endpoints and update dependencies.
+
+It has no HTML pages besides the admin and Swagger, and no translations. The code follows the services and selectors of the [HackSoft Django Styleguide](https://github.com/HackSoftware/Django-Styleguide) ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+
+## Start a project
+
+Follow [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md), from the names to the first deploy. All the documentation: [docs/README.md](docs/README.md).
 
 ## License
 

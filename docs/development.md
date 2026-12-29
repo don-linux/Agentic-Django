@@ -111,13 +111,14 @@ Test async code from a sync test with `async_to_sync` ([Django: testing async](h
 
 ## Test fixtures
 
-From the root `conftest.py` and `core/tests/accounts.py`:
+Fixtures, from the root `conftest.py`:
 
-- `client`, `user_client` (session token), `admin_client` (staff cookie).
-- `verified_user`, `session_token`, `log_in`, `emailed_code`; passwords from `core/tests/credentials.py`.
+- `client`, `user`, `user_client` (signed in as `user` with a session token), `admin_client` (staff cookie).
 - `assert_constant_queries(call, grow)`: the N+1 guard for lists.
 - `security_events`, `clock`, `valkey_outage`, `no_email_rate_limits`.
 - `on_commit_errors` fails a test whose `on_commit` callback raised unobserved.
+
+Functions to import from `core/tests/accounts.py`: `verified_user(email)`, `session_token(email)`, `log_in(user)`, `emailed_code()`. Passwords are in `core/tests/credentials.py`.
 
 ### Production settings loader
 

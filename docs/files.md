@@ -59,7 +59,7 @@ def image_clean(*, upload: UploadedFile[bytes]) -> ContentFile[bytes]:
 2. Set `DJANGO_STORAGE_BACKEND=s3`, `DJANGO_AWS_STORAGE_BUCKET_NAME`, `DJANGO_AWS_S3_REGION_NAME`, `DJANGO_AWS_S3_ENDPOINT_URL` (non-AWS), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
    boto3 reads the two keys, not the settings: with [secret files](security.md#secret-files), mount a credentials file instead and set `AWS_SHARED_CREDENTIALS_FILE` to its path ([boto3: credentials](https://docs.aws.amazon.com/boto3/latest/guide/credentials.html)).
 3. `docker compose -f docker/prod/compose.yaml up -d --build`.
-4. Bucket policy: only `public/*` readable ([django-storages S3](https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html)):
+4. Bucket policy: only `public/*` readable ([django-storages S3](https://django-storages.readthedocs.io/en/latest/backends/amazon-S3.html)). On AWS, first turn off `BlockPublicPolicy` and `RestrictPublicBuckets` for this bucket:
 
 ```json
 {

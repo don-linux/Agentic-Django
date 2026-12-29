@@ -61,6 +61,8 @@ docker buildx imagetools inspect postgres:19.0-alpine3.24   # current digest of 
 | gitleaks | the pre-commit hook, `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yml` |
 | oasdiff | `OASDIFF_VERSION` and `OASDIFF_SHA256` in `ci.yml`; ids in `.github/oasdiff-levels.txt` must still exist |
 | pre-commit | `uvx pre-commit@<version>` in `ci.yml`, `docs/development.md#pre-commit` |
+| nginx | tag and digest in `scripts/smoke-production.sh` |
+| cosign | `cosign-release` in `publish.yml` |
 
 ```bash
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | jq -r .tag_name; }

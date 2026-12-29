@@ -94,12 +94,10 @@ Only these files.
   - Everything else: [docs/README.md](docs/README.md)
   ````
 
-- `docs/assets/`: delete it; only the template's README uses it.
 - `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
 - `docs/deploy.md`: `project-name` and `example.com`.
 - `docs/development.md`: `project_db`.
 - `docs/security.md`: `/srv/project-name`.
-- `SECURITY.md`: `<security-contact@example.com>` and the `<placeholder>` values on lines 7 and 15–20.
 - `docs/supply-chain.md`: `project-name-prod-django`.
 - `docs/openapi.json`: regenerate, never edit by hand.
 
@@ -153,7 +151,7 @@ List these; do not edit them:
 - SMTP: `DJANGO_MAILER_HOST`, `DJANGO_MAILER_USERNAME`, `DJANGO_MAILER_PASSWORD`.
 - Dev ports, if other stacks run on the host (Bruno's `baseUrl` follows `DOCKER_DEV_DJANGO_PORT`).
 - An existing `docker/prod/.env`.
-- The `<placeholders>` in `CONTRIBUTING.md`.
+- The `<placeholders>` in `CONTRIBUTING.md` and `SECURITY.md`: how the team works, the security contact, the supported versions and the response times.
 - The domain and `DJANGO_ADMINS`, if unanswered.
 - **Domain invariants** in `AGENTS.md`, with the product owner.
 

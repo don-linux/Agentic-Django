@@ -11,7 +11,7 @@ Rules and links only; the why is in [docs/](docs/README.md) and [docs/DECISIONS.
 
 ## Language
 
-All repository text is English ([rule](.agents/rules/only-english-code.md)). No translations or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Conversation may use any language.
+All repository text is English: code, comments, messages, docs and commits. No translations or `LocaleMiddleware`. Translate a domain term in another language into an English identifier yourself, without a glossary: "documentos casa" → `HouseDocument`. Types are short, without `Model` or `Data` as filler. Conversation may use any language.
 
 ## Layout
 
@@ -34,6 +34,7 @@ scripts/check.sh            # or: lint / test / openapi
 python manage.py export_openapi_schema --settings config.settings.test --api config.api.api --indent 2 > docs/openapi.json
 ```
 
+- One test: `pytest apps/users/tests/http/test_views.py -k name`. Without Docker, prefix with `uv run --env-file .env`.
 - Tests marked `valkey` need the dev Valkey.
 - mypy, with the django-stubs and Pydantic plugins, is strict on the whole repository ([typing.md](docs/typing.md)).
 - Mark overrides `@override`.
@@ -43,14 +44,14 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 
 Plain [Django Ninja](https://django-ninja.dev/), as its guide documents it. [api.md](docs/api.md)
 
-- `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, call one service or selector, return a schema.
+- `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, find the object through a scoped selector, call one service for a write, return a schema.
 - Expose `public_id` as `id`; integer pks never leave the server (allauth's session ids are the exception). Scope lookups to the requester; another user's object is 404.
 - Request bodies subclass `core.api.schemas.InputSchema`, list filters `core.api.schemas.FilterSchema`; fields are plain Pydantic types ([schemas](docs/api.md#schemas)).
 - Errors are `{"code", "detail"}`; raise `ApplicationError` with a code registered in [api.md#error-codes](docs/api.md#error-codes), never an HTTP exception for a domain rule. Every operation spreads `ERRORS` into `response=`.
 - Lists use a bare `@paginate`, on an indexed ordering.
 - No `from __future__ import annotations` in a module with Ninja views.
 - Never cache session-dependent responses; `cache_page` is banned.
-- Every change is compatible; deprecate before removing. Regenerate `docs/openapi.json` with every API change.
+- Once a client uses the API, every change is compatible: deprecate before removing. Regenerate `docs/openapi.json` with every API change.
 
 ## Data
 
@@ -67,7 +68,7 @@ Template:
 
 - Email is unique case-insensitively (`users_user_email_ci_uniq`; `apps/users/tests/test_managers.py`).
 - Users are never deleted through the ORM (`apps/users/tests/test_deletion.py`).
-- The API identifier is `public_id`, never the pk; allauth shows a user by it too (`apps/users/tests/http/test_views.py`).
+- The API identifier is `public_id`, never the pk; allauth shows a user by it too (`apps/users/tests/http/test_views.py`, `test_headless_auth.py`).
 
 Product:
 

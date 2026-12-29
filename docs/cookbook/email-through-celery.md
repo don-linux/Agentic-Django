@@ -28,9 +28,14 @@ def send_rendered_email(
     from_email: str,
     headers: dict[str, str] | None = None,
 ) -> None:
-    EmailMessage(
+    message = EmailMessage(
         subject=subject, body=body, from_email=from_email, to=to, headers=headers
-    ).send()
+    )
+    try:
+        message.send()
+    except OSError as error:
+        # Celery logs the message of the error, and smtplib puts the address in it.
+        raise ConnectionError(type(error).__name__) from None
 ```
 
 A service enqueues it with `core.tasks.enqueue_on_commit(send_rendered_email, to=[...], subject=..., body=..., from_email=...)`: the email leaves after the commit, and never on a rollback.
