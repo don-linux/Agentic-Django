@@ -54,7 +54,7 @@ Plain [Django Ninja](https://django-ninja.dev/), as its guide documents it. [api
 
 ## Data
 
-- Domain models inherit `core.models.BaseModel`, added with the first one from [cookbook/base-model.md](docs/cookbook/base-model.md). `User` is `AbstractBaseUser` + `PermissionsMixin` with its own `public_id`; its manager extends `BaseUserManager`.
+- Domain models inherit `core.models.BaseModel`. `User` is `AbstractBaseUser` + `PermissionsMixin` with its own `public_id`; its manager extends `BaseUserManager`.
 - Foreign keys default to `PROTECT`; `CASCADE` only for owned children in `CASCADE_ALLOWED`.
 - Users are never deleted through the ORM: deactivate, anonymize or `hard_delete_user` ([user-deletion.md](docs/user-deletion.md)).
 - Invariants live in the database and `full_clean()`. Reference data: data migrations. Demo data: the API (Bruno) or the admin. No JSON fixtures.

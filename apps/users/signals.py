@@ -66,6 +66,7 @@ SecurityEvent = Literal[
     "permission_denied",
     "reauthenticated",
     "current_password_rejected",
+    "account_deleted",
 ]
 
 # Failures are what an alert watches for; the rest is the audit trail.

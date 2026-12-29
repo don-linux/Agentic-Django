@@ -152,6 +152,7 @@ lint.select = [
 ]
 lint.ignore = [
   "COM812", # Conflicts with the formatter https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  "RUF012", # Django declares Meta.constraints, Meta.indexes and admin options as class-level lists
 ]
 lint.isort.force-single-line = true
 # Django documents these underscored names as public API: Model._meta (the
@@ -308,6 +309,12 @@ module = [ "allauth.*" ]
 follow_untyped_imports = true
 implicit_reexport = true
 
+# factory-boy's documentation names everything as factory.<name>, which it imports
+# without __all__.
+[[tool.mypy.overrides]]
+module = [ "factory" ]
+implicit_reexport = true
+
 # Tests read JSON and factory-boy values, which are Any or unannotated.
 [[tool.mypy.overrides]]
 module = [ "apps.*.tests.*", "conftest", "core.tests.*" ]
@@ -360,6 +367,7 @@ source_modules = [
   "apps.*.tasks",
   "core.exceptions",
   "core.errors",
+  "core.models",
   "core.tasks",
 ]
 forbidden_modules = [ "apps.*.api", "core.api", "config" ]

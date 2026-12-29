@@ -10,7 +10,7 @@ from typing import override
 
 from django.db import models
 
-from core.models import BaseModel  # docs/cookbook/base-model.md
+from core.models import BaseModel
 
 
 class OutboxMessage(BaseModel):
@@ -25,7 +25,7 @@ class OutboxMessage(BaseModel):
     payload = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=10, choices=Status, default=Status.PENDING)
 
-    class Meta(BaseModel.Meta):
+    class Meta:
         indexes = [
             # The sweep reads only what is still pending.
             models.Index(

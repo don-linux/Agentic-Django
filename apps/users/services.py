@@ -4,13 +4,18 @@ from typing import TYPE_CHECKING
 from typing import TypedDict
 from typing import Unpack
 
+from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
 from allauth.usersessions.adapter import get_adapter as get_usersessions_adapter
 from allauth.usersessions.models import UserSession
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import transaction
+
+from apps.users.signals import log_security_event
+from core.exceptions import ApplicationError
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -90,6 +95,25 @@ def user_primary_email_sync(*, user: User) -> None:
     if not email_address.primary:
         email_address.primary = True
         email_address.save(update_fields=["primary"])
+
+
+def user_delete_account(*, user: User, password: str) -> None:
+    """
+    Erase the account at its owner's request, once they repeat the password.
+
+    allauth checks it as at a login: it counts and logs the wrong ones. Staff ask
+    another administrator, so a project never loses its last one this way.
+    """
+    if user.is_staff:
+        msg = "A staff account is deleted by another administrator."
+        raise ApplicationError(msg, code="staff_account")
+    if not get_account_adapter().reauthenticate(user, password):
+        msg = "The password is incorrect."
+        raise ValidationError(
+            {"password": ValidationError(msg, code="incorrect_password")}
+        )
+    user_anonymize(user=user)
+    log_security_event("account_deleted", user_id=user.public_id)
 
 
 ANONYMIZED_EMAIL_DOMAIN = "anonymized.invalid"
