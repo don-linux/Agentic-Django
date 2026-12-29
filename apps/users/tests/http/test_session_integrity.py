@@ -18,6 +18,7 @@ from django.urls import reverse
 from apps.users.models import User
 from apps.users.services import user_anonymize
 from apps.users.services import user_sign_out
+from apps.users.tests.factories import UserFactory
 from core.tests.accounts import log_in
 from core.tests.accounts import post_login
 from core.tests.accounts import session_token
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.django_db
 
 ME_URL = "/api/v1/users/me/"
+SESSION_URL = "/_allauth/app/v1/auth/session"
 PASSWORD_URL = "/_allauth/app/v1/account/password/change"
 EMAIL = "owner@example.com"
 SECOND_EMAIL = "second@example.com"
@@ -155,3 +157,15 @@ def test_an_app_token_is_no_cookie() -> None:
     assert thief.get(ME_URL).status_code == HTTPStatus.UNAUTHORIZED
     owner = Client(headers={"X-Session-Token": token})
     assert owner.get(ME_URL).status_code == HTTPStatus.OK
+
+
+def test_a_cookie_is_no_app_token() -> None:
+    # It would become an app's session, which lasts longer than a browser's.
+    browser = Client()
+    browser.force_login(UserFactory.create(is_staff=True))
+    cookie = browser.cookies[settings.SESSION_COOKIE_NAME].value
+    thief = Client(headers={"X-Session-Token": cookie})
+
+    assert thief.get(ME_URL).status_code == HTTPStatus.UNAUTHORIZED
+    assert thief.get(SESSION_URL).status_code == HTTPStatus.GONE
+    assert browser.get(reverse("admin:index")).status_code == HTTPStatus.OK

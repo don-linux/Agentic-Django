@@ -125,7 +125,9 @@ class LifetimeSessionTokenStrategy(SessionTokenStrategy):
     @override
     def lookup_session(self, session_token: str) -> SessionBase | None:
         session = super().lookup_session(session_token)
-        if session is None:
+        # A browser's cookie holds a session key too. As a token it would become an
+        # app's session, which lasts longer, and its owner's cookie would stop working.
+        if session is None or IS_APP not in session:
             return None
         if not keep_alive(session):
             session.delete()

@@ -14,7 +14,7 @@ Trust boundaries: everything a client sends is untrusted; only the last `DJANGO_
 ## Session tokens
 
 - Browser: an `HttpOnly`, `SameSite=Lax` cookie that scripts cannot read ([../clients.md#browser](../clients.md#browser)). Do not use the app client in a browser: any script on the page could take the token.
-- Mobile or desktop: the token, in the platform's protected store ([../clients.md#mobile-and-desktop](../clients.md#mobile-and-desktop)). Sent as a cookie it is ignored, so a staff member's token does not open the admin.
+- Mobile or desktop: the token, in the platform's protected store ([../clients.md#mobile-and-desktop](../clients.md#mobile-and-desktop)). Sent as a cookie it is ignored, so a staff member's token does not open the admin; a cookie sent as a token is ignored too.
 
 ## Session fixation
 
