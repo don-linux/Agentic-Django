@@ -3,7 +3,8 @@
 # used: through nginx, with a login, a task, a backup and a restore. The docker job of
 # CI runs it; to run it by hand, build the image first:
 #   docker build -f docker/prod/Dockerfile -t smoke-prod-django . && scripts/smoke-production.sh
-# It works on a copy of docker/prod and removes what it started.
+# It works on a copy of docker/prod, on ports 28000, 28080 and 28443, and removes what it
+# started.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -38,7 +39,7 @@ echo '<script>1</script>' > "$work/uploads/public/page.html"
 sed -e 's/^PROJECT_NAME=.*/PROJECT_NAME=smoke/' \
     -e 's/^COMPOSE_PROFILES=.*/&,beat/' \
     -e "s|^DOCKER_PROD_DJANGO_UPLOADS_PATH=.*|DOCKER_PROD_DJANGO_UPLOADS_PATH=$work/uploads|" \
-    -e "s/^DOCKER_PROD_DJANGO_PORT=.*/DOCKER_PROD_DJANGO_PORT=${SMOKE_PORT:-8000}/" \
+    -e "s/^DOCKER_PROD_DJANGO_PORT=.*/DOCKER_PROD_DJANGO_PORT=28000/" \
     -e "s/^DJANGO_SECRET_KEY=.*/DJANGO_SECRET_KEY=$(secret)/" \
     -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(secret)/" \
     -e "s/^VALKEY_PASSWORD=.*/VALKEY_PASSWORD=$(secret)/" \
@@ -55,7 +56,8 @@ manage check --deploy --fail-level WARNING
 echo "== nginx in front of it"
 sed -e 's/example\.com/api.smoke.invalid/g' \
     -e "s|/srv/project-name/uploads|/srv/uploads|" \
-    -e "s/127\.0\.0\.1:8000/127.0.0.1:${SMOKE_PORT:-8000}/" \
+    -e 's/127\.0\.0\.1:8000/127.0.0.1:28000/' \
+    -e 's/^\( *listen .*\)\b80\b/\128080/' -e 's/^\( *listen .*\)\b443\b/\128443/' \
     docker/prod/nginx.conf.example > "$work/nginx.conf"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
     -subj /CN=api.smoke.invalid -addext subjectAltName=DNS:api.smoke.invalid \
@@ -73,7 +75,8 @@ answers() {
     shift 2
     answer="$(curl --silent --include --retry 5 --retry-connrefused \
         --cacert "$work/tls/api.smoke.invalid/fullchain.pem" \
-        --resolve api.smoke.invalid:443:127.0.0.1 --resolve api.smoke.invalid:80:127.0.0.1 "$@")"
+        --connect-to api.smoke.invalid:443:127.0.0.1:28443 \
+        --connect-to api.smoke.invalid:80:127.0.0.1:28080 "$@")"
     if ! grep -qE "^HTTP/[0-9.]+ $status" <<< "$answer" || ! grep -qF -- "$text" <<< "$answer"; then
         printf 'Expected %s with %s, got:\n%s\n' "$status" "$text" "$answer" >&2
         return 1
