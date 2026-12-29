@@ -15,51 +15,24 @@ from apps.users.views import SessionsView
 from apps.users.views import SignupView
 from config.api import api
 
+# allauth views replaced by the project's, each for the reason its class gives.
+ALLAUTH_OVERRIDES = {
+    "auth/password/reset": PasswordResetView,
+    "auth/signup": SignupView,
+    "auth/sessions": SessionsView,
+    "account/email": EmailView,
+    "account/password/change": PasswordChangeView,
+}
+
 urlpatterns = [
     path(settings.ADMIN_URL, admin.site.urls),
-    # Before allauth's include, which mounts the same path: no 500 for a reset
-    # requested for an unknown address (docs/api.md).
+    # Before allauth's include, which mounts the same paths.
     *(
-        path(
-            f"_allauth/{client}/v1/auth/password/reset",
-            PasswordResetView.as_api_view(client=Client(client)),
-        )
+        path(f"_allauth/{client}/v1/{route}", view.as_api_view(client=Client(client)))
         for client in settings.HEADLESS_CLIENTS
+        for route, view in ALLAUTH_OVERRIDES.items()
     ),
-    # Same: no 500 for a primary address another account signs in with.
-    *(
-        path(
-            f"_allauth/{client}/v1/account/email",
-            EmailView.as_api_view(client=Client(client)),
-        )
-        for client in settings.HEADLESS_CLIENTS
-    ),
-    # Same: no 500 when two signups for one address race (docs/api.md).
-    *(
-        path(
-            f"_allauth/{client}/v1/auth/signup",
-            SignupView.as_api_view(client=Client(client)),
-        )
-        for client in settings.HEADLESS_CLIENTS
-    ),
-    # Same: a wrong current password is a security event (docs/security.md).
-    *(
-        path(
-            f"_allauth/{client}/v1/account/password/change",
-            PasswordChangeView.as_api_view(client=Client(client)),
-        )
-        for client in settings.HEADLESS_CLIENTS
-    ),
-    # Same: an opaque id per session, not the row's integer primary key
-    # (docs/security.md#session-list).
-    *(
-        path(
-            f"_allauth/{client}/v1/auth/sessions",
-            SessionsView.as_api_view(client=Client(client)),
-        )
-        for client in settings.HEADLESS_CLIENTS
-    ),
-    # Same: allauth 65.23.4 answers a method this view does not have with a 500.
+    # allauth 65.23.4 answers a method this view does not have with a 500.
     *(
         path(
             f"_allauth/{client}/v1/account/phone",

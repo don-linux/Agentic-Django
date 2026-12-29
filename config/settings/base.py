@@ -458,9 +458,9 @@ TEMPLATES = [
 ]
 
 SESSION_COOKIE_HTTPONLY = True
-CSRF_COOKIE_HTTPONLY = True
-# Django's default, set explicitly: the browser leaves the admin and Swagger
-# session cookies out of cross-site POSTs. API clients send X-Session-Token.
+# Django's default, set explicitly: the browser leaves the cookies out of
+# cross-site POSTs. The CSRF cookie is readable by scripts, so that a browser
+# client can send it back in X-CSRFToken.
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
@@ -597,7 +597,9 @@ HEADLESS_ONLY = True
 # allauth's session tokens, ended at the session limits (core/sessions.py).
 SESSION_LIFETIME_STRATEGY = "core.sessions.LifetimeSessionTokenStrategy"
 HEADLESS_TOKEN_STRATEGY = SESSION_LIFETIME_STRATEGY
-HEADLESS_CLIENTS = ("app",)
+# "browser" keeps the session in a cookie, "app" in the X-Session-Token header.
+# See docs/clients.md.
+HEADLESS_CLIENTS = ("app", "browser")
 FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 
@@ -627,6 +629,8 @@ assert_throttle_rates(NINJA_DEFAULT_THROTTLE_RATES)
 
 CORS_URLS_REGEX = r"^/(api|_allauth)/.*$"
 CORS_ALLOWED_ORIGINS = _env.CORS_ALLOWED_ORIGINS
+# So a browser client on one of those origins can send its session cookie.
+CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = (
     *default_headers,
     "x-session-token",

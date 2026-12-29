@@ -10,8 +10,7 @@ SESSION_ABSOLUTE_AGE, whichever comes first. App clients reach their session
 through LifetimeSessionTokenStrategy, staff through SessionLifetimeMiddleware.
 See docs/security.md#session-lifetime.
 
-An app client's token is its session key, so the strategy also keeps that key
-through a SECRET_KEY rotation (rekey_password_hash).
+Both also keep the session key through a SECRET_KEY rotation (rekey_password_hash).
 """
 
 from __future__ import annotations
@@ -86,8 +85,9 @@ def rekey_password_hash(session: SessionBase) -> None:
 
     Django's get_user() accepts such a session but moves it to a new session key.
     The token of an app client is that key, and no API response tells the client
-    the new one: without this, rotating SECRET_KEY as docs/security.md describes
-    would sign every app client out on its next request. A hash no key verifies
+    the new one. A browser gets it in a cookie, which it loses when the request
+    comes from a Server Component or several go out at once. Without this, rotating
+    SECRET_KEY as docs/security.md describes would sign them out. A hash no key verifies
     (the password changed) is left for get_user() to refuse. Costs one query per
     request only while SECRET_KEY_FALLBACKS is set.
     """
@@ -137,7 +137,7 @@ class LifetimeSessionTokenStrategy(SessionTokenStrategy):
 
 class SessionLifetimeMiddleware:
     """
-    End a cookie session (the admin's and Swagger's) at the limits.
+    End a cookie session (a browser client's and the admin's) at the limits.
 
     After SessionMiddleware, which saves a session marked as used and sends the
     cookie again with a new expiry, and before AuthenticationMiddleware.
@@ -147,14 +147,16 @@ class SessionLifetimeMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
-        if not keep_alive(request.session):
+        if keep_alive(request.session):
+            rekey_password_hash(request.session)
+        else:
             request.session.flush()
         return self.get_response(request)
 
 
 class SessionRecordMiddleware:
     """
-    Give a signed-in cookie session (the admin's) its allauth UserSession row.
+    Give a signed-in cookie session its allauth UserSession row.
 
     allauth records a session when allauth logs the user in, which covers every
     app token. The admin logs in through Django, and Django gives a session a

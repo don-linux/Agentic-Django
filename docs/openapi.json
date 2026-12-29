@@ -118,10 +118,10 @@
         ],
         "security": [
           {
-            "XSessionTokenAuth": []
+            "SessionToken": []
           },
           {
-            "cookieAuth": []
+            "SessionCookie": []
           }
         ]
       }
@@ -208,10 +208,10 @@
         ],
         "security": [
           {
-            "XSessionTokenAuth": []
+            "SessionToken": []
           },
           {
-            "cookieAuth": []
+            "SessionCookie": []
           }
         ]
       },
@@ -306,10 +306,10 @@
         },
         "security": [
           {
-            "XSessionTokenAuth": []
+            "SessionToken": []
           },
           {
-            "cookieAuth": []
+            "SessionCookie": []
           }
         ]
       }
@@ -407,10 +407,10 @@
         ],
         "security": [
           {
-            "XSessionTokenAuth": []
+            "SessionToken": []
           },
           {
-            "cookieAuth": []
+            "SessionCookie": []
           }
         ]
       },
@@ -516,10 +516,10 @@
         },
         "security": [
           {
-            "XSessionTokenAuth": []
+            "SessionToken": []
           },
           {
-            "cookieAuth": []
+            "SessionCookie": []
           }
         ]
       }
@@ -691,15 +691,15 @@
       }
     },
     "securitySchemes": {
-      "XSessionTokenAuth": {
+      "SessionToken": {
         "type": "apiKey",
-        "description": "X-Session-Token authentication",
+        "description": "Mobile and other non-browser clients: `meta.session_token` of a login under /_allauth/app/v1/.",
         "in": "header",
         "name": "X-Session-Token"
       },
-      "cookieAuth": {
+      "SessionCookie": {
         "type": "apiKey",
-        "description": "Staff session for the admin and Swagger only. The cookie name is SESSION_COOKIE_NAME (`sessionid` locally, `__Host-sessionid` in production). PATCH, POST, PUT and DELETE also require CSRF.",
+        "description": "Browser clients: the cookie of a login under /_allauth/browser/v1/. POST, PUT, PATCH and DELETE also need the CSRF token in X-CSRFToken.",
         "in": "cookie",
         "name": "sessionid"
       }

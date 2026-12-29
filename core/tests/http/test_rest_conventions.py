@@ -74,7 +74,7 @@ def test_api_responses_are_not_cacheable_by_default(
         # does not run: a 405 from View.dispatch and a 404 for an unrouted path.
         ("get", "/_allauth/app/v1/auth/reauthenticate", HTTPStatus.METHOD_NOT_ALLOWED),
         ("get", "/_allauth/app/v1/not-routed", HTTPStatus.NOT_FOUND),
-        ("get", "/_allauth/browser/v1/config", HTTPStatus.NOT_FOUND),
+        ("get", "/_allauth/other/v1/config", HTTPStatus.NOT_FOUND),
         ("delete", "/api/v1/users/me/", HTTPStatus.METHOD_NOT_ALLOWED),
         ("get", "/api/v1/not-routed/", HTTPStatus.NOT_FOUND),
     ],

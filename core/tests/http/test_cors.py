@@ -28,12 +28,19 @@ def test_a_browser_client_may_read_the_contract_headers(
     response = user_client.get("/api/v1/users/me/", headers={"Origin": ORIGIN})
     assert response.status_code == HTTPStatus.OK
     assert response["Access-Control-Allow-Origin"] == ORIGIN
+    # Or the browser would neither send the session cookie nor show the answer.
+    assert response["Access-Control-Allow-Credentials"] == "true"
     exposed = response["Access-Control-Expose-Headers"].lower().split(", ")
     assert sorted(exposed) == ["retry-after", "x-request-id"]
 
 
 # The allauth headless headers a browser client sends cross-origin.
-CLIENT_HEADERS = ["x-session-token", "x-email-verification-key", "x-password-reset-key"]
+CLIENT_HEADERS = [
+    "x-csrftoken",
+    "x-session-token",
+    "x-email-verification-key",
+    "x-password-reset-key",
+]
 
 
 @pytest.mark.django_db

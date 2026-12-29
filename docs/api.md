@@ -61,7 +61,7 @@ class OrderUpdateIn(InputSchema):
 
 An operation takes `request: UserRequest` (`apps/users/requests.py`), so `request.user` is a `User`. An operation with `auth=None` takes `HttpRequest`.
 
-No valid credentials is 401 with `WWW-Authenticate: X-Session-Token`. The session cookie counts only for staff, with CSRF.
+Credentials are the `X-Session-Token` or the session cookie, which needs CSRF on writes ([clients.md](clients.md)). Without valid ones the answer is 401.
 
 Selectors scope first, so another user's object is 404. For a visible object the caller may not change, the service raises `ApplicationError(..., code="permission_denied", status_code=HTTPStatus.FORBIDDEN)`.
 

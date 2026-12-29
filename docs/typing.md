@@ -40,7 +40,6 @@ A call to a [PEP 702](https://peps.python.org/pep-0702/) `@deprecated` API fails
 | --- | --- | --- |
 | `F403` | `config/settings/{local,production,test}.py` | Django reads settings as module globals |
 | `S104` | `config/settings/local.py` | A Host header value, not a bind |
-| `N801` | `core/api/auth.py` `cookieAuth` | Ninja names the OpenAPI scheme after the class |
 | `INP001`, `S108` | `docker/prod/gunicorn.conf.py` | Read by path; heartbeat file on `/dev/shm` |
 | `S101`, `S105`, `S106`, `S603` | tests | pytest asserts, fake credentials |
 | `COM812` | `lint.ignore` | [Conflicts with the formatter](https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules) |
@@ -65,7 +64,7 @@ Review on every django-stubs, Django Ninja or django-allauth upgrade.
 | Workaround | Remove when |
 | --- | --- |
 | `[[tool.mypy.overrides]]` for `allauth.*` and the declared type in `HeadlessAdapter.get_user_dataclass` | allauth ships annotations |
-| `cookieAuth` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
+| `SessionCookie` overrides `__call__` (`core/api/auth.py`) | Ninja fixes [#1464](https://github.com/vitalik/django-ninja/issues/1464) |
 | Throttles that inherit `threading.local` (`core/api/throttling.py`) | Ninja ships [#1857](https://github.com/vitalik/django-ninja/pull/1857) |
 
 ### Django Ninja mechanisms

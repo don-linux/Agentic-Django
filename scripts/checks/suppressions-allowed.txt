@@ -11,7 +11,6 @@
 2 config/settings/local.py
 1 config/settings/production.py
 1 config/settings/test.py
-1 core/api/auth.py
 2 docker/prod/gunicorn.conf.py
 1 pyproject.toml[**/api/*.py]
 4 pyproject.toml[**/tests/**]

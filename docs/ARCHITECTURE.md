@@ -110,7 +110,8 @@ sequenceDiagram
 ```
 
 - Login by email; verification and reset by code. No `django.contrib.sites`.
-- CORS on `/api/` and `/_allauth/` for `CORS_ALLOWED_ORIGINS`; `Retry-After` and `X-Request-ID` are exposed.
+- The diagram shows the app client; a browser gets a session cookie instead ([clients.md](clients.md)).
+- CORS with credentials on `/api/` and `/_allauth/` for `CORS_ALLOWED_ORIGINS`; `Retry-After` and `X-Request-ID` are exposed.
 
 ## Deployment
 

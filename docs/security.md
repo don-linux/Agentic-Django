@@ -59,7 +59,7 @@ Each login is a session that ends after 7 days idle or 14 days total (`core/sess
 
 ### Session list
 
-- Users list and end their own sessions: `GET`/`DELETE /_allauth/app/v1/auth/sessions` ([allauth usersessions](https://docs.allauth.org/en/latest/usersessions/index.html)). Session ids are a keyed hash, not row ids.
+- Users list and end their own sessions: `GET`/`DELETE /_allauth/{app,browser}/v1/auth/sessions` ([allauth usersessions](https://docs.allauth.org/en/latest/usersessions/index.html)). Session ids are a keyed hash, not row ids.
 - At most `USER_SESSION_LIMIT` (10) live sessions; a new login ends the oldest.
 - Admin: "Sign out selected users"; a daily `clear_usersessions` purges ended rows ([NEXT-STEPS.md#expired-sessions](NEXT-STEPS.md#expired-sessions)).
 
@@ -95,7 +95,7 @@ Production redirects to HTTPS, uses `__Host-` cookies and trusts `X-Forwarded-Pr
 
 ## Admin lockout
 
-django-axes locks a username and IP for 15 minutes after 5 failed admin logins (`AXES_*`). It ignores the API login, which allauth rate-limits.
+django-axes locks a username and IP for 15 minutes after 5 failed admin logins (`AXES_*`). It ignores the login of the clients, which allauth limits to 5 failures in 5 minutes per address from any IP. A staff account that signs in as a browser client is also signed in to the admin on that host: it is the same session.
 
 ### Admin permissions
 

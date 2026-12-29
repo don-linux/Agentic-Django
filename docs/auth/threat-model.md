@@ -1,6 +1,6 @@
 # Authentication threat model
 
-The account flows are allauth headless's under `/_allauth/app/v1/`, the `X-Session-Token` the API takes, and the admin login. Sources: [allauth headless specification](https://docs.allauth.org/en/latest/headless/openapi-specification/), OWASP [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+The account flows are allauth headless's under `/_allauth/`, the session token or cookie the API takes, and the admin login. Sources: [allauth headless specification](https://docs.allauth.org/en/latest/headless/openapi-specification/), OWASP [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
 
 Trust boundaries: everything a client sends is untrusted; only the last `DJANGO_TRUSTED_PROXY_COUNT` `X-Forwarded-For` hops are believed; Valkey and PostgreSQL hold live session keys; control of the mailbox is control of the account.
 
@@ -13,10 +13,8 @@ Trust boundaries: everything a client sends is untrusted; only the last `DJANGO_
 
 ## Session tokens
 
-The client stores `meta.session_token`, replaces it whenever a response carries a new one, and drops it on a 410.
-
-- Mobile or desktop: the platform's protected store (Keychain, Keystore).
-- Browser SPA: memory or `sessionStorage`, never `localStorage`. A browser frontend that should not hold the token needs allauth's browser client (`HEADLESS_CLIENTS`), an `HttpOnly` cookie and CSRF on one site.
+- Browser: an `HttpOnly`, `SameSite=Lax` cookie that scripts cannot read ([../clients.md#browser](../clients.md#browser)). Do not use the app client in a browser: any script on the page could take the token.
+- Mobile or desktop: the token, in the platform's protected store ([../clients.md#mobile-and-desktop](../clients.md#mobile-and-desktop)).
 
 ## Session fixation
 
@@ -44,7 +42,7 @@ Users list their sessions and end any of them ([../security.md#session-list](../
 
 ## CSRF
 
-The app client sends no cookie, and the browser client is not mounted. The only cookie the API reads is the staff session, and Ninja checks CSRF on every write.
+A request with the session token needs no CSRF check, since a browser never adds that header by itself. With the session cookie, Ninja checks CSRF on every write to the API and Django on every `/_allauth/browser/` write.
 
 ## Residual risks
 

@@ -65,13 +65,6 @@ def test_html_login_and_signup_are_gone(client: Client) -> None:
     assert client.get("/accounts/signup/").status_code == HTTPStatus.NOT_FOUND
 
 
-def test_only_the_app_client_is_mounted(client: Client) -> None:
-    # The browser client authenticates by session cookie; the template's
-    # clients send X-Session-Token, so its routes are not served.
-    assert client.get("/_allauth/app/v1/config").status_code == HTTPStatus.OK
-    assert client.get("/_allauth/browser/v1/config").status_code == HTTPStatus.NOT_FOUND
-
-
 def test_signup_returns_json_and_sends_code(client: Client) -> None:
     response = client.post(
         SIGNUP_URL,

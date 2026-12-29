@@ -1,6 +1,7 @@
 # Imported first: it loads the root .env before base.py reads the environment.
 from . import _env_file
 from .base import *  # noqa: F403
+from .base import CORS_ALLOWED_ORIGINS
 from .base import DATABASES
 from .base import INSTALLED_APPS
 from .base import LOGGING
@@ -20,6 +21,8 @@ SECRET_KEY = (
     if _env.DJANGO_SECRET_KEY is None
     else _env.DJANGO_SECRET_KEY.get_secret_value()
 )
+# The frontend's dev server writes with the session cookie (docs/clients.md).
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104
 
 # Mailpit catches every message: http://localhost:8025
