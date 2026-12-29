@@ -76,7 +76,7 @@ Weekly per ecosystem with a 7-day cooldown (`.github/dependabot.yml`). PostgreSQ
 
 ## Tool pins
 
-Dependabot bumps uv in the Dockerfiles: copy it to the other places on the same branch. The rest is bumped by hand ([the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand)).
+Dependabot bumps uv and Python in the Dockerfiles: copy both to the other places on the same branch, so CI tests with the Python of the images. `core/tests/test_pins.py` fails until they match. CI's uv downloads that Python, so it has to be a uv that knows it. The rest is bumped by hand ([the list](../.agents/skills/maintain-django-template/SKILL.md#tools-pinned-by-hand)).
 
 ## Image pins
 
