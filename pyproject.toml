@@ -62,13 +62,14 @@ dev = [
   # scripts/check.sh test: lintmigrations, migrations safe on a live database.
   "django-migration-linter==7.0.0",
   "django-storages[s3]==1.14.6",
+  # Brings mypy, in a version that its plugin supports. Do not pin mypy here too
+  # (docs/ci.md#dependabot).
   "django-stubs[compatible-mypy]==6.1.3",
   "django-zeal==2.3.0",
   "factory-boy==3.3.3",
   # Imported by the schemathesis test for its settings; schemathesis requires it.
   "hypothesis==6.177.3",
   "import-linter==2.18",
-  "mypy==2.4.1",
   "pytest==9.2.0",
   "pytest-django==4.14.0",
   "pytest-xdist==3.9.0",
