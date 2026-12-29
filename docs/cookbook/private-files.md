@@ -2,6 +2,8 @@
 
 Files that only their owner may read: IDs, invoices, contracts. They go to the `private` storage, which nginx never serves and the bucket policy never opens, and leave through an operation that checks the caller.
 
+`uv add --no-sync pypdf` with `==`, then rebuild (`docker compose -f docker/dev/compose.yaml up -d --build`).
+
 ```python
 # apps/documents/models.py
 from __future__ import annotations
@@ -62,6 +64,8 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 
 from apps.documents.models import Document
 from apps.documents.tasks import document_file_delete
@@ -76,6 +80,16 @@ if TYPE_CHECKING:
 MAX_BYTES = 10 * 1024 * 1024
 
 
+def _is_pdf(file: UploadedFile[bytes]) -> bool:
+    try:
+        # strict: otherwise it repairs a damaged file and logs a line for each defect,
+        # and one file can hold half a million.
+        return len(PdfReader(file, strict=True).pages) > 0
+    except PyPdfError, AttributeError, ValueError:
+        # ValueError: another kind of file, like a PNG. AttributeError: a damaged PDF.
+        return False
+
+
 @transaction.atomic
 def document_create(*, owner: User, file: UploadedFile[bytes]) -> Document:
     # Here, not in a validator of the field: that one would ask the storage for the
@@ -83,6 +97,9 @@ def document_create(*, owner: User, file: UploadedFile[bytes]) -> Document:
     if (file.size or 0) > MAX_BYTES:
         msg = "The file is larger than 10 MB."
         raise ValidationError({"file": ValidationError(msg, code="file_too_large")})
+    if not _is_pdf(file):
+        msg = "The file is not a PDF that opens without a password."
+        raise ValidationError({"file": ValidationError(msg, code="invalid_pdf")})
     # Refuses if the account was erased since the request began.
     user_lock(user=owner)
     document = Document(owner=owner, name=file.name or "", file=file)
@@ -280,11 +297,44 @@ def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
 ```
 
 - **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
-- An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
+- An extension says nothing about the content, so [pypdf](https://pypdf.readthedocs.io/en/stable/user/security.html) opens the file. That proves it is a PDF, not that it is harmless: a PDF can carry scripts and other files. Before users who do not trust each other open it, pass it through a virus scanner. A 10 MB file made to be slow can take pypdf 5 seconds: keep `MAX_BYTES` low.
 - The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer a signed URL instead: `document.file.storage.url(document.file.name, parameters={"ResponseContentDisposition": ...}, expire=60)`, with `content_disposition_header(True, document.name)` from `django.utils.http`, or the browser opens the file under its stored name.
 - A transaction that fails after the save leaves a file without a row. Nothing serves it; save last, so that little can fail after.
 
 Tests, besides those of any endpoint:
+
+```python
+# apps/documents/tests/factories.py
+from __future__ import annotations
+
+from io import BytesIO
+
+from django.core.files.base import ContentFile
+from factory.declarations import LazyFunction, SubFactory
+from factory.django import DjangoModelFactory
+from pypdf import PdfWriter
+
+from apps.documents.models import Document
+from apps.users.tests.factories import UserFactory
+
+
+def pdf() -> bytes:
+    """Return a PDF of one blank page."""
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    content = BytesIO()
+    writer.write(content)
+    return content.getvalue()
+
+
+class DocumentFactory(DjangoModelFactory[Document]):
+    owner = SubFactory(UserFactory)
+    name = "a.pdf"
+    file = LazyFunction(lambda: ContentFile(pdf(), name="a.pdf"))
+
+    class Meta:
+        model = Document
+```
 
 ```python
 # apps/documents/tests/test_documents.py
@@ -301,6 +351,7 @@ from django.test import Client
 from apps.documents.models import Document
 from apps.documents.services import MAX_BYTES
 from apps.documents.tasks import document_file_delete
+from apps.documents.tests.factories import pdf
 from apps.users.services import user_anonymize
 from core.tests.accounts import session_token
 
@@ -314,7 +365,7 @@ pytestmark = pytest.mark.django_db
 
 URL = "/api/v1/documents/"
 ADMIN_URL = "/admin/documents/document/"
-CONTENT = b"%PDF-"
+CONTENT = pdf()
 
 
 @pytest.fixture
@@ -341,14 +392,29 @@ def test_only_the_owner_downloads_it(document: Document, user_client: Client) ->
 
 
 @pytest.mark.parametrize(
-    ("name", "size"),
-    [("a.exe", 1), ("a.pdf", MAX_BYTES + 1)],
-    ids=["extension", "size"],
+    ("name", "content", "code"),
+    [
+        ("a.exe", CONTENT, "invalid_extension"),
+        ("a.pdf", CONTENT.ljust(MAX_BYTES + 1), "file_too_large"),
+        ("a.pdf", b"%PDF-1.7 <script>", "invalid_pdf"),
+        ("a.pdf", b"\x89PNG\r\n\x1a\n", "invalid_pdf"),
+        ("a.pdf", CONTENT.replace(b"4 0 R", b"3 0 R"), "invalid_pdf"),
+        ("a.pdf", CONTENT.replace(b"startxref\n2", b"startxref\n1"), "invalid_pdf"),
+        (
+            "a.pdf",
+            CONTENT.replace(b"<<\n/Type /Catalog", b"2 0 R\n/Type /Cata"),
+            "invalid_pdf",
+        ),
+    ],
+    ids=["extension", "size", "script", "image", "no-pages", "repairable", "damaged"],
 )
-def test_a_file_is_refused(user_client: Client, name: str, size: int) -> None:
-    response = user_client.post(URL, {"file": SimpleUploadedFile(name, b"0" * size)})
+def test_a_file_is_refused(
+    user_client: Client, name: str, content: bytes, code: str
+) -> None:
+    response = user_client.post(URL, {"file": SimpleUploadedFile(name, content)})
 
     assert response.status_code == 422
+    assert [error["type"] for error in response.json()["errors"]] == [code]
     assert not Document.objects.exists()
 
 
@@ -401,16 +467,9 @@ def test_the_file_goes_with_the_row(
 
 ```diff
 # core/tests/test_openapi_conformance.py
-+from django.core.files.uploadedfile import SimpleUploadedFile
- from hypothesis import HealthCheck
-@@
-+from apps.documents.services import document_create
++from apps.documents.tests.factories import DocumentFactory
  from apps.users.models import User
 @@
      "user_id": lambda caller: str(caller.public_id),
-+    "document_id": lambda caller: str(
-+        document_create(
-+            owner=caller, file=SimpleUploadedFile("a.pdf", b"%PDF-")
-+        ).public_id
-+    ),
++    "document_id": lambda caller: str(DocumentFactory.create(owner=caller).public_id),
 ```

@@ -627,6 +627,45 @@ Keep `DJANGO_SIGNUP_OPEN=True`.
 Besides those of any endpoint:
 
 ```python
+# apps/organizations/tests/factories.py
+from __future__ import annotations
+
+from factory.declarations import Sequence, SubFactory
+from factory.django import DjangoModelFactory
+
+from apps.organizations.models import Invitation, Membership, Organization, Role
+from apps.users.tests.factories import UserFactory
+
+
+class OrganizationFactory(DjangoModelFactory[Organization]):
+    """An organization without members: add its owner with MembershipFactory."""
+
+    name = Sequence(lambda n: f"Organization {n}")
+
+    class Meta:
+        model = Organization
+
+
+class MembershipFactory(DjangoModelFactory[Membership]):
+    organization = SubFactory(OrganizationFactory)
+    user = SubFactory(UserFactory)
+    role = Role.MEMBER
+
+    class Meta:
+        model = Membership
+
+
+class InvitationFactory(DjangoModelFactory[Invitation]):
+    organization = SubFactory(OrganizationFactory)
+    email = Sequence(lambda n: f"guest-{n}@example.com")
+    role = Role.MEMBER
+    invited_by = SubFactory(UserFactory)
+
+    class Meta:
+        model = Invitation
+```
+
+```python
 # apps/organizations/tests/test_organizations.py
 from __future__ import annotations
 
@@ -642,6 +681,7 @@ from django.utils import timezone
 from apps.organizations.models import Invitation, Membership, Organization, Role
 from apps.organizations.selectors import INVITATION_LIFETIME
 from apps.organizations.services import organization_create
+from apps.organizations.tests.factories import MembershipFactory
 from apps.users.models import User
 from apps.users.services import user_anonymize
 from core.exceptions import ApplicationError
@@ -680,7 +720,7 @@ def owner() -> Person:
 @pytest.fixture
 def member(organization: Organization) -> Person:
     person = Person("member")
-    organization.memberships.create(user=person.user, role=Role.MEMBER)
+    MembershipFactory.create(organization=organization, user=person.user)
     return person
 
 
@@ -803,17 +843,17 @@ def test_the_invitations_of_a_day_are_limited(owner: Person, url: str) -> None:
 
 ```diff
 # core/tests/test_openapi_conformance.py
-+from apps.organizations.models import Invitation, Organization, Role
-+from apps.organizations.services import organization_create
++from apps.organizations.models import Organization, Role
++from apps.organizations.tests.factories import InvitationFactory, MembershipFactory
  from apps.users.models import User
-+from apps.users.tests.factories import UserFactory
 @@
  CALLER = "conformance@example.com"
 +
 +
 +def _organization(caller: User) -> Organization:
-+    return Organization.objects.filter(members=caller).first() or organization_create(
-+        owner=caller, name="Acme"
++    return (
++        Organization.objects.filter(members=caller).first()
++        or MembershipFactory.create(user=caller, role=Role.OWNER).organization
 +    )
 +
 +
@@ -821,16 +861,11 @@ def test_the_invitations_of_a_day_are_limited(owner: Person, url: str) -> None:
      "user_id": lambda caller: str(caller.public_id),
 +    "organization_id": lambda caller: str(_organization(caller).public_id),
 +    "member_id": lambda caller: str(
-+        _organization(caller)
-+        .memberships.create(user=UserFactory.create(), role=Role.MEMBER)
-+        .public_id
++        MembershipFactory.create(organization=_organization(caller)).public_id
 +    ),
 +    "invitation_id": lambda caller: str(
-+        Invitation.objects.create(
-+            organization=_organization(caller),
-+            email=caller.email,
-+            role=Role.MEMBER,
-+            invited_by=caller,
++        InvitationFactory.create(
++            organization=_organization(caller), email=caller.email, invited_by=caller
 +        ).public_id
 +    ),
 ```
