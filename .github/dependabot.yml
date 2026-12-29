@@ -75,11 +75,10 @@ updates:
         update-types:
           - 'minor'
           - 'patch'
-        # Their pre-commit hooks come in the pre-commit pull request: each gets
-        # its own pull request, to merge with its hook (docs/ci.md#tool-pins).
+        # Its pre-commit hook comes in the pre-commit pull request: it gets its own
+        # pull request, to merge with its hook (docs/ci.md#tool-pins).
         exclude-patterns:
           - 'ruff'
-          - 'django-upgrade'
 
   # Hook revisions; the uv and gitleaks hooks are bumped by hand with their other
   # pins. See docs/ci.md#tool-pins.

@@ -41,7 +41,7 @@ ci_uv export --locked --no-emit-project --all-extras --all-groups --format requi
 ci_uv run --isolated --locked --only-group audit pip-audit --strict --disable-pip -r "$scratch/requirements.txt"
 ```
 
-Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`, `scripts/check.sh`) and the `/en/X.Y/` doc links. A new mypy, ruff, hypothesis or schemathesis may report new problems: fix them, or scope a suppression and record it in [docs/typing.md#permanent](../../../docs/typing.md#permanent).
+Move together: `django-stubs` and `django-stubs-ext` with Django; `celery-types` and `kombu` with Celery; `pydantic` within django-ninja's range, `pydantic-settings` with it. A Django feature release also moves django-upgrade `--target-version` (`.pre-commit-config.yaml`) and the `/en/X.Y/` doc links. A new mypy, ruff, hypothesis or schemathesis may report new problems: fix them, or scope a suppression and record it in [docs/typing.md#permanent](../../../docs/typing.md#permanent).
 
 ### Docker images
 
@@ -75,7 +75,7 @@ pre-commit autoupdate --config "$scratch/.pre-commit-config.yaml"
 diff -u .pre-commit-config.yaml "$scratch/.pre-commit-config.yaml" || true
 ```
 
-ruff and django-upgrade are also in the `dev` group: keep both copies equal.
+ruff is also in the `dev` group: keep both copies equal.
 
 ### GitHub Actions
 

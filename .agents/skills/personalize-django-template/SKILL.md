@@ -97,7 +97,7 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - Denylist defaults in `config/settings/env.py` and `core/checks.py`.
    - `${PROJECT_NAME:-project-name}` fallbacks in `docker/prod/compose.yaml`.
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
-   - `# Project` in `.gitignore`, `project["project"]` in `scripts/checks/production_imports.py`.
+   - `# Project` in `.gitignore`.
    - The "Project values" bullet in `docs/settings.md`.
    - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.

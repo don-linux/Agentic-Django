@@ -12,17 +12,13 @@ run_lint() {
     echo "== ruff"
     ruff check .
     ruff format --check .
-    echo "== repository checks"
-    # scripts/checks/: layout, conventions, docs and config (docs/development.md#repository-checks).
-    python -m scripts.checks
+    echo "== dependencies"
+    deptry .
     echo "== mypy"
     mypy .
     echo "== import contracts"
     # [tool.importlinter] in pyproject.toml; docs/ARCHITECTURE.md#import-contracts.
     lint-imports
-    echo "== django-upgrade"
-    find . \( -path ./.git -o -path ./.venv -o -path './.*_cache' -o -path ./staticfiles -o -path ./media \) -prune \
-        -o -name '*.py' -exec django-upgrade --target-version 6.1 --check {} +
     run_openapi
 }
 

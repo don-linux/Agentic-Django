@@ -18,7 +18,7 @@ To add a variable:
 
 1. Add a field to the class of the module that reads it (no default = required).
 2. Read it as `_env.NAME`; never `os.environ` in a settings module.
-3. Add it, with a comment, to the `.env.example` of the environment that reads it; `scripts/checks/env_reference.py` checks that one of the three has it.
+3. Add it, with a comment, to the `.env.example` of the environment that reads it; `core/tests/test_env_examples.py` checks it.
 4. Pin it in `test.py` if it could change what a test sees.
 
 Secrets from files: set `DJANGO_SECRETS_DIR` ([security.md#secret-files](security.md#secret-files)).

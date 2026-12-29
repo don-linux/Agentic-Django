@@ -18,7 +18,12 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 
 ### Migration lint
 
-`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) runs in `scripts/check.sh test`. Fix the migration; never silence it ([deploy.md#migrate](deploy.md#migrate)).
+`lintmigrations --warnings-as-errors` ([django-migration-linter](https://github.com/3YOURMIND/django-migration-linter)) runs in `scripts/check.sh test`.
+
+- A step that breaks the running release, such as adding a `NOT NULL` column or renaming one: split it ([deploy.md#migrate](deploy.md#migrate)).
+- The last step of a split change, such as `SET NOT NULL` or dropping a column no release reads: the linter refuses it however late it ships. Add the migration's name to `ignore_name` in `config/settings/test.py`, with the release that made it safe.
+- A foreign key on a table with rows: `db_index=False`, then the index with `AddIndexConcurrently`.
+- Never import the linter's `IgnoreMigration`: production does not install the package.
 
 ### Docker compose validation
 
