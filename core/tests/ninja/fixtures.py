@@ -8,8 +8,6 @@ pytest_plugins.
 Overrides Ninja 1.8.0's NINJA_NUM_PROXIES.
 """
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import pytest

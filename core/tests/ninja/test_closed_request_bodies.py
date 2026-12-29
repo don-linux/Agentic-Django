@@ -1,17 +1,15 @@
 """Every request body the API publishes is closed (AGENTS.md: extra="forbid").
 
-A body built on BaseSchema instead of InputSchema would ignore an unknown key
-instead of answering unknown_field, and schemathesis would not notice: it
+A body built on Schema instead of InputSchema would ignore an unknown key
+instead of refusing it, and schemathesis would not notice: it
 sends unknown keys only to closed schemas. This walks every request body of
 the published schema, through $ref, allOf, anyOf and oneOf, and every nested
 object with properties.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
-from core.api.api import api
+from config.api import api
 
 _REF_PREFIX = "#/components/schemas/"
 

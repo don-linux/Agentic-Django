@@ -402,12 +402,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
-    # Inside every header middleware (CSP, no-store, CORS, X-Frame-Options), so its
-    # 405, 406 and OPTIONS responses get the same headers as Ninja's.
-    "core.api.negotiation.ApiContractMiddleware",
-    # The same 405 and OPTIONS for allauth's routes, before allauth reads the body
-    # (core/headless_methods.py).
-    "core.headless_methods.AllauthMethodMiddleware",
     # Last: turns an admin lockout into a 429 response.
     "axes.middleware.AxesMiddleware",
 ]
@@ -608,28 +602,17 @@ FRONTEND_URL = _env.FRONTEND_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = build_headless_frontend_urls(FRONTEND_URL)
 
 # Proxies that append to X-Forwarded-For. core.net.get_client_ip reads it for
-# django-axes and the API throttles. 0 trusts no proxy (REMOTE_ADDR only), as
+# django-axes. 0 trusts no proxy (REMOTE_ADDR only), as
 # local and test need; production.py sets it, allauth's
 # ALLAUTH_TRUSTED_PROXY_COUNT and NINJA_NUM_PROXIES from DJANGO_TRUSTED_PROXY_COUNT.
 TRUSTED_PROXY_COUNT = 0
 
-# The API's title, description, version and servers: core/api/api.py passes them to
-# NinjaAPI. Ninja reads the other NINJA_* settings itself (ninja/conf.py): the paginator
-# of a @paginate without a class, the proxy count of its own get_ident (the template's
-# throttles use core.net), and the throttle rates.
-NINJA_TITLE = "Project API"
-NINJA_DESCRIPTION = (
-    "The Project JSON API. Account endpoints under /_allauth/ belong to "
-    "django-allauth and keep its own format (docs/api.md)."
-)
-NINJA_VERSION = "1.0.0"
-NINJA_SERVERS = [{"url": "/", "description": "Current host"}]
-# Where Ninja serves its Swagger UI page (staff only), under /api/v1/; None
-# serves no page. production.py turns it off: the page loads a third-party bundle
-# that Ninja pins (docs/DECISIONS.md#api-contract). The schema at /api/v1/schema/ stays.
-API_DOCS_URL: str | None = "/docs/"
-# Ninja binds these at import (ninja/conf.py): 20 items per page by default, at
-# most 100. core.api.pagination.MAX_PAGE caps the page number.
+# Where Ninja serves the OpenAPI schema, and with it the Swagger UI, under /api/v1/
+# for staff. None, in production.py, serves neither.
+API_SCHEMA_URL: str | None = "/schema/"
+# Ninja reads the NINJA_* settings at import (ninja/conf.py): the paginator of a bare
+# @paginate, with 20 items per page and at most 100, the proxies in front of the app
+# and the throttle rates.
 NINJA_PAGINATION_CLASS = "core.api.pagination.PageNumberPagination"
 NINJA_PAGINATION_PER_PAGE = 20
 NINJA_MAX_PER_PAGE_SIZE = 100
@@ -637,7 +620,7 @@ NINJA_NUM_PROXIES = TRUSTED_PROXY_COUNT
 NINJA_DEFAULT_THROTTLE_RATES = {
     "anon": _env.DJANGO_THROTTLE_ANON_RATE,
     "user": _env.DJANGO_THROTTLE_USER_RATE,
-    # Scoped rates go here as "<app>.<action>": "5/min".
+    # An endpoint's own throttle: its scope and rate (docs/api.md#throttling).
 }
 # A bad rate is a 500 on every request: refuse it at startup.
 assert_throttle_rates(NINJA_DEFAULT_THROTTLE_RATES)
@@ -650,12 +633,11 @@ CORS_ALLOW_HEADERS = (
     "x-email-verification-key",
     "x-password-reset-key",
 )
-# Response headers a browser client must read: Location on a 201, Retry-After on
-# a 429, and X-Request-ID on every response, so a support report can quote the id
-# the logs carry. Cross-origin, a browser shows JavaScript only the
-# CORS-safelisted response headers and the ones listed here (Fetch standard).
+# Response headers a browser client must read: Retry-After on a 429, and
+# X-Request-ID, so a support report can quote the id the logs carry.
+# Cross-origin, a browser shows JavaScript only the CORS-safelisted response
+# headers and the ones listed here (Fetch standard).
 CORS_EXPOSE_HEADERS = (
-    "Location",
     "Retry-After",
     "X-Request-ID",
 )

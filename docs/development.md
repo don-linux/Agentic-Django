@@ -69,7 +69,6 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 | `layers` | a service or selector takes positional or HTTP arguments |
 | `on_delete` | a foreign key cascades without a `CASCADE_ALLOWED` entry |
 | `env_reference` | a variable the code reads is in no `.env.example` |
-| `list_indexes` | a list selector orders by an unindexed column |
 | `route_names` | an API route is not kebab-case with a trailing slash |
 | `test_modules` | a test module holds no test, or a support module holds one pytest never runs |
 | `action_pins` | an action is not pinned to a commit SHA, or a `docker://` image to a digest |

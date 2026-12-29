@@ -33,4 +33,4 @@ def test_a_repeated_parameter_is_validated_by_its_last_value() -> None:
     invalid_last = client.get(f"{USERS_URL}?page=1&page=abc")
 
     assert valid_last.status_code == HTTPStatus.OK
-    assert invalid_last.status_code == HTTPStatus.BAD_REQUEST
+    assert invalid_last.status_code == HTTPStatus.UNPROCESSABLE_ENTITY

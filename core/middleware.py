@@ -7,6 +7,7 @@ get_host(). See docs/ARCHITECTURE.md#deployment.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
@@ -18,19 +19,16 @@ from typing import ClassVar
 from typing import override
 from weakref import WeakKeyDictionary
 
-from django.core.exceptions import BadRequest
-from django.core.exceptions import PermissionDenied
 from django.db import Error
 from django.db import connection
-from django.http import Http404
 from django.http import HttpResponse
 from django.http import HttpResponseNotAllowed
 from django.middleware.common import CommonMiddleware
 from django.utils.cache import add_never_cache_headers
 from redis.exceptions import RedisError
 
-from core import errors
 from core.cache_backend import probe
+from core.errors import status_error_body
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -181,9 +179,6 @@ class ApiCommonMiddleware(CommonMiddleware):
         return super().should_redirect_with_slash(request)
 
 
-_BODY_HEADERS = frozenset({"content-type", "content-length"})
-
-
 # The paths that answer JSON: Ninja's API and allauth headless.
 API_PREFIXES = ("/api/", "/_allauth/")
 
@@ -192,51 +187,41 @@ class ApiJsonErrorMiddleware:
     """
     Keep JSON error bodies on /api/ and /_allauth/, with DEBUG on or off.
 
-    Under DEBUG, Django answers a 400, 404 or 500 with an HTML technical page
-    instead of calling the URLconf's handler400/404/500. That is useful for the
-    admin, but Bruno and clients against a local server would otherwise see
-    HTML for an unmatched UUID or an unknown API route. With DEBUG off, allauth
-    answers a body it cannot decode with a bare 400 that has no body at all
-    (HttpResponseBadRequest in allauth.headless.internal.restkit.views). On
-    those paths, a 400, 403, 404 or 500 that is not JSON is replaced by what
-    core.errors answers: the views config/urls.py names as
-    handler400/403/404/500, called with the exception Django passes them. So
-    development and production answer the same body.
+    Some errors there are not JSON: Django's HTML pages under DEBUG, the plain-text
+    405 of Ninja, the empty 405 of allauth's views, and the bare 400 allauth answers
+    to a body it cannot decode. They get the same body as every other error
+    (docs/api.md#errors). A 500 under DEBUG keeps its traceback.
     """
 
-    _HANDLERS: ClassVar[dict[int, Callable[[HttpRequest], HttpResponse]]] = {
-        HTTPStatus.BAD_REQUEST: lambda request: errors.bad_request(
-            request, BadRequest()
-        ),
-        HTTPStatus.FORBIDDEN: lambda request: errors.permission_denied(
-            request, PermissionDenied()
-        ),
-        HTTPStatus.NOT_FOUND: lambda request: errors.page_not_found(request, Http404()),
-        HTTPStatus.INTERNAL_SERVER_ERROR: errors.server_error,
-    }
+    _STATUSES: ClassVar[frozenset[int]] = frozenset(
+        {
+            HTTPStatus.BAD_REQUEST,
+            HTTPStatus.FORBIDDEN,
+            HTTPStatus.NOT_FOUND,
+            HTTPStatus.METHOD_NOT_ALLOWED,
+        }
+    )
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]) -> None:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponseBase:
         response = self.get_response(request)
-        if not request.path_info.startswith(API_PREFIXES):
+        if (
+            not isinstance(response, HttpResponse)
+            or response.status_code not in self._STATUSES
+            or not request.path_info.startswith(API_PREFIXES)
+            # Every Django response has a Content-Type: HttpResponseBase sets one.
+            or response["Content-Type"].startswith("application/json")
+        ):
             return response
-        handler = self._HANDLERS.get(response.status_code)
-        if handler is None:
-            return response
-        # Every Django response has a Content-Type: HttpResponseBase sets one.
-        if response["Content-Type"].startswith("application/json"):
-            return response
-        replacement = handler(request)
-        # The response being replaced went through the middleware inside this
-        # one (CORS, X-Frame-Options): keep the headers and cookies they set,
-        # but not those that describe the old body.
-        for header, value in response.items():
-            if header.lower() not in _BODY_HEADERS:
-                replacement[header] = value
-        replacement.cookies.update(response.cookies)
-        return replacement
+        # In place, so the status, the cookies and the headers that other middleware
+        # set (Allow, CORS) stay.
+        response.content = json.dumps(status_error_body(response.status_code))
+        response["Content-Type"] = "application/json"
+        if response.has_header("Content-Length"):
+            response["Content-Length"] = str(len(response.content))
+        return response
 
 
 class ApiNoStoreMiddleware:

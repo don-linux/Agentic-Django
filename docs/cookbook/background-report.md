@@ -187,128 +187,71 @@ def report_generate(self: Task[Any, Any], *, report_id: int) -> None:
         raise
 ```
 
-The view answers `202` with the address to poll:
+The view answers `202` with the report to poll:
 
 ```python
 # apps/reports/api/views.py
-from __future__ import annotations
-
-import datetime as dt
-from typing import TYPE_CHECKING
-from typing import Any
+from datetime import date
+from datetime import datetime
 from uuid import UUID
 
-from django.http import HttpRequest
-from django.http import HttpResponse
-from django.urls import reverse
+from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 from ninja import Router
+from ninja import Schema
 from ninja import Status
 from ninja.pagination import paginate
 from pydantic import Field
 
+from apps.reports.models import ReportRun
 from apps.reports.selectors import report_run_list
-from apps.reports.selectors import report_run_visible
 from apps.reports.services import report_request
-from apps.users.models import User
-from core.api.auth import request_user
-from core.api.pagination import PageNumberPagination
-from core.api.responses import LIST_ERRORS
-from core.api.responses import LOOKUP_ERRORS
-from core.api.responses import WRITE_ERRORS
-from core.api.responses import response_docs
-from core.api.schemas import BaseSchema
+from apps.users.requests import UserRequest
+from core.api.schemas import ERRORS
 from core.api.schemas import InputSchema
-from core.api.schemas import PublicIdPath
-# UTCDateTime: add it first, from docs/cookbook/request-types.md.
-
-if TYPE_CHECKING:
-    from django.db.models import QuerySet
-
-    from apps.reports.models import ReportRun
 
 router = Router(tags=["reports"])
 
-# A month, "2026-10", in years 1000 to 9999: its first day is always a date.
-MONTH = r"^[1-9][0-9]{3}-(?:0[1-9]|1[0-2])$"
-
 
 class ReportRunIn(InputSchema):
-    month: str = Field(pattern=MONTH)
+    month: date
 
 
-class ReportRunOut(BaseSchema):
-    id: UUID = Field(json_schema_extra={"readOnly": True})
-    url: str = Field(json_schema_extra={"format": "uri", "readOnly": True})
-    month: str
-    status: str = Field(json_schema_extra={"readOnly": True})
-    error_code: str = Field(json_schema_extra={"readOnly": True})
-    created_at: UTCDateTime = Field(json_schema_extra={"readOnly": True})
-
-    @staticmethod
-    def resolve_id(obj: ReportRun) -> UUID:
-        return obj.public_id
-
-    @staticmethod
-    def resolve_month(obj: ReportRun) -> str:
-        return f"{obj.month:%Y-%m}"
-
-    @staticmethod
-    def resolve_url(obj: ReportRun, context: dict[str, Any] | None = None) -> str:
-        return _report_url((context or {}).get("request"), obj)
+class ReportRunOut(Schema):
+    id: UUID = Field(validation_alias="public_id")
+    month: date
+    status: str
+    error_code: str
+    created_at: datetime
 
 
-def _report_url(request: HttpRequest | None, report: ReportRun) -> str:
-    # build_absolute_uri() adds the host.
-    path = reverse("api:reports_get", kwargs={"id": report.public_id})
-    return request.build_absolute_uri(path) if request is not None else path
+@router.get("/", response={200: list[ReportRunOut], **ERRORS})
+@paginate
+def reports_list(request: UserRequest) -> QuerySet[ReportRun]:
+    return report_run_list(user=request.user)
 
 
-@router.get(
-    "/",
-    response={200: list[ReportRunOut], **LIST_ERRORS},
-    openapi_extra=response_docs(LIST_ERRORS),
-    operation_id="reports_list",
-)
-@paginate(PageNumberPagination)
-def reports_list(request: HttpRequest) -> QuerySet[ReportRun]:
-    return report_run_list(user=request_user(request, User))
-
-
-@router.post(
-    "/",
-    response={202: ReportRunOut, **WRITE_ERRORS},
-    openapi_extra=response_docs(WRITE_ERRORS),
-    operation_id="reports_create",
-)
-def reports_create(
-    request: HttpRequest, response: HttpResponse, body: ReportRunIn
-) -> Status[ReportRun]:
-    month = dt.date.fromisoformat(f"{body.month}-01")
-    report = report_request(user=request_user(request, User), month=month)
-    # 202: accepted, not done. The client polls Location until the status is
+@router.post("/", response={202: ReportRunOut, **ERRORS})
+def reports_create(request: UserRequest, body: ReportRunIn) -> Status[ReportRun]:
+    # 202: accepted, not done. The client polls the report until its status is
     # "done" or "failed".
-    response["Location"] = _report_url(request, report)
-    return Status(202, report)
+    month = body.month.replace(day=1)
+    return Status(202, report_request(user=request.user, month=month))
 
 
-@router.get(
-    "/{public_id:id}/",
-    response={200: ReportRunOut, **LOOKUP_ERRORS},
-    openapi_extra=response_docs(LOOKUP_ERRORS),
-    operation_id="reports_get",
-)
-def reports_get(request: HttpRequest, report_id: PublicIdPath) -> ReportRun:
-    return report_run_visible(user=request_user(request, User), public_id=report_id)
+@router.get("/{report_id}/", response={200: ReportRunOut, **ERRORS})
+def reports_get(request: UserRequest, report_id: UUID) -> ReportRun:
+    return get_object_or_404(report_run_list(user=request.user), public_id=report_id)
 ```
 
-The selectors `report_run_list` and `report_run_visible` scope reports to their owner, as `user_list` and `user_visible` do in `apps/users/selectors.py`. `Status(202, ...)` picks the response schema ([Ninja: multiple response schemas](https://django-ninja.dev/guide/responses/#multiple-response-schemas)) and the temporal `response` argument carries the header ([Ninja: setting headers](https://django-ninja.dev/guide/temporal-response/#setting-headers)).
+The selector `report_run_list` scopes reports to their owner, as `user_list` does in `apps/users/selectors.py`. `Status(202, ...)` picks the response schema ([Ninja: multiple response schemas](https://django-ninja.dev/guide/responses/#multiple-response-schemas)).
 
 What the client sees:
 
 ```text
-POST /api/v1/reports/  {"month": "2026-10"}
-  202 Accepted, Location: <absolute URL of /api/v1/reports/<id>/>
-  {"id": "<id>", "month": "2026-10", "status": "pending", "error_code": "", ...}
+POST /api/v1/reports/  {"month": "2026-10-01"}
+  202 Accepted
+  {"id": "<id>", "month": "2026-10-01", "status": "pending", "error_code": "", ...}
 
 GET /api/v1/reports/<id>/
   200, "status": "running"   ...and later "done", or "failed" with an error_code
@@ -318,5 +261,5 @@ The rest is the same as for any resource:
 
 - Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
 - The file is the owner's. Serve it once the status is `done`, from a download operation scoped to the owner and a storage nothing serves publicly ([files.md](../files.md#names)).
-- Each request starts minutes of work, so give the endpoint a scoped throttle ([api.md](../api.md#throttling)).
+- Each request starts minutes of work, so give the endpoint a throttle of its own ([api.md](../api.md#throttling)).
 - Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug and the last retry each leave the report `failed`; a failed report can be built again.

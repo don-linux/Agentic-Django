@@ -41,13 +41,14 @@ python manage.py export_openapi_schema --settings config.settings.test --api con
 
 ## API
 
-[api.md](docs/api.md)
+Plain [Django Ninja](https://django-ninja.dev/), as its guide documents it. [api.md](docs/api.md)
 
 - `/api/v1/`, kebab-case segments, trailing `/` (missing → 404). Thin views: validate, call one service or selector, return a schema.
 - Expose `public_id` as `id`; integer pks never leave the server. Scope lookups to the requester; another user's object is 404.
-- Request schemas forbid unknown keys and use strict types ([field types](docs/api.md#field-types)).
-- Errors are `{"code", "detail"}`; raise `ApplicationError` with a code registered in [api.md#error-codes](docs/api.md#error-codes), never an HTTP exception for a domain rule.
-- Lists paginate, order on an indexed column and register their selector in `LIST_SELECTORS`.
+- Request bodies subclass `core.api.schemas.InputSchema`, list filters `core.api.schemas.FilterSchema`; fields are plain Pydantic types ([schemas](docs/api.md#schemas)).
+- Errors are `{"code", "detail"}`; raise `ApplicationError` with a code registered in [api.md#error-codes](docs/api.md#error-codes), never an HTTP exception for a domain rule. Every operation spreads `ERRORS` into `response=`.
+- Lists use a bare `@paginate`, on an indexed ordering.
+- No `from __future__ import annotations` in a module with Ninja views.
 - Never cache session-dependent responses; `cache_page` is banned.
 - Every change is compatible; deprecate before removing. Regenerate `docs/openapi.json` with every API change.
 
@@ -89,7 +90,7 @@ Only for work that does not fit a request ([tasks.md](docs/tasks.md)). `@shared_
 [development.md#pytest](docs/development.md#pytest)
 
 - `tests/http/` is the HTTP contract (`django.test.Client`, literal paths, no `ninja` import); never change its assertions to absorb a framework change.
-- Every endpoint: 401, 403 if applicable, 404 for another user's object, 400 validation, the happy path, a query budget, and `assert_constant_queries` for lists. Every service tests its `full_clean()` failure.
+- Every endpoint: 401, 403 if applicable, 404 for another user's object, 422 validation, the happy path, a query budget, and `assert_constant_queries` for lists. Every service tests its `full_clean()` failure.
 - One factory per model; shared helpers in support modules, never in `test_*.py`.
 - Warnings are errors. Branch coverage stays at 98% or more.
 

@@ -25,7 +25,6 @@ from config.settings.base import build_valkey_cache
 from core import cache_backend
 from core.cache_backend import OutageLog
 from core.tests.accounts import log_in
-from core.tests.accounts import token_for
 from core.tests.accounts import verified_user
 from core.tests.cache_helpers import SESSION_URL
 from core.tests.cache_helpers import outage_session_token
@@ -86,34 +85,6 @@ def test_expired_session_token_is_401() -> None:
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "X-Session-Token"
     assert response.json()["code"] == "not_authenticated"
-
-
-@pytest.mark.django_db
-@pytest.mark.usefixtures("user")
-def test_users_list_rejects_a_page_past_the_cap(user_client: Client) -> None:
-    response = user_client.get("/api/v1/users/?page=1001")
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    body = response.json()
-    assert body["code"] == "validation_error"
-    assert [item["code"] for item in body["fields"]["page"]] == ["less_than_equal"]
-
-
-@pytest.mark.django_db
-@pytest.mark.usefixtures("user")
-def test_users_list_cuts_a_page_size_above_100_and_empties_past_the_last_page(
-    user_client: Client,
-) -> None:
-    listed = user_client.get("/api/v1/users/?page_size=101")
-    past_the_end = user_client.get("/api/v1/users/?page=2")
-    deepest = user_client.get("/api/v1/users/?page=1000")
-
-    assert listed.status_code == HTTPStatus.OK
-    assert listed.json()["count"] == 1
-    assert past_the_end.status_code == HTTPStatus.OK
-    assert past_the_end.json() == {"items": [], "count": 1}
-    assert deepest.status_code == HTTPStatus.OK
-    assert deepest.json() == {"items": [], "count": 1}
 
 
 @pytest.mark.django_db
@@ -192,26 +163,6 @@ def test_a_deactivated_accounts_password_counts_as_a_failed_login() -> None:
 
 
 @pytest.mark.django_db
-def test_patch_rejects_a_name_that_is_not_a_string(
-    user: User, user_client: Client
-) -> None:
-    # A list, which a lax string field would not take either.
-    original = user.name
-    response = user_client.patch(
-        ME_URL, {"name": ["Ada"]}, content_type="application/json"
-    )
-
-    assert response.status_code == HTTPStatus.BAD_REQUEST
-    assert response.json()["code"] == "validation_error"
-    assert response.json()["fields"]["name"][0] == {
-        "code": "string_type",
-        "detail": "Input should be a valid string",
-    }
-    user.refresh_from_db()
-    assert user.name == original
-
-
-@pytest.mark.django_db
 def test_name_is_stored_as_sent_and_its_length_counts_spaces(
     user: User, user_client: Client
 ) -> None:
@@ -224,25 +175,12 @@ def test_name_is_stored_as_sent_and_its_length_counts_spaces(
 
     # maxLength is 255 in the contract: 265 characters are too many, even when
     # the last ten are spaces. A name that fits is kept as sent, not trimmed.
-    assert padded.status_code == HTTPStatus.BAD_REQUEST
-    assert padded.json()["fields"]["name"][0]["code"] == "string_too_long"
+    assert padded.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert padded.json()["errors"][0]["type"] == "string_too_long"
     assert spaced.status_code == HTTPStatus.OK
     assert spaced.json()["name"] == "  Ada  "
     user.refresh_from_db()
     assert user.name == "  Ada  "
-
-
-@pytest.mark.django_db
-def test_delete_on_the_user_detail_is_405(user: User) -> None:
-    caller = Client(headers={"X-Session-Token": token_for(user)})
-    response = caller.delete(f"/api/v1/users/{user.public_id}/")
-
-    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
-    assert response.headers["Allow"] == "GET, PATCH, HEAD, OPTIONS"
-    assert response.json() == {
-        "code": "method_not_allowed",
-        "detail": "Method not allowed",
-    }
 
 
 @pytest.mark.django_db
@@ -339,7 +277,7 @@ def test_logout_during_a_valkey_outage_is_a_json_500_without_details() -> None:
     assert response.headers["Content-Type"] == "application/json"
     assert response.json() == {
         "code": "server_error",
-        "detail": "Server Error",
+        "detail": "Internal Server Error",
     }
     assert b"127.0.0.1" not in response.content
     assert b"Connection" not in response.content

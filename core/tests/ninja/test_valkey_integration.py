@@ -1,18 +1,14 @@
 """Two workers share one throttle counter on a real Valkey (marker valkey)."""
 
-from __future__ import annotations
-
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from django.http import HttpRequest
-from ninja import Router
 from ninja.throttling import SimpleRateThrottle
 from ninja.throttling import UserRateThrottle
 
-from core.tests.ninja.support import client_get
-from core.tests.ninja.support import make_api
+from core.tests.ninja.support import client_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,19 +33,14 @@ def test_two_workers_share_one_throttle_counter(
             super().__init__()
             self.cache = cache
 
-    allowed = []
-    for attempt in range(3):
-        throttle = SharedUserThrottle(workers[attempt % 2])
-        api = make_api(throttle=[throttle], auth=None)
-        router = Router()
+    def ok(request: HttpRequest) -> dict[str, bool]:
+        return {"ok": True}
 
-        @router.get("/throttled/", auth=None)
-        def ok(request: HttpRequest) -> dict[str, bool]:
-            return {"ok": True}
+    statuses = [
+        client_for(ok, throttle=[SharedUserThrottle(workers[attempt % 2])])
+        .get("/", user=user)
+        .status_code
+        for attempt in range(3)
+    ]
 
-        api.add_router("/", router)
-        allowed.append(
-            client_get(api, user=user).status_code != HTTPStatus.TOO_MANY_REQUESTS
-        )
-
-    assert allowed == [True, True, False]
+    assert statuses == [HTTPStatus.OK, HTTPStatus.OK, HTTPStatus.TOO_MANY_REQUESTS]

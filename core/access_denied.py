@@ -1,8 +1,8 @@
 """
 Every refused request (403), announced to whoever logs security events.
 
-Ninja's permission errors, a failed CSRF check, the staff-only API docs and
-Django's own PermissionDenied all end as a 403 response, so this middleware
+Ninja's permission errors, a failed CSRF check and Django's own
+PermissionDenied all end as a 403 response, so this middleware
 watches the status instead of each place that refuses. core does not know the
 user model: apps.users.signals turns the signal into a security event with the
 account's public id (docs/security.md#security-events).

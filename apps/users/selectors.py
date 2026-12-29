@@ -19,16 +19,6 @@ def user_list(*, user: User) -> QuerySet[User]:
     return User.objects.filter(pk=user.pk).order_by("public_id")
 
 
-def user_visible(*, user: User, public_id: uuid.UUID) -> User:
-    """
-    The user with this public id, if the requester may see it.
-
-    Raises User.DoesNotExist otherwise, which the API answers with 404: another
-    user's object reads as no object. See docs/api.md#representation.
-    """
-    return user_list(user=user).get(public_id=public_id)
-
-
 def user_public_id_by_email(*, email: str) -> uuid.UUID | None:
     """
     The public id of the user with this email address, or None.

@@ -1,7 +1,8 @@
-"""Production serves the staff schema and no Swagger UI page
-(docs/DECISIONS.md#api-contract)."""
+"""Production serves no schema and no Swagger UI (docs/DECISIONS.md#api-contract)."""
 
 from __future__ import annotations
+
+import pytest
 
 from core.tests.production_settings import run_python
 
@@ -12,26 +13,21 @@ import django
 
 django.setup()
 
-from django.urls import NoReverseMatch, reverse
+from config.api import api
 
-print(reverse("api:openapi-json"))
-try:
-    print(reverse("api:openapi-view"))
-except NoReverseMatch:
-    print("no-docs-page")
+print(*(route.name for route in api.urls[0] if route.name.startswith("openapi")))
 """
 
 
-def test_production_mounts_the_schema_but_no_swagger_page() -> None:
+@pytest.mark.parametrize(
+    ("module", "routes"),
+    [("production", []), ("test", ["openapi-json", "openapi-view"])],
+)
+def test_only_development_mounts_the_schema_and_the_docs(
+    module: str, routes: list[str]
+) -> None:
     result = run_python(
-        _ROUTES, env={"DJANGO_SETTINGS_MODULE": "config.settings.production"}
+        _ROUTES, env={"DJANGO_SETTINGS_MODULE": f"config.settings.{module}"}
     )
 
-    assert result.stdout.split() == ["/api/v1/schema/", "no-docs-page"]
-
-
-def test_the_test_settings_mount_both() -> None:
-    # The same script, so the production result is the setting, not the script.
-    result = run_python(_ROUTES, env={"DJANGO_SETTINGS_MODULE": "config.settings.test"})
-
-    assert result.stdout.split() == ["/api/v1/schema/", "/api/v1/docs/"]
+    assert result.stdout.split() == routes

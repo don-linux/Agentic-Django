@@ -55,6 +55,14 @@ def test_a_user_has_no_phone() -> None:
     assert response.json()["data"] == []
 
 
+@pytest.mark.parametrize("method", ["put", "patch", "delete", "head"])
+def test_a_method_the_phone_route_does_not_have_is_405(method: str) -> None:
+    # allauth 65.23.4 answers it with a 500 (config/urls.py).
+    response = _call(method, "/account/phone", _token())
+
+    assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+
 def test_verification_without_a_pending_flow_is_409() -> None:
     response = _call("post", "/auth/phone/verify")
 
