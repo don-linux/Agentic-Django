@@ -21,9 +21,11 @@ def _int_env(name: str, default: int) -> int:
 
 # Compose publishes the port on 127.0.0.1 only; the host proxy is the client.
 bind = "0.0.0.0:8000"
+# Named, or one thread would turn it into a sync worker, whose timeout ends requests.
+worker_class = "gthread"
 workers = _int_env("DOCKER_PROD_DJANGO_GUNICORN_WORKERS", 3)
 threads = _int_env("DOCKER_PROD_DJANGO_GUNICORN_THREADS", 3)
-# With threads (gthread workers) this restarts a worker that stops heartbeating;
+# This restarts a worker that stops heartbeating;
 # it is not a per-request limit. PostgreSQL's statement timeout bounds each query.
 timeout = _int_env("DOCKER_PROD_DJANGO_GUNICORN_TIMEOUT", 30)
 # Seconds in-flight requests get after SIGTERM. Keep it below stop_grace_period in

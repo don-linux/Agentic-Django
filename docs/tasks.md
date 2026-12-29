@@ -54,8 +54,4 @@ Recipe: [cookbook/background-report.md](cookbook/background-report.md). Work tha
 
 ## Periodic tasks (beat)
 
-Add entries to `CELERY_BEAT_SCHEDULE` in `config/settings/base.py` ([Celery: periodic tasks](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html)) and start exactly one beat:
-
-```bash
-docker compose -f docker/prod/compose.yaml --profile beat up -d
-```
+Add entries to `CELERY_BEAT_SCHEDULE` in `config/settings/base.py` ([Celery: periodic tasks](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html)) and add `beat` to `COMPOSE_PROFILES` in `docker/prod/.env`. The next `up` starts one beat. Never `--profile beat`: it replaces `COMPOSE_PROFILES`, and leaves PostgreSQL and Valkey out.

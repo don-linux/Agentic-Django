@@ -24,7 +24,8 @@ SECRET_KEY = (
 )
 # The frontend's dev server writes with the session cookie (docs/clients.md).
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
-ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1"]  # noqa: S104
+# 10.0.2.2 is this machine for the Android emulator.
+ALLOWED_HOSTS = ["localhost", "0.0.0.0", "127.0.0.1", "10.0.2.2"]  # noqa: S104
 
 # Mailpit catches every message: http://localhost:8025
 MAILERS = {

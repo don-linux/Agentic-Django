@@ -26,6 +26,7 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 - `docker/dev/.env` is optional: copy `docker/dev/.env.example` to change one of its values.
 - "port is already allocated": change the port there.
 - On Linux, if `id -u` or `id -g` is not 1000, set `HOST_UID` and `HOST_GID` there to `id -u` and `id -g` and rebuild, so files the container writes are yours.
+- A changed `uv.lock` or Dockerfile needs a new image: `docker compose -f docker/dev/compose.yaml up -d --build`.
 - The worker does not reload: `docker compose -f docker/dev/compose.yaml restart celery_worker`. Periodic tasks: `--profile beat up -d celery_beat` (one beat only).
 - Dev Container: open the folder in VS Code; it copies `.env.example` if `.env` is missing and migrates on start. Start the server with `python manage.py runserver 0.0.0.0:8000`.
 - Root shell: `exec -u root django bash`; permanent packages go in `docker/dev/Dockerfile`.
@@ -36,13 +37,14 @@ Run commands inside the container: `docker compose -f docker/dev/compose.yaml ex
 Needs Python 3.14, [uv](https://docs.astral.sh/uv/), `build-essential` and `libpq-dev` (for `psycopg[c]`), PostgreSQL 19, Valkey on `localhost:6379` and [Mailpit](https://mailpit.axllent.org/) on `localhost:1025`.
 
 ```bash
+sudo -u postgres psql -c "CREATE ROLE django LOGIN CREATEDB PASSWORD 'password123'" -c 'CREATE DATABASE project_db OWNER django'
 uv sync --locked
 uv run python manage.py migrate
 uv run python manage.py runserver 127.0.0.1:8000
 DJANGO_SETTINGS_MODULE=config.settings.local uv run celery --app config worker --loglevel INFO --concurrency 1
 ```
 
-The test database role needs `CREATEDB`. Run the checks with `uv run --env-file .env scripts/check.sh`.
+`CREATEDB` is for the test database. Run the checks with `uv run --env-file .env scripts/check.sh`.
 
 ## Checks
 

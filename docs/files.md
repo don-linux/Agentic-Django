@@ -27,7 +27,7 @@ Use `ImageField` with Pillow (pinned). Keep `Image.MAX_IMAGE_PIXELS`. Never acce
 ## Limits and content type
 
 - Keep each field's limit below nginx's `client_max_body_size` (20 MB in the example).
-- Never trust the client's `Content-Type`; nginx serves `/media/` with `nosniff` and a sandbox CSP ([NEXT-STEPS.md](NEXT-STEPS.md)).
+- Never trust the client's `Content-Type`; nginx serves `/media/` with `nosniff` and a sandbox CSP ([deploy.md#nginx](deploy.md#nginx)).
 
 ## S3-compatible storage (optional)
 

@@ -17,9 +17,9 @@ Only while `pyproject.toml` has `name = "project"`, unless the user asks to rena
 | --- | --- | --- |
 | `project` | Python slug | `pyproject.toml`, `bruno/opencollection.yml`, the `DJANGO_CACHE_KEY_PREFIX` default |
 | `Project` | Display name | `title` and `description` in `config/api.py`, email values in the env examples |
-| `project-name` | Docker name, uploads path | `PROJECT_NAME`, `devcontainer.json`, `/srv/project-name` in `docker/prod/.env.example`, `docker/prod/compose.yaml` messages, `docs/NEXT-STEPS.md`, `docs/deploy.md`, `docs/security.md`, `docs/supply-chain.md` |
-| `example.com` | Domain in examples and docs | `docker/prod/.env.example`, `docs/NEXT-STEPS.md` |
-| `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/NEXT-STEPS.md`, `docs/deploy.md` |
+| `project-name` | Docker name, uploads path | `PROJECT_NAME`, `devcontainer.json`, `/srv/project-name` in `docker/prod/.env.example`, `docker/prod/compose.yaml` messages, `docker/prod/nginx.conf.example`, `docs/deploy.md`, `docs/security.md`, `docs/supply-chain.md` |
+| `example.com` | Domain in examples and docs | `docker/prod/.env.example`, `docker/prod/nginx.conf.example`, `docs/deploy.md` |
+| `project_db` | Database | `.env.example`, `docker/prod/.env.example`, `docs/development.md` |
 | `admin@example.com` | `DJANGO_ADMINS` (commented) | `docker/prod/.env.example` |
 
 **Never change the denylist defaults in code**: they must stay values production refuses.
@@ -65,14 +65,15 @@ Only these files.
 - `.devcontainer/devcontainer.json`: `"name"`.
 - `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
 - Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
+- `docker/prod/nginx.conf.example`: `example.com` and `/srv/project-name`.
 - Tests stay as they are: `config/settings/test.py` pins `Project` and `example.com` on purpose.
 
 ### Docs
 
 - `README.md`: title `# {Name}` and first paragraph `Backend for {domain}`.
 - `AGENTS.md`: remove the `## Init` bullet that sends here and `: first, when name = "project"` under `## Skills`.
-- `docs/NEXT-STEPS.md`: `example.com`, `project_db`, `/srv/project-name`, except in the "Personalize the placeholders" step.
-- `docs/deploy.md`: `/srv/project-name` and `project_db`.
+- `docs/deploy.md`: `project-name` and `example.com`.
+- `docs/development.md`: `project_db`.
 - `docs/security.md`: `/srv/project-name`.
 - `SECURITY.md`: `<security-contact@example.com>` and the `<placeholder>` values on lines 7 and 15–20.
 - `docs/supply-chain.md`: `project-name-prod-django`.
@@ -99,7 +100,7 @@ Warn that a new `PROJECT_NAME` creates a new stack and database volume; stop the
    - Guard explanations and syntax examples in `docker/prod/.env.example` (`you@example.com`, `ops@example.com`, `every change-me and example.com`).
    - `# Project` in `.gitignore`.
    - The "Project values" bullet in `docs/settings.md`.
-   - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/NEXT-STEPS.md`.
+   - The `openssl s_client -connect example.com:443` example in `docs/cookbook/post-quantum.md` and `media.example.com` in `docs/deploy.md`.
    - The "Personalize the placeholders" step in `docs/NEXT-STEPS.md`.
    - Anything left pending (domain, `DJANGO_ADMINS`).
 

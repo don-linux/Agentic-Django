@@ -31,7 +31,7 @@ DEAD_VALKEY = {
         "OPTIONS": {"socket_connect_timeout": 0.05, "socket_timeout": 0.05},
     },
 }
-# The timeout of docker/prod/healthcheck.py.
+# The timeout of the health check in docker/prod/compose.yaml.
 PROBE_TIMEOUT_SECONDS = 3
 
 

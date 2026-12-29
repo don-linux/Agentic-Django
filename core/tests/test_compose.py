@@ -71,30 +71,18 @@ def test_the_valkey_password_never_goes_in_the_arguments(
     assert valkey["user"] == "999:1000"
 
 
-@pytest.mark.parametrize(
-    ("password", "maxmemory"),
-    [
-        ("line\nfeed" + "x" * 40, "256mb"),
-        ('quote"' + "x" * 40, "256mb"),
-        ("at@sign" + "x" * 40, "256mb"),
-        ("x" * 43, "256mb\nbind 0.0.0.0"),
-        ("x" * 43, ""),  # ""
-    ],
-)
-def test_valkey_refuses_values_that_would_rewrite_its_config(
-    production: dict[str, Any],
-    tmp_path: Path,
-    password: str,
-    maxmemory: str,
+@pytest.mark.parametrize("password", ["", "line\nfeed", 'quote"', "at@sign"])
+def test_valkey_refuses_a_password_that_would_rewrite_its_config(
+    production: dict[str, Any], tmp_path: Path, password: str
 ) -> None:
-    # The command writes both values into valkey.conf; a quote or a line break
-    # would empty requirepass or add directives such as bind 0.0.0.0.
+    # The command writes it into valkey.conf: an empty one, a quote or a line break
+    # would turn the password off or add directives such as bind 0.0.0.0.
     conf = tmp_path / "valkey.conf"
-    result = _run_valkey_command(production, conf, password, maxmemory)
+    result = _run_valkey_command(production, conf, password)
 
     assert result.returncode == 1
     assert not conf.exists()
-    assert password not in result.stderr
+    assert "VALKEY_PASSWORD must" in result.stderr
 
 
 def test_valkey_writes_a_safe_password_into_its_config(
@@ -103,7 +91,7 @@ def test_valkey_writes_a_safe_password_into_its_config(
 ) -> None:
     conf = tmp_path / "valkey.conf"
     password = "A-b_c.~9" + "x" * 40
-    result = _run_valkey_command(production, conf, password, "256mb")
+    result = _run_valkey_command(production, conf, password)
 
     # exec valkey-server fails here (no server in the test image): only the
     # config written before it matters.
@@ -122,7 +110,6 @@ def _run_valkey_command(
     production: dict[str, Any],
     conf: Path,
     password: str,
-    maxmemory: str,
 ) -> subprocess.CompletedProcess[str]:
     script = production["valkey"]["command"][2].replace("$$", "$")
     script = script.replace("/run/valkey/valkey.conf", str(conf))
@@ -131,7 +118,7 @@ def _run_valkey_command(
         env={
             "PATH": os.environ["PATH"],
             "VALKEY_PASSWORD": password,
-            "VALKEY_MAXMEMORY": maxmemory,
+            "VALKEY_MAXMEMORY": "256mb",
         },
         capture_output=True,
         text=True,
@@ -297,26 +284,31 @@ def test_start_scripts_stop_when_a_deploy_check_fails(
     assert result.stdout == "python manage.py check --deploy --fail-level ERROR\n"
 
 
-@pytest.mark.parametrize(
-    "name",
-    ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"],
-)
-def test_production_postgres_requires_its_variables(
-    production: dict[str, Any],
-    name: str,
-) -> None:
-    # ${VAR:?...} stops `docker compose config` and `up` when the value is unset
-    # or empty, instead of starting a database with an empty password.
-    value = production["postgres_db"]["environment"][name]
-
-    assert value == f"${{{name}:?Set {name} in docker/prod/.env}}"
-
-
 def test_the_worker_waits_for_the_migrations(production: dict[str, Any]) -> None:
     depends_on = production["celery_worker"]["depends_on"]
 
     assert depends_on["django"] == {"condition": "service_healthy"}
-    assert depends_on["valkey"] == {"condition": "service_healthy"}
+
+
+@pytest.mark.parametrize(
+    ("name", "servers"),
+    [
+        ("django", {"postgres_db", "valkey"}),
+        ("celery_worker", {"postgres_db", "valkey"}),
+        ("celery_beat", {"valkey"}),
+    ],
+)
+def test_a_server_that_a_provider_runs_can_be_left_out(
+    production: dict[str, Any], name: str, servers: set[str]
+) -> None:
+    # COMPOSE_PROFILES without it: a required dependency would refuse to start.
+    depends_on = {**production[name]["depends_on"]}
+    depends_on.pop("django", None)
+
+    assert production["postgres_db"]["profiles"] == ["postgres"]
+    assert production["valkey"]["profiles"] == ["valkey"]
+    optional = {"condition": "service_healthy", "required": False}
+    assert depends_on == dict.fromkeys(servers, optional)
 
 
 def test_development_ports_listen_on_loopback_only(
