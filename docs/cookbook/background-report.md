@@ -268,7 +268,34 @@ def reports_get(request: UserRequest, report_id: UUID) -> ReportRun:
     return get_object_or_404(report_run_list(user=request.user), public_id=report_id)
 ```
 
-The selector `report_run_list` scopes reports to their owner, as `user_list` does in `apps/users/selectors.py`. `Status(202, ...)` picks the response schema ([Ninja: multiple response schemas](https://django-ninja.dev/guide/responses/#multiple-response-schemas)).
+```python
+# apps/reports/selectors.py
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from apps.reports.models import ReportRun
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+    from apps.users.models import User
+
+
+def report_run_list(*, user: User) -> QuerySet[ReportRun]:
+    return ReportRun.objects.filter(requested_by=user).order_by("-created_at", "-id")
+```
+
+```diff
+# config/api.py
++from apps.reports.api.views import router as reports_router
+ from apps.users.api.views import router as users_router
+@@
+ api.add_router("/users/", users_router)
++api.add_router("/reports/", reports_router)
+```
+
+`Status(202, ...)` picks the response schema ([Ninja: multiple response schemas](https://django-ninja.dev/guide/responses/#multiple-response-schemas)).
 
 What the client sees:
 
@@ -281,9 +308,129 @@ GET /api/v1/reports/<id>/
   200, "status": "running"   ...and later "done", or "failed" with an error_code
 ```
 
-The rest is the same as for any resource:
-
-- Add the app to `LOCAL_APPS`, mount the router in `config/api.py` (served under `/api/v1/`), run `python manage.py makemigrations reports --name create_report_run`, and regenerate `docs/openapi.json`.
 - The file is the owner's. Once the status is `done`, a download operation serves it ([private-files.md](private-files.md)).
 - Each request starts minutes of work, so give the endpoint a throttle of its own ([api.md](../api.md#throttling)).
-- Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"): the task is enqueued once after the commit and never after a rollback; building twice keeps the first file; the soft time limit, a bug, the last retry (`apply(kwargs=..., retries=5)`) and a lost process (call `report_generate_killed` with a `WorkerLostError`, then `report_lost.apply(...)`) each leave the report `failed`; a failed report can be built again.
+
+Tests, besides the usual ones of an endpoint (AGENTS.md, "Testing"):
+
+```python
+# apps/reports/tests/test_reports.py
+from __future__ import annotations
+
+import datetime as dt
+from typing import TYPE_CHECKING
+from unittest import mock
+
+import pytest
+from celery.exceptions import Retry, SoftTimeLimitExceeded, WorkerLostError
+
+from apps.reports import services, tasks
+from apps.reports.models import ReportRun
+
+if TYPE_CHECKING:
+    from django.test import Client
+    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks
+
+    from apps.users.models import User
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def report(user: User) -> ReportRun:
+    return ReportRun.objects.create(requested_by=user, month=dt.date(2026, 10, 1))
+
+
+def _state(report: ReportRun) -> tuple[str, str]:
+    report.refresh_from_db()
+    return report.status, report.error_code
+
+
+def test_a_request_is_accepted_and_enqueued_after_the_commit(
+    user_client: Client,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    with (
+        mock.patch.object(tasks.report_generate, "apply_async") as publish,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = user_client.post(
+            "/api/v1/reports/", {"month": "2026-10-15"}, content_type="application/json"
+        )
+        publish.assert_not_called()
+
+    assert response.status_code == 202
+    assert (response.json()["month"], response.json()["status"]) == (
+        "2026-10-01",
+        "pending",
+    )
+    publish.assert_called_once_with(kwargs={"report_id": ReportRun.objects.get().pk})
+
+
+def test_a_second_run_keeps_the_first_file(report: ReportRun) -> None:
+    names = []
+    for _ in range(2):
+        tasks.report_generate.apply(kwargs={"report_id": report.pk})
+        assert _state(report) == ("done", "")
+        names.append(report.file.name)
+
+    assert names[0] == names[1]
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (SoftTimeLimitExceeded(), "timeout"),
+        (ConnectionError(), "unavailable"),
+        (RuntimeError(), "failed"),
+    ],
+    ids=["timeout", "last-retry", "bug"],
+)
+def test_a_report_that_cannot_be_built_is_failed(
+    report: ReportRun, error: Exception, code: str
+) -> None:
+    with mock.patch.object(services, "report_build", side_effect=error):
+        tasks.report_generate.apply(
+            kwargs={"report_id": report.pk}, retries=5, throw=False
+        )
+    assert _state(report) == ("failed", code)
+
+    # It can be built again.
+    tasks.report_generate.apply(kwargs={"report_id": report.pk})
+    assert _state(report) == ("done", "")
+
+
+def test_a_transient_error_is_retried(report: ReportRun) -> None:
+    with (
+        mock.patch.object(services, "report_build", side_effect=ConnectionError),
+        pytest.raises(Retry),
+    ):
+        tasks.report_generate.apply(kwargs={"report_id": report.pk})
+
+    assert _state(report) == ("pending", "")
+
+
+def test_a_killed_process_leaves_the_report_failed(report: ReportRun) -> None:
+    kwargs = {"report_id": report.pk}
+    with mock.patch.object(tasks.report_lost, "delay") as delay:
+        tasks.report_generate_killed(kwargs=kwargs, exception=WorkerLostError())
+        tasks.report_generate_killed(kwargs=kwargs, exception=RuntimeError())
+
+    delay.assert_called_once_with(**kwargs)
+    tasks.report_lost.apply(kwargs=kwargs)
+    assert _state(report) == ("failed", "failed")
+```
+
+```diff
+# core/tests/test_openapi_conformance.py
+ from typing import TYPE_CHECKING
++from datetime import date
+@@
++from apps.reports.models import ReportRun
+ from apps.users.models import User
+@@
+     "user_id": lambda caller: str(caller.public_id),
++    "report_id": lambda caller: str(
++        ReportRun.objects.create(requested_by=caller, month=date.min).public_id
++    ),
+```

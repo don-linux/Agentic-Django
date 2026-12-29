@@ -12,6 +12,7 @@ GitHub Actions. Run the same checks locally with `scripts/check.sh` ([developmen
 | `lint` | pre-commit (including zizmor and markdownlint), then `scripts/check.sh lint` |
 | `api-contract` | pull requests only: oasdiff against the base commit ([api.md#breaking-changes](api.md#breaking-changes)) |
 | `test` | `scripts/check.sh test` on PostgreSQL and Valkey services |
+| `cookbook` | the [recipes](#cookbook), pasted into a copy of the template |
 | `docker` | Compose validation, image build, Trivy scan, then `scripts/smoke-production.sh` |
 
 Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publish.yml`](../.github/workflows/publish.yml), which does nothing until you set `PUBLISH_IMAGE` ([supply-chain.md#publishing](supply-chain.md#publishing)).
@@ -27,6 +28,12 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 - `CREATE INDEX locks table` on a table that the same migration creates: the linter trips on the parentheses of a condition such as `~Q(ref="")`. Write `Q(ref__gt="")`.
 - Never import the linter's `IgnoreMigration`: production does not install the package.
 
+### Cookbook
+
+`scripts/check.sh cookbook` reads the code from [docs/cookbook/](cookbook/README.md) and from the `add-model-endpoint` skill, pastes it all into one temporary copy of the template and runs `scripts/check.sh` there. It fails when a recipe no longer fits the template or another recipe: fix the `.md`, since the repository has no second copy. The packages that a recipe installs are the `cookbook` group of `pyproject.toml`, which Dependabot bumps.
+
+The [personalize skill](../.agents/skills/personalize-django-template/SKILL.md) removes it from a new project, whose own code replaces the lines that the recipes edit.
+
 ### Docker
 
 - Trivy fails on a fixed HIGH or CRITICAL vulnerability: bump the base image digest or the package.
@@ -34,7 +41,7 @@ Also: [`audit.yml`](../.github/workflows/audit.yml) ([Audit](#audit)) and [`publ
 
 ## Required checks
 
-Mark `secrets`, `lint`, `api-contract`, `test`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check. Until a client uses the API you may leave `api-contract` out: it fails on every breaking change.
+Mark `secrets`, `lint`, `api-contract`, `test`, `cookbook`, `docker` and `audit` as required for `main` ([GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)). A check appears only after it has run once; renaming a job renames its check. Until a client uses the API you may leave `api-contract` out: it fails on every breaking change.
 
 ```bash
 gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
@@ -46,6 +53,7 @@ gh api -X PUT repos/<owner>/<repo>/branches/main/protection --input - <<'EOF'
       {"context": "lint", "app_id": 15368},
       {"context": "api-contract", "app_id": 15368},
       {"context": "test", "app_id": 15368},
+      {"context": "cookbook", "app_id": 15368},
       {"context": "docker", "app_id": 15368},
       {"context": "audit", "app_id": 15368}
     ]

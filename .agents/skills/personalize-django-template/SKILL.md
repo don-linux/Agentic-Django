@@ -67,6 +67,7 @@ Only these files.
 - `docker/prod/compose.yaml`: the `e.g. /srv/project-name/uploads` text only.
 - Quote every env value that contains spaces; `uv run --env-file` stops reading at the first unquoted one.
 - `docker/prod/nginx.conf.example`: `example.com` and `/srv/project-name`. `staff-path` and `203.0.113.0/24` stay for whoever deploys.
+- The check of the recipes, which only fits the template as it ships: remove the `cookbook` job of `.github/workflows/ci.yml` and the `&services` mark, `scripts/cookbook.py`, `cookbook` in `scripts/check.sh`, the `cookbook` group of `pyproject.toml`, and what names them in `docs/ci.md`, `docs/development.md`, `docs/DECISIONS.md` and `docs/cookbook/README.md`. The recipes stay.
 - Tests stay as they are: `config/settings/test.py` pins `Project` and `example.com` on purpose.
 
 ### Docs
@@ -161,4 +162,4 @@ List these; do not edit them:
 
 ## Out of scope
 
-The `config` package, test values, other skills, Dockerfiles, `.github/` and `LICENSE`.
+The `config` package, test values, other skills, Dockerfiles, the rest of `.github/` and `LICENSE`.

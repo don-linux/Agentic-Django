@@ -56,6 +56,12 @@ s3 = [
 audit = [
   "pip-audit==2.10.1",
 ]
+# What the recipes of docs/cookbook/ install (scripts/check.sh cookbook).
+cookbook = [
+  "cryptography==51.0.1",
+  "django-auditlog==3.4.3",
+  "django-pgtrigger==4.17.0",
+]
 dev = [
   "celery-types==0.26.0",
   "coverage==7.18.0",

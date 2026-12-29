@@ -232,7 +232,7 @@ def invitation_accept(*, invitation: Invitation, user: User) -> Membership:
 # apps/organizations/selectors.py
 from __future__ import annotations
 
-import datetime
+import datetime as dt
 from typing import TYPE_CHECKING
 
 from django.db.models import F
@@ -246,7 +246,7 @@ if TYPE_CHECKING:
     from apps.users.models import User
 
 
-INVITATION_LIFETIME = datetime.timedelta(days=14)
+INVITATION_LIFETIME = dt.timedelta(days=14)
 
 
 def organization_list(*, user: User) -> QuerySet[Organization]:
@@ -484,15 +484,53 @@ class OrganizationAdmin(admin.ModelAdmin[Organization]):
     inlines = (MembershipInline,)
 ```
 
+```diff
+# config/api.py
++from apps.organizations.api.views import invitations_router
++from apps.organizations.api.views import router as organizations_router
+ from apps.users.api.views import router as users_router
+@@
+ api.add_router("/users/", users_router)
++api.add_router("/organizations/", organizations_router)
++api.add_router("/invitations/", invitations_router)
+```
+
+```diff
+# config/settings/base.py
+     # An endpoint's own throttle: its scope and rate (docs/api.md#throttling).
++    "organizations.invitation": "20/day",
+```
+
+```diff
+# apps/users/services.py
++from apps.organizations.services import memberships_end
+ from apps.users.models import User
+@@
++    memberships_end(user=user)
+     user_deactivate(user=user)
+     anonymous = anonymized_email(user=user)
+```
+
+```text
+# templates/organizations/email/invitation_subject.txt
+{% autoescape off %}Join {{ organization.name }}{% endautoescape %}
+```
+
+```text
+# templates/organizations/email/invitation_message.txt
+{% extends "account/email/base_message.txt" %}
+{% block content %}{{ organization.name }} invites you.{% endblock content %}
+```
+
 How it fits together:
 
 - **404 or 403.** The view looks the organization up among the caller's own: another one is a 404. The service checks the role: a member who may not is a 403.
 - **An invitation carries no secret.** Nobody signs in with an address they have not verified, so the address is the proof. It stops counting after `INVITATION_LIFETIME`, or when its sender leaves or is no longer an owner. Any owner can withdraw it, or send it again.
-- **The invitation email.** Write `templates/organizations/email/invitation_subject.txt` and `_message.txt` ([email.md](../email.md#your-own-email)), with a link to the page of your frontend that lists the invitations.
-- **Its limit.** Whoever signs up can create an organization and invite any address, and the organization's name is in the email. Give the throttle a low rate in `NINJA_DEFAULT_THROTTLE_RATES`: `"organizations.invitation": "20/day"`.
+- **The invitation email.** Complete the message ([email.md](../email.md#your-own-email)) with a link to the page of your frontend that lists the invitations.
+- **Its limit.** Whoever signs up can create an organization and invite any address, and the organization's name is in the email. Keep the rate of `InvitationThrottle` low.
 - **The rest of the data** has a foreign key to `Organization`. Its selector is `Order.objects.filter(organization__members=user)`, and its indexes start with `organization`.
-- **Deleting an account.** Call `memberships_end(user=user)` first in `user_anonymize`. The last owner of an organization with other members gets a 409 `owner_required`; when an operator runs `anonymize_user` for that person, staff first name another owner in the admin, which does not check for one. The only member of an organization may leave it: its data stays, for staff.
-- Add `owner_required` to [api.md#error-codes](../api.md#error-codes), and mount both routers in `config/api.py`: `/organizations/` and `/invitations/`.
+- **Deleting an account.** The last owner of an organization with other members gets a 409 `owner_required`; when an operator runs `anonymize_user` for that person, staff first name another owner in the admin, which does not check for one. The only member of an organization may leave it: its data stays, for staff.
+- Add `owner_required` to [api.md#error-codes](../api.md#error-codes).
 
 ## Sign-up by invitation only
 
@@ -525,10 +563,255 @@ class InvitedSignupForm(SignupForm):
         return super().clean()
 ```
 
-In `config/settings/base.py`, set `ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"` and `SIGNUP_BY_INVITATION = True`; in `config/settings/test.py`, `SIGNUP_BY_INVITATION = False`, since the template's tests sign up without one. Keep `DJANGO_SIGNUP_OPEN=True`.
+```diff
+# config/settings/base.py
+-ACCOUNT_SIGNUP_FORM_CLASS = "apps.users.forms.SignupForm"
++ACCOUNT_SIGNUP_FORM_CLASS = "apps.organizations.forms.InvitedSignupForm"
++SIGNUP_BY_INVITATION = True
+```
+
+The template's tests sign up without an invitation:
+
+```diff
+# config/settings/test.py
+ ACCOUNT_SIGNUP_ENABLED = True
++SIGNUP_BY_INVITATION = False
+```
+
+Keep `DJANGO_SIGNUP_OPEN=True`.
 
 - Remove `organizations_create`, or any member could found an organization and invite people to it. Staff create each organization and its first owner in the admin.
 - A sign-up through a social provider skips this form: check the address in `is_open_for_signup` of the `SocialAccountAdapter` too.
 - Anyone can learn whether an address has an invitation; allauth limits how often they ask.
 
-Tests, besides those of any endpoint: a member gets 403 where an owner gets 200, and a stranger 404; the last owner of an organization with other members can neither leave nor become a member; two owners who remove each other at once leave one; an invitation to another address, an old one, or one whose sender is no longer an owner, is 404, and one works once; the call past the throttle is 429; and, in `OWNED_IDS`, `member_id` belongs to the organization of `organization_id`.
+## Tests
+
+Besides those of any endpoint:
+
+```python
+# apps/organizations/tests/test_organizations.py
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
+
+import pytest
+from django.core import mail
+from django.db import connection
+from django.test import Client
+from django.utils import timezone
+
+from apps.organizations.models import Invitation, Membership, Organization, Role
+from apps.organizations.selectors import INVITATION_LIFETIME
+from apps.organizations.services import organization_create
+from apps.users.models import User
+from apps.users.services import user_anonymize
+from core.exceptions import ApplicationError
+from core.tests.accounts import session_token
+from core.tests.credentials import PASSWORD
+
+if TYPE_CHECKING:
+    from pytest_django.fixtures import DjangoCaptureOnCommitCallbacks, Settings
+
+    from core.tests.responses import ClientResponse
+
+pytestmark = pytest.mark.django_db
+
+
+class Person:
+    def __init__(self, name: str) -> None:
+        email = f"{name}@example.com"
+        self.client = Client(headers={"X-Session-Token": session_token(email)})
+        self.user = User.objects.get(email=email)
+
+    def invite(self, email: str, url: str) -> ClientResponse:
+        body = {"email": email, "role": "member"}
+        return self.client.post(
+            f"{url}invitations/", body, content_type="application/json"
+        )
+
+    def accept(self, invitation: Invitation) -> int:
+        url = f"/api/v1/invitations/{invitation.public_id}/accept/"
+        return self.client.post(url).status_code
+
+
+@pytest.fixture
+def owner() -> Person:
+    return Person("owner")
+
+
+@pytest.fixture
+def member(organization: Organization) -> Person:
+    person = Person("member")
+    organization.memberships.create(user=person.user, role=Role.MEMBER)
+    return person
+
+
+@pytest.fixture
+def organization(owner: Person) -> Organization:
+    return organization_create(owner=owner.user, name="Acme & Co")
+
+
+@pytest.fixture
+def url(organization: Organization) -> str:
+    return f"/api/v1/organizations/{organization.public_id}/"
+
+
+def _member_url(url: str, person: Person) -> str:
+    membership = Membership.objects.get(user=person.user)
+    return f"{url}members/{membership.public_id}/"
+
+
+def test_a_role_decides_what_a_person_may_do(
+    owner: Person, member: Person, url: str
+) -> None:
+    people = {"owner": owner, "member": member, "stranger": Person("stranger")}
+    target = _member_url(url, member)
+
+    answers = {
+        name: (
+            person.client.get(f"{url}members/").status_code,
+            person.client.patch(
+                target, {"role": "member"}, content_type="application/json"
+            ).status_code,
+        )
+        for name, person in people.items()
+    }
+
+    assert answers == {
+        "owner": (200, 200),
+        "member": (200, 403),
+        "stranger": (404, 404),
+    }
+
+
+def test_an_organization_with_members_keeps_an_owner(
+    owner: Person, member: Person, url: str
+) -> None:
+    target = _member_url(url, owner)
+
+    answers = [
+        owner.client.delete(target),
+        owner.client.patch(target, {"role": "member"}, content_type="application/json"),
+    ]
+
+    for answer in answers:
+        assert (answer.status_code, answer.json()["code"]) == (409, "owner_required")
+    with pytest.raises(ApplicationError, match="another owner"):
+        user_anonymize(user=owner.user)
+    # Anyone else may leave, and then the owner too.
+    assert member.client.delete(_member_url(url, member)).status_code == 204
+    user_anonymize(user=owner.user)
+    assert not Membership.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_owners_cannot_remove_each_other(
+    owner: Person, member: Person, url: str
+) -> None:
+    Membership.objects.update(role=Role.OWNER)
+
+    def remove(pair: tuple[Person, str]) -> int:
+        try:
+            return pair[0].client.delete(pair[1]).status_code
+        finally:
+            connection.close()
+
+    targets = [_member_url(url, member), _member_url(url, owner)]
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(remove, zip([owner, member], targets, strict=True)))
+
+    # The second finds itself out of the organization, before or after its lock.
+    assert answers.count(204) == 1
+    assert set(answers) <= {204, 403, 404}
+    assert Membership.objects.count() == 1
+
+
+def test_an_invitation_works_once_for_its_address(
+    owner: Person,
+    url: str,
+    django_capture_on_commit_callbacks: DjangoCaptureOnCommitCallbacks,
+) -> None:
+    guest = Person("guest")
+    with django_capture_on_commit_callbacks(execute=True):
+        assert owner.invite("Guest@Example.com", url).status_code == 201
+    invitation = Invitation.objects.get()
+
+    assert mail.outbox[0].subject == "[Project] Join Acme & Co"
+    assert Person("stranger").accept(invitation) == 404
+    assert [guest.accept(invitation), guest.accept(invitation)] == [200, 404]
+    assert owner.invite("guest@example.com", url).json()["code"] == "already_exists"
+
+
+@pytest.mark.parametrize("reason", ["old", "sender"])
+def test_an_invitation_stops_counting(
+    owner: Person, member: Person, url: str, reason: str
+) -> None:
+    guest = Person("guest")
+    owner.invite("guest@example.com", url)
+    if reason == "old":
+        Invitation.objects.update(created_at=timezone.now() - INVITATION_LIFETIME)
+    else:
+        Membership.objects.filter(user=owner.user).update(role=Role.MEMBER)
+
+    assert guest.client.get("/api/v1/invitations/").json()["items"] == []
+    assert guest.accept(Invitation.objects.get()) == 404
+
+
+def test_the_invitations_of_a_day_are_limited(owner: Person, url: str) -> None:
+    answers = [owner.invite(f"{n}@example.com", url).status_code for n in range(21)]
+
+    assert answers == [201] * 20 + [429]
+
+
+def test_sign_up_needs_an_invitation(
+    settings: Settings, owner: Person, url: str
+) -> None:
+    settings.SIGNUP_BY_INVITATION = True
+    owner.invite("guest@example.com", url)
+
+    def sign_up(email: str) -> int:
+        body = {"email": email, "password": PASSWORD}
+        return (
+            Client()
+            .post("/_allauth/app/v1/auth/signup", body, content_type="application/json")
+            .status_code
+        )
+
+    # 401: the account exists, and its email has to be verified.
+    assert [sign_up("eve@example.com"), sign_up("guest@example.com")] == [400, 401]
+```
+
+```diff
+# core/tests/test_openapi_conformance.py
++from apps.organizations.models import Invitation, Organization, Role
++from apps.organizations.services import organization_create
+ from apps.users.models import User
++from apps.users.tests.factories import UserFactory
+@@
+ CALLER = "conformance@example.com"
++
++
++def _organization(caller: User) -> Organization:
++    return Organization.objects.filter(members=caller).first() or organization_create(
++        owner=caller, name="Acme"
++    )
++
++
+@@
+     "user_id": lambda caller: str(caller.public_id),
++    "organization_id": lambda caller: str(_organization(caller).public_id),
++    "member_id": lambda caller: str(
++        _organization(caller)
++        .memberships.create(user=UserFactory.create(), role=Role.MEMBER)
++        .public_id
++    ),
++    "invitation_id": lambda caller: str(
++        Invitation.objects.create(
++            organization=_organization(caller),
++            email=caller.email,
++            role=Role.MEMBER,
++            invited_by=caller,
++        ).public_id
++    ),
+```
