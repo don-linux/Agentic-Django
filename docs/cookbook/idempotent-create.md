@@ -14,6 +14,8 @@ models.UniqueConstraint(
 )
 ```
 
+Add both before the model's first migration. On a table with rows, follow [ci.md#migration-lint](../ci.md#migration-lint).
+
 ```python
 # apps/orders/services.py
 @transaction.atomic
@@ -21,6 +23,8 @@ def order_create(
     *, customer: User, idempotency_key: UUID, number: str, note: str = ""
 ) -> tuple[Order, bool]:
     """The order, and whether this call created it."""
+    # Two copies of a request take turns, so the second finds the order.
+    user_lock(user=customer)
     stored = Order.objects.filter(
         customer=customer, idempotency_key=idempotency_key
     ).first()
@@ -42,7 +46,9 @@ def order_create(
 # apps/orders/api/views.py
 @router.post("/", response={200: OrderOut, 201: OrderOut, 409: ErrorSchema, **ERRORS})
 def orders_create(
-    request: UserRequest, idempotency_key: Header[UUID], body: OrderIn
+    request: UserRequest,
+    idempotency_key: HeaderEx[UUID, P(alias="Idempotency-Key")],
+    body: OrderIn,
 ) -> Status[Order]:
     order, created = order_create(
         customer=request.user, idempotency_key=idempotency_key, **body.model_dump()
@@ -50,8 +56,10 @@ def orders_create(
     return Status(201 if created else 200, order)
 ```
 
-- **Two copies at the same moment**: the constraint refuses one, which answers 409 `already_exists` and undoes everything its transaction did, stock included. The client repeats it and gets the order.
-- The client makes one UUID per order, not per request, and repeats with the same one after a timeout, a 5xx or that 409.
+- **`user_lock` comes first** (`apps.users.services`). Without it, the second copy would go on to the stock check and answer `insufficient_stock` for an order that exists.
+- **The alias is needed**: without it the contract calls the header `idempotency_key`, and Gunicorn drops a name with an underscore.
+- The client makes one UUID per order, not per request, and repeats with the same one after a timeout or a 5xx.
+- A required header breaks the clients of an endpoint already in use. There, take `UUID | None = None` and skip the lookup without a key.
 - For a browser on another origin, add `"idempotency-key"` to `CORS_ALLOW_HEADERS`.
 
-Tests: the same key gives 201 and then 200 with the same `id`, and one row; the same key with another number is 409 `idempotency_key_reused`; the same key from another customer creates another order.
+Tests: the same key gives 201 and then 200 with the same `id`, and one row; eight threads with one key give one 201 and seven 200; the same key with another number is 409 `idempotency_key_reused`; the same key from another customer creates another order.

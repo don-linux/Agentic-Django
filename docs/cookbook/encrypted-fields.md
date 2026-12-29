@@ -2,7 +2,7 @@
 
 For national IDs, tax IDs or third-party tokens that a stolen dump must not reveal. The field stores [Fernet](https://cryptography.io/en/latest/fernet/) tokens, and a keyed hash in a second column finds a row by its value.
 
-Run `uv add --no-sync cryptography` with `==`, then `uv sync --locked` in the container. Add the settings, and both variables, commented out, to `docker/prod/.env.example`:
+Run `uv add --no-sync cryptography` with `==`, then `uv sync --locked` in the container. Add the settings, both variables, commented out, to `docker/prod/.env.example`, and a value for each to `OTHER_VALUES` in `core/tests/test_settings_env.py`:
 
 ```python
 # config/settings/env.py, in BaseEnv
@@ -107,6 +107,8 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 python -c "import secrets; print(secrets.token_urlsafe(64))"                               # DJANGO_SEARCH_HASH_KEY
 ```
 
+- **Every write sets both columns.** A save of `tax_id` alone leaves the old hash, and the row is then found by its old value: make both read-only in the admin.
+- **Exclude both columns from the [audit log](audit-log.md)**, which stores values in clear.
 - **Keep the keys apart from the backups.** Without its keys a dump cannot be read; next to them the encryption protects nothing.
 - **`dumpdata` writes the values decrypted.** Exclude the model.
 - **To rotate:** put the new key first and deploy; save every row again (`bulk_update()` in batches encrypts with the first key); remove the old key and deploy.

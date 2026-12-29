@@ -144,7 +144,7 @@ Add every new code here in the same pull request; never rename one. A status wit
 | `protected` | 409 | Has dependent records |
 | `already_exists` | 409 | Unique value already used |
 | `staff_account` | 409 | A staff member cannot delete their own account |
-| `idempotency_key_reused` | 409 | Same key, different payload |
+| `idempotency_key_reused` | 409 | The key belongs to another request |
 | `request_too_large` | 413 | Over the proxy's body limit |
 | `validation_error` | 422 | The request failed validation; see `errors` |
 | `throttled` | 429 | Too many requests; see `Retry-After` |

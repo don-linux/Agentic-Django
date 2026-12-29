@@ -66,6 +66,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.documents.models import Document
+from apps.users.services import user_lock
 
 if TYPE_CHECKING:
     from django.core.files.uploadedfile import UploadedFile
@@ -82,6 +83,8 @@ def document_create(*, owner: User, file: UploadedFile[bytes]) -> Document:
     if (file.size or 0) > MAX_BYTES:
         msg = "The file is larger than 10 MB."
         raise ValidationError({"file": ValidationError(msg, code="file_too_large")})
+    # Refuses if the account was erased since the request began.
+    user_lock(user=owner)
     document = Document(owner=owner, name=file.name or "", file=file)
     document.full_clean()
     document.save()
@@ -195,6 +198,7 @@ def documents_delete(request: UserRequest, document_id: UUID) -> Status[None]:
 - **Take an upload with `POST`, to replace a file too.** Django reads files only there; Ninja's `File` on `PUT` or `PATCH` asks for a middleware that makes a multipart request to any JSON route a 500.
 - An extension says nothing about the content. What another user opens needs a real check: a parser, or a virus scanner.
 - The download holds a Gunicorn thread while nginx reads it from Django, not while the client does. For files over a few tens of megabytes on S3, answer the signed `document.file.url` instead.
+- A transaction that fails after the save leaves a file without a row. Nothing serves it; save last, so that little can fail after.
 - Erase the files with the account: add them to `user_anonymize` ([user-deletion.md](../user-deletion.md#anonymize)).
 
 Tests, besides those of any endpoint: `client.post(url, {"file": SimpleUploadedFile("a.pdf", b"%PDF-")})` answers 201 and the download gives the same bytes; another user's document is 404; a `.exe` and a file over the limit are 422; a delete removes the file after the commit.

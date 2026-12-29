@@ -15,12 +15,12 @@ Avatars and product pictures are public. IDs, invoices and anything about one us
 
 - `upload_to` is a top-level function that discards the client's name and returns `<app>/<uuid hex><.ext>`.
 - Keep the original name, if needed, in a field of its own.
-- Each field has a `FileExtensionValidator` allow-list, and the service refuses a file over its limit.
+- Each field that takes uploads has a `FileExtensionValidator` allow-list, and the service refuses a file over its limit.
 - Django never deletes the old file: the service that replaces or deletes one removes it in `transaction.on_commit`.
 
 ## Permissions
 
-`FILE_UPLOAD_PERMISSIONS = 0o644` so the host's nginx can read public files.
+Public files are `0644`, so that the host's nginx can read them. Private ones are `0600`.
 
 ## Endpoint
 
@@ -34,11 +34,17 @@ Avatars and product pictures are public. IDs, invoices and anything about one us
 
 ```python
 def image_clean(*, upload: UploadedFile[bytes]) -> ContentFile[bytes]:
-    """The same picture as a JPEG, upright and without metadata."""
-    with Image.open(upload) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
+    """The same picture as a JPEG, upright and with no metadata but its colors."""
+    try:
+        with Image.open(upload) as source:
+            colors = source.info.get("icc_profile")
+            image = ImageOps.exif_transpose(source).convert("RGB")
+    except (OSError, SyntaxError, Image.DecompressionBombError) as error:
+        msg = "Upload a valid image."
+        raise ValidationError(msg, code="invalid_image") from error
+    image.info.clear()
     buffer = io.BytesIO()
-    image.save(buffer, format="JPEG", exif=b"")
+    image.save(buffer, format="JPEG", icc_profile=colors)
     return ContentFile(buffer.getvalue(), name="image.jpg")
 ```
 

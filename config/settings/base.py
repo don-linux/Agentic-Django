@@ -293,7 +293,11 @@ STORAGES: dict[str, Storage] = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "private": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
-        "OPTIONS": {"location": str(Path(MEDIA_ROOT).with_name("private"))},
+        "OPTIONS": {
+            "location": str(Path(MEDIA_ROOT).with_name("private")),
+            "file_permissions_mode": 0o600,
+            "directory_permissions_mode": 0o700,
+        },
     },
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }

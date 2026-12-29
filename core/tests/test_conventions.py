@@ -95,6 +95,19 @@ def test_an_api_path_is_kebab_case_with_a_trailing_slash(path: str) -> None:
     assert API_PATH.fullmatch(path)
 
 
+def test_a_header_of_the_api_has_no_underscore() -> None:
+    # Gunicorn drops one silently, and Ninja names a parameter without an alias so.
+    names = [
+        parameter["name"]
+        for path in api.get_openapi_schema()["paths"].values()
+        for operation in path.values()
+        for parameter in operation.get("parameters", [])
+        if parameter["in"] == "header"
+    ]
+
+    assert [name for name in names if "_" in name] == []
+
+
 def test_no_new_suppression() -> None:
     found = {
         _name(path): count

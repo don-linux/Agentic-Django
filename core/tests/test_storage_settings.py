@@ -32,8 +32,13 @@ def _storages(env: dict[str, str] | None = None) -> dict:
 def test_the_private_folder_is_next_to_the_public_one() -> None:
     configured = _storages({"DJANGO_MEDIA_ROOT": "/app/uploads/public"})
 
-    # nginx serves uploads/public, and nothing else of the folder.
-    assert configured["private"]["OPTIONS"] == {"location": "/app/uploads/private"}
+    # nginx serves uploads/public, and nothing else of the folder. No other user of
+    # the host reads the rest.
+    assert configured["private"]["OPTIONS"] == {
+        "location": "/app/uploads/private",
+        "file_permissions_mode": 0o600,
+        "directory_permissions_mode": 0o700,
+    }
     assert S3 not in {storage["BACKEND"] for storage in configured.values()}
     assert configured["staticfiles"]["BACKEND"].startswith("whitenoise.")
 
