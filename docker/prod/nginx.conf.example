@@ -30,6 +30,8 @@ server {
     listen 443 ssl default_server;
     listen [::]:443 ssl default_server;
     ssl_reject_handshake on;
+    # nginx before 1.29.2 (Debian 13, Ubuntu 24.04) uses these for every server of the port.
+    ssl_protocols TLSv1.2 TLSv1.3;
     return 444;
 }
 
